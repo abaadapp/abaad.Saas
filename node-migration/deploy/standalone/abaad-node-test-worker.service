@@ -1,0 +1,29 @@
+# /etc/systemd/system/abaad-node-test-worker.service — المسارُ والمستخدمُ كما في README
+[Unit]
+Description=Abaad Node.js: the queue worker (test server, synthetic data)
+After=network.target postgresql.service
+
+[Service]
+User=abaadtest
+Group=abaadtest
+WorkingDirectory=/opt/abaad-node-test
+ExecStart=/bin/bash /opt/abaad-node-test/start.sh worker
+# ما جاوز مهلتَه يُنهي العمليّةَ فتعود، والإيقافُ ينتظر العملَ الجاري
+Restart=always
+KillMode=mixed
+TimeoutStopSec=3700
+RestartSec=5
+# نفادُ الذاكرة يُسقط الورقةَ وحدها لا الخدمة (جُرّب: 700MB، سقط المتصفّحُ وبقي الخادم)؛ وتقريرُ 3,000 صفّ يبلغ 1.07GB
+OOMPolicy=continue
+MemoryMax=1500M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/abaad-node-test/data/laravel-ref/storage /opt/abaad-node-test/app/tmp
+# لا اتّصالَ خارج الجهاز أثناء الاختبار: لا رسائلَ ولا دفعَ ولا بريد، مهما كُتب في الإعداد
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

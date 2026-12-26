@@ -1,14 +1,20 @@
-/** C4 — قوالبُ الأوراق وهويّتها: Admin\TemplateController (عدا المعاينة ورفع الغلاف) وDocumentTemplates وBranding */
+/** C4 — قوالبُ الأوراق وهويّتها: Admin\TemplateController (عدا المعاينة) وDocumentTemplates وBranding */
 import type { LaravelRequest } from '../core/validation/index.js'
+import { logo as logoRules } from '../core/validation/generated/admin_setting_controller.js'
 import * as rules from '../core/validation/generated/admin_template_controller.js'
 import { trim } from '../core/validation/php.js'
-import { NotPorted } from '../t3/sale.js'
+import '../pdf/generated/models.js'
+import { fromJs, s as phpString } from '../pdf/runtime/core.js'
+import { withCtx } from '../pdf/runtime/ctx.js'
+import { Req } from '../pdf/runtime/request.js'
 import { db, laravelBase } from '../t4/env.js'
 import { logActivity } from './activity.js'
 import { C } from './constants.js'
 import { Abort, back, type Ctx, type Reply } from './http.js'
-import { all, scalar, transaction } from './rows.js'
-import { readSetting, writeSetting } from './settings.js'
+import { storeShrunk } from './images.js'
+import { forgetFile } from './public_disk.js'
+import { saveRow, scalar, transaction } from './rows.js'
+import { pluckSettings, readSetting, writeSetting } from './settings.js'
 
 type Value = string | boolean
 type Spec = {
@@ -78,12 +84,14 @@ export const templateList = (c: Ctx) =>
     desc: c.t(desc),
     section: c.t(section),
   }))
+const savedValues = (bid: number, type: string) =>
+  pluckSettings(
+    bid,
+    Object.keys(DEFAULTS[type]).map((f) => settingKey(type, f))
+  )
 async function describe(c: Ctx, type: string) {
   const spec = TYPES[type]
-  const rows = await all(
-    'select key, value from settings where business_id = $1 and key = any($2) order by id',
-    [c.bid, Object.keys(DEFAULTS[type]).map((f) => settingKey(type, f))]
-  )
+  const saved = await savedValues(c.bid, type)
   return {
     key: type,
     label: c.t(spec.label),
@@ -100,7 +108,7 @@ async function describe(c: Ctx, type: string) {
     fonts: FONTS,
     papers: PAPERS,
     strips: STRIPS,
-    values: templateValues(type, new Map(rows.map((r) => [r.key, r.value]))),
+    values: templateValues(type, saved),
   }
 }
 
@@ -112,10 +120,13 @@ export function normalizeColor(raw: string | null | undefined, fallback: string)
   return /^#[0-9a-f]{6}$/.test(hex) ? hex : fallback
 }
 const { PRIMARY, ACCENT, COVER, DEFAULTS: BASE } = C.BRAND
-const brand = async (bid: number) => ({
-  primary: normalizeColor(await readSetting(bid, PRIMARY), BASE.primary),
-  accent: normalizeColor(await readSetting(bid, ACCENT), ''),
-})
+const brand = async (bid: number) => {
+  const saved = await pluckSettings(bid, [PRIMARY, ACCENT])
+  return {
+    primary: normalizeColor(saved.get(PRIMARY), BASE.primary),
+    accent: normalizeColor(saved.get(ACCENT), ''),
+  }
+}
 const fileUrl = (raw: unknown): string | null => {
   const path = typeof raw === 'string' ? raw.trim() : ''
   // قرصُ public يحمل عنوان التطبيق كاملًا
@@ -124,10 +135,10 @@ const fileUrl = (raw: unknown): string | null => {
 
 export async function edit(c: Ctx): Promise<Reply> {
   const type = typeOf(c)
-  const logo = await scalar('select logo from businesses where id = $1', [c.bid])
+  const saved = await scalar('select logo from businesses where id = $1', [c.bid])
   const identity = {
     ...(await brand(c.bid)),
-    logo: fileUrl(logo),
+    logo: fileUrl(saved),
     cover: fileUrl(await readSetting(c.bid, COVER)),
   }
   return {
@@ -151,6 +162,26 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
   })
   return back({ msg: c.t('حُفظ القالب'), type: 'success' })
 }
+/** الورقةُ كما ستُطبع بما على الشاشة، بلا حفظ. رسمُها من مولَّد C15 */
+export async function preview(c: Ctx, request: LaravelRequest): Promise<Reply> {
+  const type = typeOf(c)
+  const data = await request.validate(templateRules(type))
+  for (const field of Object.keys(data))
+    if (field.startsWith('show_')) data[field] = request.boolean(field)
+  const thermal = request.boolean('thermal')
+  const saved = templateValues(type, await savedValues(c.bid, type))
+  const size = thermal
+    ? (data.strip ?? saved.strip ?? STRIPS[0])
+    : (data.paper ?? C.TEMPLATES.PAPER_DEFAULT)
+  const asked = request.input('lang')
+  const locale =
+    TYPES[type].localized && (asked === 'ar' || asked === 'en') ? (asked as string) : c.locale
+  const { DocumentRenderer } = await import('../pdf/generated/classes/DocumentRenderer.js')
+  const html = await withCtx({ db, locale, baseUrl: laravelBase, request: new Req() }, async () =>
+    phpString(await DocumentRenderer.preview(c.bid, type, fromJs(data), thermal))
+  )
+  return { json: { html, size: String(size) } }
+}
 export async function saveBrand(c: Ctx, request: LaravelRequest): Promise<Reply> {
   const data = await request.validateSet(rules.brand())
   const now = await brand(c.bid)
@@ -163,12 +194,27 @@ export async function saveBrand(c: Ctx, request: LaravelRequest): Promise<Reply>
   })
   return back({ msg: c.t('حُفظت الهوية'), type: 'success' })
 }
+/** ملفٌّ جديد، أو إزالةُ ما هو محفوظ، أو لا شيء. القديمُ يُمحى بعد أن يُكتب الجديد */
 export async function cover(c: Ctx, request: LaravelRequest): Promise<Reply> {
   await request.validateSet(rules.cover())
-  if (request.file('cover')) throw new NotPorted('StoreImageUpload::storeShrunk (تصغير الصورة)')
-  if (!request.boolean('remove')) return back()
-  if (fileUrl(await readSetting(c.bid, COVER))) throw new NotPorted('حذفُ ملفّ الغلاف من قرص Laravel')
-  await transaction((tx) => writeSetting(tx, c.bid, COVER, ''))
-  await logActivity(db, c, 'settings', 'حذف غلاف الأوراق')
-  return back({ msg: c.t('حُذف الغلاف'), type: 'success' })
+  const file = request.file('cover')
+  if (!file && !request.boolean('remove')) return back()
+  const path = file ? await storeShrunk(file, 'covers', 2480) : ''
+  const old = trim((await readSetting(c.bid, COVER)) ?? '')
+  await transaction((tx) => writeSetting(tx, c.bid, COVER, path))
+  if (old !== '') await forgetFile(old)
+  await logActivity(db, c, 'settings', file ? 'حدّث غلاف الأوراق' : 'حذف غلاف الأوراق')
+  return back({ msg: c.t(file ? 'حُفظ الغلاف' : 'حُذف الغلاف'), type: 'success' })
+}
+/** شعارُ المتجر: ‎SettingController::logo‎ */
+export async function logo(c: Ctx, request: LaravelRequest): Promise<Reply> {
+  await request.validateSet(logoRules())
+  const file = request.file('logo')
+  if (!file && !request.boolean('remove')) return back()
+  const path = file ? await storeShrunk(file, 'logos', 1024) : null
+  const old = c.shop.business.logo as string | null
+  await transaction((tx) => saveRow(tx, 'businesses', c.shop.business, { logo: path }))
+  if (old) await forgetFile(old)
+  await logActivity(db, c, 'settings', file ? 'حدّث شعار المتجر' : 'حذف شعار المتجر')
+  return back({ msg: c.t(file ? 'حُفظ الشعار' : 'حُذف الشعار'), type: 'success' })
 }

@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\JobTitle;
 use App\Models\User;
+use App\Support\IssuedPassword;
 use App\Support\MerchantAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -108,7 +109,7 @@ class PasswordsAreNotReadableTest extends TestCase
             ->post(route('admin.employees.resetPassword', $this->employee->id))
             ->assertSessionHas('issued_password');
 
-        $issued = session('issued_password');
+        $issued = IssuedPassword::open(session('issued_password'));
 
         $this->assertIsString($issued);
         $this->assertTrue(Hash::check($issued, $this->employee->fresh()->password));
@@ -119,7 +120,7 @@ class PasswordsAreNotReadableTest extends TestCase
     {
         $this->actingAs($this->owner)->post(route('admin.employees.resetPassword', $this->employee->id));
 
-        $issued = session('issued_password');
+        $issued = IssuedPassword::open(session('issued_password'));
 
         $this->assertDatabaseMissing('activity_logs', ['description' => 'أعاد تعيين كلمة مرور الموظف: أحمد '.$issued]);
 

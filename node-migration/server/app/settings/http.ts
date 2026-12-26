@@ -5,9 +5,10 @@
  * يُنشئ Node جلسةً ولا يهدمها. يكتب last_activity والوميض و_previous، وما يحفظه المتحكّم في الجلسة (اللغة، الفرع الحاليّ).
  * وجلسةُ الدعم (CheckTenantStatus::support) كاملة: ممنوعةُ الكتابة على متجرٍ محجوب، وكلُّ كتابةٍ يُسجَّل طلبُها وحالةُ ردّه.
  */
+import { laravelErrorPage } from '../t12/error_page.js'
+import { ziggyFn } from '../core/ziggy_fn.js'
+import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
-import app from '@adonisjs/core/services/app'
-import { readFileSync } from 'node:fs'
 import { handle, ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import { expectsJson } from '../core/validation/http.js'
 import { rawurlencode, parseStr } from './php.js'
@@ -15,18 +16,26 @@ import { trans } from '../core/validation/translator.js'
 import { translations } from '../t5/lang.js'
 import { phpJson } from '../t5/php.js'
 import { NotPorted } from '../t3/sale.js'
-import { localeFor } from '../controllers/t4_controller.js'
+import { localeFor, passthroughFor } from '../controllers/t4_controller.js'
 import { db, laravelBase, ziggy } from '../t4/env.js'
 import { tableFor } from '../t4/route_groups.js'
 import { resolveLaravelAuth } from '../t4/session.js'
-import { csrfOk, refreshCookies, touchAndAge } from '../t4/session_write.js'
+import {
+  createSession,
+  csrfOk,
+  ejectUser,
+  refreshCookies,
+  seenFlash, touchAndAge,
+} from '../t4/session_write.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { logActivity, stampLive } from './activity.js'
+import { sealHeaders } from './headers.js'
 import { featureMap, flagsOf, loadShop, type Shop } from './business.js'
 import { C } from './constants.js'
 import { checkPassword } from './password.js'
 import * as P from './permissions.js'
 import { amendSession } from './session.js'
+import { openIssued } from './issued_password.js'
 
 export type Ctx = {
   http: HttpContext
@@ -99,28 +108,23 @@ const escapeHtml = (s: string) =>
 export function sendError(
   ctx: HttpContext,
   locale: string,
-  status: 403 | 404 | 419,
+  status: 401 | 403 | 404 | 419,
   message: string
 ) {
   if (expectsJson((n) => ctx.request.header(n))) return sendJson(ctx, status, { message })
-  const page = (C.ERROR_PAGES as Record<string, Record<string, string>>)[locale][status]
+  const page = (C.ERROR_PAGES as Record<string, Record<string, string>>)[locale][status] as string | undefined
   const text = escapeHtml(trans(locale, message || 'Forbidden'))
   return ctx.response
     .status(status)
     .header('content-type', 'text/html; charset=utf-8')
-    .send(page.replace('@@', () => text))
+    .send(page === undefined ? laravelErrorPage(status) : page.replace('@@', () => text)) // ما لا قالبَ له في الثوابت (401)
 }
 function sendJson(ctx: HttpContext, status: number, body: unknown) {
   return ctx.response.status(status).header('content-type', 'application/json').send(phpJson(body))
 }
-/** وسيطُ Inertia: ‎302‎ بعد PUT/PATCH/DELETE تصير ‎303‎ كي لا يُعاد الفعل على الصفحة التالية */
+/** ‎302‎، ويجعلها وسيطُ Inertia ‎303‎ بعد PUT/PATCH/DELETE كي لا يُعاد الفعل على الصفحة التالية */
 export function redirect(ctx: HttpContext, to: string) {
-  const r = ctx.request
-  const see = r.header('x-inertia') && ['PUT', 'PATCH', 'DELETE'].includes(r.method())
-  return ctx.response
-    .status(see ? 303 : 302)
-    .header('location', to)
-    .send('')
+  return ctx.response.status(302).header('location', to).send('')
 }
 
 /** Tenancy::supportViewOnly */
@@ -137,12 +141,15 @@ async function supportViewOnly(user: P.User, locale: string): Promise<string | n
   return reason === null ? null : trans(locale, text[reason])
 }
 
+/** وضعُ T4B القديم (‎T4_SESSION_OWNER=shared‎، لاختباراته وحدها): Node ينشئ جلسة «تذكّرني» ويُخرج الموقوف بنفسه */
+const SHARED = process.env.T4_SESSION_OWNER === 'shared'
+
 export type Handler = (c: Ctx, request: LaravelRequest) => Promise<Reply>
-/** يشغّل المعالج خلف السلسلة. ‎`gate: 'auth'`‎ لما هو خلف auth وحدها (الملف الشخصيّ) */
+/** يشغّل المعالج خلف السلسلة. ‎`gate: 'hard'`‎ لما هو خلف ‎`auth, tenant:hard`‎ (الملف الشخصيّ)، و‎`'auth'`‎ لما هو خلف auth وحدها */
 export async function merchant(
   ctx: HttpContext,
   handler: Handler,
-  gate: 'panel' | 'auth' = 'panel'
+  gate: 'panel' | 'hard' | 'auth' = 'panel'
 ): Promise<unknown> {
   const entered: { c?: Ctx } = {}
   try {
@@ -155,17 +162,21 @@ export async function merchant(
 async function chain(
   ctx: HttpContext,
   handler: Handler,
-  gate: 'panel' | 'auth',
+  gate: 'panel' | 'hard' | 'auth',
   entered: { c?: Ctx }
 ): Promise<unknown> {
   const route = ctx.route!.name!
   const write = !['GET', 'HEAD'].includes(ctx.request.method())
   const wantsJson = expectsJson((n) => ctx.request.header(n))
   const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
-  const { session, sid, via } = auth
+  if (DIAGNOSTICS) ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
+  let { session, sid } = auth
   let row = auth.user
+  let trusted = false
+  sealHeaders(ctx, () => trusted && row !== null)
   // ValidateCsrfToken في مجموعة web قبل auth، وقبل SetLocale فلغتُه العربيّة
   if (write && !csrfOk(ctx, session)) return sendError(ctx, 'ar', 419, 'CSRF token mismatch.')
+  trusted = true
   const resume = () =>
     write || session._resumed
       ? ctx.response.status(409).send('C4: session state mismatch')
@@ -173,15 +184,23 @@ async function chain(
           .redirect()
           .clearQs()
           .toPath(`${laravelBase}/session/resume?to=${encodeURIComponent(ctx.request.url(true))}`)
-  if (row && via === 'remember') return resume()
-  if (sid) {
-    const f = session._flash ?? {}
+  /** المنعُ الصلب: الجلسةُ تنتهي — بيد مالكها */
+  const eject = async (why: string) => {
+    if (DIAGNOSTICS) ctx.response.header('X-T4-Block', why)
+    if (!SHARED) return resume()
+    await ejectUser(sid, row!)
+    return redirect(ctx, routeUrl('login'))
+  }
+  if (row && auth.via === 'remember') {
+    if (!SHARED) return resume()
+    ;({ sid, session } = await createSession(ctx, row))
+  } else if (sid) {
     const visit = ctx.request.method() === 'GET' && !ctx.request.ajax() && row
     const url = `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`
     if (
       await touchAndAge(
         sid,
-        (f.old ?? []).length > 0 || (f.new ?? []).length > 0,
+        seenFlash(session),
         visit ? { url, route } : null
       )
     )
@@ -258,11 +277,17 @@ async function chain(
       }
     })
   }
-  if (gate === 'auth') return run()
+  // ‎`tenant:hard`‎: ما يُنهي الجلسة وحده. منتهي الاشتراك والصيانةُ لا يحجزان، وجلسةُ الدعم السليمة لا يُقيَّد طلبُها هنا
+  if (gate === 'auth') return run() // من يفحص المتجرَ بنفسه بعد ‎auth‎ (C16: ‎entering‎)
+  if (gate === 'hard') {
+    const why = supporting ? await supportRefusal(session) : await blockReason(user)
+    return why !== null && isHard(why) ? eject(why) : run()
+  }
 
   // CheckTenantStatus
   if (supporting) {
-    if (await supportRefusal(session)) return resume()
+    const why = await supportRefusal(session)
+    if (why) return eject(why)
     if (!write) return run()
     const limit = await supportViewOnly(user, locale)
     if (limit === null) await run()
@@ -293,7 +318,8 @@ async function chain(
   }
   const reason = await blockReason(user)
   if (reason === null) return run()
-  if (isHard(reason)) return resume()
+  if (isHard(reason)) return eject(reason)
+  if (DIAGNOSTICS) ctx.response.header('X-T4-Block', reason)
   const message = t((C.TENANCY_MESSAGES as Record<string, string>)[reason])
   return wantsJson
     ? sendJson(ctx, 403, { ok: false, blocked: reason, message })
@@ -338,7 +364,6 @@ async function send(c: Ctx, request: LaravelRequest, reply: Reply): Promise<unkn
   return redirect(c.http, 'to' in reply ? reply.to : request.previous())
 }
 
-const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
 /** Symfony Request::normalizeQueryString: مفاتيحُ مرتّبة وترميزٌ واحد — منه يؤخذ ‎`url`‎ الصفحة */
 function normalisedUrl(ctx: HttpContext): string {
   const url = ctx.request.url(true)
@@ -359,6 +384,7 @@ async function render(c: Ctx, component: string, props: Record<string, any>) {
     Object.fromEntries(Object.entries(bag?.messages ?? {}).map(([k, v]) => [k, (v as string[])[0]]))
   const errorBag = ctx.request.header('x-inertia-error-bag')
   ;(ctx as any).t4 = {
+    passthrough: passthroughFor(ctx, user, component.split('/')[1]?.toLowerCase()), // لاختبار الشريط الجانبيّ وحده (t4)
     auth: {
       ...authProps(user, supporting, locale),
       impersonationLimit: supporting ? await supportViewOnly(user, locale) : null,
@@ -368,7 +394,7 @@ async function render(c: Ctx, component: string, props: Record<string, any>) {
     flash: {
       toast: session.toast ?? null,
       status: session.status ?? null,
-      password: session.issued_password ?? null,
+      password: openIssued(session.issued_password),
       uploaded: session.uploaded ?? null,
       uploaded_meta: session.uploaded_meta ?? null,
       websiteConfirmed: session.website_confirmed ?? null,

@@ -19,9 +19,13 @@
 /t5/data/vectors.json
 /t5/data/en.json
 /server/lang/
+# T11: معرّفات البذور المولَّدة
+/t11/data/ids.json
 
 # فتحة هذا المجلّد (قاعدة ومنفذان) — يكتبها setup.sh
 /.slot
 
 # نسخة بناءٍ من manifest/routes.json (scripts/prepare-manifest.mjs)
 /server/manifest/
+# C3: نسخ الطفرات المؤقّتة
+/server/app/console_m*

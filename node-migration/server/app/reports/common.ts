@@ -25,23 +25,21 @@ export function datesLabel(c: Ctx, f: Filters, from: string | null, to: string |
   return p && !p.preset && p.kind !== 'custom' ? `${p.label()} (${dates})` : dates
 }
 export const branchOptions = async (c: Ctx) =>
-  (
-    await q(
-      c,
-      sql`select id, name
+  await q(
+    c,
+    sql`select id, name
     from branches
     where business_id = ${c.bid}
     and deleted_at is null
     order by id asc`
-    )
-  ).map((b) => ({ value: String(b.id), label: b.name }))
+  ).then((found) => found.map((b) => ({ value: String(b.id), label: b.name })))
 export const categoryOptions = async (c: Ctx) =>
-  (
-    await q(
-      c,
-      sql`select id, name, name_en from categories where business_id = ${c.bid} order by name asc`
-    )
-  ).map((x) => ({ value: String(x.id), label: categoryName(c.locale, x.name, x.name_en) }))
+  await q(
+    c,
+    sql`select id, name, name_en from categories where business_id = ${c.bid} order by name asc`
+  ).then((found) =>
+    found.map((x) => ({ value: String(x.id), label: categoryName(c.locale, x.name, x.name_en) }))
+  )
 /** القيمُ المكتوبةُ فعلًا في عمود — DISTINCT بلا ترتيب كما في Laravel (انظر LARAVEL-DIFFERENCES، قسم C2) */
 export const distinct = async (
   c: Ctx,
@@ -49,14 +47,10 @@ export const distinct = async (
   col: string,
   soft = false
 ): Promise<string[]> =>
-  (
-    await q(
-      c,
-      sql`select distinct ${raw(col)}
+  await q(
+    c,
+    sql`select distinct ${raw(col)}
     from ${raw(table)}
     where business_id = ${c.bid}${raw(soft ? ' and deleted_at is null' : '')}`
-    )
-  )
-    .map((r) => r[col])
-    .filter(truthy)
+  ).then((found) => found.map((r) => r[col]).filter(truthy))
 export const same = (v: string) => ({ value: v, label: v })

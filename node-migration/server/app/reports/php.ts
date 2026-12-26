@@ -1,6 +1,7 @@
 /** C2 — سلوك PHP الذي تعتمد عليه خدمات التقارير: التاريخ بلا منطقة (ساعة مسقط)، التقريب، المقارنة، __() بمعاملاتها. */
 import { roundN } from '../t5/round.js'
 import { tr } from '../t5/lang.js'
+import { phpTrim } from '../t5/php.js'
 import { C } from './constants.js'
 
 // ── الوقت: ميلّي ثانية «ساذجة» (ساعة التطبيق كأنّها UTC). مسقط بلا توقيتٍ صيفيّ، فالحساب عليها هو حساب Carbon نفسه.
@@ -17,40 +18,40 @@ export const parse = (s: string): T => {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(s)!
   return at(+m[1], +m[2], +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0))
 }
-export const Y = (t: T) => new Date(t).getUTCFullYear()
-export const M = (t: T) => new Date(t).getUTCMonth() + 1
-export const D = (t: T) => new Date(t).getUTCDate()
-export const dow = (t: T) => new Date(t).getUTCDay()
-export const ymd = (t: T) => `${String(Y(t)).padStart(4, '0')}-${p2(M(t))}-${p2(D(t))}`
-export const ym = (t: T) => ymd(t).slice(0, 7)
-export const his = (t: T) => new Date(t).toISOString().slice(11, 19)
-export const stamp = (t: T) => `${ymd(t)} ${his(t)}`
-export const iso8601 = (t: T) => `${ymd(t)}T${his(t)}+04:00`
-export const startOfDay = (t: T): T => Math.floor(t / DAY) * DAY
-export const endOfDay = (t: T): T => startOfDay(t) + DAY - 1
-export const startOfMonth = (t: T): T => at(Y(t), M(t), 1)
-export const startOfYear = (t: T): T => at(Y(t), 1, 1)
+export const Y = (x: T) => new Date(x).getUTCFullYear()
+export const M = (x: T) => new Date(x).getUTCMonth() + 1
+export const D = (x: T) => new Date(x).getUTCDate()
+export const dow = (x: T) => new Date(x).getUTCDay()
+export const ymd = (x: T) => `${String(Y(x)).padStart(4, '0')}-${p2(M(x))}-${p2(D(x))}`
+export const ym = (x: T) => ymd(x).slice(0, 7)
+export const his = (x: T) => new Date(x).toISOString().slice(11, 19)
+export const stamp = (x: T) => `${ymd(x)} ${his(x)}`
+export const iso8601 = (x: T) => `${ymd(x)}T${his(x)}+04:00`
+export const startOfDay = (x: T): T => Math.floor(x / DAY) * DAY
+export const endOfDay = (x: T): T => startOfDay(x) + DAY - 1
+export const startOfMonth = (x: T): T => at(Y(x), M(x), 1)
+export const startOfYear = (x: T): T => at(Y(x), 1, 1)
 /** startOfWeek(SUNDAY) */
-export const startOfWeek = (t: T): T => startOfDay(t) - dow(t) * DAY
-export const addDays = (t: T, n: number): T => t + n * DAY
+export const startOfWeek = (x: T): T => startOfDay(x) - dow(x) * DAY
+export const addDays = (x: T, n: number): T => x + n * DAY
 /** addMonths بلا فيض: اليوم يُقصّ على آخر الشهر */
-export const addMonths = (t: T, n: number): T => {
-  const k = Y(t) * 12 + (M(t) - 1) + n
+export const addMonths = (x: T, n: number): T => {
+  const k = Y(x) * 12 + (M(x) - 1) + n
   const y = Math.floor(k / 12)
   const m = (k % 12) + 1
-  return at(y, m, Math.min(D(t), daysIn(y, m))) + (t - startOfDay(t))
+  return at(y, m, Math.min(D(x), daysIn(y, m))) + (x - startOfDay(x))
 }
 export const daysIn = (y: number, m: number) => new Date(at(y, m + 1, 0)).getUTCDate()
-export const endOfMonth = (t: T): T => addMonths(startOfMonth(t), 1) - 1
+export const endOfMonth = (x: T): T => addMonths(startOfMonth(x), 1) - 1
 /** عددُ الأشهر بين أوّلَي شهرين */
 export const monthsBetween = (a: T, b: T) => (Y(b) - Y(a)) * 12 + M(b) - M(a)
 
 export type Locale = 'ar' | 'en'
-export const monthName = (l: Locale, t: T) => C.CAL[l].F[M(t) - 1]
-export const fY = (l: Locale, t: T) => `${monthName(l, t)} ${Y(t)}`
-export const jFY = (l: Locale, t: T) => `${D(t)} ${monthName(l, t)} ${Y(t)}`
-export const ljF = (l: Locale, t: T) => `${C.CAL[l].l[dow(t)]} ${D(t)} ${monthName(l, t)}`
-export const dayShort = (l: Locale, t: T) => C.CAL[l].D[dow(t)]
+export const monthName = (l: Locale, x: T) => C.CAL[l].F[M(x) - 1]
+export const fY = (l: Locale, x: T) => `${monthName(l, x)} ${Y(x)}`
+export const jFY = (l: Locale, x: T) => `${D(x)} ${monthName(l, x)} ${Y(x)}`
+export const ljF = (l: Locale, x: T) => `${C.CAL[l].l[dow(x)]} ${D(x)} ${monthName(l, x)}`
+export const dayShort = (l: Locale, x: T) => C.CAL[l].D[dow(x)]
 
 // ── الأعداد
 export const round = (x: number, n = 0) => roundN(x, n)
@@ -89,7 +90,7 @@ export const truthy = (v: unknown) =>
   !(v === null || v === undefined || v === '' || v === '0' || v === 0 || v === false)
 /** filled() */
 export const filled = (s: string | null | undefined): s is string =>
-  s !== null && s !== undefined && s.replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '') !== ''
+  s !== null && s !== undefined && phpTrim(s) !== ''
 /** sortByDesc: مفتاحٌ عدديّ، ثابتٌ عند التعادل */
 export const sortDesc = <A>(rows: readonly A[], key: (r: A) => number): A[] =>
   [...rows].sort((a, b) => key(b) - key(a))

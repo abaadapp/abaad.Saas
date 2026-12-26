@@ -4,7 +4,7 @@ import { type Id, type RuleSet } from '../rule_set.js'
 
 /** Admin\ProductController@store#1 — app/Http/Controllers/Admin/ProductController.php:271
  * في المصدر: $this->categoryRule، $this->boutiqueRule، $limits، ProductCompositionController::draftRules، ProductCompositionController::draftMessages */
-export const store = (p: { bid: Id }): RuleSet => ({
+export const store = (p: { bid: Id; maxKb: number | string; maxMb: number | string }): RuleSet => ({
   rules: {
     'name': ['required', 'string', 'max:255'],
     'name_en': ['nullable', 'string', 'max:255'],
@@ -39,9 +39,9 @@ export const store = (p: { bid: Id }): RuleSet => ({
     'tracks_stock': ['nullable', 'boolean'],
     'tax': ['nullable', 'numeric', 'min:0', 'max:100'],
     'discount': ['nullable', 'numeric', 'min:0', 'max:100'],
-    'image': ['nullable', 'image', 'max:2048'],
+    'image': ['nullable', 'image', `max:${p.maxKb}`],
     'images': ['nullable', 'array'],
-    'images.*': ['image', 'max:2048'],
+    'images.*': ['image', `max:${p.maxKb}`],
     'composition': ['nullable', 'array'],
     'composition.variants': ['nullable', 'array', 'max:50'],
     'composition.variants.*.name': ['required', 'string', 'max:100'],
@@ -76,8 +76,8 @@ export const store = (p: { bid: Id }): RuleSet => ({
       'category_id.exists': 'قسم غير معروف',
       'image.image': 'الملفّ ليس صورة.',
       'images.*.image': 'الملفّ ليس صورة.',
-      'image.max': 'حجم الصورة يتجاوز 2 ميغابايت.',
-      'images.*.max': 'حجم الصورة يتجاوز 2 ميغابايت.',
+      'image.max': `حجم الصورة يتجاوز ${p.maxMb} ميغابايت.`,
+      'images.*.max': `حجم الصورة يتجاوز ${p.maxMb} ميغابايت.`,
       'composition.variants.*.name.required': 'اكتب اسم المقاس.',
       'composition.variants.*.price.required': 'اكتب سعر المقاس.',
       'composition.variants.*.price.numeric': 'سعر المقاس رقمٌ.',
@@ -97,8 +97,8 @@ export const store = (p: { bid: Id }): RuleSet => ({
       'category_id.exists': 'Unknown category',
       'image.image': 'The file is not an image.',
       'images.*.image': 'The file is not an image.',
-      'image.max': 'The image is larger than 2 MB.',
-      'images.*.max': 'The image is larger than 2 MB.',
+      'image.max': `The image is larger than ${p.maxMb} MB.`,
+      'images.*.max': `The image is larger than ${p.maxMb} MB.`,
       'composition.variants.*.name.required': 'Enter the size name.',
       'composition.variants.*.price.required': 'Enter the size price.',
       'composition.variants.*.price.numeric': 'The size price must be a number.',
@@ -121,7 +121,7 @@ export const store = (p: { bid: Id }): RuleSet => ({
 
 /** Admin\ProductController@update#1 — app/Http/Controllers/Admin/ProductController.php:491
  * في المصدر: $this->categoryRule، $this->boutiqueRule، $product->boutique_id، $product->id */
-export const update = (p: { bid: Id; id: Id }): RuleSet => ({
+export const update = (p: { bid: Id; currentBoutiqueId: Id | null; id: Id }): RuleSet => ({
   rules: {
     name: ['required', 'string', 'max:255'],
     name_en: ['nullable', 'string', 'max:255'],
@@ -135,7 +135,7 @@ export const update = (p: { bid: Id; id: Id }): RuleSet => ({
       'nullable',
       'integer',
       `exists:boutiques,id,business_id,"${p.bid}"`,
-      archivedBoutique(p.bid, null),
+      archivedBoutique(p.bid, p.currentBoutiqueId),
     ],
     sku: [
       'nullable',

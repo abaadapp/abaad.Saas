@@ -20,7 +20,7 @@ import {
   ymd,
 } from './php.js'
 import { capSql, categoryName, customerLabel, ln, one, q, roleLabel, type Ctx } from './context.js'
-import { list, NONE, raw, sql, when, type Frag, type Row } from './sql.js'
+import { type Frag, list, NONE, pluck, raw, type Row, sql, when } from './sql.js'
 import { activityScope } from './period.js'
 import {
   branchOptions,
@@ -44,35 +44,36 @@ import { summaries as seasonSummaries, statusOf } from './seasons.js'
 
 const { STR, CLASS } = C
 const countOf = async (c: Ctx, base: Frag, extra: Frag = NONE): Promise<number> =>
-  (await one(c, sql`select count(*) as aggregate${base}${extra}`)).aggregate
+  await pluck(one(c, sql`select count(*) as aggregate${base}${extra}`), 'aggregate')
 const sumOf = async (c: Ctx, col: string, base: Frag, extra: Frag = NONE): Promise<number> =>
-  fl((await one(c, sql`select sum(${raw(col)}) as aggregate${base}${extra}`)).aggregate)
+  fl(await pluck(one(c, sql`select sum(${raw(col)}) as aggregate${base}${extra}`), 'aggregate'))
 const eq = (col: string, v: string | null): Frag =>
   v !== null && truthy(v) ? sql` and ${raw(col)} = ${v}` : NONE
 const day = (v: string | null) => (v === null ? null : String(v).slice(0, 10))
 
 // ── ضريبةُ القيمة المضافة
 export async function vatEnabled(c: Ctx): Promise<boolean> {
-  const v = (
-    await one(
+  const v = await pluck(
+    one(
       c,
       sql`select value from settings where business_id = ${c.bid} and key = 'vat_enabled' limit 1`
-    )
-  )?.value
+    ),
+    'value'
+  )
   if (v !== null && v !== undefined) return String(v) === '1'
-  const created = (await one(c, sql`select created_at from businesses where id = ${c.bid} limit 1`))
-    ?.created_at
+  const created = await pluck(
+    one(c, sql`select created_at from businesses where id = ${c.bid} limit 1`),
+    'created_at'
+  )
   return created !== null && created !== undefined && created < STR.VAT_OFF_FROM
 }
 export async function vatSettings(c: Ctx): Promise<{ rate: number; number: string }> {
   if (!(await vatEnabled(c))) return { rate: 0, number: '' }
   const get = async (k: string) =>
-    (
-      await one(
-        c,
-        sql`select value from settings where business_id = ${c.bid} and key = ${k} limit 1`
-      )
-    )?.value ?? null
+    (await pluck(
+      one(c, sql`select value from settings where business_id = ${c.bid} and key = ${k} limit 1`),
+      'value'
+    )) ?? null
   return {
     rate: Number.parseFloat((await get('vat_rate')) ?? '5') || 0,
     number: (await get('vat_number')) ?? '',
@@ -261,16 +262,14 @@ export async function payments(c: Ctx, f: Filters): Promise<Report> {
 // ── الموظفون
 export async function staff(c: Ctx, f: Filters): Promise<Report> {
   const sold = new Map(
-    (
-      await q(
-        c,
-        sql`select user_id, SUM(total) as s, COUNT(*) as c
+    await q(
+      c,
+      sql`select user_id, SUM(total) as s, COUNT(*) as c
     from orders
     where business_id = ${c.bid}${SOLD}${periodOf(c, f).bound('ordered_at')}
     and user_id is not null
     group by user_id`
-      )
-    ).map((r) => [r.user_id, r])
+    ).then((found) => found.map((r) => [r.user_id, r]))
   )
   const users = await q(
     c,
@@ -364,12 +363,10 @@ export async function customerSpend(c: Ctx, p: ReturnType<typeof periodOf>) {
   const ids = all.map((r) => r.id).filter(truthy)
   const names = new Map(
     ids.length
-      ? (
-          await q(
-            c,
-            sql`select name, id from customers where business_id = ${c.bid} and id in (${list(ids)})`
-          )
-        ).map((r) => [r.id, r.name])
+      ? await q(
+          c,
+          sql`select name, id from customers where business_id = ${c.bid} and id in (${list(ids)})`
+        ).then((found) => found.map((r) => [r.id, r.name]))
       : []
   )
   return all
@@ -390,15 +387,15 @@ export async function customers(c: Ctx, f: Filters): Promise<Report> {
   const spend = await customerSpend(c, periodOf(c, f))
   const rows = spend.slice(0, limit).map((r, i) => ({ id: i + 1, ...r }))
   const total = sum(spend, (r) => r.total)
-  const orders = sum(spend, (r) => r.orders)
+  const orderCount = sum(spend, (r) => r.orders)
   return {
     ...capped(c, rows, rows.length),
     limit,
     summary: {
       total: r3(total),
       customers: spend.filter((r) => r.orders > 0).length,
-      orders,
-      average: orders > 0 ? r3(total / orders) : 0,
+      orders: orderCount,
+      average: orderCount > 0 ? r3(total / orderCount) : 0,
     },
     options: [],
   }
@@ -455,35 +452,35 @@ export async function finance(c: Ctx, f: Filters): Promise<Report> {
     sql`${NOT_CANCELLED} and type not in ('دخل', 'تحويل')`
   )
   const count = await countOf(c, base, DEL)
-  const rows = (
-    await q(
-      c,
-      sql`select *, (select status from orders where orders.id = transactions.order_id) as order_status,
+  const rows = await q(
+    c,
+    sql`select *, (select status from orders where orders.id = transactions.order_id) as order_status,
     (select cancelled_at from customer_payments cp where cp.id = transactions.customer_payment_id) as pay_cancelled,
     exists (select 1 from journal_entries rev where rev.reverses_id = transactions.journal_entry_id) as unwound${base}${DEL}
     order by occurred_at desc, id desc
     limit ${raw(capSql(c))}`
-    )
-  ).map((r) => ({
-    id: r.id,
-    reference: r.reference,
-    description: r.description,
-    method: r.method,
-    type: r.type,
-    amount: r3(fl(r.amount)),
-    at: day(r.occurred_at),
-    cancelled:
-      r.kind === STR.SUPPLIER_PAYMENT && r.journal_entry_id !== null
-        ? r.unwound
-        : (r.customer_payment_id !== null && r.pay_cancelled !== null) ||
-          (r.order_id !== null && r.order_status === STR.CANCELLED),
-  }))
+  ).then((found) =>
+    found.map((r) => ({
+      id: r.id,
+      reference: r.reference,
+      description: r.description,
+      method: r.method,
+      type: r.type,
+      amount: r3(fl(r.amount)),
+      at: day(r.occurred_at),
+      cancelled:
+        r.kind === STR.SUPPLIER_PAYMENT && r.journal_entry_id !== null
+          ? r.unwound
+          : (r.customer_payment_id !== null && r.pay_cancelled !== null) ||
+            (r.order_id !== null && r.order_status === STR.CANCELLED),
+    }))
+  )
   return {
     ...capped(c, rows, count),
     summary: { income: r3(income), outgo: r3(outgo), net: r3(income - outgo), count },
     options: {
-      methods: (await distinct(c, 'transactions', 'method', true)).map(same),
-      types: (await distinct(c, 'transactions', 'type', true)).map(same),
+      methods: await distinct(c, 'transactions', 'method', true).then((found) => found.map(same)),
+      types: await distinct(c, 'transactions', 'type', true).then((found) => found.map(same)),
     },
   }
 }
@@ -506,17 +503,20 @@ export async function expenses(c: Ctx, f: Filters): Promise<Report> {
     c,
     sql`select type, SUM(amount) as s, COUNT(*) as c${base} group by type order by s desc`
   )
-  const rows = (
-    await q(c, sql`select *${base} order by spent_at desc, id desc limit ${raw(capSql(c))}`)
-  ).map((e) => ({
-    id: e.id,
-    type: e.type,
-    description: e.description,
-    method: e.method,
-    status: e.status,
-    amount: r3(fl(e.amount)),
-    at: day(e.spent_at),
-  }))
+  const rows = await q(
+    c,
+    sql`select *${base} order by spent_at desc, id desc limit ${raw(capSql(c))}`
+  ).then((found) =>
+    found.map((e) => ({
+      id: e.id,
+      type: e.type,
+      description: e.description,
+      method: e.method,
+      status: e.status,
+      amount: r3(fl(e.amount)),
+      at: day(e.spent_at),
+    }))
+  )
   const active = Object.fromEntries(
     [
       [t(l, 'النوع'), type],
@@ -533,10 +533,10 @@ export async function expenses(c: Ctx, f: Filters): Promise<Report> {
       'هذا التقرير يعرض سجلات المصروفات، أما المصروف التشغيلي المستخدم في صافي الربح فيُقرأ من دفتر الأستاذ.'
     ),
     options: {
-      types: (await distinct(c, 'expenses', 'type', true)).map(same),
-      statuses: (await distinct(c, 'expenses', 'status', true))
-        .sort(spaceship)
-        .map((v) => ({ value: v, label: t(l, v) })),
+      types: await distinct(c, 'expenses', 'type', true).then((found) => found.map(same)),
+      statuses: await distinct(c, 'expenses', 'status', true).then((found) =>
+        found.sort(spaceship).map((v) => ({ value: v, label: t(l, v) }))
+      ),
     },
   }
 }
@@ -565,13 +565,13 @@ export async function profit(c: Ctx, f: Filters): Promise<Report> {
   const prev = p.previous()
   const was = prev ? await profitSummary(c, prev[0], prev[1], bid) : null
   const name = branch ? t(l, 'فرع :name', { name: branch.name }) : t(l, 'النشاط بالكامل')
-  const { unallocated_count, ...card } = now as any
+  const { unallocated_count: generalCount, ...card } = now as any
   return {
     summary: {
       ...card,
       unallocated: bid !== null && now.unallocated > 0 ? now.unallocated : null,
       scope_name: name,
-      unallocated_count,
+      unallocated_count: generalCount,
     },
     unallocated: bid === null ? null : { amount: now.unallocated, count: now.unallocated_count },
     scope: { kind: bid === null ? 'business' : 'branch', branch_id: bid, name },
@@ -615,16 +615,19 @@ export async function bank(c: Ctx, f: Filters): Promise<Report> {
   const count = await countOf(c, base)
   const matched = await countOf(c, scope, sql` and match_status = ${STR.MATCHED}`)
   const lines = await countOf(c, scope)
-  const rows = (
-    await q(c, sql`select *${base} order by date desc, id desc limit ${raw(capSql(c))}`)
-  ).map((r) => ({
-    id: r.id,
-    description: r.description,
-    reference: r.reference,
-    status: r.match_status,
-    amount: r3(fl(r.amount)),
-    at: day(r.date),
-  }))
+  const rows = await q(
+    c,
+    sql`select *${base} order by date desc, id desc limit ${raw(capSql(c))}`
+  ).then((found) =>
+    found.map((r) => ({
+      id: r.id,
+      description: r.description,
+      reference: r.reference,
+      status: r.match_status,
+      amount: r3(fl(r.amount)),
+      at: day(r.date),
+    }))
+  )
   return {
     ...capped(c, rows, count),
     summary: {
@@ -633,7 +636,11 @@ export async function bank(c: Ctx, f: Filters): Promise<Report> {
       unmatched: lines - matched,
       total: r3(await sumOf(c, 'amount', scope)),
     },
-    options: { statuses: (await distinct(c, 'bank_statement_lines', 'match_status')).map(same) },
+    options: {
+      statuses: await distinct(c, 'bank_statement_lines', 'match_status').then((found) =>
+        found.map(same)
+      ),
+    },
   }
 }
 
@@ -656,19 +663,22 @@ export async function orders(c: Ctx, f: Filters): Promise<Report> {
   const soldSum = await sumOf(c, 'total', sold)
   const soldCount = await countOf(c, sold)
   const cancelled = await countOf(c, base, sql` and status = ${STR.CANCELLED}`)
-  const rows = (
-    await q(c, sql`select *${base} order by ordered_at desc, id desc limit ${raw(capSql(c))}`)
-  ).map((o) => ({
-    id: o.id,
-    number: o.number,
-    customer: o.customer_name,
-    branch: o.branch,
-    status: o.status,
-    method: o.payment_method,
-    fulfillment: kinds.find((k) => k.value === o.fulfillment_type)?.label ?? null,
-    total: r3(fl(o.total)),
-    at: day(o.ordered_at),
-  }))
+  const rows = await q(
+    c,
+    sql`select *${base} order by ordered_at desc, id desc limit ${raw(capSql(c))}`
+  ).then((found) =>
+    found.map((o) => ({
+      id: o.id,
+      number: o.number,
+      customer: o.customer_name,
+      branch: o.branch,
+      status: o.status,
+      method: o.payment_method,
+      fulfillment: kinds.find((k) => k.value === o.fulfillment_type)?.label ?? null,
+      total: r3(fl(o.total)),
+      at: day(o.ordered_at),
+    }))
+  )
   const add = await Addons.totals(c, sold)
   return {
     ...capped(c, rows, count),
@@ -683,9 +693,9 @@ export async function orders(c: Ctx, f: Filters): Promise<Report> {
       addons: add.revenue,
     },
     options: {
-      statuses: (await distinct(c, 'orders', 'status')).map(same),
+      statuses: await distinct(c, 'orders', 'status').then((found) => found.map(same)),
       branches: await branchOptions(c),
-      methods: (await distinct(c, 'orders', 'payment_method')).map(same),
+      methods: await distinct(c, 'orders', 'payment_method').then((found) => found.map(same)),
       fulfillments: kinds,
     },
   }
@@ -727,8 +737,8 @@ async function productRows(c: Ctx, category: string | null, order: Frag = NONE):
   const ids = [...new Set(ps.map((p) => p.category_id).filter((x) => x !== null))]
   const cats = new Map(
     ids.length
-      ? (await q(c, sql`select * from categories where categories.id in (${list(ids)})`)).map(
-          (x) => [x.id, x]
+      ? await q(c, sql`select * from categories where categories.id in (${list(ids)})`).then(
+          (found) => found.map((x) => [x.id, x])
         )
       : []
   )
@@ -745,10 +755,9 @@ async function productRows(c: Ctx, category: string | null, order: Frag = NONE):
 export async function products(c: Ctx, f: Filters): Promise<Report> {
   const ps = await productRows(c, pick(f, 'category_id'))
   const sold = new Map(
-    (
-      await q(
-        c,
-        sql`select order_items.product_id as pid, SUM(order_items.quantity) as q, SUM(order_items.total) as s
+    await q(
+      c,
+      sql`select order_items.product_id as pid, SUM(order_items.quantity) as q, SUM(order_items.total) as s
     from order_items
     inner join orders on orders.id = order_items.order_id
     where orders.business_id = ${c.bid}
@@ -756,8 +765,7 @@ export async function products(c: Ctx, f: Filters): Promise<Report> {
     and orders.status != ${STR.CANCELLED}${periodOf(c, f).bound('orders.ordered_at')}
     and order_items.product_id is not null
     group by order_items.product_id`
-      )
-    ).map((r) => [r.pid, r])
+    ).then((found) => found.map((r) => [r.pid, r]))
   )
   const rows = sortDesc(
     ps.map((p) => {
@@ -791,24 +799,25 @@ export async function products(c: Ctx, f: Filters): Promise<Report> {
 }
 export async function inventory(c: Ctx, f: Filters): Promise<Report> {
   const only = pick(f, 'below')
-  const rows = (await productRows(c, pick(f, 'category_id'), raw(' order by name asc'))).map(
-    (p) => {
-      const tracked = p.tracks_stock ?? true
-      const quantity = int(p.quantity)
-      const alert = int(p.alert_qty)
-      return {
-        id: p.id,
-        name: ln(c.locale, p.name, p.name_en),
-        sku: p.sku,
-        category: catOf(c, p),
-        quantity,
-        alert,
-        cost: r3(fl(p.cost)),
-        value: tracked && !truthy(p.boutique_id) ? r3(fl(p.cost) * quantity) : 0,
-        below: tracked && quantity < alert,
-        tracked,
-      }
-    }
+  const rows = await productRows(c, pick(f, 'category_id'), raw(' order by name asc')).then(
+    (found) =>
+      found.map((p) => {
+        const tracked = p.tracks_stock ?? true
+        const quantity = int(p.quantity)
+        const alert = int(p.alert_qty)
+        return {
+          id: p.id,
+          name: ln(c.locale, p.name, p.name_en),
+          sku: p.sku,
+          category: catOf(c, p),
+          quantity,
+          alert,
+          cost: r3(fl(p.cost)),
+          value: tracked && !truthy(p.boutique_id) ? r3(fl(p.cost) * quantity) : 0,
+          below: tracked && quantity < alert,
+          tracked,
+        }
+      })
   )
   const low = rows.filter((r) => r.below)
   const shown = only === '1' ? low : rows
@@ -837,17 +846,20 @@ export async function purchases(c: Ctx, f: Filters): Promise<Report> {
     where business_id = ${c.bid}${periodOf(c, f).bound('ordered_at')}${eq('status', pick(f, 'status'))}${eq('supplier_id', pick(f, 'supplier_id'))}`
   const count = await countOf(c, base)
   const total = await sumOf(c, 'total', base)
-  const rows = (
-    await q(c, sql`select *${base} order by ordered_at desc, id desc limit ${raw(capSql(c))}`)
-  ).map((p) => ({
-    id: p.id,
-    number: p.number,
-    supplier: p.supplier_name,
-    status: p.status,
-    total: r3(fl(p.total)),
-    at: day(p.ordered_at),
-    received: day(p.received_at),
-  }))
+  const rows = await q(
+    c,
+    sql`select *${base} order by ordered_at desc, id desc limit ${raw(capSql(c))}`
+  ).then((found) =>
+    found.map((p) => ({
+      id: p.id,
+      number: p.number,
+      supplier: p.supplier_name,
+      status: p.status,
+      total: r3(fl(p.total)),
+      at: day(p.ordered_at),
+      received: day(p.received_at),
+    }))
+  )
   return {
     ...capped(c, rows, count),
     summary: {
@@ -857,41 +869,38 @@ export async function purchases(c: Ctx, f: Filters): Promise<Report> {
       pending: await countOf(c, base, raw(' and received_at is null')),
     },
     options: {
-      statuses: (await distinct(c, 'purchase_orders', 'status')).map(same),
-      suppliers: (
-        await q(
-          c,
-          sql`select id, name from suppliers where business_id = ${c.bid} order by name asc`
-        )
-      ).map((x) => ({ value: String(x.id), label: x.name })),
+      statuses: await distinct(c, 'purchase_orders', 'status').then((found) => found.map(same)),
+      suppliers: await q(
+        c,
+        sql`select id, name from suppliers where business_id = ${c.bid} order by name asc`
+      ).then((found) => found.map((x) => ({ value: String(x.id), label: x.name }))),
     },
   }
 }
 export async function suppliers(c: Ctx, f: Filters): Promise<Report> {
   const by = new Map(
-    (
-      await q(
-        c,
-        sql`select supplier_id, COUNT(*) as c, SUM(total) as s
+    await q(
+      c,
+      sql`select supplier_id, COUNT(*) as c, SUM(total) as s
     from purchase_orders
     where business_id = ${c.bid}${periodOf(c, f, 'all').bound('ordered_at')}
     group by supplier_id`
-      )
-    ).map((r) => [r.supplier_id, r])
+    ).then((found) => found.map((r) => [r.supplier_id, r]))
   )
   const rows = sortDesc(
-    (await q(c, sql`select * from suppliers where business_id = ${c.bid} order by name asc`)).map(
-      (x) => {
-        const h = by.get(x.id)
-        return {
-          id: x.id,
-          name: x.name,
-          phone: x.phone,
-          contact: x.contact_person,
-          orders: h?.c ?? 0,
-          total: r3(fl(h?.s)),
-        }
-      }
+    await q(c, sql`select * from suppliers where business_id = ${c.bid} order by name asc`).then(
+      (found) =>
+        found.map((x) => {
+          const h = by.get(x.id)
+          return {
+            id: x.id,
+            name: x.name,
+            phone: x.phone,
+            contact: x.contact_person,
+            orders: h?.c ?? 0,
+            total: r3(fl(h?.s)),
+          }
+        })
     ),
     (r) => r.total
   )
@@ -927,35 +936,39 @@ export async function activity(c: Ctx, f: Filters): Promise<Report> {
     c,
     sql`select action, COUNT(*) as c${base} group by action order by c desc`
   )
-  const rows = (
-    await q(c, sql`select *${base} order by created_at desc, id desc limit ${raw(capSql(c))}`)
-  ).map((a) => ({
-    id: a.id,
-    user: a.user_name,
-    action: a.action,
-    description: activityText(c, a.subject_type, a.description),
-    at: a.created_at === null ? null : String(a.created_at).slice(0, 16),
-  }))
+  const rows = await q(
+    c,
+    sql`select *${base} order by created_at desc, id desc limit ${raw(capSql(c))}`
+  ).then((found) =>
+    found.map((a) => ({
+      id: a.id,
+      user: a.user_name,
+      action: a.action,
+      description: activityText(c, a.subject_type, a.description),
+      at: a.created_at === null ? null : String(a.created_at).slice(0, 16),
+    }))
+  )
   return {
     ...capped(c, rows, count),
     summary: {
       count,
-      users: (await one(c, sql`select count(distinct user_id) as aggregate${base}`)).aggregate,
+      users: await pluck(
+        one(c, sql`select count(distinct user_id) as aggregate${base}`),
+        'aggregate'
+      ),
       topAction: byAction[0]?.action ?? null,
       topCount: byAction[0]?.c ?? 0,
     },
     byAction: byAction.map((r) => ({ label: r.action, value: r.c })),
     options: {
-      users: (
-        await q(
-          c,
-          sql`select id, name
+      users: await q(
+        c,
+        sql`select id, name
       from users
       where business_id = ${c.bid}
       and users.deleted_at is null
       order by name asc`
-        )
-      ).map((u) => ({ value: String(u.id), label: u.name })),
+      ).then((found) => found.map((u) => ({ value: String(u.id), label: u.name }))),
       actions: byAction
         .map((r) => r.action)
         .filter(truthy)
@@ -973,51 +986,53 @@ export async function stocktake(c: Ctx, f: Filters): Promise<Report> {
     and reason in (${list(reasons)})${periodOf(c, f).bound('adjusted_at')}${eq('branch_id', pick(f, 'branch_id'))}${eq('reason', pick(f, 'reason'))}`
   const count = await countOf(c, base)
   const shortage = fl(
-    (
-      await one(
+    await pluck(
+      one(
         c,
         sql`select COALESCE(SUM(-quantity_delta * cost_at_time), 0) as v${base} and quantity_delta < 0`
-      )
-    ).v
+      ),
+      'v'
+    )
   )
   const surplus = fl(
-    (
-      await one(
+    await pluck(
+      one(
         c,
         sql`select COALESCE(SUM(quantity_delta * cost_at_time), 0) as v${base} and quantity_delta > 0`
-      )
-    ).v
+      ),
+      'v'
+    )
   )
   const operations = new Set(
-    (await q(c, sql`select branch_id, adjusted_at${base}`)).map(
-      (a) => `${a.branch_id ?? ''}|${a.adjusted_at ?? ''}`
+    await q(c, sql`select branch_id, adjusted_at${base}`).then((found) =>
+      found.map((a) => `${a.branch_id ?? ''}|${a.adjusted_at ?? ''}`)
     )
   ).size
-  const rows = (
-    await q(
-      c,
-      sql`select *, (select row_to_json(p) from (select name, name_en from products
+  const rows = await q(
+    c,
+    sql`select *, (select row_to_json(p) from (select name, name_en from products
     where products.id = stock_adjustments.product_id and products.deleted_at is null) p)::text as p,
     (select name from branches where branches.id = stock_adjustments.branch_id
     and branches.deleted_at is null) as branch_name${base}
     order by adjusted_at desc, id desc
     limit ${raw(capSql(c))}`
-    )
-  ).map((a) => {
-    const p = a.p === null ? null : JSON.parse(a.p)
-    return {
-      id: a.id,
-      number: a.number,
-      product: p ? ln(c.locale, p.name, p.name_en) : null,
-      branch: a.branch_name,
-      reason: a.reason,
-      delta: int(a.quantity_delta),
-      cost: r3(fl(a.cost_at_time)),
-      value: r3(Math.abs(int(a.quantity_delta)) * fl(a.cost_at_time)),
-      notes: a.notes,
-      at: a.adjusted_at === null ? null : String(a.adjusted_at).slice(0, 16),
-    }
-  })
+  ).then((found) =>
+    found.map((a) => {
+      const p = a.p === null ? null : JSON.parse(a.p)
+      return {
+        id: a.id,
+        number: a.number,
+        product: p ? ln(c.locale, p.name, p.name_en) : null,
+        branch: a.branch_name,
+        reason: a.reason,
+        delta: int(a.quantity_delta),
+        cost: r3(fl(a.cost_at_time)),
+        value: r3(Math.abs(int(a.quantity_delta)) * fl(a.cost_at_time)),
+        notes: a.notes,
+        at: a.adjusted_at === null ? null : String(a.adjusted_at).slice(0, 16),
+      }
+    })
+  )
   return {
     ...capped(c, rows, count),
     summary: {
@@ -1042,33 +1057,33 @@ export async function seasons(c: Ctx, f: Filters): Promise<Report> {
   const status = pick(f, 'status')
   const sums = await seasonSummaries(c)
   const l = c.locale
-  const rows = (
-    await q(
-      c,
-      sql`select * from seasons where business_id = ${c.bid} order by starts_at desc, id desc`
-    )
+  const rows = await q(
+    c,
+    sql`select * from seasons where business_id = ${c.bid} order by starts_at desc, id desc`
+  ).then((found) =>
+    found
+      .map((x) => {
+        const st = statusOf(c, x)
+        return {
+          id: x.id,
+          name: ln(l, x.name, x.name_en),
+          starts_at: x.starts_at,
+          ends_at: x.ends_at,
+          dates: `${x.starts_at} — ${x.ends_at}`,
+          status: st,
+          statusLabel: t(l, SEASON_LABEL[st]),
+          ...(sums.get(x.id) ?? {
+            sales: 0,
+            cogs: 0,
+            gross_profit: 0,
+            margin: 0,
+            orders: 0,
+            units: 0,
+          }),
+        }
+      })
+      .filter((r) => status === null || r.status === status)
   )
-    .map((x) => {
-      const st = statusOf(c, x)
-      return {
-        id: x.id,
-        name: ln(l, x.name, x.name_en),
-        starts_at: x.starts_at,
-        ends_at: x.ends_at,
-        dates: `${x.starts_at} — ${x.ends_at}`,
-        status: st,
-        statusLabel: t(l, SEASON_LABEL[st]),
-        ...(sums.get(x.id) ?? {
-          sales: 0,
-          cogs: 0,
-          gross_profit: 0,
-          margin: 0,
-          orders: 0,
-          units: 0,
-        }),
-      }
-    })
-    .filter((r) => status === null || r.status === status)
   return {
     ...capped(c, take(c, rows), rows.length),
     summary: {
@@ -1088,32 +1103,31 @@ export async function seasons(c: Ctx, f: Filters): Promise<Report> {
 }
 export async function marketing(c: Ctx, f: Filters): Promise<Report> {
   const used = new Map(
-    (
-      await q(
-        c,
-        sql`select coupon_code, COUNT(*) as c, SUM(coupon_discount) as d, SUM(total) as t
+    await q(
+      c,
+      sql`select coupon_code, COUNT(*) as c, SUM(coupon_discount) as d, SUM(total) as t
     from orders
     where business_id = ${c.bid}${SOLD}
     and coupon_code is not null${periodOf(c, f).bound('ordered_at')}
     group by coupon_code`
-      )
-    ).map((r) => [r.coupon_code, r])
+    ).then((found) => found.map((r) => [r.coupon_code, r]))
   )
   const rows = sortDesc(
-    (await q(c, sql`select * from coupons where business_id = ${c.bid} order by code asc`)).map(
-      (x) => {
-        const h = used.get(x.code)
-        return {
-          id: x.id,
-          code: x.code,
-          type: x.type,
-          value: r3(fl(x.value)),
-          active: Boolean(x.active),
-          uses: h?.c ?? 0,
-          discount: r3(fl(h?.d)),
-          revenue: r3(fl(h?.t)),
-        }
-      }
+    await q(c, sql`select * from coupons where business_id = ${c.bid} order by code asc`).then(
+      (found) =>
+        found.map((x) => {
+          const h = used.get(x.code)
+          return {
+            id: x.id,
+            code: x.code,
+            type: x.type,
+            value: r3(fl(x.value)),
+            active: Boolean(x.active),
+            uses: h?.c ?? 0,
+            discount: r3(fl(h?.d)),
+            revenue: r3(fl(h?.t)),
+          }
+        })
     ),
     (r) => r.uses
   )

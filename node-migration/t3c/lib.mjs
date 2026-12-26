@@ -31,7 +31,7 @@ export async function page(base, jar, method, path, body, opts = {}) {
   const headers = { Cookie: jar.ck(), Referer: L + (opts.referer ?? '/admin/finance/receivables'), 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html, application/xhtml+xml', 'X-Inertia': 'true', 'Content-Type': 'application/json' }
   if (!opts.noCsrf && jar.c['XSRF-TOKEN']) headers['X-XSRF-TOKEN'] = decodeURIComponent(jar.c['XSRF-TOKEN'])
   if (process.env.T3C_TRACE) console.error('→', method, base.slice(-4), path)
-  const r = await fetch(base + path, { method, redirect: 'manual', signal: AbortSignal.timeout(60000), headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  const r = await fetch(base + path, { method, redirect: 'manual', signal: AbortSignal.timeout(60000), headers, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) })
   jar.ab(r)
   const text = await r.text(); let json = null; try { json = JSON.parse(text) } catch {}
   return { status: r.status, location: r.headers.get('location'), text, json, generic: r.headers.get('x-t3-generic') === '1', flash: await flashOf(jar) }
@@ -132,10 +132,13 @@ import { execFileSync } from 'node:child_process'
 export const reportNow = () => execFileSync('php', [resolve(POC, 't3c/report.php')], { maxBuffer: 64 * 1024 * 1024, env: process.env }).toString()
 export async function both(group, name, run, { keep = 'node', expect, notPorted = false, raw = [] } = {}) {
   const b0 = await snapshot()
+  // Node يبدأ من المتسلسلات نفسها التي بدأ منها Laravel، فتُقارَن المعرّفاتُ الجديدة حرفيًّا (أثبتها C8: c8/t3d-sequences.patch)
+  const seqs = await q("select sequencename n, last_value v, start_value s from pg_sequences where schemaname = 'public'")
   const lr = await run(L); const lch = await changes(b0)
   const lrep = Object.keys(lch).length ? reportNow() : null
   const lraw = await Promise.all(raw.map(([t, c]) => rawText(lch, t, c)))
   await undo(lch, b0)
+  for (const x of seqs) await q(`select setval('public."${x.n}"', ${x.v ?? x.s}, ${x.v != null})`)
   const clean = await changes(b0)
   check(group, name + ' — undo restores the database exactly', Object.keys(clean).length === 0, clean)
   const nr = await run(N); const nch = await changes(b0); const nrep = Object.keys(nch).length ? reportNow() : null

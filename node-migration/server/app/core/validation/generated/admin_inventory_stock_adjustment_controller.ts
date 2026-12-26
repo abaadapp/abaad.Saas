@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** Admin\Inventory\StockAdjustmentController@store#1 — app/Http/Controllers/Admin/Inventory/StockAdjustmentController.php:151
+/** Admin\Inventory\StockAdjustmentController@store#1 — app/Http/Controllers/Admin/Inventory/StockAdjustmentController.php:152
  * في المصدر: Demo::currentBranchId، $bid */
 export const store = (p: { bid: Id }): RuleSet => ({
   rules: {

@@ -13,6 +13,7 @@ use App\Support\Activity;
 use App\Support\Billing;
 use App\Support\CrmWhatsApp;
 use App\Support\MetaWhatsAppClient;
+use App\Support\Refusal;
 use App\Support\WhatsAppMedia;
 use App\Support\WhatsAppPhone;
 use Illuminate\Support\Facades\DB;
@@ -201,7 +202,7 @@ final class InvoiceSends
         try {
             $file = self::file($business, $invoice, $row->kind);
         } catch (\Throwable $e) {
-            self::mark($row, 'failed', $e->getMessage());
+            self::mark($row, 'failed', Refusal::message($e));
 
             return ['ok' => false, 'retryable' => false];
         }

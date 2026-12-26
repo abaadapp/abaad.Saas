@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** SuperAdmin\BusinessController@validateSubscription#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:206 */
+/** SuperAdmin\BusinessController@validateSubscription#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:207 */
 export const validateSubscription = (): RuleSet => ({
   rules: {
     'subscription_mode': ['required', 'in:"trial","paid","grant"'],
@@ -47,14 +47,14 @@ export const validateSubscription = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\BusinessController@update#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:284 */
+/** SuperAdmin\BusinessController@update#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:285 */
 export const update = (): RuleSet => ({
   rules: {
     grant_reason: ['nullable', 'string', 'min:5', 'max:500'],
   },
 })
 
-/** SuperAdmin\BusinessController@syncAccount#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:635
+/** SuperAdmin\BusinessController@syncAccount#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:633
  * في المصدر: MerchantAccount::usernameRules، MerchantAccount::messages */
 export const syncAccount = (): RuleSet => ({
   rules: {
@@ -78,7 +78,7 @@ export const syncAccount = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\BusinessController@validateAccount#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:688
+/** SuperAdmin\BusinessController@validateAccount#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:686
  * في المصدر: MerchantAccount::usernameRules، MerchantAccount::messages */
 export const validateAccount = (): RuleSet => ({
   rules: {
@@ -102,7 +102,7 @@ export const validateAccount = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\BusinessController@validateData#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:732
+/** SuperAdmin\BusinessController@validateData#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:730
  * في المصدر: $business->plan */
 export const validateData = (): RuleSet => ({
   rules: {

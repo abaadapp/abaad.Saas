@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Events\OrderStatusChanged;
+use App\Http\Middleware\StartSessionKeepingLinksOut;
 use App\Listeners\SendWhatsAppOnOrderStatus;
 use App\Models\Order;
 use App\Models\User;
@@ -13,6 +14,7 @@ use App\Support\MarketingSettings;
 use App\Support\MigrationLockTimeout;
 use App\Support\PlatformConfig;
 use App\Support\ProductionGuard;
+use App\Support\Session\MergingDatabaseSessionHandler;
 use App\Support\Session\OwnerCheckedDatabaseSessionHandler;
 use App\Support\TillTicket;
 use App\Support\Website\Domain\CustomDomainProvider;
@@ -20,7 +22,10 @@ use App\Support\Website\Domain\ManualDnsProvider;
 use Carbon\Carbon;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Session\SessionManager;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -46,7 +51,10 @@ class AppServiceProvider extends ServiceProvider
             ManualDnsProvider::class,
         );
 
-        //
+        // الجلسةُ نفسُها، ولا يُكتب فيها عنوانُ صفحةٍ رمزُها في مسارها — مزوّدُ Laravel يسجّلها قبل مزوّدنا فيُستبدل هنا
+        $this->app->singleton(StartSession::class, fn ($app) => new StartSessionKeepingLinksOut(
+            $app->make(SessionManager::class), fn () => $app->make(CacheFactory::class),
+        ));
     }
 
     /**
@@ -73,13 +81,18 @@ class AppServiceProvider extends ServiceProvider
         /*
          * جلسةٌ أُلغيت لا يُعيدها طلبٌ كان جاريًا لحظةَ إلغائها (`OwnerCheckedDatabaseSessionHandler`).
          * والاسمُ يبقى `database`: منه يعرف `UserSessions` و`AccountRecoveryController` أنّ للجلسات جدولًا يُحذف منه.
+         * و`session.merge` (مطفأٌ افتراضيًّا) يضيف إليه الدمجَ بدل الاستبدال (`MergingDatabaseSessionHandler`).
          */
-        $this->callAfterResolving('session', fn ($sessions) => $sessions->extend('database', fn ($app) => new OwnerCheckedDatabaseSessionHandler(
-            $app['db']->connection($app['config']->get('session.connection')),
-            $app['config']->get('session.table'),
-            $app['config']->get('session.lifetime'),
-            $app,
-        )));
+        $this->callAfterResolving('session', fn ($sessions) => $sessions->extend('database', function ($app) {
+            $handler = $app['config']->get('session.merge') ? MergingDatabaseSessionHandler::class : OwnerCheckedDatabaseSessionHandler::class;
+
+            return new $handler(
+                $app['db']->connection($app['config']->get('session.connection')),
+                $app['config']->get('session.table'),
+                $app['config']->get('session.lifetime'),
+                $app,
+            );
+        }));
 
         /*
          * وذاكرةُ الإعدادات تموت مع الطلب — وعاملُ الطابور لا طلبَ له.

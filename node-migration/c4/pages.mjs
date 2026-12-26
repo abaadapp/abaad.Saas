@@ -10,10 +10,10 @@ const at = process.argv.indexOf('--only'), only = at > 0 ? new RegExp(process.ar
 const ACTORS = ['super', 'psales', 'admin_a', 'manager_a', 'accountant_a', 'cashier_a', 'manual_a', 'manualempty_a', 'admin_b', 'admin_c', 'admin_e', 'c4_hr', 'c4_hrpay', 'c4_hrold', 'c4_settings', 'c4_mgr', 'c4_mgrview', 'c4_inbox', 'c4_admin2', 'c4_boutique', 'c4_nobiz', 'support:admin_a', 'support:admin_c']
 const PAGES = () => {
   const people = ['admin_a', 'manager_a', 'manual_a', 'c4_hr', 'c4_hrold', 'c4_mgr', 'c4_admin2', 'c4_sales', 'c4_off', 'removed_a', 'admin_b', 'super']
-  return ['/admin/branches', '/admin/branches?b=2&a=1&c[]=x&c[]=y%20z', '/admin/employees', '/admin/employees/create', ...people.flatMap((p) => [`/admin/employees/${id[p]}`, `/admin/employees/${id[p]}/edit`]), '/admin/employees/999999', '/admin/employees/99999999999999999999',
+  return ['/admin/branches', '/admin/branches?b=2&a=1&c[]=x&c[]=y%20z', '/admin/branches?a.b=1&a b=2&10=x&9=y', '/admin/employees', '/admin/employees/create', ...people.flatMap((p) => [`/admin/employees/${id[p]}`, `/admin/employees/${id[p]}/edit`]), '/admin/employees/999999', '/admin/employees/99999999999999999999',
     '/admin/activity', '/admin/activity?q=100%25', '/admin/activity?q=%20خصم_خاص%20', '/admin/activity?q=بمبلغ', '/admin/activity?q=موظف&page=2', '/admin/activity?action=updated', '/admin/activity?action=&q=', '/admin/activity?page=99', '/admin/activity?page=-1&q=0', '/profile', ...(EXTRA ?? [])].filter((p) => only.test(p))
 }
-const EXTRA = []
+const EXTRA = ['/admin/devices', '/admin/settings/templates/sale', '/admin/settings', ...['branches', 'employees', 'devices', 'activity', 'trash', 'policies', 'backup', 'chart'].map((x) => `/admin/settings?section=${x}`)]
 // فروعُ الموظّف في Laravel بلا ORDER BY (ترتيبُ الخطّة): تُقارَن مجموعةً
 const canon = (r, who) => (who === 'super' && r.page?.props && (r.page.props.csrf = null), r.page?.props?.employee?.branches?.sort((a, b) => a - b), r)
 let n = 0; const bad = [], gp = gaps()
@@ -31,6 +31,9 @@ await world([...ACTORS, 'node:super'], async () => {
         let diffs = await pair()
         // «منذ 5 ثوانٍ» بين طلبين عبرا الثانية: يُعاد الزوجُ حين لا يختلف إلّا هذا
         for (let k = 0; k < 3 && diffs.length && diffs.every((d) => /\.(ago|time)$/.test(d.path)); k++) diffs = await pair()
+        // وجهازٌ بطيءٌ لا يجيب الاثنان في ثانيةٍ واحدة: ثانيةٌ إلى ثلاثٍ بعدُ في Node (وهو المسؤولُ ثانيًا) مرورُ الوقت نفسِه، وما سواها فرق
+        const seconds = (v) => Number(/^"?(?:منذ (\d+) (?:ثانية|ثوان)|(\d+) seconds? ago)/.exec(v ?? '')?.slice(1).find(Boolean) ?? NaN)
+        diffs = diffs.filter((d) => { const gap = seconds(d.node) - seconds(d.laravel); return !(/\.(ago|time)$/.test(d.path) && gap >= 1 && gap <= 3) })
         if (diffs.length) bad.push({ who, locale, path, xhr, diffs: diffs.slice(0, 5) })
       }
     }

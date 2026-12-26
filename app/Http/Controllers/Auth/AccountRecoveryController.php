@@ -214,7 +214,7 @@ class AccountRecoveryController extends Controller
             'authorized_at' => now(),
         ])->save();
 
-        return redirect()->route('recovery.password', ['challenge' => $challenge->token]);
+        return redirect()->route('recovery.password', ['challenge' => $data['challenge']]);
     }
 
     /** إعادة الإرسال — بمهلةٍ في الخادم لا بعدّادٍ في الشاشة */
@@ -278,7 +278,7 @@ class AccountRecoveryController extends Controller
         }
 
         return \Inertia\Inertia::render('Auth/ResetRecoveredPassword', [
-            'challenge' => $model->token,
+            'challenge' => $challenge,
             'year' => (int) now()->format('Y'),
         ]);
     }

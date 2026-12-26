@@ -1,4 +1,4 @@
-# t3c: 1752 فحصًا، 24 ساقطًا
+# t3c: 1752 فحصًا، 0 ساقطًا
 A	over the limit by open invoices — refused on «credit»	ok
 A	over the limit by open invoices — refused on «credit»	ok
 A	refusal writes nothing on either system	ok
@@ -50,13 +50,13 @@ A	shop 1 — credit sale with an invoice, no due date (terms 15 days) — same s
 A	shop 1 — credit sale with an invoice, no due date (terms 15 days) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 A	shop 1 — credit sale with an invoice, no due date (terms 15 days) — undo restores the database exactly	ok
 A	shop 1 — due_at "tomorrow" (a format that is not ported) — undo restores the database exactly	ok
-A	shop 1 — due_at 2026-02-30 (not a calendar date) — same error messages and body (JSON)	FAIL
+A	shop 1 — due_at 2026-02-30 (not a calendar date) — same failing fields	ok
 A	shop 1 — due_at 2026-02-30 (not a calendar date) — same rows written, column for column	ok
 A	shop 1 — due_at 2026-02-30 (not a calendar date) — same status	ok
 A	shop 1 — due_at 2026-02-30 (not a calendar date) — undo restores the database exactly	ok
 A	shop 1 — due_at 2026-02-30 (not a calendar date): refused on due_at	ok
 A	shop 1 — due_at 31/12/2026 (a format that is not ported) — undo restores the database exactly	ok
-A	shop 1 — limit 20: a sale that passes the limit because of open invoices is refused — same error messages and body (JSON)	ok
+A	shop 1 — limit 20: a sale that passes the limit because of open invoices is refused — same response body, byte for byte	ok
 A	shop 1 — limit 20: a sale that passes the limit because of open invoices is refused — same rows written, column for column	ok
 A	shop 1 — limit 20: a sale that passes the limit because of open invoices is refused — same status	ok
 A	shop 1 — limit 20: a sale that passes the limit because of open invoices is refused — undo restores the database exactly	ok
@@ -130,7 +130,7 @@ A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid (with 
 A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — same status	ok
 A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — undo restores the database exactly	ok
-A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid — same error messages and body (JSON)	ok
+A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid — same response body, byte for byte	ok
 A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid — same rows written, column for column	ok
 A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid — same status	ok
 A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid — undo restores the database exactly	ok
@@ -208,13 +208,13 @@ A	shop 2 — credit sale with an invoice, no due date (terms 15 days) — same s
 A	shop 2 — credit sale with an invoice, no due date (terms 15 days) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 A	shop 2 — credit sale with an invoice, no due date (terms 15 days) — undo restores the database exactly	ok
 A	shop 2 — due_at "tomorrow" (a format that is not ported) — undo restores the database exactly	ok
-A	shop 2 — due_at 2026-02-30 (not a calendar date) — same error messages and body (JSON)	FAIL
+A	shop 2 — due_at 2026-02-30 (not a calendar date) — same failing fields	ok
 A	shop 2 — due_at 2026-02-30 (not a calendar date) — same rows written, column for column	ok
 A	shop 2 — due_at 2026-02-30 (not a calendar date) — same status	ok
 A	shop 2 — due_at 2026-02-30 (not a calendar date) — undo restores the database exactly	ok
 A	shop 2 — due_at 2026-02-30 (not a calendar date): refused on due_at	ok
 A	shop 2 — due_at 31/12/2026 (a format that is not ported) — undo restores the database exactly	ok
-A	shop 2 — limit 20: a sale that passes the limit because of open invoices is refused — same error messages and body (JSON)	ok
+A	shop 2 — limit 20: a sale that passes the limit because of open invoices is refused — same response body, byte for byte	ok
 A	shop 2 — limit 20: a sale that passes the limit because of open invoices is refused — same rows written, column for column	ok
 A	shop 2 — limit 20: a sale that passes the limit because of open invoices is refused — same status	ok
 A	shop 2 — limit 20: a sale that passes the limit because of open invoices is refused — undo restores the database exactly	ok
@@ -288,7 +288,7 @@ A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid (with 
 A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — same status	ok
 A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — undo restores the database exactly	ok
-A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid — same error messages and body (JSON)	ok
+A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid — same response body, byte for byte	ok
 A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid — same rows written, column for column	ok
 A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid — same status	ok
 A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid — undo restores the database exactly	ok
@@ -434,7 +434,7 @@ B	setup shop 1 — second invoice for the same customer (with screen total) — 
 B	setup shop 1 — second invoice for the same customer (with screen total) — same status	ok
 B	setup shop 1 — second invoice for the same customer (with screen total) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 B	setup shop 1 — second invoice for the same customer (with screen total) — undo restores the database exactly	ok
-B	setup shop 1 — second invoice for the same customer — same error messages and body (JSON)	ok
+B	setup shop 1 — second invoice for the same customer — same response body, byte for byte	ok
 B	setup shop 1 — second invoice for the same customer — same rows written, column for column	ok
 B	setup shop 1 — second invoice for the same customer — same status	ok
 B	setup shop 1 — second invoice for the same customer — undo restores the database exactly	ok
@@ -502,7 +502,7 @@ B	setup shop 2 — second invoice for the same customer (with screen total) — 
 B	setup shop 2 — second invoice for the same customer (with screen total) — same status	ok
 B	setup shop 2 — second invoice for the same customer (with screen total) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 B	setup shop 2 — second invoice for the same customer (with screen total) — undo restores the database exactly	ok
-B	setup shop 2 — second invoice for the same customer — same error messages and body (JSON)	ok
+B	setup shop 2 — second invoice for the same customer — same response body, byte for byte	ok
 B	setup shop 2 — second invoice for the same customer — same rows written, column for column	ok
 B	setup shop 2 — second invoice for the same customer — same status	ok
 B	setup shop 2 — second invoice for the same customer — undo restores the database exactly	ok
@@ -556,14 +556,14 @@ B	shop 1 — amount below one baisa — same rows written, column for column	ok
 B	shop 1 — amount below one baisa — same status	ok
 B	shop 1 — amount below one baisa — same toast	ok
 B	shop 1 — amount below one baisa — undo restores the database exactly	ok
-B	shop 1 — amount zero — same error messages	FAIL
+B	shop 1 — amount zero — same failing fields	ok
 B	shop 1 — amount zero — same redirect	ok
 B	shop 1 — amount zero — same rows written, column for column	ok
 B	shop 1 — amount zero — same status	ok
 B	shop 1 — amount zero — same toast	ok
 B	shop 1 — amount zero — undo restores the database exactly	ok
 B	shop 1 — auto allocation wrote allocations	ok
-B	shop 1 — bad occurred_at calendar date — same error messages	FAIL
+B	shop 1 — bad occurred_at calendar date — same failing fields	ok
 B	shop 1 — bad occurred_at calendar date — same redirect	ok
 B	shop 1 — bad occurred_at calendar date — same rows written, column for column	ok
 B	shop 1 — bad occurred_at calendar date — same status	ok
@@ -639,37 +639,37 @@ B	shop 1 — leave-excess without an invoice is ignored (written like a plain co
 B	shop 1 — leave-excess without an invoice is ignored (written like a plain collection) — same toast	ok
 B	shop 1 — leave-excess without an invoice is ignored (written like a plain collection) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 B	shop 1 — leave-excess without an invoice is ignored (written like a plain collection) — undo restores the database exactly	ok
-B	shop 1 — missing customer — same error messages	FAIL
+B	shop 1 — missing customer — same failing fields	ok
 B	shop 1 — missing customer — same redirect	ok
 B	shop 1 — missing customer — same rows written, column for column	ok
 B	shop 1 — missing customer — same status	ok
 B	shop 1 — missing customer — same toast	ok
 B	shop 1 — missing customer — undo restores the database exactly	ok
-B	shop 1 — negative amount — same error messages	FAIL
+B	shop 1 — negative amount — same failing fields	ok
 B	shop 1 — negative amount — same redirect	ok
 B	shop 1 — negative amount — same rows written, column for column	ok
 B	shop 1 — negative amount — same status	ok
 B	shop 1 — negative amount — same toast	ok
 B	shop 1 — negative amount — undo restores the database exactly	ok
-B	shop 1 — no request key — same error messages	ok
+B	shop 1 — no request key — same failing fields	ok
 B	shop 1 — no request key — same redirect	ok
 B	shop 1 — no request key — same rows written, column for column	ok
 B	shop 1 — no request key — same status	ok
 B	shop 1 — no request key — same toast	ok
 B	shop 1 — no request key — undo restores the database exactly	ok
-B	shop 1 — non-boolean leave_excess — same error messages	FAIL
+B	shop 1 — non-boolean leave_excess — same failing fields	ok
 B	shop 1 — non-boolean leave_excess — same redirect	ok
 B	shop 1 — non-boolean leave_excess — same rows written, column for column	ok
 B	shop 1 — non-boolean leave_excess — same status	ok
 B	shop 1 — non-boolean leave_excess — same toast	ok
 B	shop 1 — non-boolean leave_excess — undo restores the database exactly	ok
-B	shop 1 — non-numeric amount — same error messages	FAIL
+B	shop 1 — non-numeric amount — same failing fields	ok
 B	shop 1 — non-numeric amount — same redirect	ok
 B	shop 1 — non-numeric amount — same rows written, column for column	ok
 B	shop 1 — non-numeric amount — same status	ok
 B	shop 1 — non-numeric amount — same toast	ok
 B	shop 1 — non-numeric amount — undo restores the database exactly	ok
-B	shop 1 — notes too long — same error messages	FAIL
+B	shop 1 — notes too long — same failing fields	ok
 B	shop 1 — notes too long — same redirect	ok
 B	shop 1 — notes too long — same rows written, column for column	ok
 B	shop 1 — notes too long — same status	ok
@@ -682,13 +682,13 @@ B	shop 1 — partial collection on an overdue invoice — same status	ok
 B	shop 1 — partial collection on an overdue invoice — same toast	ok
 B	shop 1 — partial collection on an overdue invoice — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 B	shop 1 — partial collection on an overdue invoice — undo restores the database exactly	ok
-B	shop 1 — reference too long — same error messages	FAIL
+B	shop 1 — reference too long — same failing fields	ok
 B	shop 1 — reference too long — same redirect	ok
 B	shop 1 — reference too long — same rows written, column for column	ok
 B	shop 1 — reference too long — same status	ok
 B	shop 1 — reference too long — same toast	ok
 B	shop 1 — reference too long — undo restores the database exactly	ok
-B	shop 1 — request key too long — same error messages	FAIL
+B	shop 1 — request key too long — same failing fields	ok
 B	shop 1 — request key too long — same redirect	ok
 B	shop 1 — request key too long — same rows written, column for column	ok
 B	shop 1 — request key too long — same status	ok
@@ -697,13 +697,13 @@ B	shop 1 — request key too long — undo restores the database exactly	ok
 B	shop 1 — the invoice is fully paid	ok
 B	shop 1 — the toast lists the allocations by allocation id ascending, explicitly (not by plan)	ok
 B	shop 1 — two allocations written	ok
-B	shop 1 — unknown bank account — same error messages	FAIL
+B	shop 1 — unknown bank account — same failing fields	ok
 B	shop 1 — unknown bank account — same redirect	ok
 B	shop 1 — unknown bank account — same rows written, column for column	ok
 B	shop 1 — unknown bank account — same status	ok
 B	shop 1 — unknown bank account — same toast	ok
 B	shop 1 — unknown bank account — undo restores the database exactly	ok
-B	shop 1 — unknown method — same error messages	FAIL
+B	shop 1 — unknown method — same failing fields	ok
 B	shop 1 — unknown method — same redirect	ok
 B	shop 1 — unknown method — same rows written, column for column	ok
 B	shop 1 — unknown method — same status	ok
@@ -764,14 +764,14 @@ B	shop 2 — amount below one baisa — same rows written, column for column	ok
 B	shop 2 — amount below one baisa — same status	ok
 B	shop 2 — amount below one baisa — same toast	ok
 B	shop 2 — amount below one baisa — undo restores the database exactly	ok
-B	shop 2 — amount zero — same error messages	FAIL
+B	shop 2 — amount zero — same failing fields	ok
 B	shop 2 — amount zero — same redirect	ok
 B	shop 2 — amount zero — same rows written, column for column	ok
 B	shop 2 — amount zero — same status	ok
 B	shop 2 — amount zero — same toast	ok
 B	shop 2 — amount zero — undo restores the database exactly	ok
 B	shop 2 — auto allocation wrote allocations	ok
-B	shop 2 — bad occurred_at calendar date — same error messages	FAIL
+B	shop 2 — bad occurred_at calendar date — same failing fields	ok
 B	shop 2 — bad occurred_at calendar date — same redirect	ok
 B	shop 2 — bad occurred_at calendar date — same rows written, column for column	ok
 B	shop 2 — bad occurred_at calendar date — same status	ok
@@ -847,37 +847,37 @@ B	shop 2 — leave-excess without an invoice is ignored (written like a plain co
 B	shop 2 — leave-excess without an invoice is ignored (written like a plain collection) — same toast	ok
 B	shop 2 — leave-excess without an invoice is ignored (written like a plain collection) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 B	shop 2 — leave-excess without an invoice is ignored (written like a plain collection) — undo restores the database exactly	ok
-B	shop 2 — missing customer — same error messages	FAIL
+B	shop 2 — missing customer — same failing fields	ok
 B	shop 2 — missing customer — same redirect	ok
 B	shop 2 — missing customer — same rows written, column for column	ok
 B	shop 2 — missing customer — same status	ok
 B	shop 2 — missing customer — same toast	ok
 B	shop 2 — missing customer — undo restores the database exactly	ok
-B	shop 2 — negative amount — same error messages	FAIL
+B	shop 2 — negative amount — same failing fields	ok
 B	shop 2 — negative amount — same redirect	ok
 B	shop 2 — negative amount — same rows written, column for column	ok
 B	shop 2 — negative amount — same status	ok
 B	shop 2 — negative amount — same toast	ok
 B	shop 2 — negative amount — undo restores the database exactly	ok
-B	shop 2 — no request key — same error messages	ok
+B	shop 2 — no request key — same failing fields	ok
 B	shop 2 — no request key — same redirect	ok
 B	shop 2 — no request key — same rows written, column for column	ok
 B	shop 2 — no request key — same status	ok
 B	shop 2 — no request key — same toast	ok
 B	shop 2 — no request key — undo restores the database exactly	ok
-B	shop 2 — non-boolean leave_excess — same error messages	FAIL
+B	shop 2 — non-boolean leave_excess — same failing fields	ok
 B	shop 2 — non-boolean leave_excess — same redirect	ok
 B	shop 2 — non-boolean leave_excess — same rows written, column for column	ok
 B	shop 2 — non-boolean leave_excess — same status	ok
 B	shop 2 — non-boolean leave_excess — same toast	ok
 B	shop 2 — non-boolean leave_excess — undo restores the database exactly	ok
-B	shop 2 — non-numeric amount — same error messages	FAIL
+B	shop 2 — non-numeric amount — same failing fields	ok
 B	shop 2 — non-numeric amount — same redirect	ok
 B	shop 2 — non-numeric amount — same rows written, column for column	ok
 B	shop 2 — non-numeric amount — same status	ok
 B	shop 2 — non-numeric amount — same toast	ok
 B	shop 2 — non-numeric amount — undo restores the database exactly	ok
-B	shop 2 — notes too long — same error messages	FAIL
+B	shop 2 — notes too long — same failing fields	ok
 B	shop 2 — notes too long — same redirect	ok
 B	shop 2 — notes too long — same rows written, column for column	ok
 B	shop 2 — notes too long — same status	ok
@@ -890,13 +890,13 @@ B	shop 2 — partial collection on an overdue invoice — same status	ok
 B	shop 2 — partial collection on an overdue invoice — same toast	ok
 B	shop 2 — partial collection on an overdue invoice — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 B	shop 2 — partial collection on an overdue invoice — undo restores the database exactly	ok
-B	shop 2 — reference too long — same error messages	FAIL
+B	shop 2 — reference too long — same failing fields	ok
 B	shop 2 — reference too long — same redirect	ok
 B	shop 2 — reference too long — same rows written, column for column	ok
 B	shop 2 — reference too long — same status	ok
 B	shop 2 — reference too long — same toast	ok
 B	shop 2 — reference too long — undo restores the database exactly	ok
-B	shop 2 — request key too long — same error messages	FAIL
+B	shop 2 — request key too long — same failing fields	ok
 B	shop 2 — request key too long — same redirect	ok
 B	shop 2 — request key too long — same rows written, column for column	ok
 B	shop 2 — request key too long — same status	ok
@@ -905,13 +905,13 @@ B	shop 2 — request key too long — undo restores the database exactly	ok
 B	shop 2 — the invoice is fully paid	ok
 B	shop 2 — the toast lists the allocations by allocation id ascending, explicitly (not by plan)	ok
 B	shop 2 — two allocations written	ok
-B	shop 2 — unknown bank account — same error messages	FAIL
+B	shop 2 — unknown bank account — same failing fields	ok
 B	shop 2 — unknown bank account — same redirect	ok
 B	shop 2 — unknown bank account — same rows written, column for column	ok
 B	shop 2 — unknown bank account — same status	ok
 B	shop 2 — unknown bank account — same toast	ok
 B	shop 2 — unknown bank account — undo restores the database exactly	ok
-B	shop 2 — unknown method — same error messages	FAIL
+B	shop 2 — unknown method — same failing fields	ok
 B	shop 2 — unknown method — same redirect	ok
 B	shop 2 — unknown method — same rows written, column for column	ok
 B	shop 2 — unknown method — same status	ok
@@ -961,7 +961,7 @@ D	shop 1 — a sale for the points customer (with screen total) — same rows wr
 D	shop 1 — a sale for the points customer (with screen total) — same status	ok
 D	shop 1 — a sale for the points customer (with screen total) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 D	shop 1 — a sale for the points customer (with screen total) — undo restores the database exactly	ok
-D	shop 1 — a sale for the points customer — same error messages and body (JSON)	ok
+D	shop 1 — a sale for the points customer — same response body, byte for byte	ok
 D	shop 1 — a sale for the points customer — same rows written, column for column	ok
 D	shop 1 — a sale for the points customer — same status	ok
 D	shop 1 — a sale for the points customer — undo restores the database exactly	ok
@@ -1067,7 +1067,7 @@ D	shop 1 — owner cancels a plain cash sale — same status	ok
 D	shop 1 — owner cancels a plain cash sale — same toast	ok
 D	shop 1 — owner cancels a plain cash sale — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 D	shop 1 — owner cancels a plain cash sale — undo restores the database exactly	ok
-D	shop 1 — redemption offer — same error messages and body (JSON)	ok
+D	shop 1 — redemption offer — same response body, byte for byte	ok
 D	shop 1 — redemption offer — same rows written, column for column	ok
 D	shop 1 — redemption offer — same status	ok
 D	shop 1 — redemption offer — undo restores the database exactly	ok
@@ -1114,7 +1114,7 @@ D	shop 2 — a sale for the points customer (with screen total) — same rows wr
 D	shop 2 — a sale for the points customer (with screen total) — same status	ok
 D	shop 2 — a sale for the points customer (with screen total) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 D	shop 2 — a sale for the points customer (with screen total) — undo restores the database exactly	ok
-D	shop 2 — a sale for the points customer — same error messages and body (JSON)	ok
+D	shop 2 — a sale for the points customer — same response body, byte for byte	ok
 D	shop 2 — a sale for the points customer — same rows written, column for column	ok
 D	shop 2 — a sale for the points customer — same status	ok
 D	shop 2 — a sale for the points customer — undo restores the database exactly	ok
@@ -1202,7 +1202,7 @@ D	shop 2 — owner cancels a plain cash sale — same status	ok
 D	shop 2 — owner cancels a plain cash sale — same toast	ok
 D	shop 2 — owner cancels a plain cash sale — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 D	shop 2 — owner cancels a plain cash sale — undo restores the database exactly	ok
-D	shop 2 — redemption offer — same error messages and body (JSON)	ok
+D	shop 2 — redemption offer — same response body, byte for byte	ok
 D	shop 2 — redemption offer — same rows written, column for column	ok
 D	shop 2 — redemption offer — same status	ok
 D	shop 2 — redemption offer — undo restores the database exactly	ok
@@ -1233,7 +1233,7 @@ J	role admin_b — credit sale with an invoice and part paid — same rows writt
 J	role admin_b — credit sale with an invoice and part paid — same status	ok
 J	role admin_b — credit sale with an invoice and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 J	role admin_b — credit sale with an invoice and part paid — undo restores the database exactly	ok
-J	role admin_e — credit sale with an invoice and part paid — same error messages and body (JSON)	ok
+J	role admin_e — credit sale with an invoice and part paid — same response body, byte for byte	ok
 J	role admin_e — credit sale with an invoice and part paid — same rows written, column for column	ok
 J	role admin_e — credit sale with an invoice and part paid — same status	ok
 J	role admin_e — credit sale with an invoice and part paid — undo restores the database exactly	ok

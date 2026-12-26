@@ -1,8 +1,9 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { customerPhone } from '../app_rules.js'
+import { Rule } from '../rule.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** Pos\PosController@applyCoupon#1 — app/Http/Controllers/Pos/PosController.php:307 */
+/** Pos\PosController@applyCoupon#1 — app/Http/Controllers/Pos/PosController.php:308 */
 export const applyCoupon = (): RuleSet => ({
   rules: {
     code: ['required', 'string', 'max:40'],
@@ -13,9 +14,9 @@ export const applyCoupon = (): RuleSet => ({
   },
 })
 
-/** Pos\PosController@checkout#1 — app/Http/Controllers/Pos/PosController.php:366
+/** Pos\PosController@checkout#1 — app/Http/Controllers/Pos/PosController.php:367
  * في المصدر: CustomArrangement::rules، FlowerOrder::rules، FlowerOrder::messages */
-export const checkout = (): RuleSet => ({
+export const checkout = (p: { customOccasions: string[] }): RuleSet => ({
   rules: {
     'items': ['required', 'array', 'min:1'],
     'items.*.id': ['nullable', 'integer'],
@@ -90,7 +91,19 @@ export const checkout = (): RuleSet => ({
     'occasion_type': [
       'sometimes',
       'nullable',
-      'in:"birthday","anniversary","graduation","wedding","newborn","congratulations","apology","thank_you","love","other"',
+      Rule.in([
+        'birthday',
+        'anniversary',
+        'graduation',
+        'wedding',
+        'newborn',
+        'congratulations',
+        'apology',
+        'thank_you',
+        'love',
+        'other',
+        ...p.customOccasions,
+      ]),
     ],
     'card_message': ['sometimes', 'nullable', 'string', 'max:500'],
     'sender_name': ['sometimes', 'nullable', 'string', 'max:120'],
@@ -113,7 +126,7 @@ export const checkout = (): RuleSet => ({
   },
 })
 
-/** Pos\PosController@hold#1 — app/Http/Controllers/Pos/PosController.php:1171
+/** Pos\PosController@hold#1 — app/Http/Controllers/Pos/PosController.php:1172
  * في المصدر: CustomArrangement::rules */
 export const hold = (): RuleSet => ({
   rules: {
@@ -163,7 +176,7 @@ export const hold = (): RuleSet => ({
   },
 })
 
-/** Pos\PosController@storeOccasion#1 — app/Http/Controllers/Pos/PosController.php:1438 */
+/** Pos\PosController@storeOccasion#1 — app/Http/Controllers/Pos/PosController.php:1439 */
 export const storeOccasion = (): RuleSet => ({
   rules: {
     label: ['required', 'string', 'min:2', 'max:40'],
@@ -177,7 +190,7 @@ export const storeOccasion = (): RuleSet => ({
   },
 })
 
-/** Pos\PosController@storeCustomer#1 — app/Http/Controllers/Pos/PosController.php:1458
+/** Pos\PosController@storeCustomer#1 — app/Http/Controllers/Pos/PosController.php:1459
  * في المصدر: Customers::phoneRule، Customers::languageRule */
 export const storeCustomer = (p: { bid: Id }): RuleSet => ({
   rules: {
@@ -189,7 +202,7 @@ export const storeCustomer = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Pos\PosController@outboxStatus#1 — app/Http/Controllers/Pos/PosController.php:1889 */
+/** Pos\PosController@outboxStatus#1 — app/Http/Controllers/Pos/PosController.php:1890 */
 export const outboxStatus = (): RuleSet => ({
   rules: {
     'uuids': ['required', 'array', 'max:100'],

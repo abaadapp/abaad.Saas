@@ -38,6 +38,7 @@ export async function restoreBaseline() {
   }
   const seqs = await q(`select n, v, s from ${BASE}._seq`)
   await q(seqs.map((s) => (s.v == null ? `select setval('public."${s.n}"', ${s.s}, false)` : `select setval('public."${s.n}"', ${s.v}, true)`)).join(';\n'))
+  restored = Date.now()
   return { ms: Math.round(performance.now() - t0), restored: dirty }
 }
 
@@ -53,11 +54,18 @@ export async function tableMeta() {
   for (const p of pks) if (meta[p.t]) meta[p.t].pk.push(p.c)
   return meta
 }
+// متى أُخذ كلُّ تفريغ: ما بين تفريغ الأساس وتفريغ النهاية هو مدّةُ الجانب، وبها تُقاس الأوقات (auto/gate.mjs)
+const when = new WeakMap(); let last = null, links = null, restored = null
+/** آخرُ فرقٍ حسبته deltaOf خامًا قبل أيّ تطبيع، بساعته: { delta, clock: [بداية، نهاية], meta, links } — يُحفظ مع نتيجة الجانب ليقارنه auto/gate.mjs */
+export const raw = () => last
 export async function dumpState(exclude = []) {
-  const m = await tableMeta(); const out = {}
+  const from = Date.now(), m = await tableMeta(); const out = {}
   const ts = Object.keys(m).filter((t) => !exclude.includes(t))
-  const sql = ts.map((t) => `select '${t}'::text t, coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) rows from "${t}" x`).join(' union all ')
+  // بترتيب المفتاح الأساسيّ: الترتيب الفيزيائيّ يختلف بين الجانبين لصفوفٍ متطابقة (8 من 120 بيعة)؛ والمقارنة بعده صفًّا بصفّ بكلّ أعمدته والمعرّف منها
+  const order = (t) => (m[t].pk.length ? ` order by ${m[t].pk.map((c) => `x."${c}"`).join(', ')}` : '')
+  const sql = ts.map((t) => `select '${t}'::text t, coalesce(jsonb_agg(to_jsonb(x)${order(t)}), '[]'::jsonb) rows from "${t}" x`).join(' union all ')
   for (const r of await q(sql)) out[r.t] = r.rows
+  when.set(out, [from, Date.now()])
   return out
 }
 /** دلتا حالة نهائيّة عن الأساس: {table: {inserted:[row], updated:[{key,before,after}], deleted:[row]}} (الجداول بلا تغيير تُحذف) */
@@ -72,6 +80,13 @@ export async function deltaOf(base, now) {
     for (const [k, r] of [...b].sort((x, y) => byKey({ k: x[0] }, { k: y[0] }))) if (!n.has(k)) d.deleted.push(r)
     if (d.inserted.length || d.updated.length || d.deleted.length) out[t] = d
   }
+  links ??= (await q(`select tc.table_name t, k.column_name c, u.table_name r from information_schema.table_constraints tc
+    join information_schema.key_column_usage k on k.constraint_name = tc.constraint_name and k.table_schema = tc.table_schema
+    join information_schema.constraint_column_usage u on u.constraint_name = tc.constraint_name and u.table_schema = tc.table_schema
+    where tc.constraint_type = 'FOREIGN KEY' and tc.table_schema = 'public' and u.column_name = 'id'`)).map((x) => [`${x.t}.${x.c}`, x.r])
+  // من لا يفرّغ القاعدة كلَّها (c8 يقرأ ما تبدّل وحدَه): بدايتُه انتهاءُ الاستعادة ونهايتُه الآن؛ وصفوفُ المستخدمين تُقرأ إن لم تكن في ما قرأ
+  const users = now.users ?? (await q('select id, email, name from users'))
+  last = { delta: Object.fromEntries(Object.entries(out).map(([t, d]) => [t, { inserted: [...d.inserted], updated: [...d.updated], deleted: [...d.deleted] }])), clock: [when.get(base)?.[1] ?? restored, when.get(now)?.[0] ?? Date.now()], meta: m, links, people: Object.fromEntries(users.map((r) => [String(r.email).split('@')[0], r.id])), names: Object.fromEntries(users.map((r) => [r.name, r.id])) }
   return out
 }
 

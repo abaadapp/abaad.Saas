@@ -13,7 +13,7 @@ export const check = (group, name, ok, detail) => {
 }
 
 /** الخصائص المشتركة التي لم تُنقل (مصدرها أقسام غير منقولة) — تُسقط من ردّ Laravel قبل المقارنة، وتُسرد في التقرير */
-export const UNPORTED = ['context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge', 'crmLeadsBadge', 'whatsappInboxBadge', 'liveStamp']
+export const UNPORTED = [] // الخصائصُ المشتركة التسعُ منقولةٌ (shell/shared_props) وتُقارَن
 
 const jars = new Map()
 export async function jarOf(key) { if (!jars.has(key)) jars.set(key, await loginPlain(key)); return jars.get(key) }
@@ -26,6 +26,7 @@ async function version() { if (!ver.v) { const t = await (await fetch(L + '/logi
 export async function get(base, jar, path, { xhr = false, headers = {}, absorb = false } = {}) {
   const h = { Cookie: jar.ck(), Accept: xhr ? 'text/html, application/xhtml+xml' : 'text/html', ...headers }
   if (xhr) { h['X-Inertia'] = 'true'; h['X-Requested-With'] = 'XMLHttpRequest'; h['X-Inertia-Version'] = base === L ? await version() : '1' }
+  await q("delete from cache where key like '%bell-feed:%'") // جرسٌ حسبه أحدُهما يقرؤه الآخر عشرين ثانية
   const r = await fetch(base + path, { redirect: 'manual', signal: AbortSignal.timeout(90000), headers: h })
   if (absorb) jar.ab(r)
   const text = await r.text()
@@ -79,6 +80,7 @@ export function norm(page, { side, masks = [] }) {
   // غلاف الصفحة: يُقارَن component وurl وencryptHistory وprops فقط. باقي المفاتيح (version, sharedProps, clearHistory, deferredProps, mergeProps…) فروق محوِّل Inertia نفسه لا بيانات
   const p = { component: page.component, url: page.url, encryptHistory: page.encryptHistory, props: { ...page.props } }
   if (side === 'laravel') for (const k of UNPORTED) delete p.props[k]
+  delete p.props.liveStamp // ساعةُ الطلب نفسِه: يقارنها c13/shared.mjs
   for (const m of masks) p.props = mask(p.props, m)
   p.props = canonTies(p.props)
   // الروابط المطلقة (الترقيم) تحمل مضيف الطلب نفسه: 127.0.0.1:8000 عند Laravel و:3333 عند AdonisJS — يُوحَّد
@@ -126,7 +128,7 @@ export function compare(l, n, opts = {}) {
       for (const k of keys) {
         const x = k in (a?.props ?? {}) || !(k in (a ?? {})) ? a?.props?.[k] : a[k]
         const y = k in (b?.props ?? {}) || !(k in (b ?? {})) ? b?.props?.[k] : b[k]
-        if (!same(x, y)) out.push({ key: k, laravel: JSON.stringify(x)?.slice(0, 400), node: JSON.stringify(y)?.slice(0, 400) })
+        if (!same(x, y)) { const [a, b] = [x, y].map((v) => JSON.stringify(v) ?? ''); let i = 0; while (i < a.length && a[i] === b[i]) i++; out.push({ key: k, at: i, laravel: a.slice(Math.max(0, i - 160), i + 240), node: b.slice(Math.max(0, i - 160), i + 240) }) } // موضعُ الاختلاف لا مطلعُ النصّ
       }
     }
   }

@@ -40,34 +40,29 @@ export async function summaries(c: Ctx): Promise<Map<number, SeasonSum>> {
     group by order_items.season_id, order_items.product_id`
   )
   const addon = new Map(
-    (
-      await q(
-        c,
-        sql`select order_items.season_id as season_id, order_items.product_id as product_id, SUM(COALESCE(order_item_addons.cost,
+    await q(
+      c,
+      sql`select order_items.season_id as season_id, order_items.product_id as product_id, SUM(COALESCE(order_item_addons.cost,
     0) * order_item_addons.quantity) as cost
     from order_item_addons
     inner join order_items on order_items.id = order_item_addons.order_item_id
     where order_items.id in (select order_items.id from order_items where ${cond})
     group by order_items.season_id, order_items.product_id`
-      )
-    ).map((r) => [`${r.season_id}|${r.product_id ?? ''}`, fl(r.cost)])
+    ).then((found) => found.map((r) => [`${r.season_id}|${r.product_id ?? ''}`, fl(r.cost)]))
   )
   const counts = new Map(
-    (
-      await q(
-        c,
-        sql`select order_items.season_id as season_id, COUNT(DISTINCT order_items.order_id) as n
+    await q(
+      c,
+      sql`select order_items.season_id as season_id, COUNT(DISTINCT order_items.order_id) as n
     from order_items
     where ${cond}
     group by order_items.season_id`
-      )
-    ).map((r) => [r.season_id, r.n])
+    ).then((found) => found.map((r) => [r.season_id, r.n]))
   )
   const cards = new Map(
-    (await q(c, sql`select cost, id from products where business_id = ${c.bid}`)).map((r) => [
-      r.id,
-      fl(r.cost),
-    ])
+    await q(c, sql`select cost, id from products where business_id = ${c.bid}`).then((found) =>
+      found.map((r) => [r.id, fl(r.cost)])
+    )
   )
   const out = new Map<number, { sales: number; cogs: number; units: number }>()
   for (const r of rows) {
@@ -136,7 +131,7 @@ function cycleOf(s: Row, year: number, hijri: boolean): Win | null {
   const fix = (typeof s.cycle_overrides === 'string' ? JSON.parse(s.cycle_overrides) : null)?.[
     String(year)
   ]
-  if (fix && fix.starts_at != null && fix.ends_at != null) {
+  if ((fix?.starts_at ?? null) !== null && (fix?.ends_at ?? null) !== null) {
     const from = startOfDay(parse(fix.starts_at))
     const to = startOfDay(parse(fix.ends_at))
     if (to >= from) return { from, to }

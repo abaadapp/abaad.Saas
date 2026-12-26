@@ -14,7 +14,8 @@ export type Ctx = {
   cap: number | null
 }
 export const q = (c: Ctx, f: Frag): Promise<Row[]> => run(c.db, f)
-export const one = async (c: Ctx, f: Frag): Promise<Row> => (await run(c.db, f))[0]
+export const one = async (c: Ctx, f: Frag): Promise<Row> =>
+  await run(c.db, f).then((found) => found[0])
 /** السقفُ كما يُكتب في LIMIT (PHP_INT_MAX بلا سقف) */
 export const capSql = (c: Ctx) => String(c.cap ?? '9223372036854775807')
 export const capNum = (c: Ctx) => c.cap ?? Infinity

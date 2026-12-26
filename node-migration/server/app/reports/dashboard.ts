@@ -1,7 +1,6 @@
 /** C2 — إحصاءاتُ لوحة المتجر (DashboardMetrics::snapshot): البطاقاتُ ومنحنى المبيعات ووسائلُ الدفع، بفرع الجلسة وفترة الرابط. */
 import { C } from './constants.js'
 import * as P from '../t4/permissions.js'
-import { NotPorted } from '../t3/sale.js'
 import { books } from './branches.js'
 import { one, q, type Ctx } from './context.js'
 import { bucketSql, cogsFor, netRevenue, operatingExpenses, SOLD } from './ledger.js'
@@ -10,9 +9,9 @@ import { addMonths, at, DAY, fl, fY, r3, round, stamp, startOfMonth } from './ph
 import { t, truthy, Y, ym, ymd, type T } from './php.js'
 import { Period, type Query } from './period.js'
 import { capabilities } from './reports.js'
-import { paymentLinksReady } from './sale_lists.js'
+import { awaitingLinks, awaitingRefunds, hasLiveLinks, paymentLinksReady } from './payment_links.js'
 import { paymentDistribution, salesTrend } from './sales.js'
-import { list, raw, sql, when, type Frag } from './sql.js'
+import { type Frag, list, pluck, raw, sql, when } from './sql.js'
 
 const { DASHBOARD, STR, CLASS } = C
 const EPOCH = at(1970, 1, 1)
@@ -46,8 +45,8 @@ const invoiceLines = (c: Ctx, { from, to }: Range, branch: number | null): Frag 
     () => sql` and je.branch_id = ${branch}`
   )}`
 const NET_CREDIT = raw('sum(journal_lines.credit - journal_lines.debit)')
-const invoiceSales = async (c: Ctx, range: Range, branch: number | null) =>
-  r3(fl((await one(c, sql`select ${NET_CREDIT} as v${invoiceLines(c, range, branch)}`)).v))
+export const invoiceSales = async (c: Ctx, range: Range, branch: number | null) =>
+  r3(fl(await pluck(one(c, sql`select ${NET_CREDIT} as v${invoiceLines(c, range, branch)}`), 'v')))
 
 const soldOrders = (c: Ctx, branch: number | null): Frag => sql`
   from orders
@@ -66,13 +65,11 @@ async function salesYear(c: Ctx, branch: number | null) {
   const sold = new Map(rows.map((r) => [r.bucket, r]))
   const range = { from: start, to: addMonths(thisMonth, 1) }
   const invoiced = new Map(
-    (
-      await q(
-        c,
-        sql`select ${bucketSql('je.entry_date', 'month')} as bucket, ${NET_CREDIT} as v${invoiceLines(c, range, branch)}
+    await q(
+      c,
+      sql`select ${bucketSql('je.entry_date', 'month')} as bucket, ${NET_CREDIT} as v${invoiceLines(c, range, branch)}
     group by bucket`
-      )
-    ).map((r) => [r.bucket, r3(fl(r.v))])
+    ).then((found) => found.map((r) => [r.bucket, r3(fl(r.v))]))
   )
   const months = Array.from({ length: 12 }, (_, i) => addMonths(start, i))
   const upTo = <A>(value: (key: string) => A) =>
@@ -151,7 +148,7 @@ async function receipts(c: Ctx, from: T, to: T, branch: number | null) {
   const total = r3(fl(row.total))
   const attributed =
     branch === null
-      ? fl((await one(c, sql`select sum(${share(raw('is not null'))}) as v${lines}`)).v)
+      ? fl(await pluck(one(c, sql`select sum(${share(raw('is not null'))}) as v${lines}`), 'v'))
       : total
   return {
     total,
@@ -199,25 +196,15 @@ async function customerCredit(c: Ctx): Promise<number> {
 const unattributedOwed = async (c: Ctx) =>
   r3(
     fl(
-      (
-        await one(
+      await pluck(
+        one(
           c,
           sql`select sum(${OWED}) as v${issued(c, sql` and branch_id is null and ${OWED} > 0.0005`)}`
-        )
-      ).v
+        ),
+        'v'
+      )
     )
   )
-/** روابطُ الدفع واستردادُ Paymob لم تُنقل قراءتُها: متجرٌ عنده منها شيء يبقى عند Laravel */
-async function refusePaymob(c: Ctx) {
-  const r = await one(
-    c,
-    sql`select exists (select 1 from customer_payment_links where business_id = ${c.bid} and is_live = true) as links,
-    exists (select 1 from store_payment_intents where business_id = ${c.bid} and refund_status = ${DASHBOARD.REFUND_SENT}) as refunds`
-  )
-  if (r.links || r.refunds || (await paymentLinksReady(c)))
-    throw new NotPorted('payment links and Paymob refunds on the dashboard')
-}
-
 // ── البطاقات (Demo::adminStats)
 function trend(now: number, before: number | null): Trend {
   if (before === null) return {}
@@ -284,12 +271,13 @@ const joined = (parts: (string | null)[], otherwise = '') =>
 async function customersCard(c: Ctx, p: Period, sayNew: boolean): Promise<Card> {
   const l = c.locale
   const count = async (extra: Frag) =>
-    (
-      await one(
+    (await pluck(
+      one(
         c,
         sql`select count(*) as n from customers where business_id = ${c.bid}${extra} and deleted_at is null`
-      )
-    ).n as number
+      ),
+      'n'
+    )) as number
   const card = {
     label: t(l, 'عدد العملاء'),
     value: String(await count(sql``)),
@@ -326,7 +314,22 @@ async function lowStockCard(c: Ctx, branch: number | null): Promise<Card> {
     hint: t(c.locale, 'رصيد حالي'),
   }
 }
-/** Demo::moneyCards — مقبوضاتٌ ومستحقات */
+/** Demo::refundsHint */
+function refundsHint(
+  l: Ctx['locale'],
+  r: { amount: number; cases: number; unknown: number },
+  isolated: (v: number) => string
+): string | null {
+  if (r.cases === 0) return null
+  const a = isolated(r.amount)
+  if (r.unknown === 0) return t(l, 'استرجاعٌ من Paymob ينتظر التسوية :a', { a })
+  const key =
+    r.amount > 0.0005
+      ? 'استرجاعٌ من Paymob ينتظر التسوية :a، و:n بمبلغٍ يُراجَع في Paymob'
+      : 'استرجاعٌ من Paymob ينتظر التسوية: :n بمبلغٍ يُراجَع في Paymob'
+  return t(l, key, { a, n: r.unknown })
+}
+/** Demo::moneyCards — مقبوضاتٌ ومستحقات، وروابطُ دفعٍ لمن يستعملها */
 async function moneyCards(
   c: Ctx,
   p: Period,
@@ -334,12 +337,13 @@ async function moneyCards(
   money: (v: number) => string
 ): Promise<Card[]> {
   const l = c.locale
-  await refusePaymob(c)
   const isolated = (v: number) => `\u2068${money(v).replaceAll(' ', '\u00A0')}\u2069`
   const said = (v: number, key: string) => (v > 0.0005 ? t(l, key, { a: isolated(v) }) : null)
   const previous = p.previous()
   const now = await receipts(c, p.start ?? EPOCH, p.end ?? addMonths(c.now, 1200), branch)
-  const before = previous ? (await receipts(c, previous[0], previous[1], branch)).total : null
+  const before = previous
+    ? await pluck(receipts(c, previous[0], previous[1], branch), 'total')
+    : null
   const branches = await one(
     c,
     sql`select count(*) as n from branches where business_id = ${c.bid} and branches.deleted_at is null`
@@ -364,6 +368,7 @@ async function moneyCards(
             : null,
           said(now.out, 'بعد ردّ :a'),
           free(now.unattributed),
+          refundsHint(l, await awaitingRefunds(c, branch), isolated),
         ],
         t(l, 'مالٌ وصل فعلًا')
       ),
@@ -387,7 +392,24 @@ async function moneyCards(
     },
     'receivables'
   )
-  return [received, receivables]
+  if (!(await paymentLinksReady(c)) && !(await hasLiveLinks(c))) return [received, receivables]
+  const wait = await awaitingLinks(c, branch)
+  const links = keyed(
+    {
+      label: t(l, 'روابط بانتظار الدفع'),
+      value: money(wait.amount),
+      icon: 'hourglass',
+      color: 'info',
+      hint: joined([
+        t(l, 'رصيد حالي'),
+        t(l, 'عدد الروابط :n — لا تُجمع مع المستحقات', { n: wait.count }),
+        said(wait.capped, 'لم يُعدّ :a فوق باقي فواتيرها'),
+        free(wait.unattributed),
+      ]),
+    },
+    'payment_links'
+  )
+  return [received, receivables, links]
 }
 async function cards(
   c: Ctx,

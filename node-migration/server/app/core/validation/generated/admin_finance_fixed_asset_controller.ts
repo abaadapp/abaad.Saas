@@ -1,14 +1,14 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\Finance\FixedAssetController@hideCategory#1 — app/Http/Controllers/Admin/Finance/FixedAssetController.php:89 */
+/** Admin\Finance\FixedAssetController@hideCategory#1 — app/Http/Controllers/Admin/Finance/FixedAssetController.php:90 */
 export const hideCategory = (): RuleSet => ({
   rules: {
     category: ['required', 'string', 'max:255'],
   },
 })
 
-/** Admin\Finance\FixedAssetController@store#1 — app/Http/Controllers/Admin/Finance/FixedAssetController.php:104 */
+/** Admin\Finance\FixedAssetController@store#1 — app/Http/Controllers/Admin/Finance/FixedAssetController.php:105 */
 export const store = (): RuleSet => ({
   rules: {
     name: ['required', 'string', 'max:255'],
@@ -23,7 +23,7 @@ export const store = (): RuleSet => ({
   },
 })
 
-/** Admin\Finance\FixedAssetController@dispose#1 — app/Http/Controllers/Admin/Finance/FixedAssetController.php:312 */
+/** Admin\Finance\FixedAssetController@dispose#1 — app/Http/Controllers/Admin/Finance/FixedAssetController.php:313 */
 export const dispose = (): RuleSet => ({
   rules: {
     disposed_at: ['required', 'date'],

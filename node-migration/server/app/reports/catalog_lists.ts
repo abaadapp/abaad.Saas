@@ -1,14 +1,14 @@
 /** C2 — ملفّا المنتجات والعملاء (ProductsList::export وCustomersList::export). */
 import { C } from './constants.js'
 import { phpTrim } from '../t5/php.js'
-import { NotPorted } from '../t3/sale.js'
 import { statusAt } from '../t5/round.js'
 import { fl, r3, stamp, t, truthy, ymd } from './php.js'
 import { one, q, type Ctx } from './context.js'
 import { moneyLabel, searchTerm, type Dataset } from './lists.js'
 import type { Query } from './period.js'
 import { boutiqueName, boutiqueOptions, boutiqueScope } from './sales.js'
-import { NONE, raw, sql, when, type Frag, type Row } from './sql.js'
+import { reviewIds } from './phone_review.js'
+import { list, NONE, raw, sql, when, type Frag, type Row } from './sql.js'
 
 const { STR } = C
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -95,13 +95,13 @@ export async function productsList(c: Ctx, query: Query): Promise<Dataset> {
     (select name from categories where categories.id = products.category_id) as category_name${base}
     order by ${order}`
   )
-  const owners = new Map<number, Row>(
-    boutiques.length
-      ? (await q(c, sql`select id, name, name_en from boutiques where business_id = ${c.bid}`)).map(
-          (b) => [b.id, b]
-        )
+  // العلاقةُ بالمعرّف وحده كما في Laravel (`with('boutique')`): لا تُصفّى بالمتجر
+  const ids = [...new Set(rows.map((p) => p.boutique_id).filter(truthy))]
+  const named =
+    boutiques.length && ids.length
+      ? await q(c, sql`select id, name, name_en from boutiques where id in (${list(ids)})`)
       : []
-  )
+  const owners = new Map<number, Row>(named.map((b) => [b.id, b]))
   const owner = (p: Row) => {
     const b = owners.get(p.boutique_id)
     return b ? boutiqueName(c, b) : t(l, 'المحل')
@@ -207,8 +207,7 @@ function lastPurchase(r: Row): Purchase | null {
 }
 
 export async function customersList(c: Ctx, query: Query): Promise<Dataset> {
-  // قائمةُ «هواتف تحتاج مراجعة» تتبع قواعدَ تصنيف الهاتف (CustomerPhone) — لم تُنقل
-  if (query.missing === 'phone') throw new NotPorted('CustomerPhone::reviewIds')
+  const phones = query.missing === 'phone' ? [0, ...(await reviewIds(c))] : null // 0: لا أحدَ يحتاج مراجعةً ← قائمةٌ فارغة
   const l = c.locale
   const money = await moneyLabel(c)
   const term = searchTerm(query)
@@ -219,7 +218,7 @@ export async function customersList(c: Ctx, query: Query): Promise<Dataset> {
       truthy(term),
       () =>
         sql` and (name::text ilike ${pattern} or name_en::text ilike ${pattern} or phone::text ilike ${pattern} or email::text ilike ${pattern})`
-    )}${when(query.missing === 'language', () => raw(' and language is null'))} and customers.deleted_at is null`
+    )}${when(query.missing === 'language', () => raw(' and language is null'))}${when(phones, () => sql` and customers.id in (${list(phones!)})`)} and customers.deleted_at is null`
   const order = orderBy(
     query,
     {

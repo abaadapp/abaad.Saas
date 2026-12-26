@@ -7,8 +7,8 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { loadShop } from '../settings/business.js'
 import { guard } from '../controllers/t4_controller.js'
-import { notPorted } from './kit.js'
 
+const notPorted = (ctx: HttpContext, why: string) => ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent(why)).send('T5B: not ported — ' + why)
 const jsonOut = (ctx: HttpContext, status: number, body: unknown) => (ctx.response.removeHeader('location'), ctx.response).status(status).header('content-type', 'application/json').send(JSON.stringify(body))
 function expectsJson(ctx: HttpContext): boolean {
   const accept = (ctx.request.header('accept') ?? '').split(',')[0].split(';')[0].trim().toLowerCase()

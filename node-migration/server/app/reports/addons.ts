@@ -1,7 +1,7 @@
 /** C2 — AddonSales: ما بيع من الإضافات على البنود وبنودًا مستقلّة، من لقطة البيع. `orders` قطعةُ «from orders where …». */
 import { fl, r3, t } from './php.js'
 import { capSql, ln, one, q, type Ctx } from './context.js'
-import { raw, sql, type Frag } from './sql.js'
+import { type Frag, pluck, raw, sql } from './sql.js'
 
 const lines = (
   orders: Frag
@@ -51,14 +51,15 @@ export async function rows(c: Ctx, orders: Frag) {
   })
 }
 export const count = async (c: Ctx, orders: Frag): Promise<number> =>
-  (
-    await one(
+  await pluck(
+    one(
       c,
       sql`select count(*) as n
   from (select addon_id, name from (${lines(orders)}) as x
   group by addon_id, name) as g`
-    )
-  ).n
+    ),
+    'n'
+  )
 export async function totals(c: Ctx, orders: Frag) {
   const r = await one(
     c,

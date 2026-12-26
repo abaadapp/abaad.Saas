@@ -15,7 +15,7 @@ export const upload = (): RuleSet => ({
   },
 })
 
-/** Admin\ProductImportExportController@remap#1 — app/Http/Controllers/Admin/ProductImportExportController.php:255 */
+/** Admin\ProductImportExportController@remap#1 — app/Http/Controllers/Admin/ProductImportExportController.php:257 */
 export const remap = (): RuleSet => ({
   rules: {
     mapping: ['required', 'array'],

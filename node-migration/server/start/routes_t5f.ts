@@ -14,10 +14,4 @@ registerFromManifest({
   'admin.inventory.transfers.receive': [T, 'transfersReceive'],
   'admin.inventory.transfers.resolve': [T, 'transfersResolve'],
   'admin.inventory.transfers.cancel': [T, 'transfersCancel'],
-  'admin.inventory.supply': [T, 'supplyIndex'],
-  'admin.inventory.supply.store': [T, 'supplyStore'],
-  'admin.inventory.supply.show': [T, 'supplyShow'],
-  'admin.inventory.supply.approve': [T, 'supplyApprove'],
-  'admin.inventory.supply.reject': [T, 'supplyReject'],
-  'admin.inventory.supply.cancel': [T, 'supplyCancel'],
 })

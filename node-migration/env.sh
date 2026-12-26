@@ -29,6 +29,8 @@ unset _k _want _cur
 export ABAAD_POC_DB="${ABAAD_POC_DB:-abaad_poc_t4}"
 export ABAAD_LARAVEL_PORT="${ABAAD_LARAVEL_PORT:-8000}"
 export ABAAD_NODE_PORT="${ABAAD_NODE_PORT:-3333}"
+# بديلا الشبكة (Paymob وGoogle، وMeta) لكلّ فتحةٍ منفذاهما: على منفذٍ واحدٍ رأت فتحةٌ نداءاتِ جارتها (الجولة 10: c9 وc14conv)
+export C9_STUB_PORT="${C9_STUB_PORT:-$((ABAAD_NODE_PORT + 5600))}" T11_STUB_PORT="${T11_STUB_PORT:-$((ABAAD_NODE_PORT + 6600))}"
 [ -f "$POC/secrets/pg-password.txt" ] && export PGPASSWORD="$(cat "$POC/secrets/pg-password.txt")"
 export PGHOST=127.0.0.1 PGPORT=54329 PGUSER=abaad_poc PGDATABASE="$ABAAD_POC_DB"
 # مطابقة ملفّات البيئة المبنيّة للفتحة: قاعدة Laravel ومنفذه ومنفذ AdonisJS (تُكتب مرّةً عند setup.sh، فلو تغيّر المتغيّر بعدها اختلط المساران)
@@ -49,3 +51,13 @@ unset _slot_ok
 # يُصدَّر هنا (لا في servers.sh وحده) لأنّ سكربتات الخطوات (t3/run.sh…) تُقلع Node بنفسها.
 mkdir -p "$POC/results/evidence" 2>/dev/null
 export MANIFEST_EVIDENCE_FILE="${MANIFEST_EVIDENCE_FILE-$POC/results/evidence/node-hits.jsonl}"
+# ── لا خروجَ من الاختبار ────────────────────────────────────────────────────
+# كلُّ عمليّةٍ تستورد هذا الملفّ (الخادمان، البذور، السيناريوهات) وكيلُها محلّيٌّ يرفض كلَّ مضيفٍ ويسجّل اسمَه في results/outbound.log، وrun-all.sh يُسقط الخطوةَ التي زاد سجلُّها.
+# Laravel (Guzzle) وcurl يقرآن المتغيّرات، وNode يقرؤها بـNODE_USE_ENV_PROXY. وعنوانُ المزوّد منفذٌ مغلق ما لم تضع الحزمةُ بديلَه. setup.sh وحده يؤجّله إلى ما بعد تنزيل الحزم.
+outbound_guard() {
+  export ABAAD_OUTBOUND_LOG="$POC/results/outbound.log" ABAAD_OUTBOUND_PORT=$((ABAAD_NODE_PORT + 5000)); touch "$ABAAD_OUTBOUND_LOG"
+  (nohup node "$POC/outbound.mjs" "$ABAAD_OUTBOUND_PORT" "$ABAAD_OUTBOUND_LOG" > /dev/null 2>&1 < /dev/null &)
+  export HTTPS_PROXY="http://127.0.0.1:$ABAAD_OUTBOUND_PORT"; export https_proxy="$HTTPS_PROXY" HTTP_PROXY="$HTTPS_PROXY" http_proxy="$HTTPS_PROXY" ALL_PROXY="$HTTPS_PROXY" NO_PROXY=localhost,127.0.0.1,::1 no_proxy=localhost,127.0.0.1,::1 NODE_USE_ENV_PROXY=1
+  export ABAAD_PAYMOB_BASE="${ABAAD_PAYMOB_BASE:-http://127.0.0.1:9}"   # وMeta في laravel-ref/.env (setup.sh): المتغيّرُ هنا كان يغلب ما تضبطه حزمُ C8 وC12 وC16
+}
+[ -n "${ABAAD_DOWNLOADS:-}" ] || outbound_guard

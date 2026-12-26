@@ -141,10 +141,12 @@ export async function reportWorkbook(
     }
     return book!
   }
-  const book = (await Workbook.blank(c, title(c, r)))
-    .line(business, { bold: true, size: 14 })
-    .line(`${title(c, r)} — ${stamp(c.now).slice(0, 16)}`)
-    .line(`${t(l, 'الفترة')}: ${period}`, { bold: true })
+  const book = await Workbook.blank(c, title(c, r)).then((found) =>
+    found
+      .line(business, { bold: true, size: 14 })
+      .line(`${title(c, r)} — ${stamp(c.now).slice(0, 16)}`)
+      .line(`${t(l, 'الفترة')}: ${period}`, { bold: true })
+  )
   for (const line of headLines(c, data)) book.line(line)
   book.gap()
   for (const x of cards(c, r, data.summary ?? {}, money)) book.pair(x.label, x.value)

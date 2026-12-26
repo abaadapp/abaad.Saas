@@ -2,6 +2,7 @@
 import { type LaravelRequest, ValidationException } from '../core/validation/index.js'
 import * as rules from '../core/validation/generated/admin_employee_controller.js'
 import { carbonParse, formatTime } from '../core/validation/timelib.js'
+import { toInt } from '../core/validation/php.js'
 import { roundN } from '../t5/round.js'
 import { db } from '../t4/env.js'
 import {
@@ -33,10 +34,21 @@ import {
   type Ctx,
   type Reply,
 } from './http.js'
+import { flashIssued } from './issued_password.js'
 import { hashPassword } from './password.js'
-import { refusePayrollChange } from './payroll_gate.js'
+import { syncEmployee } from './payroll_sync.js'
 import * as P from './permissions.js'
-import { idParam, insertRow, saveRow, transaction, all, first, scalar, column } from './rows.js'
+import {
+  all,
+  column,
+  first,
+  idParam,
+  insertRow,
+  rowCount,
+  saveRow,
+  scalar,
+  transaction,
+} from './rows.js'
 
 type Row = Record<string, any>
 type Tx = Parameters<Parameters<typeof transaction>[0]>[0]
@@ -465,14 +477,15 @@ const hireContext = (request: LaravelRequest) => ({
 /** ‎branches()->sync()‎ بفروع المتجر وحدها */
 async function syncBranches(c: Ctx, userId: number, asked: unknown) {
   const valid = await ownBranches(c, asked)
-  await db.query(
+  const removed = await rowCount(
     'delete from branch_user where user_id = $1 and not (branch_id = any($2::bigint[]))',
     [userId, valid]
   )
-  await db.query(
+  const added = await rowCount(
     'insert into branch_user (user_id, branch_id) select $1, b from unnest($2::bigint[]) b where not exists (select 1 from branch_user x where x.user_id = $1 and x.branch_id = b) order by b',
     [userId, valid]
   )
+  if (removed + added > 0) c.wrote = true
 }
 
 export async function store(c: Ctx, request: LaravelRequest): Promise<Reply> {
@@ -510,10 +523,10 @@ export async function store(c: Ctx, request: LaravelRequest): Promise<Reply> {
     whatsapp_inbox: inbox,
     dashboard_money: money,
   }
-  await refusePayrollChange(db, c.bid, { id: null, ...row })
   row.password = await hashPassword(issued ?? data.password)
   const id = await transaction((tx) => insertRow(tx, 'users', row))
   await syncBranches(c, id, data.branches)
+  await syncEmployee(c.bid, id, c.locale)
   await transaction(async (tx) => {
     await logActivity(tx, c, 'created', 'أضاف موظفًا: ' + data.name)
     await logInboxGrant(tx, c, id, row.name, null, inbox)
@@ -522,7 +535,7 @@ export async function store(c: Ctx, request: LaravelRequest): Promise<Reply> {
   if (issued !== null)
     return {
       to: routeUrl('admin.employees.show', { id }),
-      flash: { issued_password: issued },
+      flash: flashIssued(issued),
       toast: { msg: c.t('أُضيف الموظف — انسخ كلمة مروره قبل إغلاق النافذة'), type: 'success' },
     }
   return {
@@ -574,8 +587,7 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
       permissions_change: P.permissionsChangeSummary(c.locale, plan.before, plan.after),
       permissions_change_fingerprint: plan.fingerprint,
     })
-  if (plan.writes)
-    Object.assign(next, { permissions: plan.permissions, permissions_known: plan.known })
+  Object.assign(next, { permissions: plan.permissions, permissions_known: plan.known })
   if (has('branches') && mine && !P.isOwner(c.user)) {
     const [now, asked] = [await branchIds(e.id), await ownBranches(c, data.branches)]
     if (String(now) !== String(asked))
@@ -583,7 +595,6 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
         branches: c.t('لا تغيّر فروعك بنفسك — يغيّرها صاحب النشاط أو من يدير الموظفين.'),
       })
   }
-  await refusePayrollChange(db, c.bid, { ...(e as any), ...next })
   // كما في Laravel: الفروعُ تُكتب قبل فحص واتساب والأرقام الماليّة، فتبقى وإن رُفض الحفظ بعدها (LARAVEL-DIFFERENCES ← C4)
   if (has('branches')) await syncBranches(c, e.id, data.branches)
   const [inboxSent, inbox] = await inboxGrant(c, request, e)
@@ -593,7 +604,8 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
   if (data.password) next.password = await hashPassword(data.password)
 
   const name = next.name
-  await transaction(async (tx) => {
+  const saved = await transaction(async (tx) => {
+    if (await leavesNoOwner(tx, c, e, next)) return false
     const changed = await saveRow(tx, 'users', e, next)
     await revokeTillTickets(tx, e, changed)
     await logActivity(tx, c, 'updated', 'عدّل بيانات الموظف: ' + name, { subjectId: e.id })
@@ -601,7 +613,14 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
     await logMoneyGrant(tx, c, e.id, name, e.dashboard_money, moneySent ? money : e.dashboard_money)
     if (!mine && ((e.status === ACTIVE && (next.status ?? e.status) !== ACTIVE) || next.password))
       await endUserSessions(tx, e.id)
+    return true
   })
+  if (!saved)
+    return {
+      back: true,
+      errors: { [next.status === 'معطل' ? 'status' : 'permissions']: c.t(LAST_OWNER) },
+    }
+  await syncEmployee(c.bid, e.id, c.locale)
   return {
     to: routeUrl('admin.employees.show', { id: e.id }),
     toast: { msg: c.t('تم تحديث بيانات الموظف'), type: 'success' },
@@ -640,6 +659,24 @@ async function revokeTillTickets(tx: Tx, before: Row, changed: Row) {
     )
 }
 
+const LAST_OWNER = 'لا يبقى المتجر بلا صاحب نشاطٍ يعمل — هذا آخرهم. فعّل صاحبًا آخر أوّلًا.'
+/**
+ * ‎EmployeeController::saveKeepingAnOwner‎: أينزع هذا الحفظُ آخرَ صاحب نشاطٍ يعمل؟ يُسأل تحت قفل المتجر: صاحبان يعطّل كلٌّ منهما الآخرَ معًا
+ * ينتظر ثانيهما الأوّلَ ثمّ يرى ما كتبه.
+ */
+async function leavesNoOwner(tx: Tx, c: Ctx, e: P.User, next: Row): Promise<boolean> {
+  const works = (u: Row) => u.status === ACTIVE && P.isOwner(u as P.User)
+  if (e.role !== 'admin' || works({ ...e, ...next })) return false
+  await tx.query('select id from businesses where id = $1 for update', [c.bid])
+  const admins = await all(
+    `select id::int as id, role, status, permissions from users where business_id = $1 and role = 'admin' and deleted_at is null`,
+    [c.bid],
+    tx
+  )
+  const working = admins.filter(works)
+  return working.length === 1 && working[0].id === e.id
+}
+
 export async function toggle(c: Ctx): Promise<Reply> {
   const e = await find(c)
   refuseTouchingAbove(c, e)
@@ -654,14 +691,17 @@ export async function toggle(c: Ctx): Promise<Reply> {
     })
   const on = e.status !== ACTIVE
   const status = on ? ACTIVE : 'معطل'
-  await refusePayrollChange(db, c.bid, { ...(e as any), status })
-  await transaction(async (tx) => {
+  const saved = await transaction(async (tx) => {
+    if (await leavesNoOwner(tx, c, e, { status })) return false
     await revokeTillTickets(tx, e, await saveRow(tx, 'users', e, { status }))
     if (!on) await endUserSessions(tx, e.id)
     await logActivity(tx, c, 'status', `${on ? 'فعّل' : 'عطّل'} حساب الموظف: ${e.name}`, {
       subjectId: e.id,
     })
+    return true
   })
+  if (!saved) return back({ msg: c.t(LAST_OWNER), type: 'danger' })
+  await syncEmployee(c.bid, e.id, c.locale)
   return back({
     msg: c.t(on ? 'تم تفعيل الحساب' : 'تم تعطيل الحساب'),
     type: on ? 'success' : 'warning',
@@ -684,7 +724,7 @@ export async function resetPassword(c: Ctx): Promise<Reply> {
   })
   return back(
     { msg: c.t('وُلِّدت كلمة مرور جديدة — انسخها قبل إغلاق النافذة'), type: 'info' },
-    { issued_password: issued }
+    flashIssued(issued)
   )
 }
 
@@ -699,11 +739,14 @@ export async function inboxAccess(c: Ctx, request: LaravelRequest): Promise<Repl
   const data = await request.validateSet(rules.inboxAccess())
   const wanted = new Map(
     Object.entries(data.levels as Row).map(([id, level]) => [
-      Math.trunc(Number(id)) || 0,
+      // ما جاوز المدى الآمن لا موظّفَ له، ولا يُسأل عنه عمودُ bigint
+      Number(toInt(id)),
       level === 'none' ? null : String(level),
     ])
   )
-  const found = await staff(c, 'and u.id = any($2::bigint[])', [[...wanted.keys()]])
+  const found = await staff(c, 'and u.id = any($2::bigint[])', [
+    [...wanted.keys()].filter(Number.isSafeInteger),
+  ])
   const above = found.find((u) => !P.mayTouch(c.user, u))
   const refusal =
     found.length < wanted.size

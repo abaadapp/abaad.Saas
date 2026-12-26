@@ -10,6 +10,7 @@ use App\Http\Middleware\GuardsTenantExport;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KeepSecretsOutOfTheSession;
 use App\Http\Middleware\NormalizeNumbers;
+use App\Http\Middleware\RejectUnknownSessionId;
 use App\Http\Middleware\RequireAction;
 use App\Http\Middleware\RequiresBusiness;
 use App\Http\Middleware\SecurityHeaders;
@@ -19,6 +20,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -49,6 +51,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'export.tenant' => GuardsTenantExport::class,
         ]);
         $middleware->web(append: [
+            RejectUnknownSessionId::class,
             KeepSecretsOutOfTheSession::class,
             SecurityHeaders::class,
             SetLocale::class,
@@ -56,6 +59,8 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
+        // بعد بدء الجلسة مباشرةً وقبل `auth`: من يدخل بـ«تذكّرني» يدخل على المعرّف الجديد. لا يفعل شيئًا و`session.merge` مطفأ
+        $middleware->appendToPriorityList(StartSession::class, RejectUnknownSessionId::class);
         $middleware->redirectGuestsTo(fn () => route('login'));
 
         /*

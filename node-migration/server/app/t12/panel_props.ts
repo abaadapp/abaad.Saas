@@ -2,14 +2,16 @@
  * T12 — الخصائص المشتركة لمن لا متجر له (مدير المنصّة وموظّف مبيعاتها): نقلٌ لـHandleInertiaRequests
  * (context · posCashier · reportPages · liveStamp = null لمن بلا متجر؛ والشارات والجرس مبنيّة من الدفاتر).
  * الجرس: Demo::notificationFeed → buildNotificationFeed → buildNotifications (فرع مدير المنصّة ومبيعاتها) ثمّ Notifications::sift
- * (بلا متجر: describe فقط، لا حالات ولا كتابة). ما لا يُنقل: WhatsAppSender::bell وWhatsAppClientLinks::recent حين توجد صفوفها ⇒ 501 مسمّى.
+ * (بلا متجر: describe فقط، لا حالات ولا كتابة). وأخبارُ واتساب من t11/gen/platform_bell.ts.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { db, K, pocRoot } from '../t4/env.js'
 import { blockReason } from '../t4/tenancy.js'
 import { tr } from '../t5/lang.js'
+import { platformWhatsAppNews } from '../t11/gen/platform_bell.js'
 import { C12 } from './shared.js'
+import { platformFeed } from '../shell/platform_feed.js'
 import { diffForHumans } from './human.js'
 
 const LIMIT = 10 // BELL_COUNT_CEILING + 1
@@ -32,6 +34,7 @@ const trp = (locale: string, key: string, params: Record<string, string | number
 const MAP: [string, string, string][] = [
   ['support-reply-', 'info', 'auto'], ['support-', 'info', 'auto'], ['sub-', 'info', 'manual'], ['crm-inquiry-', 'info', 'manual'],
   ['self-signup-business-', 'info', 'manual'], ['backup-stale-', 'task', 'auto'], ['backup-docs-', 'task', 'auto'],
+  ['wa-client-link-', 'info', 'manual'], ['wa-sender-on-', 'info', 'manual'], ['wa-sender-wait-', 'task', 'auto'], ['wa-sender-down-', 'task', 'auto'],
 ]
 const kindOf = (key: string): { kind: string; resolve: string } => {
   let best: [string, string, string] | null = null
@@ -152,10 +155,6 @@ export async function bellFeed(ctx: any, user: any, locale: string): Promise<Rec
   if (user.role === 'platform_sales') {
     await inquiries()
   } else if (user.role === 'super_admin') {
-    // WhatsAppSender::bell / WhatsAppClientLinks::recent: حالتها (مشاكل الأرقام، اعتماد المرسِل) غير منقولة — تُرفض حين توجد صفوفها
-    const wa = (await db.query(`select (select count(*) from whatsapp_connections) c, (select count(*) from whatsapp_sender_adoptions) a, (select count(*) from whatsapp_client_links) l`)).rows[0]
-    if (Number(wa.c) + Number(wa.a) + Number(wa.l) > 0) throw new NotPortedData('whatsapp sender bell / client links (WhatsAppSender::bell, WhatsAppClientLinks::recent)')
-
     const waiting = (await db.query(
       `select c.id, b.name as bname, to_char(c.last_message_at, ${FMT}) as lm, extract(epoch from (c.last_message_at at time zone '${TZ}'))::bigint as ts
          from support_conversations c left join businesses b on b.id = c.business_id
@@ -218,6 +217,9 @@ export async function bellFeed(ctx: any, user: any, locale: string): Promise<Rec
 
     await inquiries()
 
+    // أرقامُ واتساب المتاجر وروابطُ ربطها — من أصناف C16 المولَّدة
+    for (const { key, ...item } of await platformWhatsAppNews(LIMIT, locale, origin)) add(key, item)
+
     const subs = (await db.query(
       `select s.id, b.name as bname, to_char(s.ends_at, 'YYYY-MM-DD') as ends_fmt from subscriptions s left join businesses b on b.id = s.business_id
         where s.ends_at is not null and s.ends_at >= (${nowSql})::date and s.ends_at <= (${nowSql})::date + 30 order by s.ends_at limit ${LIMIT}`)).rows
@@ -237,6 +239,6 @@ export async function platformShared(ctx: any, user: any, locale: string): Promi
     supportBadge: user.role === 'platform_sales' ? 0 : await supportBadge(user),
     crmBadge: reads ? await crmBadge(user) : 0,
     crmLeadsBadge: reads ? await crmLeadsBadge(user) : 0,
-    notifications: reads ? await bellFeed(ctx, user, locale) : null,
+    notifications: reads ? await platformFeed(ctx, user, locale) : null,
   }
 }

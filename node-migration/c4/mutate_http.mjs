@@ -10,7 +10,8 @@ import scenarios, { actorsOf } from './scenarios.mjs'
 const DIR = resolve(POC, 'server/app/settings'), PORT = process.env.ABAAD_NODE_PORT ?? 3333, want = process.argv[2] ?? ''
 /** [الملفّ، ما يُبدَّل (مرّةً واحدة فيه)، البديل، بادئاتُ السيناريوهات] */
 const { default: MUTANTS } = await import('./mutants.mjs')
-const list = MUTANTS.filter((m) => m.join(' ').includes(want))
+// طفراتُ بريد الاستعادة تلزمها خوادمُ بالبريد: bash c4/mail.sh --mutants
+const list = MUTANTS.filter((m) => m.join(' ').includes(want) && (m[0] === 'recovery_email.ts') === (process.env.C4_MAIL === '1'))
 const mine = () => execSync('pgrep -f "ace serve|bin/server.ts" || true', { encoding: 'utf8' }).split('\n').filter(Boolean).filter((p) => { try { return readlinkSync(`/proc/${p}/cwd`).startsWith(POC) } catch { return false } })
 const up = async () => { const r = await fetch(`http://127.0.0.1:${PORT}/admin/job-titles`, { method: 'POST' }).catch(() => null); return r?.status === 419 }
 async function restart() {
@@ -22,14 +23,17 @@ async function restart() {
   for (let i = 0; i < 200; i++) { if (await up()) return true; await new Promise((r) => setTimeout(r, 100)) }
   return false
 }
+// المسافاتُ لا تُطابَق حرفًا: المنسِّقُ يكسر الأسطر كما يشاء
+const spot = (from) => new RegExp(from.trim().split(/\s+/).map((t) => t.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')).join('\\s+').replaceAll('\\(', '\\(\\s*').replaceAll('\\)', '\\s*,?\\s*\\)'), 'g')
+const off = list.map(([file, from]) => [file, from, (readFileSync(resolve(DIR, file), 'utf8').match(spot(from)) ?? []).length]).filter((x) => x[2] !== 1)
+if (off.length) { for (const o of off) console.log(`لا تطابق موضعًا واحدًا (${o[2]}): ${o[0]} «${o[1]}»`); process.exit(2) }
 const survived = [], original = {}, t0 = Date.now()
 await world(actorsOf(scenarios({})), async () => {
   const all = scenarios(id)
   try {
     for (const [file, from, to, names] of list) {
       const path = resolve(DIR, file); original[path] ??= readFileSync(path, 'utf8')
-      if (original[path].split(from).length !== 2) throw new Error(`الطفرة لا تطابق موضعًا واحدًا (${original[path].split(from).length - 1}): ${file} «${from}»`)
-      writeFileSync(path, original[path].replace(from, () => to))
+      writeFileSync(path, original[path].replace(spot(from), () => to))
       let dead = !(await restart()) && 'لم يُقلع'
       const chosen = all.filter((d) => names.split(',').some((n) => d.name.startsWith(n)))
       if (!chosen.length) throw new Error('لا سيناريو باسم ' + names)

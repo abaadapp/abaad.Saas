@@ -57,6 +57,7 @@ registerFromManifest({
   'admin.reports.export.csv': at('exportCsv'),
   'admin.reports.export.xlsx': at('exportXlsx'),
   'admin.export.reports': at('exportSales'),
+  'admin.reports.xlsx': at('salesXlsx'),
   ...LISTS,
   ...Object.fromEntries(PAGES.map((k) => [`admin.reports.${k}`, C2.screen(k) as any])),
 })

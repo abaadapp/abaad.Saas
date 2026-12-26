@@ -43,7 +43,10 @@ try {
   await Q("insert into orders (business_id, number, status, payment_method, payment_status, subtotal, total, is_held, ordered_at, channel, created_at, updated_at) values (1, 'SRV-1', 'مكتمل', 'نقدي', 'مدفوع', 10, 10, false, '2026-03-10 14:00:00', 'pos', '2026-03-10 14:00:00', '2026-03-10 14:00:00')")
   { const a = start('schedule', {}, '2026-03-11 01:29:57'), b = start('schedule', {}, '2026-03-11 01:29:57'); const started = await a.saw('scheduler started') && await b.saw('scheduler started')
     const first = a.lines()[0]; ok('starts, and says what it runs and what it refuses with a reason', started && first.runs + Object.keys(first.refused).length === 36 && Object.values(first.refused).every((v) => v.length > 5), a.err)
-    const did = await a.until(() => [a, b].some((s) => s.lines().some((l) => l.command === 'finance:post-missing-sales' && l.result === 'ran' && l.exit === 0))); await wait(1500)
+    const did = await a.until(() => [a, b].some((s) => s.lines().some((l) => l.command === 'finance:post-missing-sales' && l.result === 'ran' && l.exit === 0)))
+    // ما بدأه أحدُهما يُنتظر حتى يفرغ (على جهازٍ مزدحم يطول)، ثمّ مهلةٌ يظهر فيها تشغيلٌ ثانٍ لو كان
+    const due = () => [...a.lines(), ...b.lines()].filter((l) => l.event === 'schedule')
+    await a.until(() => due().every((l) => due().some((x) => x.command === l.command && x.result === 'ran'))); await wait(1500)
     ok('the 01:30 command ran by itself and posted the sale', did && (await Q("select 1 from journal_entries where sourceable_type = 'App\\Models\\Order'")).length === 1, a.out + a.err)
     const all = [...a.lines(), ...b.lines()].filter((l) => l.event === 'schedule'), by = Object.groupBy(all, (l) => l.command); ok('two schedulers on one database: each due run once', Object.values(by).every((v) => v.filter((l) => l.result === 'ran').length === 1) && Object.keys(by).length >= 3, JSON.stringify(all))
     ok('only what is due at 01:30 ran', all.every((l) => l.due === '2026-03-11 01:30'), JSON.stringify(all)); a.p.kill('SIGTERM'); b.p.kill('SIGINT'); await Promise.race([Promise.all([a.end, b.end]), wait(8000)]); ok('SIGTERM and SIGINT end it cleanly', a.code === 0 && b.code === 0 && a.out.includes('scheduler stopped'), `${a.code} ${b.code} ${a.err}`) }

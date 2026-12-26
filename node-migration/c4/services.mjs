@@ -11,7 +11,7 @@ const KNOWN = [null, '', '2026-11', '2026-12', '2026-12-31', '2027-01', '2027-02
 const list = () => { const n = pick([0, 1, 2, 5, 12, 40]); const o = Array.from({ length: n }, () => pick(chance(0.6) ? P.SECTIONS : KEYS)); return chance(0.1) ? [...o, ...o.slice(0, 2)] : o }
 let id = 0
 const user = () => { const u = anyUser(); if (u.business_id === null) u.flags = { inboxAvailable: false, boutiquesHold: false }; return u } // بلا متجر: لا راية
-const anyUser = () => ({ id: chance(0.05) ? 1 : ++id, business_id: chance(0.05) ? null : 1, role: pick(ROLES), permissions: chance(0.5) ? null : chance(0.04) ? pick([{ a: 'pos', b: 'orders' }, 'pos', 7, true]) : list(), permissions_known: pick(KNOWN), whatsapp_inbox: pick([null, 'view', 'reply', 'none', '']), dashboard_money: pick([null, true, false]), flags: { inboxAvailable: chance(0.6), boutiquesHold: chance(0.4) } })
+const anyUser = () => ({ id: chance(0.05) ? 1 : ++id, business_id: chance(0.05) ? null : 1, role: pick(ROLES), permissions: chance(0.5) ? null : chance(0.08) ? pick([{ a: 'pos', b: 'orders' }, 'pos', 7, true, '["pos","settings"]', '"[\\"orders\\"]"', '[]', 'null', '{"a":"pos"}', '["pos"']) : list(), permissions_known: pick(KNOWN), whatsapp_inbox: pick([null, 'view', 'reply', 'none', '']), dashboard_money: pick([null, true, false]), flags: { inboxAvailable: chance(0.6), boutiquesHold: chance(0.4) } })
 const TEXTS = ['سدّد ورقة البوتيك بمبلغ 12.500 ر.ع', 'شرط مرتجع البوتيك «أ»: على البوتيك\nسطر', 'حركة عاديّة', 'بمبلغ 5 بمبلغ 6', null, '']
 let failed = 0
 const check = (name, kind, cases, ts) => {
@@ -38,6 +38,28 @@ const routes = JSON.parse(readFileSync(`${POC}/manifest/routes.json`, 'utf8')).r
 check('اسم المسار ⇒ القسم والفعل والغلاف', 'route', [...new Set([...routes, null, '', '0', 'admin', 'pos.', 'pos.payments', 'admin.export', 'admin.export.reports', 'admin.export.x', 'x.y.z'])].map((r) => ({ r })), ({ r }) => ({ section: P.sectionFromRoute(r), action: P.routeAction(r), shell: P.isShell(r) }))
 check('savedBefore', 'known', KNOWN.flatMap((known) => ['2026-12', '2027-01', '2026-11-30', ''].map((since) => ({ known, since }))), (c) => P.savedBefore(c.known, c.since))
 check('التسميات والتلميحات', 'labels', ['ar', 'en'].flatMap((locale) => [true, false].flatMap((holds) => [null, '0', '1'].map((kill) => ({ locale, holds, kill })))), (c) => { const open = C.INVOICE_STOCK.AVAILABLE && c.kill !== '0'; return { sections: P.sectionLabels(c.locale), actions: P.actionLabels(c.locale), for: P.actionLabelsFor(c.locale, c.holds, open), hints: P.actionHints(c.locale), open } })
+// كلمةُ المرور بالاتّجاهين: ما يجزّئه Node يقبله PHP ولا يعيد تجزئته، وما يجزّئه PHP يقبله Node؛ والخاطئةُ تُردّ عند الاثنين
+if (!REPLAY) {
+  const { hashPassword, checkPassword } = await M('password.ts'), plains = ['secret123', 'كلمة سرّ ١٢٣', 'a'.repeat(72), 'ب'.repeat(72), ' spaces 1 ', 'é"\\$2y$', A.temporaryPassword()], bad = []
+  const cases = await Promise.all(plains.map(async (plain) => ({ plain, hash: await hashPassword(plain), short: await hashPassword('other1') })))
+  const theirs = php('password', cases)
+  for (const [i, t] of theirs.entries()) if (!t.theirs || t.wrong || t.rehash || !(await checkPassword(plains[i], t.made)) || (await checkPassword('other1', t.made))) bad.push({ plain: plains[i], ...t })
+  if (await checkPassword('x', 'not-a-hash')) bad.push('نصٌّ ليس تجزئة')
+  failed += report('كلمة المرور ⇄ password_hash/password_verify', plains.length * 5, bad)
+}
+const { parseStr } = await M('php.ts'), PIECES = ['a', 'b', '.', ' ', '+', '%20', '_', '[', ']', '[]', '[x]', '[x.y]', '1', '10', '9', '-1', '%5B', '%5D', '%2E', 'م', '%D9%85', '~', "'", '*', '%', '%zz', '%00', '1e1', '1.5', '%B9', '%D9']
+const word = (n) => Array.from({ length: Math.floor(rng() * n) }, () => pick(PIECES)).join('')
+const QUERIES = ['a.b=1', 'b=2&a.b=1&a_b=3', 'a b=1', 'a.b[c.d]=1', '10=a&9=b&x=c', '=1', '&&', 'a', 'a=&b', 'a[=1', 'a.b[=1', ' .a=1', ...Array.from({ length: 12000 }, () => Array.from({ length: 1 + Math.floor(rng() * 4) }, () => word(4) + (chance(0.85) ? '=' + word(3) : '')).join('&'))]
+check('Request::normalizeQueryString', 'query', QUERIES.map((raw) => ({ raw })), (c) => ({ url: parseStr(c.raw) }))
+const { diffForHumans } = await M('human.ts'), stampOf = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
+check('diffForHumans', 'ago', Array.from({ length: 1500 }, (_, i) => { const now = Date.UTC(2024 + (i % 4), i % 12, 1 + (i % 31), i % 24, i % 60, i % 59), shift = new Date(now), at = i % 10 === 0 ? shift.setUTCMonth(shift.getUTCMonth() - (i % 27)) : now - (chance(0.05) ? -1 : 1) * Math.floor(1000 * 10 ** (rng() * 9)); return { now: stampOf(now), at: stampOf(at), locale: pick(['ar', 'en']) } }), (c) => diffForHumans(c.at, c.now, c.locale))
+const { assess, receiptPrinter } = await M('till_health.ts')
+check('TillHealth::assess', 'till', Array.from({ length: 2000 }, () => {
+  const when = () => pick([null, '2026-01-01 00:00:00', '2026-02-01 00:00:00', '2026-03-01 00:00:00'])
+  const devices = Array.from({ length: pick([1, 2, 3, 4]) }, (_, i) => ({ id: i + 1, business_id: 1, branch_id: pick([1, 1, 2]), status: pick([C.DEVICE_ACTIVE, C.DEVICE_ACTIVE, C.DEVICE_REVOKED]), activated_at: when(), last_seen_at: when() })).reverse()
+  const peripherals = Array.from({ length: pick([0, 1, 2, 4, 6]) }, (_, i) => ({ id: i + 1, pos_device_id: pick(devices).id, name: pick(['EPSON', ' epson ', 'ب']), type: pick([C.PERIPHERALS.PRINTER, C.PERIPHERALS.PRINTER, C.PERIPHERALS.PRINTER, C.PERIPHERALS.TYPES[1]]), connection: pick(['usb', 'network', 'network']), address: pick([null, '', '192.168.1.5', ' 192.168.1.5', '192.168.1.6', '8.8.8.8', 'printer']), port: pick([null, 0, 9100, 9101]), active: chance(0.75), auto_print: chance(0.4), is_receipt_printer: chance(0.3) }))
+  return { devices, peripherals }
+}), (c) => ({ issues: Object.fromEntries(assess(c.devices, c.peripherals)), receipt: receiptPrinter(c.peripherals)?.id ?? null }))
 check('بلا مستخدم', 'nobody', [{}], () => ({ owner: P.isOwner(null), money: P.seesDashboardMoney(null), bySections: P.entersBySections(null), canView: P.inboxCanView(null), panel: P.entersPanel(null), entry: P.panelEntry(null), grantable: P.grantable(null), grantsInbox: P.grantsInbox(null), dues: P.readsBoutiqueDues(null), holds: B.flagsOf(null).boutiquesHold, inbox: B.flagsOf(null).inboxAvailable }))
 // قراءةُ الصفّ: ما تردّه القاعدة ⇒ المتجر (وPHP حَكَمُ «أمفتوحةٌ شاشةُ الجرد» في labels)
 {
@@ -80,6 +102,16 @@ if (REPLAY) {
     const cases = [...ids.map((id) => ({ id, locale: pick(['ar', 'en']), field: pick(['name', 'x']) })), { id: null, locale: 'ar', field: 'name' }, { id: null, locale: 'en', field: 'name' }]
     const saved = { cases, shops: {}, used: {} }
     for (const id of [...ids, null]) { saved.shops[id ?? 'null'] = await B.loadShop(id, db); if (id) saved.used[id] = Object.fromEntries(await Promise.all(['branches', 'employees', 'products'].map(async (k) => [k, await B.limitUsed(db, id, k)]))) }
+    // t5/plan.ts ‏(L-T5B) تفوّض إلى business.ts: تُسأل على المتاجر نفسها. يُقاس على business.ts، وهي مقيسةٌ أدناه على Laravel
+    const Port = await M('../t5/plan.ts'); let ported = 0, off = 0
+    for (const id of [...ids, null]) {
+      const b = id && { id }, shop = saved.shops[id ?? 'null'], LK = ['branches', 'employees', 'products']
+      const got = [await Port.featureMap(b), await Port.allows(b, 'website'), ...await Promise.all(LK.map(async (k) => [await Port.cap(b, k), await Port.reached(b, k), id ? await Port.used(id, k) : null]))]
+      const want = [B.featureMap(shop), B.featureMap(shop).website, ...LK.map((k) => { const cap = B.limitCap(shop, k), n = id ? saved.used[id][k] : null; return [cap, cap !== null && n >= cap, n] })]
+      ported++; if (JSON.stringify(got) !== JSON.stringify(want)) { off++; console.log('  ✗ t5/plan', id, JSON.stringify(got).slice(0, 300), JSON.stringify(want).slice(0, 300)) }
+    }
+    if (off) failed = true
+    console.log(`${off ? 'FAIL' : 'PASS'}  [c4] t5/plan = business — ${ported} متجرًا، ${off} فرق`)
     writeFileSync(`${POC}/c4/results/shops.json`, JSON.stringify(saved))
     await shops(cases, async (c) => saved.shops[c.id ?? 'null'], (key, id) => saved.used[id][key])
   } finally { await S.restoreBaseline(); await S.dropBaseline(); await db.end() }

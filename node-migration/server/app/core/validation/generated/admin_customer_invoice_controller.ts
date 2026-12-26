@@ -1,8 +1,10 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { customerPhone } from '../app_rules.js'
+import { RealAttachment } from '../attachment.js'
+import { Rule } from '../rule.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** Admin\CustomerInvoiceController@preview#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1031
+/** Admin\CustomerInvoiceController@preview#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1032
  * في المصدر: InvoiceLineDetails::rules */
 export const preview = (): RuleSet => ({
   rules: {
@@ -40,7 +42,7 @@ export const preview = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@branding#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1334
+/** Admin\CustomerInvoiceController@branding#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1335
  * في المصدر: DocumentTemplates::rules */
 export const branding = (): RuleSet => ({
   rules: {
@@ -79,7 +81,7 @@ export const branding = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@defaultCustomer#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1393
+/** Admin\CustomerInvoiceController@defaultCustomer#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1394
  * في المصدر: $bid */
 export const defaultCustomer = (p: { bid: Id }): RuleSet => ({
   rules: {
@@ -95,7 +97,7 @@ export const defaultCustomer = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@storeCustomer#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1425
+/** Admin\CustomerInvoiceController@storeCustomer#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1426
  * في المصدر: Customers::phoneRule، Customers::languageRule */
 export const storeCustomer = (p: { bid: Id }): RuleSet => ({
   rules: {
@@ -114,7 +116,7 @@ export const storeCustomer = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@store#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1449
+/** Admin\CustomerInvoiceController@store#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1450
  * في المصدر: InvoiceLineDetails::rules، CustomerInvoices::methods، InvoiceAttachments::rules */
 export const store = (p: { bid: Id }): RuleSet => ({
   rules: {
@@ -159,7 +161,12 @@ export const store = (p: { bid: Id }): RuleSet => ({
     'cheque_due_at': ['nullable', 'date'],
     'bank_account_id': ['nullable', 'integer', `exists:bank_accounts,id,business_id,"${p.bid}"`],
     'attachments': ['nullable', 'array', 'max:6'],
-    'attachments.*': ['file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+    'attachments.*': [
+      'file',
+      'max:10240',
+      'extensions:jpg,jpeg,png,pdf,webp,heic',
+      new RealAttachment(),
+    ],
   },
   messages: {
     ar: {
@@ -197,9 +204,9 @@ export const store = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@store#2 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1606
+/** Admin\CustomerInvoiceController@store#2 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1607
  * في المصدر: CustomerInvoicePreparations::rules، CustomerInvoicePreparations::attributes */
-export const store2 = (p: { bid: Id }): RuleSet => ({
+export const store2 = (p: { bid: Id; customOccasions: string[] }): RuleSet => ({
   rules: {
     'preparation.enabled': ['nullable', 'boolean'],
     'preparation.fulfillment_type': [
@@ -238,7 +245,19 @@ export const store2 = (p: { bid: Id }): RuleSet => ({
     'preparation.is_gift': ['nullable', 'boolean'],
     'preparation.occasion_type': [
       'nullable',
-      'in:"birthday","anniversary","graduation","wedding","newborn","congratulations","apology","thank_you","love","other"',
+      Rule.in([
+        'birthday',
+        'anniversary',
+        'graduation',
+        'wedding',
+        'newborn',
+        'congratulations',
+        'apology',
+        'thank_you',
+        'love',
+        'other',
+        ...p.customOccasions,
+      ]),
     ],
     'preparation.occasion_text': ['nullable', 'string', 'max:40'],
     'preparation.card_message': ['nullable', 'string', 'max:500'],
@@ -278,12 +297,17 @@ export const store2 = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@attach#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1902
+/** Admin\CustomerInvoiceController@attach#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1903
  * في المصدر: InvoiceAttachments::rules */
 export const attach = (): RuleSet => ({
   rules: {
     'attachments': ['nullable', 'array', 'max:6'],
-    'attachments.*': ['file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+    'attachments.*': [
+      'file',
+      'max:10240',
+      'extensions:jpg,jpeg,png,pdf,webp,heic',
+      new RealAttachment(),
+    ],
   },
   messages: {
     ar: {
@@ -301,7 +325,7 @@ export const attach = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@cancel#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1956 */
+/** Admin\CustomerInvoiceController@cancel#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1957 */
 export const cancel = (): RuleSet => ({
   rules: {
     reason: ['required', 'string', 'max:200'],
@@ -312,76 +336,148 @@ export const cancel = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@creditNote#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1997
+/** Admin\CustomerInvoiceController@creditNote#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1998
  * في المصدر: AccountingPolicies::on */
-export const creditNote = (): RuleSet => ({
-  rules: {
-    'amount': ['required_without_all:lines,pieces', 'nullable', 'numeric', 'gt:0'],
-    'tax_amount': ['nullable', 'numeric', 'min:0', 'lte:amount'],
-    'lines': ['nullable', 'array', 'max:200', 'prohibited_unless:basis,return'],
-    'lines.*.key': ['required', 'string', 'max:40'],
-    'lines.*.quantity': ['required', 'numeric', 'min:0', 'max:999999'],
-    'lines.*.pieces': ['nullable', 'array', 'max:50'],
-    'lines.*.pieces.*.due': ['nullable', 'integer'],
-    'lines.*.pieces.*.back': ['nullable', 'integer', 'min:0', 'max:999999'],
-    'lines.*.pieces.*.damaged': ['nullable', 'integer', 'min:0', 'max:999999'],
-    'lines.*.pieces.*.lost': ['nullable', 'integer', 'min:0', 'max:999999'],
-    'reason': ['required', 'string', 'max:200'],
-    'basis': ['required', 'in:"error","return","discount"'],
-    'pieces': ['nullable', 'array', 'max:200'],
-    'pieces.*.quantity': ['nullable', 'numeric', 'min:0', 'max:100000'],
-    'pieces.*.sellable': ['nullable', 'numeric', 'min:0', 'max:100000'],
-    'pieces.*.damaged': ['nullable', 'numeric', 'min:0', 'max:100000'],
-    'token': ['required', 'string', 'max:64'],
-    'order_id': ['nullable', 'integer', 'prohibited_unless:basis,return'],
-  },
-  messages: {
-    ar: {
-      'tax_amount.lte': 'الضريبة جزءٌ من مبلغ الإشعار — لا تفوقه.',
-      'order_id.prohibited_unless': 'يُسمّى الطلبُ في إشعار الإرجاع وحده.',
-      'lines.prohibited_unless': 'البنود المُرجَعة لإشعار إرجاع يدوي وحده.',
-    },
-    en: {
-      'tax_amount.lte': 'Tax is part of the note amount — it cannot exceed it.',
-      'order_id.prohibited_unless': 'Only a return credit note names an order.',
-      'lines.prohibited_unless': 'Returned lines belong to a manual return credit note only.',
-    },
-  },
-  attributes: {
-    ar: {
-      'basis': 'سبب الإشعار',
-      'pieces': 'قطع البوتيك المرتجعة',
-      'pieces.*.quantity': 'الكمية المرتجعة',
-      'pieces.*.sellable': 'عاد سليمًا',
-      'pieces.*.damaged': 'تالف أو لن يعود',
-      'lines': 'البنود المُرجَعة',
-      'lines.*.key': 'البند',
-      'lines.*.quantity': 'الكمية المُرجَعة',
-      'lines.*.pieces': 'قطع البوتيك',
-      'lines.*.pieces.*.due': 'قطعة البوتيك',
-      'lines.*.pieces.*.back': 'ما عاد إلى المخزون',
-      'lines.*.pieces.*.damaged': 'ما تلف',
-      'lines.*.pieces.*.lost': 'ما لم يعد',
-    },
-    en: {
-      'basis': 'Reason for the credit note',
-      'pieces': 'Returned boutique pieces',
-      'pieces.*.quantity': 'Quantity returned',
-      'pieces.*.sellable': 'Came back sound',
-      'pieces.*.damaged': 'Damaged or not coming back',
-      'lines': 'Returned lines',
-      'lines.*.key': 'Item',
-      'lines.*.quantity': 'Returned quantity',
-      'lines.*.pieces': 'Boutique pieces',
-      'lines.*.pieces.*.due': 'Boutique piece',
-      'lines.*.pieces.*.back': 'Back in stock',
-      'lines.*.pieces.*.damaged': 'Damaged',
-      'lines.*.pieces.*.lost': 'Not back',
-    },
-  },
-})
+export const creditNote = (p: { context: 'scoped-notes-off' | 'scoped-notes-on' }): RuleSet => {
+  switch (p.context) {
+    case 'scoped-notes-off':
+      return {
+        rules: {
+          'amount': ['required_without_all:lines,pieces', 'nullable', 'numeric', 'gt:0'],
+          'tax_amount': ['nullable', 'numeric', 'min:0', 'lte:amount'],
+          'lines': ['nullable', 'array', 'max:200', 'prohibited_unless:basis,return'],
+          'lines.*.key': ['required', 'string', 'max:40'],
+          'lines.*.quantity': ['required', 'numeric', 'min:0', 'max:999999'],
+          'lines.*.pieces': ['nullable', 'array', 'max:50'],
+          'lines.*.pieces.*.due': ['nullable', 'integer'],
+          'lines.*.pieces.*.back': ['nullable', 'integer', 'min:0', 'max:999999'],
+          'lines.*.pieces.*.damaged': ['nullable', 'integer', 'min:0', 'max:999999'],
+          'lines.*.pieces.*.lost': ['nullable', 'integer', 'min:0', 'max:999999'],
+          'reason': ['required', 'string', 'max:200'],
+          'basis': ['required', 'in:"error","return","discount"'],
+          'pieces': ['nullable', 'array', 'max:200'],
+          'pieces.*.quantity': ['nullable', 'numeric', 'min:0', 'max:100000'],
+          'pieces.*.sellable': ['nullable', 'numeric', 'min:0', 'max:100000'],
+          'pieces.*.damaged': ['nullable', 'numeric', 'min:0', 'max:100000'],
+          'token': ['required', 'string', 'max:64'],
+          'order_id': ['nullable', 'integer', 'prohibited_unless:basis,return'],
+        },
+        messages: {
+          ar: {
+            'tax_amount.lte': 'الضريبة جزءٌ من مبلغ الإشعار — لا تفوقه.',
+            'order_id.prohibited_unless': 'يُسمّى الطلبُ في إشعار الإرجاع وحده.',
+            'lines.prohibited_unless': 'البنود المُرجَعة لإشعار إرجاع يدوي وحده.',
+          },
+          en: {
+            'tax_amount.lte': 'Tax is part of the note amount — it cannot exceed it.',
+            'order_id.prohibited_unless': 'Only a return credit note names an order.',
+            'lines.prohibited_unless': 'Returned lines belong to a manual return credit note only.',
+          },
+        },
+        attributes: {
+          ar: {
+            'basis': 'سبب الإشعار',
+            'pieces': 'قطع البوتيك المرتجعة',
+            'pieces.*.quantity': 'الكمية المرتجعة',
+            'pieces.*.sellable': 'عاد سليمًا',
+            'pieces.*.damaged': 'تالف أو لن يعود',
+            'lines': 'البنود المُرجَعة',
+            'lines.*.key': 'البند',
+            'lines.*.quantity': 'الكمية المُرجَعة',
+            'lines.*.pieces': 'قطع البوتيك',
+            'lines.*.pieces.*.due': 'قطعة البوتيك',
+            'lines.*.pieces.*.back': 'ما عاد إلى المخزون',
+            'lines.*.pieces.*.damaged': 'ما تلف',
+            'lines.*.pieces.*.lost': 'ما لم يعد',
+          },
+          en: {
+            'basis': 'Reason for the credit note',
+            'pieces': 'Returned boutique pieces',
+            'pieces.*.quantity': 'Quantity returned',
+            'pieces.*.sellable': 'Came back sound',
+            'pieces.*.damaged': 'Damaged or not coming back',
+            'lines': 'Returned lines',
+            'lines.*.key': 'Item',
+            'lines.*.quantity': 'Returned quantity',
+            'lines.*.pieces': 'Boutique pieces',
+            'lines.*.pieces.*.due': 'Boutique piece',
+            'lines.*.pieces.*.back': 'Back in stock',
+            'lines.*.pieces.*.damaged': 'Damaged',
+            'lines.*.pieces.*.lost': 'Not back',
+          },
+        },
+      }
+    case 'scoped-notes-on':
+      return {
+        rules: {
+          'amount': ['required_without_all:lines,pieces', 'nullable', 'numeric', 'gt:0'],
+          'tax_amount': ['nullable', 'numeric', 'min:0', 'lte:amount'],
+          'lines': ['nullable', 'array', 'max:200', 'prohibited_unless:basis,return'],
+          'lines.*.key': ['required', 'string', 'max:40'],
+          'lines.*.quantity': ['required', 'numeric', 'min:0', 'max:999999'],
+          'lines.*.pieces': ['nullable', 'array', 'max:50'],
+          'lines.*.pieces.*.due': ['nullable', 'integer'],
+          'lines.*.pieces.*.back': ['nullable', 'integer', 'min:0', 'max:999999'],
+          'lines.*.pieces.*.damaged': ['nullable', 'integer', 'min:0', 'max:999999'],
+          'lines.*.pieces.*.lost': ['nullable', 'integer', 'min:0', 'max:999999'],
+          'reason': ['required', 'string', 'max:200'],
+          'basis': ['required', 'in:"error","return","discount"'],
+          'pieces': ['nullable', 'array', 'max:200'],
+          'pieces.*.quantity': ['nullable', 'numeric', 'min:0', 'max:100000'],
+          'pieces.*.sellable': ['nullable', 'numeric', 'min:0', 'max:100000'],
+          'pieces.*.damaged': ['nullable', 'numeric', 'min:0', 'max:100000'],
+          'token': ['required', 'string', 'max:64'],
+          'order_id': ['nullable', 'integer'],
+        },
+        messages: {
+          ar: {
+            'tax_amount.lte': 'الضريبة جزءٌ من مبلغ الإشعار — لا تفوقه.',
+            'order_id.prohibited_unless': 'يُسمّى الطلبُ في إشعار الإرجاع وحده.',
+            'lines.prohibited_unless': 'البنود المُرجَعة لإشعار إرجاع يدوي وحده.',
+          },
+          en: {
+            'tax_amount.lte': 'Tax is part of the note amount — it cannot exceed it.',
+            'order_id.prohibited_unless': 'Only a return credit note names an order.',
+            'lines.prohibited_unless': 'Returned lines belong to a manual return credit note only.',
+          },
+        },
+        attributes: {
+          ar: {
+            'basis': 'سبب الإشعار',
+            'pieces': 'قطع البوتيك المرتجعة',
+            'pieces.*.quantity': 'الكمية المرتجعة',
+            'pieces.*.sellable': 'عاد سليمًا',
+            'pieces.*.damaged': 'تالف أو لن يعود',
+            'lines': 'البنود المُرجَعة',
+            'lines.*.key': 'البند',
+            'lines.*.quantity': 'الكمية المُرجَعة',
+            'lines.*.pieces': 'قطع البوتيك',
+            'lines.*.pieces.*.due': 'قطعة البوتيك',
+            'lines.*.pieces.*.back': 'ما عاد إلى المخزون',
+            'lines.*.pieces.*.damaged': 'ما تلف',
+            'lines.*.pieces.*.lost': 'ما لم يعد',
+          },
+          en: {
+            'basis': 'Reason for the credit note',
+            'pieces': 'Returned boutique pieces',
+            'pieces.*.quantity': 'Quantity returned',
+            'pieces.*.sellable': 'Came back sound',
+            'pieces.*.damaged': 'Damaged or not coming back',
+            'lines': 'Returned lines',
+            'lines.*.key': 'Item',
+            'lines.*.quantity': 'Returned quantity',
+            'lines.*.pieces': 'Boutique pieces',
+            'lines.*.pieces.*.due': 'Boutique piece',
+            'lines.*.pieces.*.back': 'Back in stock',
+            'lines.*.pieces.*.damaged': 'Damaged',
+            'lines.*.pieces.*.lost': 'Not back',
+          },
+        },
+      }
+  }
+}
 
-/** Admin\CustomerInvoiceController@editPreview#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2324
+/** Admin\CustomerInvoiceController@editPreview#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2325
  * في المصدر: $rules، CustomerInvoiceEdits::attributes */
 export const editPreview = (): RuleSet => ({
   rules: {
@@ -448,7 +544,7 @@ export const editPreview = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@update#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2360
+/** Admin\CustomerInvoiceController@update#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2361
  * في المصدر: CustomerInvoiceEdits::rules، CustomerInvoiceEdits::attributes */
 export const update = (): RuleSet => ({
   rules: {
@@ -515,7 +611,7 @@ export const update = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@boutiquePieces#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2421 */
+/** Admin\CustomerInvoiceController@boutiquePieces#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2422 */
 export const boutiquePieces = (): RuleSet => ({
   rules: {
     'reason': ['required', 'string', 'max:200'],
@@ -539,7 +635,7 @@ export const boutiquePieces = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@replace#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2453 */
+/** Admin\CustomerInvoiceController@replace#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2454 */
 export const replace = (): RuleSet => ({
   rules: {
     customer_id: ['required', 'integer'],
@@ -551,7 +647,7 @@ export const replace = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@creditNoteOrder#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2499 */
+/** Admin\CustomerInvoiceController@creditNoteOrder#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2500 */
 export const creditNoteOrder = (): RuleSet => ({
   rules: {
     order_id: ['required', 'integer'],
@@ -559,7 +655,7 @@ export const creditNoteOrder = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@pay#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2600 */
+/** Admin\CustomerInvoiceController@pay#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2601 */
 export const pay = (p: { bid: Id }): RuleSet => ({
   rules: {
     customer_id: ['required', 'integer'],
@@ -585,16 +681,16 @@ export const pay = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@cancelPayment#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2861 */
+/** Admin\CustomerInvoiceController@cancelPayment#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2862 */
 export const cancelPayment = (): RuleSet => ({
   rules: {
     reason: ['required', 'string', 'max:200'],
   },
 })
 
-/** Admin\CustomerInvoiceController@savePreparation#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2890
+/** Admin\CustomerInvoiceController@savePreparation#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2891
  * في المصدر: CustomerInvoicePreparations::rules، CustomerInvoicePreparations::attributes */
-export const savePreparation = (p: { bid: Id }): RuleSet => ({
+export const savePreparation = (p: { bid: Id; customOccasions: string[] }): RuleSet => ({
   rules: {
     'preparation.enabled': ['nullable', 'boolean'],
     'preparation.fulfillment_type': [
@@ -633,7 +729,19 @@ export const savePreparation = (p: { bid: Id }): RuleSet => ({
     'preparation.is_gift': ['nullable', 'boolean'],
     'preparation.occasion_type': [
       'nullable',
-      'in:"birthday","anniversary","graduation","wedding","newborn","congratulations","apology","thank_you","love","other"',
+      Rule.in([
+        'birthday',
+        'anniversary',
+        'graduation',
+        'wedding',
+        'newborn',
+        'congratulations',
+        'apology',
+        'thank_you',
+        'love',
+        'other',
+        ...p.customOccasions,
+      ]),
     ],
     'preparation.occasion_text': ['nullable', 'string', 'max:40'],
     'preparation.card_message': ['nullable', 'string', 'max:500'],

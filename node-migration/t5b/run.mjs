@@ -61,9 +61,33 @@ if (want('A')) {
     ['other shop product', base({ product_id: P2.B_ONE })], ['unknown product', base({ product_id: 99999999 })], ['other shop branch', base({ branch_id: c1 })], ['unknown branch', base({ branch_id: 99999999 })], ['array notes', base({ notes: ['x'] })]]
   for (const [name, body] of bad) await both('A-validation', name, adj(A, body), { ...keep, expect: nothingN('A-validation', name) })
   await both('A-validation', 'a soft-deleted product passes exists then 404s', adj(A, base({ product_id: DELETED })), { ...keep, expect: nothingN('A-validation', 'a soft-deleted product passes exists then 404s') })
-  // ما يبقى 501 بلا كتابة: تاريخٌ بصيغةٍ غير YYYY-MM-DD، وقطعة بوتيك
-  await both('A-501', 'a date with a time part', adj(A, base({ adjusted_at: '2026-12-10 10:30:00' })), np)
-  await both('A-501', 'consigned boutique piece (StockLosses::consigned)', adj(FA, base({ branch_id: f1, product_id: PF.F_CONSIGNED, quantity_delta: -1 })), np)
+  // تاريخٌ بكلّ صيغةٍ تقبلها قاعدة date، والأعدادُ على أطرافها
+  for (const d of ['2026-12-10 10:30:00', '2026-12-10T10:30', '2026-12-10T10:30:00Z', '2026-12-10T10:30:00+09:00', '2026-12', '10 December 2026', '20261210', '2026-1-5', '12/10/2026', '10-12-2026', 'tomorrow', '2026-02-30', '0000-00-00', 1796900000])
+    await both('A-date', `date ${d}`, adj(A, base({ adjusted_at: d })), keep)
+  for (const [k, v] of [['quantity_delta', true], ['quantity_delta', '+3'], ['quantity_delta', '-0'], ['quantity_delta', 1.0], ['quantity_delta', '9223372036854775807'], ['quantity_delta', '9223372036854775808'], ['quantity_delta', '3000000000'], ['quantity_delta', '-3000000000'],
+    ['branch_id', '9223372036854775807'], ['branch_id', true], ['branch_id', -1], ['product_id', String(P1.LOW)], ['product_id', [P1.LOW]], ['notes', ''], ['notes', '  طرفان  '], ['reason', ['تلف']], ['shop_bears_loss', ''], ['shop_bears_loss', null], ['shop_bears_loss', '1'], ['shop_bears_loss', 2]])
+    await both('A-edge', `${k} = ${JSON.stringify(v)}`, adj(A, base({ reason: 'تصحيح', [k]: v })), keep)
+  // قطعةُ الأمانة: شرطُ البوتيك، ثمّ اختيارُ الموظّف فوقه، ثمّ شجرةُ حساباتٍ ينقصها حساباها
+  const piece = (o) => base({ branch_id: f1, product_id: PF.F_CONSIGNED, quantity_delta: -1, ...o })
+  const bearing = async (v) => q(`update boutiques set shop_bears_loss = $2 where business_id = $1 and name = 'T5 بوتيك الورد'`, [F, v])
+  try {
+    for (const term of [false, true]) {
+      await bearing(term)
+      for (const [name, o] of [['one lost', {}], ['two lost', { quantity_delta: -2, reason: 'فقد' }], ['gain', { quantity_delta: 2, reason: 'تصحيح' }], ['the shop bears', { shop_bears_loss: true }], ['the shop does not bear', { shop_bears_loss: false }], ['bears = null', { shop_bears_loss: null }], ['bears = "0"', { shop_bears_loss: '0' }], ['more than the shelf', { quantity_delta: -99 }]])
+        await both('A-boutique', `term ${term}: ${name}`, adj(FA, piece(o)), keep)
+    }
+    await setting(F, 'books_closed_through', TODAY)
+    await both('A-boutique', 'closed period: a borne loss is refused', adj(FA, piece()), keep)
+    await setting(F, 'books_closed_through', null)
+    const kept = await q(`select * from accounts where business_id = $1 and system_key in ('stock_loss', 'boutique_payable', 'other_expenses')`, [F])
+    if (!(await q(`select 1 from journal_lines where account_id = any($1) limit 1`, [kept.map((a) => a.id)])).length) {
+      await q('delete from accounts where id = any($1)', [kept.map((a) => a.id)])
+      try {
+        await both('A-chart', 'a borne loss creates the missing system accounts', adj(FA, piece()), keep)
+        await both('A-chart', 'an own-stock loss creates the missing system accounts', adj(FA, base({ branch_id: f1, product_id: PF.F_OWN, quantity_delta: -1 })), keep)
+      } finally { for (const a of kept) await q(`insert into accounts select * from jsonb_populate_record(null::accounts, $1::jsonb)`, [JSON.stringify(a)]) }
+    }
+  } finally { await bearing(false); await setting(F, 'books_closed_through', null) }
   // الفترة المقفلة
   for (const [k, v, label] of [['books_closed_through', TODAY, 'books closed through today'], ['books_closed_through', '2026-12-10', 'books closed through the adjustment date'], ['books_closed_through', '2026-12-09', 'books closed the day before'], ['vat_filed_through', '2026-12-10', 'VAT filed through the adjustment date'], ['vat_filed_through', dayShift(TODAY, 3), 'VAT filed through the future']]) {
     await setting(1, k, v)
@@ -75,7 +99,6 @@ if (want('A')) {
   await trial('A', 'after the adjustments', 1); await invariant('A', 'after the adjustments', 1)
 }
 
-await both('A-501', 'an impossible calendar date (strtotime rolls it over; not replicated)', adj(A, base({ adjusted_at: '2026-02-30' })), np)
 
 // ══════════ S) الجرد الفوريّ POST /admin/inventory/stocktake ══════════
 if (want('S')) {
@@ -99,7 +122,17 @@ if (want('S')) {
   await both('S-loss', 'explicit mode count', count(A, { ...cs({ [N_]: 28 }), mode: 'count' }), keep)
   for (const [name, body] of [['no branch', { counts: { [N_]: 1 } }], ['no counts', { branch_id: b1 }], ['empty counts', { branch_id: b1, counts: {} }], ['empty list of counts', { branch_id: b1, counts: [] }], ['bad mode', { ...cs({ [N_]: 1 }), mode: 'x' }], ['negative count', cs({ [N_]: -1 })], ['fractional count', cs({ [N_]: '2.5' })], ['text count', cs({ [N_]: 'abc' })], ['counts is text', { branch_id: b1, counts: 'abc' }], ['other shop branch', { branch_id: c1, counts: { [N_]: 1 } }], ['unknown branch', { branch_id: 99999999, counts: { [N_]: 1 } }], ['text branch', { branch_id: 'abc', counts: { [N_]: 1 } }]])
     await both('S-validation', name, count(A, body), { ...keep, expect: nothingN('S-validation', name) })
-  await both('S-501', 'a boutique piece in the counts', count(FA, { branch_id: f1, counts: { [PF.F_CONSIGNED]: 1, [PF.F_OWN]: 2 } }), np)
+  for (const term of [false, true]) {
+    await q(`update boutiques set shop_bears_loss = $2 where business_id = $1 and name = 'T5 بوتيك الورد'`, [F, term])
+    for (const [name, counts, mode] of [['shortage of both', { [PF.F_CONSIGNED]: 1, [PF.F_OWN]: 2 }], ['surplus of both', { [PF.F_CONSIGNED]: 8, [PF.F_OWN]: 12 }], ['the consigned piece alone', { [PF.F_CONSIGNED]: 3 }], ['loss mode', { [PF.F_CONSIGNED]: 2, [PF.F_OWN]: 1 }, 'loss']])
+      await both('S-boutique', `term ${term}: ${name}`, count(FA, { branch_id: f1, counts, ...(mode && { mode }) }), keep)
+  }
+  await q(`update boutiques set shop_bears_loss = false where business_id = $1 and name = 'T5 بوتيك الورد'`, [F])
+  // أرقامُ SA- بترتيب ما أُرسل: مفاتيحُ JSON العدديّة يرتّبها JavaScript، فيُرسَل النصُّ كما هو
+  await both('S', 'lines numbered in the order sent, not by product id', count(A, `{"branch_id":${b1},"counts":{"${Math.max(N_, L_, Z_)}":1,"${Math.min(N_, L_, Z_)}":2}}`), keep)
+  for (const [k, v] of [['true', 'true'], ['plus sign', '"+4"'], ['huge', '"9223372036854775807"'], ['over int4', '"3000000000"'], ['array', '[1]']])
+    await both('S-edge', 'count ' + k, count(A, `{"branch_id":${b1},"counts":{"${N_}":${v}}}`), keep)
+  await both('S-edge', 'keys that are not ids', count(A, `{"branch_id":${b1},"counts":{"abc":3,"${N_}x":4,"-1":2}}`), keep)
   for (const [k, v] of [['books_closed_through', TODAY], ['vat_filed_through', TODAY]]) {
     await setting(1, k, v)
     await both('S-closed', `shortage with ${k} today`, count(A, cs({ [N_]: 10 })), { ...keep, expect: nothingN('S-closed', `shortage with ${k} today`) })
@@ -277,7 +310,7 @@ if (want('P')) {
     await both('P-manual', 'manual permissions without stock.adjust: movement', move(IM, { product_id: P1.NORMAL, branch_id: b1, type: 'إضافة كمية', quantity: 1 }), { ...keep, expect: nothingN('P-manual', 'manual permissions without stock.adjust: movement') })
   } finally { await q(`update users set permissions = null, permissions_known = null where email = 'inventory_a@poc.test'`) }
   await both('P', 'guest: adjustment', adj(guest, base(), { noCsrf: true }), { ...keep, expect: nothingN('P', 'guest: adjustment') })
-  // جلسة دعم (impersonator_id في الجلسة): Laravel ينفّذ ويسجّل المنتحِل، وAdonisJS يردّ 501 بلا كتابة (لم تُنقل سياسة جلسات الدعم)
+  // جلسة دعم (impersonator_id في الجلسة): ينفّذ النظامان ويسجّلان المنتحِل
   // جلستان خاصّتان بالحالة تُنشآن خارج نافذة اللقطة (الدخول يكتب activity_logs وusers). منذ #470 يُنهي Laravel أيّ جلسة دعمٍ بلا بصمةٍ صحيحة
   // (impersonator_fp = HMAC-SHA256(app.key، "<id>|<remember_token>") — UserSessions::supportFingerprint) فتُحقَن بصمةٌ صحيحة؛ التوقّع يبقى ما يفعله Laravel
   {
@@ -295,7 +328,7 @@ if (want('P')) {
       sess.push(S)
     }
     let n = 0
-    await both('P', 'a support (impersonation) session on AdonisJS is refused as not ported', async (b0) => adj(sess[n++], base())(b0), np)
+    await both('P', 'a support (impersonation) session writes, and the log names who wrote', async (b0) => adj(sess[n++], base())(b0), keep)
   }
 
   await both('P', 'valid session without a CSRF token', adj(A, base(), { noCsrf: true }), { ...keep, expect: nothingN('P', 'valid session without a CSRF token') })
@@ -365,6 +398,19 @@ if (want('C')) {
     const added = Number((await q('select count(*) c from stock_adjustments where business_id = 1'))[0].c) - before
     check('C', `${label}: six parallel adjustments on six products all write, one number each`, added === 6, { added })
     await dup(label + ' six products'); await trial('C', label + ' six products', 1)
+    // ومثلُها ستّةُ جردٍ معًا: لا يفصل بينها إلّا صفُّ المتجر
+    const counted = Number((await q('select count(*) c from stock_adjustments where business_id = 1'))[0].c)
+    await Promise.all(six.map((pid) => count(A, { branch_id: b1, counts: { [pid]: 7 } }, {})(base0)))
+    const wrote = await q('select number from stock_adjustments where business_id = 1 order by id offset $1', [counted])
+    check('C', `${label}: six parallel stocktakes on six products, one number each`, wrote.length === 6 && new Set(wrote.map((r) => r.number)).size === 6, { wrote: wrote.map((r) => r.number) })
+    // نقلٌ يُنفَّذ فورًا مع تعديلٍ على الرفّ نفسه: كلاهما يقفل الرفَّ ثمّ المتجر، فلا تعانق ولا كتابةَ تضيع
+    await q(`update plans set capabilities = '["enterprise_transfers"]' where id = (select plan_id from businesses where id = 1)`)
+    await seedShelf(P1.NORMAL, 50)
+    const other = (await q('select id from branches where business_id = 1 and deleted_at is null and id <> $1 order by id limit 1', [b1]))[0].id
+    const was = (await q(`select (select count(*) from stock_adjustments where business_id = 1)::int a, (select count(*) from branch_transfers where business_id = 1 and status = 'in_transit')::int t`))[0]
+    const mix = await Promise.all(Array.from({ length: 12 }, (_, i) => (i % 2 ? send(A, 'POST', REF.adjust, base({ quantity_delta: -1 }), {}) : send(A, 'POST', '/admin/inventory/transfers', { from_branch_id: b1, to_branch_id: other, items: [{ product_id: P1.NORMAL, quantity: 1 }], execute: true, self_approve: true }, { referer: '/admin/inventory/transfers' }))(base0)))
+    const now = (await q(`select (select count(*) from stock_adjustments where business_id = 1)::int a, (select count(*) from branch_transfers where business_id = 1 and status = 'in_transit')::int t, (select quantity from branch_stocks where product_id = $1 and branch_id = $2)::int left`, [P1.NORMAL, b1]))[0]
+    check('C', `${label}: six transfers sent at once with six adjustments on one shelf — all write, no deadlock`, now.a - was.a === 6 && now.t - was.t === 6 && now.left === 38 && mix.every((r) => r.status === 302), { was, now, statuses: mix.map((r) => r.status) })
     // الاستعادة
     const ch = await changes(b0); const { undo } = await import('../t3c/lib.mjs'); await undo(ch, b0)
   }

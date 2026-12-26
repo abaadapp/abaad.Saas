@@ -1,0 +1,7 @@
+{
+ "_doc": "Routes whose own author says a named 501 is still reachable (PROGRESS of the round's code). By route name; not complete. Reviewed against the code 2026-12-26: six rows left the list, their 501 is ported (PROGRESS-C12 §4).",
+ "names": {
+  "super-admin.businesses.purge": "C12: permanent deletion with BUSINESS_PURGE_OFFSITE_DISK=spaces (off by default); no S3 client in Node",
+  "super-admin.businesses.purges": "C12: permanent deletion with BUSINESS_PURGE_OFFSITE_DISK=spaces (off by default); no S3 client in Node"
+ }
+}

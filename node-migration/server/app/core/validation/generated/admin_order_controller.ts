@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\OrderController@destroy#1 — app/Http/Controllers/Admin/OrderController.php:213
+/** Admin\OrderController@destroy#1 — app/Http/Controllers/Admin/OrderController.php:214
  * في المصدر: OrderTransition::boutiqueAnswerRules */
 export const destroy = (): RuleSet => ({
   rules: {

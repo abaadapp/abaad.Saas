@@ -1,5 +1,6 @@
 /** Activity::log لتصدير الملفّات — الكتابةُ الوحيدة في مسار C2 (سجلّ النشاط، لا دفتر ولا مخزون). */
 import type { HttpContext } from '@adonisjs/core/http'
+import { stampLive } from '../settings/activity.js'
 import { db, K } from '../t4/env.js'
 import type { Entered } from './http.js'
 
@@ -13,7 +14,7 @@ export async function logActivity(
   const now = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
   const [icon, color] = ICON[action] ?? ['activity', 'primary']
   await db.query(
-    `insert into activity_logs (business_id, user_id, user_name, action, description, icon, color, ip, created_at, updated_at) values ($1, $2, $3, $4, $5, $6, $7, $8, ${now}, ${now})`,
+    `insert into activity_logs (business_id, user_id, user_name, action, description, icon, color, ip, impersonator_id, impersonator_name, created_at, updated_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, ${now}, ${now})`,
     [
       e.c.bid,
       e.user.id,
@@ -23,6 +24,10 @@ export async function logActivity(
       icon,
       color,
       ctx.request.ip(),
+      e.impersonator?.id ?? null,
+      e.impersonator?.name ?? null,
     ]
   )
+  // سجلُّ النشاط ليس من الجداول الهادئة (LiveStamp::QUIET): كتابتُه تحرّك ختمَ المتجر
+  await stampLive(db, e.c.bid)
 }

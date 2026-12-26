@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** Admin\ProjectController@validated#1 — app/Http/Controllers/Admin/ProjectController.php:83
+/** Admin\ProjectController@validated#1 — app/Http/Controllers/Admin/ProjectController.php:84
  * في المصدر: $bid */
 export const validated = (p: { bid: Id }): RuleSet => ({
   rules: {
@@ -21,7 +21,7 @@ export const validated = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\ProjectController@attachInvoice#1 — app/Http/Controllers/Admin/ProjectController.php:179 */
+/** Admin\ProjectController@attachInvoice#1 — app/Http/Controllers/Admin/ProjectController.php:180 */
 export const attachInvoice = (): RuleSet => ({
   rules: {
     invoice_id: ['required', 'integer'],

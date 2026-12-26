@@ -1,13 +1,15 @@
+import { ziggyFn } from '../core/ziggy_fn.js'
+import { sealHeaders } from '../settings/headers.js'
+import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import app from '@adonisjs/core/services/app'
 import { db, K, laravelBase, pocRoot, ziggy } from '../t4/env.js'
 
 // الوجهات تؤخذ من جدول مسارات أبعاد بالاسم (route('login') = '/' لا '/login')
 const uri = (name: string) => '/' + String((ziggy.routes ?? ziggy)[name].uri).replace(/^\/+/, '')
 import { resolveLaravelAuth, type LaravelUser } from '../t4/session.js'
-import { createSession, csrfOk, ejectUser, flash, refreshCookies, touchAndAge } from '../t4/session_write.js'
+import { createSession, csrfOk, ejectUser, flash, refreshCookies, seenFlash, touchAndAge } from '../t4/session_write.js'
 import { blockReason, isHard, loadBusiness, maintenance, supportRefusal } from '../t4/tenancy.js'
 import * as P from '../t4/permissions.js'
 import { routesFor, tableFor } from '../t4/route_groups.js'
@@ -16,8 +18,8 @@ import { translations, tr } from '../t5/lang.js'
 import { featureMap } from '../t5/plan.js'
 import { NotPorted } from '../t3/sale.js'
 import { T5C } from '../t5/validate.js'
+import { openIssued } from '../settings/issued_password.js'
 
-const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
 const SUPPORTED = ['ar', 'en']
 
 export async function localeFor(user: LaravelUser | null, session: Record<string, any>): Promise<string> {
@@ -56,11 +58,15 @@ export function expectsJson(ctx: HttpContext): boolean {
 /** سلسلة حرّاس مجموعة admin: auth → tenant → business → panel → ability (export.tenant و plan لا يمسّان هذا المسار) */
 export async function guard(ctx: HttpContext, routeName: string, write = false, panel = true) {
   const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
-  ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
+  if (DIAGNOSTICS) ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
   let { user, session, sid } = auth
+  // C13: ترويساتُ وسيط SecurityHeaders ومنعُ التخزين على كلّ ردٍّ من هذا الباب — دالّةُ C4 نفسُها؛ و419 والزائرُ قبل الوسيط فلا يحملانها
+  let trusted = false
+  sealHeaders(ctx, () => trusted && user !== null)
 
   // مجموعة web في Laravel: ValidateCsrfToken يسبق auth — فالكتابة بلا رمز صحيح 419 حتى للضيف
   if (write && !csrfOk(ctx, session)) return { stop: ctx.response.status(419).send('Page Expired') }
+  trusted = true
 
   if (user && auth.via === 'remember') {
     if (OWNER === 'laravel') return { stop: resume(ctx, session) } // Laravel يُنشئ الجلسة ويطلق حدث الدخول
@@ -69,11 +75,10 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
     sid = created.sid
     session = created.session
   } else if (sid) {
-    const f = session._flash ?? {}
     // StartSession::storeCurrentUrl: زيارة GET كاملة فقط (لا XHR ولا Inertia) تحدّث _previous
     const full = ctx.request.method() === 'GET' && !ctx.request.ajax() && user
     const previous = full ? { url: `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`, route: routeName } : null
-    const live = await touchAndAge(sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, previous)
+    const live = await touchAndAge(sid, seenFlash(session), previous)
     if (!live) user = null
     else refreshCookies(ctx, auth.cookies)
   }
@@ -88,7 +93,7 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
     // PR #470 (CheckTenantStatus): المدير المنتحِل أُوقف/حُذف أو تغيّرت بصمته ⇒ تنتهي جلسة الدعم (إنهاءٌ صلب)
     const why = await supportRefusal(session)
     if (why) {
-      ctx.response.header('X-T4-Block', why)
+      if (DIAGNOSTICS) ctx.response.header('X-T4-Block', why)
       if (OWNER === 'laravel') return { stop: resume(ctx, session) }
       await ejectUser(sid, user)
       return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }
@@ -100,7 +105,7 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
     }
     const reason = await blockReason(user)
     if (reason) {
-      ctx.response.header('X-T4-Block', reason)
+      if (DIAGNOSTICS) ctx.response.header('X-T4-Block', reason)
       // Laravel: Auth::logout() + invalidate() عند المنع الصلب — وAdonisJS يفعل مثله منذ T4B
       if (isHard(reason) && OWNER === 'laravel') return { stop: resume(ctx, session) } // Laravel يُخرجه ويكتب رسالة السبب
       if (isHard(reason)) await ejectUser(sid, user)
@@ -136,7 +141,7 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
 
 /** خصائص لم تُنقل: تُقرأ من ملفّ التقطه اختبار الشريط الجانبيّ من Laravel — فقط حين يطلبه الاختبار بترويسة صريحة */
 export function passthroughFor(ctx: HttpContext, user: LaravelUser, slot: string) {
-  if (ctx.request.header('x-t4-passthrough') !== 'file') return null
+  if (!DIAGNOSTICS || ctx.request.header('x-t4-passthrough') !== 'file') return null
   const f = resolve(pocRoot, 't4/data/passthrough', `${user.id}.${slot}.json`)
   return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null
 }
@@ -152,7 +157,7 @@ export async function renderShell(ctx: HttpContext, user: LaravelUser, session: 
     flash: {
       toast: session.toast ?? null,
       status: session.status ?? null,
-      password: session.issued_password ?? null,
+      password: openIssued(session.issued_password),
       uploaded: session.uploaded ?? null,
       uploaded_meta: session.uploaded_meta ?? null,
       websiteConfirmed: null,
@@ -280,17 +285,6 @@ export default class T4Controller {
   }
 
   /** RouteGroupController: مجموعةٌ مجهولة 404 (abort_unless COVERS)؛ غير الضيف يلزمه دخول 401؛ «all» لمدير المنصّة أو جلسة الدعم وحدهما 403 */
-  async routeGroup(ctx: HttpContext) {
-    const group = String(ctx.params.group)
-    if (!['all', 'merchant', 'pos', 'guest'].includes(group)) return ctx.response.status(404).send('Not Found')
-    if (group !== 'guest') {
-      const a = await resolveLaravelAuth(ctx.request.header('cookie'))
-      if (!a.user) return ctx.response.status(401).send('Unauthorized')
-      if (group === 'all' && a.user.role !== 'super_admin' && !Object.hasOwn(a.session ?? {}, 'impersonator_id')) return ctx.response.status(403).send('')
-    }
-    return { group, routes: routesFor(group) }
-  }
-
   /** قرارات AdonisJS لكل مستخدم — تُقارَن بملفّ الحَكَم (oracle-users.json) */
   async decisions() {
     const out: Record<string, any> = {}

@@ -15,7 +15,7 @@ import {
   ymd,
 } from './php.js'
 import { capNum, one, q, type Ctx } from './context.js'
-import { list, NONE, sql, when, type Row } from './sql.js'
+import { list, NONE, pluck, type Row, sql, when } from './sql.js'
 import { Period } from './period.js'
 import { SOLD, soldOrders, summary, unallocated } from './ledger.js'
 import { branchOptions, type Report } from './common.js'
@@ -38,8 +38,8 @@ const branchList = (c: Ctx) =>
 /** BranchStock::books — رصيدُ كلّ صنفٍ في كلّ فرع؛ وما لم يُوزَّع رصيدُه للفرع الأوّل */
 export async function books(c: Ctx): Promise<Map<number, Map<number, number>>> {
   const main =
-    (
-      await one(
+    (await pluck(
+      one(
         c,
         sql`select id
     from branches
@@ -47,8 +47,9 @@ export async function books(c: Ctx): Promise<Map<number, Map<number, number>>> {
     and branches.deleted_at is null
     order by id asc
     limit 1`
-      )
-    )?.id ?? null
+      ),
+      'id'
+    )) ?? null
   const by = new Map<number, Map<number, number>>()
   for (const s of await q(c, sql`select * from branch_stocks where business_id = ${c.bid}`)) {
     const m = by.get(s.product_id) ?? new Map()
@@ -56,15 +57,18 @@ export async function books(c: Ctx): Promise<Map<number, Map<number, number>>> {
     by.set(s.product_id, m)
   }
   return new Map(
-    (
-      await q(
-        c,
-        sql`select id, quantity
+    await q(
+      c,
+      sql`select id, quantity
     from products
     where business_id = ${c.bid}
     and products.deleted_at is null`
-      )
-    ).map((p) => [p.id, by.get(p.id) ?? new Map(main ? [[main, Math.trunc(fl(p.quantity))]] : [])])
+    ).then((found) =>
+      found.map((p) => [
+        p.id,
+        by.get(p.id) ?? new Map(main ? [[main, Math.trunc(fl(p.quantity))]] : []),
+      ])
+    )
   )
 }
 type Stock = {
@@ -84,12 +88,10 @@ export async function stockByBranch(c: Ctx): Promise<Map<number, Stock>> {
     and products.deleted_at is null`
   )
   const out = new Map<number, Stock>(
-    (
-      await q(
-        c,
-        sql`select id from branches where business_id = ${c.bid} and branches.deleted_at is null`
-      )
-    ).map((b) => [b.id, { quantity: 0, value: 0, low: 0, items: [] }])
+    await q(
+      c,
+      sql`select id from branches where business_id = ${c.bid} and branches.deleted_at is null`
+    ).then((found) => found.map((b) => [b.id, { quantity: 0, value: 0, low: 0, items: [] }]))
   )
   for (const p of ps)
     for (const [id, s] of out) {
@@ -106,17 +108,15 @@ export async function stockByBranch(c: Ctx): Promise<Map<number, Stock>> {
 }
 /** BranchTransfers::movingLines — ما خرج ولم يصل */
 const movingLines = async (c: Ctx) =>
-  (
-    await q(
-      c,
-      sql`select l.*, tr.to_branch_id, (select boutique_id from products p where p.id = l.product_id) as boutique_id
+  await q(
+    c,
+    sql`select l.*, tr.to_branch_id, (select boutique_id from products p where p.id = l.product_id) as boutique_id
     from branch_transfer_lines l
     inner join branch_transfers tr on tr.id = l.branch_transfer_id
     where l.business_id = ${c.bid}
     and tr.status in (${list(X.MOVING)})
     order by l.id`
-    )
-  ).filter((l) => outstanding(l) > 0)
+  ).then((found) => found.filter((l) => outstanding(l) > 0))
 
 export async function branches(c: Ctx, p: Period): Promise<Report> {
   const { start, end } = p
@@ -124,7 +124,10 @@ export async function branches(c: Ctx, p: Period): Promise<Report> {
   const moving = await movingLines(c)
   const rows = []
   const orders = async (branch: number | null) =>
-    (await one(c, sql`select count(*) as n${soldOrders(c, { start, end, branch })}`)).n as number
+    (await pluck(
+      one(c, sql`select count(*) as n${soldOrders(c, { start, end, branch })}`),
+      'n'
+    )) as number
   for (const b of await branchList(c)) {
     const m = await summary(c, start, end, b.id)
     const s = stock.get(b.id)!
@@ -151,16 +154,17 @@ export async function branches(c: Ctx, p: Period): Promise<Report> {
       stock_value: s.value,
       low_stock: s.low,
       open_supply: supply.n,
-      transfers_open: (
-        await one(
+      transfers_open: await pluck(
+        one(
           c,
           sql`select count(*) as n
       from branch_transfers
       where business_id = ${c.bid}
       and status in (${list(X.OPEN)})
       and (from_branch_id = ${b.id} or to_branch_id = ${b.id})`
-        )
-      ).n,
+        ),
+        'n'
+      ),
       incoming: sum(
         moving.filter((l) => l.to_branch_id === b.id),
         outstanding
@@ -180,7 +184,7 @@ export async function branches(c: Ctx, p: Period): Promise<Report> {
       ? { ...gap, gross_profit: r3(gap.net_revenue - gap.cogs) }
       : null
   const mine = r3(sum(rows, (r) => r.expenses))
-  const general = r3((await unallocated(c, start, end)).amount)
+  const general = r3(await pluck(unallocated(c, start, end), 'amount'))
   const ranked = sortDesc(
     rows.filter((r) => r.sales > 0 || r.net_profit !== 0),
     (r) => r.net_profit
@@ -232,11 +236,10 @@ export async function weekly(c: Ctx, given: string | null): Promise<Report> {
   const last = ymd(end - DAY)
   const perf = await branches(c, Period.custom({ now: c.now, locale: c.locale }, ymd(start), last))
   const stock = await stockByBranch(c)
-  const names = new Map((await branchList(c)).map((b) => [b.id, b.name]))
-  const top = (
-    await q(
-      c,
-      sql`select name, SUM(quantity) as sold, SUM(total) as revenue
+  const names = new Map(await branchList(c).then((found) => found.map((b) => [b.id, b.name])))
+  const top = await q(
+    c,
+    sql`select name, SUM(quantity) as sold, SUM(total) as revenue
     from order_items
     where exists (select * from orders where order_items.order_id = orders.id
     and business_id = ${c.bid}${SOLD} and ordered_at >= ${stamp(start)}
@@ -244,8 +247,9 @@ export async function weekly(c: Ctx, given: string | null): Promise<Report> {
     group by name
     order by revenue desc, name asc
     limit 10`
-    )
-  ).map((r) => ({ product: r.name, sold: Number(r.sold), revenue: r3(fl(r.revenue)) }))
+  ).then((found) =>
+    found.map((r) => ({ product: r.name, sold: Number(r.sold), revenue: r3(fl(r.revenue)) }))
+  )
   const low = [...stock].flatMap(([id, s]) =>
     s.items.map((i) => ({
       branch: names.get(id) ?? '—',
@@ -254,10 +258,9 @@ export async function weekly(c: Ctx, given: string | null): Promise<Report> {
       alert: i.alert,
     }))
   )
-  const supply = (
-    await q(
-      c,
-      sql`select r.*, (select sum(requested_qty) from branch_supply_request_lines l
+  const supply = await q(
+    c,
+    sql`select r.*, (select sum(requested_qty) from branch_supply_request_lines l
     where l.branch_supply_request_id = r.id) as quantity
     from branch_supply_requests r
     where business_id = ${c.bid}
@@ -265,24 +268,23 @@ export async function weekly(c: Ctx, given: string | null): Promise<Report> {
     from branch_transfers where branch_transfers.branch_supply_request_id = r.id
     and status not in (${list(X.FINAL)}))))
     order by id asc`
-    )
-  ).map((r) => ({
-    number: r.number,
-    branch: r.branch_name,
-    status: r.status,
-    quantity: Math.trunc(fl(r.quantity)),
-    requested_at: day(r.created_at),
-  }))
+  ).then((found) =>
+    found.map((r) => ({
+      number: r.number,
+      branch: r.branch_name,
+      status: r.status,
+      quantity: Math.trunc(fl(r.quantity)),
+      requested_at: day(r.created_at),
+    }))
+  )
   const QTY = sql`(select sum(received_qty) from branch_transfer_lines l where l.branch_transfer_id = t.id) as received,
     (select sum(greatest(0, coalesce(sent_qty, 0) - coalesce(received_qty, 0) - lost_qty - returned_qty - late_qty))
     from branch_transfer_lines l where l.branch_transfer_id = t.id) as pending`
   const tr = async (cond: ReturnType<typeof sql>, col: 'received' | 'pending') =>
-    (
-      await q(
-        c,
-        sql`select t.*, ${QTY} from branch_transfers t where business_id = ${c.bid}${cond}`
-      )
-    ).map((r) => ({ ...transferRow(r), quantity: Math.trunc(fl(r[col])) }))
+    await q(
+      c,
+      sql`select t.*, ${QTY} from branch_transfers t where business_id = ${c.bid}${cond}`
+    ).then((found) => found.map((r) => ({ ...transferRow(r), quantity: Math.trunc(fl(r[col])) })))
   const completed = await tr(
     sql`
     and status = ${X.RECEIVED}
@@ -348,10 +350,9 @@ export async function transfers(
   const rows =
     status === 'legacy'
       ? []
-      : (
-          await q(
-            c,
-            sql`select x.*, tr.number, tr.created_at as t_created, tr.from_branch_name, tr.to_branch_name,
+      : await q(
+          c,
+          sql`select x.*, tr.number, tr.created_at as t_created, tr.from_branch_name, tr.to_branch_name,
     tr.status as t_status, tr.requested_by_name, tr.approved_by_name, tr.dispatched_by_name,
     tr.received_by_name, tr.dispatched_at, tr.received_at
     from branch_transfer_lines x
@@ -359,63 +360,64 @@ export async function transfers(
     where x.business_id = ${c.bid}
     and exists (select * from branch_transfers where x.branch_transfer_id = branch_transfers.id${p.bound('created_at')}${side}${status !== null ? sql` and status = ${status}` : NONE})
     order by x.branch_transfer_id desc, x.id asc`
-          )
-        ).map((r) => ({
-          number: r.number,
-          at: day(r.t_created),
-          from: r.from_branch_name,
-          to: r.to_branch_name,
-          product: r.product_name,
-          requested: r.requested_qty,
-          sent: r.sent_qty ?? 0,
-          received: r.received_qty ?? 0,
-          outstanding: outstanding(r),
-          lost: r.lost_qty,
-          returned: r.returned_qty,
-          late: r.late_qty,
-          status: r.t_status,
-          status_label: label(r.t_status),
-          requested_by: r.requested_by_name,
-          approved_by: r.approved_by_name,
-          dispatched_by: r.dispatched_by_name,
-          received_by: r.received_by_name,
-          dispatched_at: minute(r.dispatched_at),
-          received_at: minute(r.received_at),
-        }))
+        ).then((found) =>
+          found.map((r) => ({
+            number: r.number,
+            at: day(r.t_created),
+            from: r.from_branch_name,
+            to: r.to_branch_name,
+            product: r.product_name,
+            requested: r.requested_qty,
+            sent: r.sent_qty ?? 0,
+            received: r.received_qty ?? 0,
+            outstanding: outstanding(r),
+            lost: r.lost_qty,
+            returned: r.returned_qty,
+            late: r.late_qty,
+            status: r.t_status,
+            status_label: label(r.t_status),
+            requested_by: r.requested_by_name,
+            approved_by: r.approved_by_name,
+            dispatched_by: r.dispatched_by_name,
+            received_by: r.received_by_name,
+            dispatched_at: minute(r.dispatched_at),
+            received_at: minute(r.received_at),
+          }))
+        )
   const legacy =
     status !== null && status !== 'legacy'
       ? []
-      : (
-          await q(
-            c,
-            sql`select *, (select name from products where products.id = stock_transfers.product_id
+      : await q(
+          c,
+          sql`select *, (select name from products where products.id = stock_transfers.product_id
     and products.deleted_at is null) as product
     from stock_transfers
     where business_id = ${c.bid}${p.bound('transferred_at')}${side}
     order by transferred_at desc`
-          )
-        ).map((r) => ({
-          number: r.number,
-          at: day(r.transferred_at),
-          from: r.from_branch_name,
-          to: r.to_branch_name,
-          product: r.product ?? '—',
-          requested: Math.trunc(fl(r.quantity)),
-          sent: Math.trunc(fl(r.quantity)),
-          received: Math.trunc(fl(r.quantity)),
-          outstanding: 0,
-          lost: 0,
-          returned: 0,
-          late: 0,
-          status: 'legacy',
-          status_label: label('legacy'),
-          requested_by: null,
-          approved_by: null,
-          dispatched_by: null,
-          received_by: null,
-          dispatched_at: minute(r.transferred_at),
-          received_at: minute(r.transferred_at),
-        }))
+        ).then((found) =>
+          found.map((r) => ({
+            number: r.number,
+            at: day(r.transferred_at),
+            from: r.from_branch_name,
+            to: r.to_branch_name,
+            product: r.product ?? '—',
+            requested: Math.trunc(fl(r.quantity)),
+            sent: Math.trunc(fl(r.quantity)),
+            received: Math.trunc(fl(r.quantity)),
+            outstanding: 0,
+            lost: 0,
+            returned: 0,
+            late: 0,
+            status: 'legacy',
+            status_label: label('legacy'),
+            requested_by: null,
+            approved_by: null,
+            dispatched_by: null,
+            received_by: null,
+            dispatched_at: minute(r.transferred_at),
+            received_at: minute(r.transferred_at),
+          }))
+        )
   const all = [...rows, ...legacy]
   const cap = capNum(c)
   return {

@@ -5,6 +5,7 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { type Ctx, env, envOn } from './ctx.js'
+import { State } from '../products/support/image_store.js'
 import type { Def } from './define.js'
 import { generated, has } from './generated.js'
 import type { Handler } from './queue_worker.js'
@@ -41,6 +42,8 @@ const filled = (k: string) => (env(k) ?? '').trim() !== ''
 const WHEN: Record<string, (x: Ctx) => Promise<boolean>> = {
   'GoogleBusiness::configured': async () => ['GOOGLE_BUSINESS_CLIENT_ID', 'GOOGLE_BUSINESS_CLIENT_SECRET', 'GOOGLE_BUSINESS_REDIRECT'].every(filled),
   'config pos.daily_printing_audit': async () => envOn('POS_PRINTING_AUDIT_ENABLED'),
+  'config images.backfill': async () => envOn('IMAGES_BACKFILL'),
+  'config images.backlog and ImageState has work': async () => (env('IMAGES_BACKLOG') === null || envOn('IMAGES_BACKLOG')) && (Object.keys(State.waiting()).length > 0 || State.missed() !== null),
 }
 export async function whenPasses(x: Ctx, e: Entry): Promise<boolean> {
   if (!e.when) return true

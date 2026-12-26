@@ -1,15 +1,14 @@
 /** C4 — الفروع: Admin\BranchController كاملًا، واستعادةُ الفرع من TrashController::restore */
 import type { LaravelRequest } from '../core/validation/index.js'
 import * as rules from '../core/validation/generated/admin_branch_controller.js'
-import { NotPorted } from '../t3/sale.js'
 import { db } from '../t4/env.js'
-import { logActivity, NOW, randomToken } from './activity.js'
+import { logActivity, NOW } from './activity.js'
 import { enforceLimit, limitCap, limitReached } from './business.js'
 import { C } from './constants.js'
+import { revokeDevice } from './devices.js'
 import { Abort, back, modelNotFound, routeUrl, type Ctx, type Reply } from './http.js'
 import { idParam, insertRow, saveRow, transaction, all, rowCount, scalar, exists } from './rows.js'
 import { amendSession } from './session.js'
-import { createHash } from 'node:crypto'
 
 type Row = Record<string, any>
 /** ‎Demo::branches()‎ */
@@ -86,22 +85,6 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
   })
 }
 
-/** ‎PosTerminal::revoke‎: الرمزُ يصير هاشَ عشوائيّ لا يُعرف أصلُه، والصندوقُ ملغى */
-async function revokeDevice(tx: Parameters<Parameters<typeof transaction>[0]>[0], device: Row) {
-  if (
-    await exists(
-      "select 1 from print_jobs where business_id = $1 and pos_device_id = $2 and status = 'pending' limit 1",
-      [device.business_id, device.id],
-      tx
-    )
-  )
-    throw new NotPorted('PrintJobs::release (ورقٌ ينتظر الصندوق الملغى)')
-  await saveRow(tx, 'pos_devices', device, {
-    status: 'ملغى',
-    token_hash: createHash('sha256').update(randomToken(64)).digest('hex'),
-  })
-}
-
 export async function destroy(c: Ctx): Promise<Reply> {
   const branch = await find(c)
   const id = Number(branch.id)
@@ -133,7 +116,7 @@ export async function destroy(c: Ctx): Promise<Reply> {
       'select * from pos_devices where business_id = $1 and branch_id = $2 and status = $3',
       [c.bid, id, C.DEVICE_ACTIVE]
     )
-    for (const device of rows) await revokeDevice(tx, device)
+    for (const device of rows) await revokeDevice(tx, c, device)
     // من كان هذا فرعَه الوحيد (والمحذوفُ من فروعه لا يُعدّ)
     const alone = await scalar(
       `select count(*)::int as n from users u where u.business_id = $1 and u.deleted_at is null

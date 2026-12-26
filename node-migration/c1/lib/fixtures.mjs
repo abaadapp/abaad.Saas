@@ -1,5 +1,5 @@
 // ملفّات الاختبار: بايتاتٌ حقيقيّة لكلّ نوعٍ تسأل عنه القواعد، وأقاربُها المبتورة أو المتنكّرة — تُكتب في c1/results/files
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { deflateRawSync, deflateSync } from 'node:zlib'
 import { POC } from './codec.mjs'
@@ -62,5 +62,11 @@ export const FILES = {
   'a.txt': B('hello world\n'), 'ar.txt': Buffer.from('مرحبا بالعالم'), 'a.csv': B('name,qty\nrose,5\ntulip,7\n'), 'a.json': B('{"a":1}'), 'a.html': B('<!DOCTYPE html><html><body>x</body></html>'), 'a.xml': B('<?xml version="1.0"?><a/>'), 'a.php': B('<?php echo 1;'), 'empty.png': B(''), 'zero.bin': Buffer.alloc(100), 'one.bin': B('x'), 'rnd.bin': Buffer.from(Array.from({ length: 300 }, (_, i) => (i * 197 + 31) & 255)), 'a.mp3': B('ID3', 3, 0, 0, 0, 0, 0, 0, Buffer.alloc(100)), 'a.ogg': B('OggS', 0, 2, Buffer.alloc(20), 1, 19, 'OpusHead', 1, 1, Buffer.alloc(20)), 'a.webm': B([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84], 'webm', Buffer.alloc(30)), 'a.ico': B([0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0], u32(100), u32(22), Buffer.alloc(100)), 'a.tif': B('II*\0', u32(8), Buffer.alloc(30)), 'a.psd': B('8BPS', 0, 1, Buffer.alloc(40)),
 }
 mkdirSync(dir, { recursive: true })
-for (const [n, b] of Object.entries(FILES)) writeFileSync(resolve(dir, n), b)
+// فحوصٌ كثيرة تجري معًا وتقرأ الملفّات نفسها: لا يُكتب إلّا ما تغيّر، وبالتبديل لا فوق الملفّ، فلا يراه قارئٌ فارغًا
+const same = (f, b) => { try { return readFileSync(f).equals(b) } catch { return false } }
+for (const [n, b] of Object.entries(FILES)) {
+  const f = resolve(dir, n)
+  if (same(f, b)) continue
+  writeFileSync(`${f}.${process.pid}.tmp`, b); renameSync(`${f}.${process.pid}.tmp`, f)
+}
 export const DIR = dir

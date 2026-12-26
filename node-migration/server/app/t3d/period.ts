@@ -13,7 +13,7 @@ export class Danger extends Error {}
 const localeOf = new WeakMap<object, string>()
 /** اللغة التي تُكتب بها رسالة الرفض — تُضبط عند أخذ الاتّصال من الطلب */
 export function setLocale(c: Q, locale: string) { localeOf.set(c, locale === 'en' ? 'en' : 'ar') }
-const loc = (c: Q) => localeOf.get(c) ?? 'ar'
+export const loc = (c: Q) => localeOf.get(c) ?? 'ar'
 
 const fill = (t: string, vars: Record<string, string>) => Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(':' + k, v), t)
 

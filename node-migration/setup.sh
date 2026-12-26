@@ -14,6 +14,7 @@
 # لا يتّصل بالإنتاج، ولا يثبّت شيئًا على مستوى الجهاز، ولا يستعمل بيانات حقيقيّة.
 # المتطلّبات على الجهاز: PHP 8.4 + composer، Node ≥ 24 (أو ضعه في runtime/)، PostgreSQL 16 (برامجه فقط).
 set -euo pipefail
+export ABAAD_DOWNLOADS=1   # الحزمُ تُنزَّل؛ وما يشغّل شيفرةَ النظام بعدها خلف outbound_guard (env.sh)
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh" || exit 1
 REPO="$(cd "$POC/.." && pwd)"
 cd "$POC"
@@ -71,6 +72,7 @@ want = {
     # كلّ تكاملٍ خارجيّ مطفأ في التجربة
     'WHATSAPP_INVOICE_SEND_ENABLED': 'false', 'WEBSITE_LEAD_WHATSAPP_ENABLED': 'false', 'BUSINESS_PURGE_ENABLED': 'false',
     'T4C_TEST_ROUTES': '1', 'SESSION_MERGE': '1',
+    'META_GRAPH_URL': 'http://127.0.0.1:9', 'INSTAGRAM_UNIFIED_GRAPH_URL': 'http://127.0.0.1:9',
 }
 for k, v in want.items():
     line = f'{k}={v}'
@@ -92,7 +94,7 @@ EOF
 fi
 cd "$POC"
 python3 laravel-patches/apply.py
-(cd laravel-ref && php artisan migrate --force -q && echo "migrated")
+(outbound_guard; cd laravel-ref && php artisan migrate --force -q && echo "migrated")
 if [ ! -f laravel-ref/public/build/manifest.json ]; then
   (cd laravel-ref && npm ci --no-audit --no-fund --silent && npm run build --silent >/dev/null && echo "laravel frontend built")
 fi
@@ -115,6 +117,7 @@ fi
 say "قاموس الإنجليزيّة (خطوة بناء: lang/en.json → server/lang/en.json)"
 node scripts/prepare-lang.mjs
 cd "$POC"
+unset ABAAD_DOWNLOADS; outbound_guard
 
 say "البذور الاصطناعيّة والثوابت المولَّدة من Laravel"
 php t4/seed.php

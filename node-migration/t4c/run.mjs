@@ -115,16 +115,20 @@ const uid = ORACLE['admin_a@poc.test'].id
   race('R-flash', 'رسالة نجاح كتبها AdonisJS أثناء طلب Laravel جارٍ (بعد قراءته الجلسة وقبل حفظها)', lost, ROUNDS - early, { early })
 
   // R2: أخطاء تحقّق كتبها AdonisJS أثناء طلب Laravel جارٍ
-  lost = 0
-  for (let i = 0; i < ROUNDS; i++) {
+  // على جهازٍ مزحوم قد يقرأ الطلبُ البطيء الجلسةَ بعد كتابة Node: رأى الأخطاءَ فعرضها، ولا سباق. تُعاد الجولة حتّى تكتمل ROUNDS متزامنةً حقًّا
+  lost = 0; early = 0
+  for (let i = 0; i < ROUNDS + early && early <= 2 * ROUNDS; i++) {
     await clean(jar)
     const s = slow(jar, { ms: 600 })
     await sleep(250)
     await put(N, A1.id, jar, { name: '' })
-    await s
-    if (!(await page(i % 2 ? N : L, jar)).page?.props?.errors?.name) lost++
+    const saw = JSON.parse((await s).text).sawErrors
+    if (typeof saw !== 'boolean') throw new Error('T4C: laravel-patches/routes.append.php قديمة في laravel-ref (بلا sawErrors)')
+    if (saw) early++
+    else if (!(await page(i % 2 ? N : L, jar)).page?.props?.errors?.name) lost++
   }
-  race('R-flash', 'أخطاء تحقّق كتبها AdonisJS أثناء طلب Laravel جارٍ', lost, ROUNDS)
+  if (early > 2 * ROUNDS) record('R-flash', 'لم تكتمل جولاتُ السباق: الطلبُ البطيء يقرأ بعد الكتابة دائمًا', false, { early })
+  race('R-flash', 'أخطاء تحقّق كتبها AdonisJS أثناء طلب Laravel جارٍ', lost, ROUNDS, { early })
 
   // R3: Laravel يكتب رسالة نجاح وسيل طلبات AdonisJS جارٍ (قراءات تحدّث النشاط وتعمّر)
   lost = 0
@@ -138,18 +142,22 @@ const uid = ORACLE['admin_a@poc.test'].id
   }
   race('R-flash', 'رسالة نجاح كتبها Laravel أثناء سيل طلبات AdonisJS', lost, ROUNDS)
 
+  let r4again = 0; const r4lost = []
   // R4: وميضان من النظامين في النافذة نفسها: طلب Laravel بطيء يومض رسالة، وAdonisJS يكتب أخطاء تحقّق أثناءه — كلاهما يصل
   lost = 0
   for (let i = 0; i < ROUNDS; i++) {
     await clean(jar)
-    const s = slow(jar, { ms: 600, flash: `من Laravel ${i}` })
+    let over = false; const s = slow(jar, { ms: 600, flash: `من Laravel ${i}` }).then((x) => { over = true; return x })
     await sleep(250)
+    // C13: على جهازٍ مثقل قد ينتهي طلبُ Laravel قبل أن يصل PUT، فيُعمَّر وميضُه كما يفعل أيُّ طلبٍ تالٍ في Laravel: ليست النافذةَ نفسَها. فقدٌ كهذا يُسجَّل في lost ويُعاد، ولا يُحسب نجاحًا
     await put(N, A2.id, jar, { name: '' })
     await s
     const r = await page(i % 2 ? N : L, jar)
-    if (!r.page?.props?.errors?.name || toastOf(r)?.msg !== `من Laravel ${i}`) lost++
+    const got = { error: r.page?.props?.errors?.name ?? null, toast: toastOf(r)?.msg ?? null, readBy: i % 2 ? 'node' : 'laravel', overlapped: !over }
+    if (!got.error || got.toast !== `من Laravel ${i}`) { r4lost.push(got); if (over && r4again < ROUNDS) { r4again++; i--; continue } lost++ }
   }
-  race('R-flash', 'رسالة Laravel وأخطاء AdonisJS في النافذة نفسها — كلاهما يصل', lost, ROUNDS)
+  if (r4lost.length) console.log(`NOTE  [R-flash] R4: ${JSON.stringify(r4lost)}`)
+  race('R-flash', 'رسالة Laravel وأخطاء AdonisJS في النافذة نفسها — كلاهما يصل', lost, ROUNDS, { again: r4again, lost: r4lost })
 
   // R5: Laravel وحده — مفتاح جلسة يكتبه طلب سريع أثناء طلب بطيء (التحديث المفقود الأصليّ في Laravel)
   lost = 0
@@ -210,8 +218,8 @@ const uid = ORACLE['admin_a@poc.test'].id
   record('R-flash', `قراءتان متزامنتان (واحدة لكلّ نظام) بعد وميض: عُرض دائمًا (${ROUNDS - never}/${ROUNDS}) ولم يعلق (${stuck})`, never === 0 && stuck === 0, { never, stuck })
 
   // R9: وميض جديد يُكتب أثناء عرض وميض قديم بالمفتاح نفسه: الجديد يُعرض مرّة ثم يزول
-  let lostNew = 0, stuckNew = 0
-  for (let i = 0; i < ROUNDS; i++) {
+  let lostNew = 0, stuckNew = 0, late = 0
+  for (let i = 0; i < ROUNDS + late && late <= 2 * ROUNDS; i++) {
     await clean(jar)
     await call(L, '/__t4c/slow?' + new URLSearchParams({ ms: 0, flash: `قديم ${i}` }), jar, { inertia: false })
     const s = slow(jar, { ms: 600 }) // يعرض «قديم» ويعمّره عند الحفظ
@@ -219,11 +227,12 @@ const uid = ORACLE['admin_a@poc.test'].id
     await put(N, A1.id, jar, keep(A1)) // «تم حفظ الفرع» بالمفتاح نفسه
     const sr = JSON.parse((await s).text)
     const next = toastOf(await page(L, jar))
+    if (sr.sawToast?.msg === K.BRANCH_VALIDATION.ar.saved) { late++; continue } // قرأ بعد الكتابة: عرض الجديدَ نفسَه، ولا سباق
     if (next?.msg !== K.BRANCH_VALIDATION.ar.saved) lostNew++
     if (toastOf(await page(L, jar)) || toastOf(await page(N, jar))) stuckNew++
-    if (i === 0) record('R-flash', `الطلب البطيء رأى الوميض القديم («${sr.sawToast?.msg}»)`, sr.sawToast?.msg === `قديم ${i}`)
+    if (i === late) record('R-flash', `الطلب البطيء رأى الوميض القديم («${sr.sawToast?.msg}»)`, sr.sawToast?.msg === `قديم ${i}`)
   }
-  if (STRICT) record('R-flash', `وميض جديد كُتب أثناء عرض القديم: وصل (${ROUNDS - lostNew}/${ROUNDS}) ولم يعلق (${stuckNew})`, lostNew === 0 && stuckNew === 0, { lostNew, stuckNew })
+  if (STRICT) record('R-flash', `وميض جديد كُتب أثناء عرض القديم: وصل (${ROUNDS - lostNew}/${ROUNDS}) ولم يعلق (${stuckNew})`, lostNew === 0 && stuckNew === 0 && late <= 2 * ROUNDS, { lostNew, stuckNew, late })
   else race('R-flash', 'وميض جديد كُتب أثناء عرض القديم', lostNew, ROUNDS, { stuckNew })
 
   const p = await payloadOf(sid)

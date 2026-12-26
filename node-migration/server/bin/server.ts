@@ -34,7 +34,15 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
     app.booting(async () => {
       await import('#start/env')
     })
-    app.listen('SIGTERM', () => app.terminate())
+    // C13: الإيقافُ يُنهي العمليّة. كان ‎terminate‎ يغلق المنفذ وحده، ويُبقيها اتّصالاتُ القاعدة والمتصفّحُ حيّةً (وجدها C12): بعد آخر طلبٍ يُغلقان ثمّ تنتهي،
+    // وما علق أكثر من 25 ثانية يُقطع قبل أن يقتله systemd
+    app.listen('SIGTERM', async () => {
+      setTimeout(() => process.exit(1), 25_000).unref()
+      await app.terminate()
+      const { shutdown } = await import('#start/shutdown')
+      await shutdown()
+      process.exit(0)
+    })
     app.listenIf(app.managedByPm2, 'SIGINT', () => app.terminate())
   })
   .httpServer()

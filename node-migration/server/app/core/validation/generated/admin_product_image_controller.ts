@@ -3,21 +3,21 @@ import { type RuleSet } from '../rule_set.js'
 
 /** Admin\ProductImageController@store#1 — app/Http/Controllers/Admin/ProductImageController.php:64
  * في المصدر: $limits */
-export const store = (): RuleSet => ({
+export const store = (p: { maxKb: number | string; maxMb: number | string }): RuleSet => ({
   rules: {
     'images': ['required', 'array', 'min:1'],
-    'images.*': ['image', 'max:2048'],
+    'images.*': ['image', `max:${p.maxKb}`],
   },
   messages: {
     ar: {
       'images.required': 'اختر صورةً واحدة على الأقل.',
       'images.*.image': 'الملفّ ليس صورة.',
-      'images.*.max': 'حجم الصورة يتجاوز 2 ميغابايت.',
+      'images.*.max': `حجم الصورة يتجاوز ${p.maxMb} ميغابايت.`,
     },
     en: {
       'images.required': 'Choose at least one image.',
       'images.*.image': 'The file is not an image.',
-      'images.*.max': 'The image is larger than 2 MB.',
+      'images.*.max': `The image is larger than ${p.maxMb} MB.`,
     },
   },
   attributes: {

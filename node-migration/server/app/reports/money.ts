@@ -14,10 +14,9 @@ export type Currency = {
 }
 async function currency(c: Ctx, display: string | null): Promise<Currency> {
   const set = new Map(
-    (await q(c, sql`select value, key from settings where business_id = ${c.bid}`)).map((r) => [
-      r.key,
-      r.value,
-    ])
+    await q(c, sql`select value, key from settings where business_id = ${c.bid}`).then((found) =>
+      found.map((r) => [r.key, r.value])
+    )
   )
   const by = async (code: string | null) =>
     one(

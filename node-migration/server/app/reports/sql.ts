@@ -52,5 +52,13 @@ export type Db = Pick<Pool | PoolClient, 'query'>
 export type Row = Record<string, any>
 export async function run(db: Db, f: Frag): Promise<Row[]> {
   const { text, values } = compile(f)
-  return (await db.query({ text, values: values as any[], types })).rows
+  return await pluck(db.query({ text, values: values as any[], types }), 'rows')
+}
+/** عمودٌ واحدٌ من صفٍّ يأتي لاحقًا — وما لا صفَّ له undefined */
+export async function pluck<X, K extends keyof NonNullable<X>>(
+  row: Promise<X>,
+  key: K
+): Promise<NonNullable<X>[K]> {
+  const found = await row
+  return (found as any)?.[key]
 }

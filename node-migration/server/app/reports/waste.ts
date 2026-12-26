@@ -23,7 +23,7 @@ import {
   ymd,
 } from './php.js'
 import { categoryName, ln, one, q, type Ctx } from './context.js'
-import { list, NONE, raw, sql, when, type Frag } from './sql.js'
+import { type Frag, list, NONE, pluck, raw, sql, when } from './sql.js'
 import { before } from './period.js'
 import { moneyOf } from './money.js'
 
@@ -122,12 +122,13 @@ export async function groupedBy(
 export async function overTime(c: Ctx, s: Scope, months = 6) {
   const end = on(s.to) ? parse(s.to!) : c.now
   if (s.from === null && !on(s.to)) {
-    const first = (
-      await one(
+    const first = await pluck(
+      one(
         c,
         sql`select min(stock_adjustments.adjusted_at) as d from stock_adjustments${base(c, s)}`
-      )
-    ).d
+      ),
+      'd'
+    )
     if (first !== null)
       months = Math.max(months, monthsBetween(startOfMonth(parse(first)), startOfMonth(end)) + 1)
   }
@@ -171,19 +172,17 @@ export async function versusConsumption(c: Ctx, s: Scope, min = 10) {
   if (!used.size) return []
   const ids = [...used.keys()]
   const lost = new Map(
-    (
-      await q(
-        c,
-        sql`select product_id, sum(abs(quantity_delta)) as q, sum(abs(quantity_delta) * cost_at_time) as v
+    await q(
+      c,
+      sql`select product_id, sum(abs(quantity_delta)) as q, sum(abs(quantity_delta) * cost_at_time) as v
     from stock_adjustments${base(c, s)}
     and product_id in (${list(ids)})
     group by product_id`
-      )
-    ).map((r) => [r.product_id, r])
+    ).then((found) => found.map((r) => [r.product_id, r]))
   )
   const names = new Map(
-    (await q(c, sql`select id, name, name_en from products where id in (${list(ids)})`)).map(
-      (p) => [p.id, ln(c.locale, p.name, p.name_en)]
+    await q(c, sql`select id, name, name_en from products where id in (${list(ids)})`).then(
+      (found) => found.map((p) => [p.id, ln(c.locale, p.name, p.name_en)])
     )
   )
   const out = []
@@ -201,25 +200,25 @@ export async function versusConsumption(c: Ctx, s: Scope, min = 10) {
   return out.sort((a, b) => b.rate - a.rate).slice(0, 10)
 }
 export async function suspiciousRows(c: Ctx) {
-  return (
-    await q(
-      c,
-      sql`select a.id, a.number, a.reason, a.quantity_delta, a.adjusted_at, p.id as pid, p.name,
+  return await q(
+    c,
+    sql`select a.id, a.number, a.reason, a.quantity_delta, a.adjusted_at, p.id as pid, p.name,
     p.name_en
     from (select * from stock_adjustments where business_id = ${c.bid}
     and reason in (${list(C.WASTE_REASONS)}) and quantity_delta > 0) a
     left join products p on p.id = a.product_id
     and p.deleted_at is null
     order by a.adjusted_at desc`
-    )
-  ).map((r) => ({
-    id: r.id,
-    number: r.number,
-    product: r.pid !== null ? ln(c.locale, r.name, r.name_en) : '—',
-    reason: r.reason,
-    delta: fl(r.quantity_delta),
-    at: r.adjusted_at === null ? null : String(r.adjusted_at).slice(0, 10),
-  }))
+  ).then((found) =>
+    found.map((r) => ({
+      id: r.id,
+      number: r.number,
+      product: r.pid !== null ? ln(c.locale, r.name, r.name_en) : '—',
+      reason: r.reason,
+      delta: fl(r.quantity_delta),
+      at: r.adjusted_at === null ? null : String(r.adjusted_at).slice(0, 10),
+    }))
+  )
 }
 
 // ── WasteInsights
@@ -286,9 +285,10 @@ export async function insights(c: Ctx, s: Scope): Promise<{ text: string; tone: 
   )
 
   if (often && int(often.n) >= 3) {
-    const name = (
-      await one(c, sql`select name from products where products.id = ${often.product_id} limit 1`)
-    )?.name
+    const name = await pluck(
+      one(c, sql`select name from products where products.id = ${often.product_id} limit 1`),
+      'name'
+    )
     if (filled(name) && truthy(name))
       out.push({
         text: t(l, ':name سُجّل هالكه :n مرّات في هذه المدّة — تكرارٌ لا حادثة.', { name, n: often.n }),

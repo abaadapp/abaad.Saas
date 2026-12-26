@@ -26,7 +26,7 @@ async store(ctx: HttpContext) {
 - **المدخل** `request.all` / `input(key)` / `filled` / `boolean` / `file(key)` هو ما بعد وسائط Laravel كلّها: أقواس PHP، TrimStrings، الفارغ ⇒ null، الأرقام العربيّة وفواصل الآلاف. لا تقرأ `ctx.request.all()` معه.
 - **مكتبةٌ لا طلب:** ‏`new Validator(data, rules, messages, attributes, { locale, db }).validate()` (نظير `Validator::make`)؛ ومعه `.after((v) => v.addFailure(…))` و`v.messages.add(key, msg)`.
 - **الملفّات:** أضف نمط المسار إلى `multipart.processManually` في `config/bodyparser.ts` (الجسم يقرؤه المحرّك ليفسّر الأقواس وأخطاء الرفع كما في PHP). الحدّ من `T5_PHP_UPLOAD_MAX_FILESIZE`. `UploadedFile`: ‏`bytes()`، `name`، `size()`، `mimeType()`.
-- **`Rule`:** ‏`exists unique in notIn when requiredIf`. **`Password.min(8).letters().numbers()`**. أصناف أبعاد: `SafeLink` `PrinterAddress` `PlatformEmailDomain`، والإغلاقات المشتركة `customerPhone(bid, id)` `refuseNewLink(bid, kept)` `archivedBoutique(bid, keep)`.
+- **`Rule`:** ‏`exists unique in notIn when requiredIf`. **`Password.min(8).letters().numbers()`**. أصناف أبعاد: `SafeLink` `PrinterAddress` `PlatformEmailDomain` `RealAttachment` (المرفقُ من محتواه لا من اسمه؛ والإعلاناتُ المولَّدة السبعة تحمله فلا يُزاد عليها، و`detect()` لنوع الملفّ عند التقديم)، والإغلاقات المشتركة `customerPhone(bid, id)` `refuseNewLink(bid, kept)` `archivedBoutique(bid, keep)`.
 - **إغلاقٌ خاصّ:** ‏`(attribute, value, fail, validator) => { if (…) fail(trans(validator.locale, '…')) }` — يجوز أن يكون async و`validator.opt.db` اتّصاله.
 - `trans(locale, 'النصّ', { name })` هي ‎`__()`‎.
 - `current_password`: مرّر `currentPassword: (plain) => …` في الخيارات.
@@ -40,11 +40,12 @@ import { store } from '../core/validation/generated/admin_customer_controller.js
 const data = await request.validateSet(store({ bid: user.business_id }))
 ```
 
-المعاملات: `bid` المتجر، `id` الصفّ المعدَّل، `userId`، `today` ‏(Y-m-d بتوقيت مسقط)، و`context` حيث تتبدّل القواعد بالمدخل أو الإعداد.
-**اقرأ سطر «في المصدر» فوق الدالّة قبل استعمالها:** ما فيه من إعداداتٍ أو قوائم من القاعدة قُيِّم مرّةً على بيانات الاختبار؛ فإن كانت القيمة تتبدّل وقت التشغيل (مثل `MarketingSettings`، أو `DYNAMIC`) فانسخ القاعدة واحسب الجزء المتبدّل بنفسك.
+المعاملات: `bid` المتجر، `id` الصفّ المعدَّل، `userId`، `today` ‏(Y-m-d بتوقيت مسقط)، و`context` حيث تتبدّل القواعد بالمدخل أو الإعداد؛ وما يأتي من جدولٍ أو صفٍّ أو إعدادٍ معاملٌ باسمه (`customOccasions`، `expenseTypes`، `currentBoutiqueId`، `maxKb`…). معنى كلّ معاملٍ وسياقٍ ومصدرُه في `c1/contexts.php` و`c1/reads.php`، والمعاملُ الذي لا يخصّ السياق المختار لا يُقرأ.
+التوليد يفشل إن بقي في قاعدةٍ معرّفٌ من بيانات الاختبار، أو قرأت القواعد جدولًا أو مدخلًا أو حقلَ مستخدمٍ أو إعدادًا لم يُراجَع. ما لا يراه: ثوابتُ PHP نفسها (`ini_get`) وما يُضاف إلى القواعد بعد `validate()` — اقرأ سطر «في المصدر» فوق الدالّة قبل استعمالها.
+قواعد طلب المتجر الإلكترونيّ (`WebCheckout`) أكثرُها إعدادات، فهي دالّةٌ مكتوبة يدًا: `core/validation/checkout_rules.ts`.
 إعادة التوليد بعد مزامنة Laravel: `bash node-migration/c1/run.sh --regen`.
 
 ## الإثبات
 
-`bash node-migration/c1/run.sh` ‏(≈ 3 دقائق): الأوّليّات، المواضع كلّها، المجموعات المكتوبة، الإعلانات المولَّدة، أنواع الملفّات، وطبقة HTTP أمام Laravel حيّ. و`node c1/mutate.mjs` للطفرات.
+`bash node-migration/c1/run.sh` ‏(≈ 3 دقائق): الأوّليّات، ‏multipart أمام محلّل PHP، المواضع كلّها، المجموعات المكتوبة، الإعلانات المولَّدة، أنواع الملفّات، وطبقة HTTP أمام Laravel حيّ. و`node c1/mutate.mjs` للطفرات.
 قاعدةٌ جديدة: أضفها في `RULES` (وبديل رسالتها في `REPLACERS`) في `validator.ts`، ومعاملاتها في `c1/lib/sets.mjs`، ثمّ شغّل `c1/run.sh`.

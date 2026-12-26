@@ -1,5 +1,5 @@
 /** مولَّد من c1/gen-lang.php — أسطر `validation` كما يقرؤها مترجم Laravel (العربيّة من lang/ar، والإنجليزيّة من الإطار) */
-
+/* eslint-disable */
 export const LINES: Record<string, any> = {
   ar: {
     accepted: 'يجب قبول حقل :attribute.',

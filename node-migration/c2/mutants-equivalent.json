@@ -116,12 +116,6 @@
  },
  {
   "op": "tenant",
-  "file": "catalog_lists.ts",
-  "ctx": "from boutiques where",
-  "reason": "حارسٌ مزدوج كما في Laravel: القراءةُ بمعرّفاتٍ أُخذت من المتجر نفسه، فأحدُ الشرطين يكفي على بياناتٍ سليمة"
- },
- {
-  "op": "tenant",
   "file": "sale_lists.ts",
   "ctx": "from bank_accounts where|e\\.business_id = ",
   "reason": "حارسٌ مزدوج كما في Laravel: القراءةُ بمعرّفاتٍ أُخذت من المتجر نفسه، فأحدُ الشرطين يكفي على بياناتٍ سليمة"
@@ -209,5 +203,11 @@
   "file": "report_data.ts",
   "ctx": "loyalty_points",
   "reason": "Laravel لا يُصدر فاتورةً بلا مبلغ (جُرِّب: «لا تُصدَر فاتورةٌ بلا مبلغ»)، فما إجماليّه صفرٌ دُفع بالنقاط حتمًا"
+ },
+ {
+  "op": "tenant",
+  "file": "dashboard_page.ts",
+  "ctx": "where customers\\.business_id",
+  "reason": "حارسٌ مزدوج كما في Laravel: العملاءُ يُضمّون بمعرّفاتٍ من طلبات المتجر نفسه"
  }
 ]

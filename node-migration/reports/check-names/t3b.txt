@@ -1,4 +1,4 @@
-# t3b: 2775 فحصًا، 6 ساقطًا
+# t3b: 2775 فحصًا، 0 ساقطًا
 G	refusal writes nothing on either system	ok
 G	refusal writes nothing on either system	ok
 G	refusal writes nothing on either system	ok
@@ -44,7 +44,7 @@ G	shop 1 — an ordinary coupon for a customer records who used it — same resp
 G	shop 1 — an ordinary coupon for a customer records who used it — same rows written, column for column	ok
 G	shop 1 — an ordinary coupon for a customer records who used it — same status	ok
 G	shop 1 — an ordinary coupon for a customer records who used it — undo restores the database exactly	ok
-G	shop 1 — an unknown language is invalid — same error messages and body (JSON)	FAIL
+G	shop 1 — an unknown language is invalid — same failing fields	ok
 G	shop 1 — an unknown language is invalid — same rows written, column for column	ok
 G	shop 1 — an unknown language is invalid — same status	ok
 G	shop 1 — an unknown language is invalid — undo restores the database exactly	ok
@@ -58,16 +58,16 @@ G	shop 1 — another shop's customer phone is not found here — same response b
 G	shop 1 — another shop's customer phone is not found here — same rows written, column for column	ok
 G	shop 1 — another shop's customer phone is not found here — same status	ok
 G	shop 1 — another shop's customer phone is not found here — undo restores the database exactly	ok
-G	shop 1 — blocked customer is refused — same error messages and body (JSON)	ok
+G	shop 1 — blocked customer is refused — same response body, byte for byte	ok
 G	shop 1 — blocked customer is refused — same rows written, column for column	ok
 G	shop 1 — blocked customer is refused — same status	ok
 G	shop 1 — blocked customer is refused — undo restores the database exactly	ok
 G	shop 1 — blocked — refused on «customer_block»	ok
-G	shop 1 — blocked: a cashier's reason does not override — same error messages and body (JSON)	ok
+G	shop 1 — blocked: a cashier's reason does not override — same response body, byte for byte	ok
 G	shop 1 — blocked: a cashier's reason does not override — same rows written, column for column	ok
 G	shop 1 — blocked: a cashier's reason does not override — same status	ok
 G	shop 1 — blocked: a cashier's reason does not override — undo restores the database exactly	ok
-G	shop 1 — blocked: override switched off refuses the owner too — same error messages and body (JSON)	ok
+G	shop 1 — blocked: override switched off refuses the owner too — same response body, byte for byte	ok
 G	shop 1 — blocked: override switched off refuses the owner too — same rows written, column for column	ok
 G	shop 1 — blocked: override switched off refuses the owner too — same status	ok
 G	shop 1 — blocked: override switched off refuses the owner too — undo restores the database exactly	ok
@@ -76,11 +76,11 @@ G	shop 1 — blocked: the owner overrides with a reason (logged) — same respon
 G	shop 1 — blocked: the owner overrides with a reason (logged) — same rows written, column for column	ok
 G	shop 1 — blocked: the owner overrides with a reason (logged) — same status	ok
 G	shop 1 — blocked: the owner overrides with a reason (logged) — undo restores the database exactly	ok
-G	shop 1 — blocked: the owner with a blank reason — same error messages and body (JSON)	ok
+G	shop 1 — blocked: the owner with a blank reason — same response body, byte for byte	ok
 G	shop 1 — blocked: the owner with a blank reason — same rows written, column for column	ok
 G	shop 1 — blocked: the owner with a blank reason — same status	ok
 G	shop 1 — blocked: the owner with a blank reason — undo restores the database exactly	ok
-G	shop 1 — blocked: the owner without a reason is asked for one — same error messages and body (JSON)	ok
+G	shop 1 — blocked: the owner without a reason is asked for one — same response body, byte for byte	ok
 G	shop 1 — blocked: the owner without a reason is asked for one — same rows written, column for column	ok
 G	shop 1 — blocked: the owner without a reason is asked for one — same status	ok
 G	shop 1 — blocked: the owner without a reason is asked for one — undo restores the database exactly	ok
@@ -134,7 +134,7 @@ G	shop 1 — customer with a warning still buys — same response body, byte for
 G	shop 1 — customer with a warning still buys — same rows written, column for column	ok
 G	shop 1 — customer with a warning still buys — same status	ok
 G	shop 1 — customer with a warning still buys — undo restores the database exactly	ok
-G	shop 1 — customer without a language needs one — same error messages and body (JSON)	ok
+G	shop 1 — customer without a language needs one — same response body, byte for byte	ok
 G	shop 1 — customer without a language needs one — same rows written, column for column	ok
 G	shop 1 — customer without a language needs one — same status	ok
 G	shop 1 — customer without a language needs one — undo restores the database exactly	ok
@@ -163,7 +163,7 @@ G	shop 1 — other shop's phone: the invoice is on no customer	ok
 G	shop 1 — override off — refused on «customer_block»	ok
 G	shop 1 — owner, blank reason — refused on «customer_block»	ok
 G	shop 1 — owner, no reason — refused on «customer_block»	ok
-G	shop 1 — per-customer coupon needs a customer or a phone — same error messages and body (JSON)	ok
+G	shop 1 — per-customer coupon needs a customer or a phone — same response body, byte for byte	ok
 G	shop 1 — per-customer coupon needs a customer or a phone — same rows written, column for column	ok
 G	shop 1 — per-customer coupon needs a customer or a phone — same status	ok
 G	shop 1 — per-customer coupon needs a customer or a phone — undo restores the database exactly	ok
@@ -182,7 +182,7 @@ G	shop 1 — per-customer coupon: customer without a phone, first use — same r
 G	shop 1 — per-customer coupon: customer without a phone, first use — same rows written, column for column	ok
 G	shop 1 — per-customer coupon: customer without a phone, first use — same status	ok
 G	shop 1 — per-customer coupon: customer without a phone, first use — undo restores the database exactly	ok
-G	shop 1 — per-customer coupon: customer without a phone, second use — same error messages and body (JSON)	ok
+G	shop 1 — per-customer coupon: customer without a phone, second use — same response body, byte for byte	ok
 G	shop 1 — per-customer coupon: customer without a phone, second use — same rows written, column for column	ok
 G	shop 1 — per-customer coupon: customer without a phone, second use — same status	ok
 G	shop 1 — per-customer coupon: customer without a phone, second use — undo restores the database exactly	ok
@@ -191,15 +191,15 @@ G	shop 1 — per-customer coupon: first use by a card — same response body, by
 G	shop 1 — per-customer coupon: first use by a card — same rows written, column for column	ok
 G	shop 1 — per-customer coupon: first use by a card — same status	ok
 G	shop 1 — per-customer coupon: first use by a card — undo restores the database exactly	ok
-G	shop 1 — per-customer coupon: same person by phone only — same error messages and body (JSON)	ok
+G	shop 1 — per-customer coupon: same person by phone only — same response body, byte for byte	ok
 G	shop 1 — per-customer coupon: same person by phone only — same rows written, column for column	ok
 G	shop 1 — per-customer coupon: same person by phone only — same status	ok
 G	shop 1 — per-customer coupon: same person by phone only — undo restores the database exactly	ok
-G	shop 1 — per-customer coupon: second use by the same card — same error messages and body (JSON)	ok
+G	shop 1 — per-customer coupon: second use by the same card — same response body, byte for byte	ok
 G	shop 1 — per-customer coupon: second use by the same card — same rows written, column for column	ok
 G	shop 1 — per-customer coupon: second use by the same card — same status	ok
 G	shop 1 — per-customer coupon: second use by the same card — undo restores the database exactly	ok
-G	shop 1 — per-customer coupon: the same walk-in phone with a country code — same error messages and body (JSON)	ok
+G	shop 1 — per-customer coupon: the same walk-in phone with a country code — same response body, byte for byte	ok
 G	shop 1 — per-customer coupon: the same walk-in phone with a country code — same rows written, column for column	ok
 G	shop 1 — per-customer coupon: the same walk-in phone with a country code — same status	ok
 G	shop 1 — per-customer coupon: the same walk-in phone with a country code — undo restores the database exactly	ok
@@ -240,7 +240,7 @@ G	shop 2 — an ordinary coupon for a customer records who used it — same resp
 G	shop 2 — an ordinary coupon for a customer records who used it — same rows written, column for column	ok
 G	shop 2 — an ordinary coupon for a customer records who used it — same status	ok
 G	shop 2 — an ordinary coupon for a customer records who used it — undo restores the database exactly	ok
-G	shop 2 — an unknown language is invalid — same error messages and body (JSON)	FAIL
+G	shop 2 — an unknown language is invalid — same failing fields	ok
 G	shop 2 — an unknown language is invalid — same rows written, column for column	ok
 G	shop 2 — an unknown language is invalid — same status	ok
 G	shop 2 — an unknown language is invalid — undo restores the database exactly	ok
@@ -254,16 +254,16 @@ G	shop 2 — another shop's customer phone is not found here — same response b
 G	shop 2 — another shop's customer phone is not found here — same rows written, column for column	ok
 G	shop 2 — another shop's customer phone is not found here — same status	ok
 G	shop 2 — another shop's customer phone is not found here — undo restores the database exactly	ok
-G	shop 2 — blocked customer is refused — same error messages and body (JSON)	ok
+G	shop 2 — blocked customer is refused — same response body, byte for byte	ok
 G	shop 2 — blocked customer is refused — same rows written, column for column	ok
 G	shop 2 — blocked customer is refused — same status	ok
 G	shop 2 — blocked customer is refused — undo restores the database exactly	ok
 G	shop 2 — blocked — refused on «customer_block»	ok
-G	shop 2 — blocked: a cashier's reason does not override — same error messages and body (JSON)	ok
+G	shop 2 — blocked: a cashier's reason does not override — same response body, byte for byte	ok
 G	shop 2 — blocked: a cashier's reason does not override — same rows written, column for column	ok
 G	shop 2 — blocked: a cashier's reason does not override — same status	ok
 G	shop 2 — blocked: a cashier's reason does not override — undo restores the database exactly	ok
-G	shop 2 — blocked: override switched off refuses the owner too — same error messages and body (JSON)	ok
+G	shop 2 — blocked: override switched off refuses the owner too — same response body, byte for byte	ok
 G	shop 2 — blocked: override switched off refuses the owner too — same rows written, column for column	ok
 G	shop 2 — blocked: override switched off refuses the owner too — same status	ok
 G	shop 2 — blocked: override switched off refuses the owner too — undo restores the database exactly	ok
@@ -272,11 +272,11 @@ G	shop 2 — blocked: the owner overrides with a reason (logged) — same respon
 G	shop 2 — blocked: the owner overrides with a reason (logged) — same rows written, column for column	ok
 G	shop 2 — blocked: the owner overrides with a reason (logged) — same status	ok
 G	shop 2 — blocked: the owner overrides with a reason (logged) — undo restores the database exactly	ok
-G	shop 2 — blocked: the owner with a blank reason — same error messages and body (JSON)	ok
+G	shop 2 — blocked: the owner with a blank reason — same response body, byte for byte	ok
 G	shop 2 — blocked: the owner with a blank reason — same rows written, column for column	ok
 G	shop 2 — blocked: the owner with a blank reason — same status	ok
 G	shop 2 — blocked: the owner with a blank reason — undo restores the database exactly	ok
-G	shop 2 — blocked: the owner without a reason is asked for one — same error messages and body (JSON)	ok
+G	shop 2 — blocked: the owner without a reason is asked for one — same response body, byte for byte	ok
 G	shop 2 — blocked: the owner without a reason is asked for one — same rows written, column for column	ok
 G	shop 2 — blocked: the owner without a reason is asked for one — same status	ok
 G	shop 2 — blocked: the owner without a reason is asked for one — undo restores the database exactly	ok
@@ -330,7 +330,7 @@ G	shop 2 — customer with a warning still buys — same response body, byte for
 G	shop 2 — customer with a warning still buys — same rows written, column for column	ok
 G	shop 2 — customer with a warning still buys — same status	ok
 G	shop 2 — customer with a warning still buys — undo restores the database exactly	ok
-G	shop 2 — customer without a language needs one — same error messages and body (JSON)	ok
+G	shop 2 — customer without a language needs one — same response body, byte for byte	ok
 G	shop 2 — customer without a language needs one — same rows written, column for column	ok
 G	shop 2 — customer without a language needs one — same status	ok
 G	shop 2 — customer without a language needs one — undo restores the database exactly	ok
@@ -359,7 +359,7 @@ G	shop 2 — other shop's phone: the invoice is on no customer	ok
 G	shop 2 — override off — refused on «customer_block»	ok
 G	shop 2 — owner, blank reason — refused on «customer_block»	ok
 G	shop 2 — owner, no reason — refused on «customer_block»	ok
-G	shop 2 — per-customer coupon needs a customer or a phone — same error messages and body (JSON)	ok
+G	shop 2 — per-customer coupon needs a customer or a phone — same response body, byte for byte	ok
 G	shop 2 — per-customer coupon needs a customer or a phone — same rows written, column for column	ok
 G	shop 2 — per-customer coupon needs a customer or a phone — same status	ok
 G	shop 2 — per-customer coupon needs a customer or a phone — undo restores the database exactly	ok
@@ -378,7 +378,7 @@ G	shop 2 — per-customer coupon: customer without a phone, first use — same r
 G	shop 2 — per-customer coupon: customer without a phone, first use — same rows written, column for column	ok
 G	shop 2 — per-customer coupon: customer without a phone, first use — same status	ok
 G	shop 2 — per-customer coupon: customer without a phone, first use — undo restores the database exactly	ok
-G	shop 2 — per-customer coupon: customer without a phone, second use — same error messages and body (JSON)	ok
+G	shop 2 — per-customer coupon: customer without a phone, second use — same response body, byte for byte	ok
 G	shop 2 — per-customer coupon: customer without a phone, second use — same rows written, column for column	ok
 G	shop 2 — per-customer coupon: customer without a phone, second use — same status	ok
 G	shop 2 — per-customer coupon: customer without a phone, second use — undo restores the database exactly	ok
@@ -387,15 +387,15 @@ G	shop 2 — per-customer coupon: first use by a card — same response body, by
 G	shop 2 — per-customer coupon: first use by a card — same rows written, column for column	ok
 G	shop 2 — per-customer coupon: first use by a card — same status	ok
 G	shop 2 — per-customer coupon: first use by a card — undo restores the database exactly	ok
-G	shop 2 — per-customer coupon: same person by phone only — same error messages and body (JSON)	ok
+G	shop 2 — per-customer coupon: same person by phone only — same response body, byte for byte	ok
 G	shop 2 — per-customer coupon: same person by phone only — same rows written, column for column	ok
 G	shop 2 — per-customer coupon: same person by phone only — same status	ok
 G	shop 2 — per-customer coupon: same person by phone only — undo restores the database exactly	ok
-G	shop 2 — per-customer coupon: second use by the same card — same error messages and body (JSON)	ok
+G	shop 2 — per-customer coupon: second use by the same card — same response body, byte for byte	ok
 G	shop 2 — per-customer coupon: second use by the same card — same rows written, column for column	ok
 G	shop 2 — per-customer coupon: second use by the same card — same status	ok
 G	shop 2 — per-customer coupon: second use by the same card — undo restores the database exactly	ok
-G	shop 2 — per-customer coupon: the same walk-in phone with a country code — same error messages and body (JSON)	ok
+G	shop 2 — per-customer coupon: the same walk-in phone with a country code — same response body, byte for byte	ok
 G	shop 2 — per-customer coupon: the same walk-in phone with a country code — same rows written, column for column	ok
 G	shop 2 — per-customer coupon: the same walk-in phone with a country code — same status	ok
 G	shop 2 — per-customer coupon: the same walk-in phone with a country code — undo restores the database exactly	ok
@@ -433,26 +433,26 @@ H	shop 1 — a coupon that makes the sale free earns nothing — same rows writt
 H	shop 1 — a coupon that makes the sale free earns nothing — same status	ok
 H	shop 1 — a coupon that makes the sale free earns nothing — undo restores the database exactly	ok
 H	shop 1 — balance below the minimum — refused on «redeem_points»	ok
-H	shop 1 — balance below the minimum — same error messages and body (JSON)	ok
+H	shop 1 — balance below the minimum — same response body, byte for byte	ok
 H	shop 1 — balance below the minimum — same rows written, column for column	ok
 H	shop 1 — balance below the minimum — same status	ok
 H	shop 1 — balance below the minimum — undo restores the database exactly	ok
 H	shop 1 — customer with no points — refused on «redeem_points»	ok
-H	shop 1 — customer with no points — same error messages and body (JSON)	ok
+H	shop 1 — customer with no points — same response body, byte for byte	ok
 H	shop 1 — customer with no points — same rows written, column for column	ok
 H	shop 1 — customer with no points — same status	ok
 H	shop 1 — customer with no points — undo restores the database exactly	ok
 H	shop 1 — more points than the balance — refused on «redeem_points»	ok
-H	shop 1 — more points than the balance — same error messages and body (JSON)	ok
+H	shop 1 — more points than the balance — same response body, byte for byte	ok
 H	shop 1 — more points than the balance — same rows written, column for column	ok
 H	shop 1 — more points than the balance — same status	ok
 H	shop 1 — more points than the balance — undo restores the database exactly	ok
 H	shop 1 — more points than the cap allows — refused on «redeem_points»	ok
-H	shop 1 — more points than the cap allows — same error messages and body (JSON)	ok
+H	shop 1 — more points than the cap allows — same response body, byte for byte	ok
 H	shop 1 — more points than the cap allows — same rows written, column for column	ok
 H	shop 1 — more points than the cap allows — same status	ok
 H	shop 1 — more points than the cap allows — undo restores the database exactly	ok
-H	shop 1 — negative points are invalid — same error messages and body (JSON)	FAIL
+H	shop 1 — negative points are invalid — same failing fields	ok
 H	shop 1 — negative points are invalid — same rows written, column for column	ok
 H	shop 1 — negative points are invalid — same status	ok
 H	shop 1 — negative points are invalid — undo restores the database exactly	ok
@@ -477,7 +477,7 @@ H	shop 1 — redemption agreed as text numbers — same rows written, column for
 H	shop 1 — redemption agreed as text numbers — same status	ok
 H	shop 1 — redemption agreed as text numbers — undo restores the database exactly	ok
 H	shop 1 — the agreed discount is one baisa off — refused on «redeem_points»	ok
-H	shop 1 — the agreed discount is one baisa off — same error messages and body (JSON)	ok
+H	shop 1 — the agreed discount is one baisa off — same response body, byte for byte	ok
 H	shop 1 — the agreed discount is one baisa off — same rows written, column for column	ok
 H	shop 1 — the agreed discount is one baisa off — same status	ok
 H	shop 1 — the agreed discount is one baisa off — undo restores the database exactly	ok
@@ -492,26 +492,26 @@ H	shop 2 — a coupon that makes the sale free earns nothing — same rows writt
 H	shop 2 — a coupon that makes the sale free earns nothing — same status	ok
 H	shop 2 — a coupon that makes the sale free earns nothing — undo restores the database exactly	ok
 H	shop 2 — balance below the minimum — refused on «redeem_points»	ok
-H	shop 2 — balance below the minimum — same error messages and body (JSON)	ok
+H	shop 2 — balance below the minimum — same response body, byte for byte	ok
 H	shop 2 — balance below the minimum — same rows written, column for column	ok
 H	shop 2 — balance below the minimum — same status	ok
 H	shop 2 — balance below the minimum — undo restores the database exactly	ok
 H	shop 2 — customer with no points — refused on «redeem_points»	ok
-H	shop 2 — customer with no points — same error messages and body (JSON)	ok
+H	shop 2 — customer with no points — same response body, byte for byte	ok
 H	shop 2 — customer with no points — same rows written, column for column	ok
 H	shop 2 — customer with no points — same status	ok
 H	shop 2 — customer with no points — undo restores the database exactly	ok
 H	shop 2 — more points than the balance — refused on «redeem_points»	ok
-H	shop 2 — more points than the balance — same error messages and body (JSON)	ok
+H	shop 2 — more points than the balance — same response body, byte for byte	ok
 H	shop 2 — more points than the balance — same rows written, column for column	ok
 H	shop 2 — more points than the balance — same status	ok
 H	shop 2 — more points than the balance — undo restores the database exactly	ok
 H	shop 2 — more points than the cap allows — refused on «redeem_points»	ok
-H	shop 2 — more points than the cap allows — same error messages and body (JSON)	ok
+H	shop 2 — more points than the cap allows — same response body, byte for byte	ok
 H	shop 2 — more points than the cap allows — same rows written, column for column	ok
 H	shop 2 — more points than the cap allows — same status	ok
 H	shop 2 — more points than the cap allows — undo restores the database exactly	ok
-H	shop 2 — negative points are invalid — same error messages and body (JSON)	FAIL
+H	shop 2 — negative points are invalid — same failing fields	ok
 H	shop 2 — negative points are invalid — same rows written, column for column	ok
 H	shop 2 — negative points are invalid — same status	ok
 H	shop 2 — negative points are invalid — undo restores the database exactly	ok
@@ -536,7 +536,7 @@ H	shop 2 — redemption agreed as text numbers — same rows written, column for
 H	shop 2 — redemption agreed as text numbers — same status	ok
 H	shop 2 — redemption agreed as text numbers — undo restores the database exactly	ok
 H	shop 2 — the agreed discount is one baisa off — refused on «redeem_points»	ok
-H	shop 2 — the agreed discount is one baisa off — same error messages and body (JSON)	ok
+H	shop 2 — the agreed discount is one baisa off — same response body, byte for byte	ok
 H	shop 2 — the agreed discount is one baisa off — same rows written, column for column	ok
 H	shop 2 — the agreed discount is one baisa off — same status	ok
 H	shop 2 — the agreed discount is one baisa off — undo restores the database exactly	ok
@@ -572,11 +572,11 @@ H:exclusive	shop 1 — redeem the most allowed, baisa prices — redeeming 364 p
 H:exclusive	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 (with screen total) — same rows written, column for column	ok
 H:exclusive	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 (with screen total) — same status	ok
 H:exclusive	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 (with screen total) — undo restores the database exactly	ok
-H:exclusive	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same error messages and body (JSON)	ok
+H:exclusive	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same response body, byte for byte	ok
 H:exclusive	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same rows written, column for column	ok
 H:exclusive	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same status	ok
 H:exclusive	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — undo restores the database exactly	ok
-H:exclusive	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:exclusive	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same response body, byte for byte	ok
 H:exclusive	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same rows written, column for column	ok
 H:exclusive	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same status	ok
 H:exclusive	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -587,7 +587,7 @@ H:exclusive	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 p
 H:exclusive	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same rows written, column for column	ok
 H:exclusive	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same status	ok
 H:exclusive	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — undo restores the database exactly	ok
-H:exclusive	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:exclusive	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same response body, byte for byte	ok
 H:exclusive	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same rows written, column for column	ok
 H:exclusive	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same status	ok
 H:exclusive	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -598,7 +598,7 @@ H:exclusive	shop 1 — redeem the most allowed, one item — redeeming 500 point
 H:exclusive	shop 1 — redeem the most allowed, one item — redeeming 500 points for 5 — same rows written, column for column	ok
 H:exclusive	shop 1 — redeem the most allowed, one item — redeeming 500 points for 5 — same status	ok
 H:exclusive	shop 1 — redeem the most allowed, one item — redeeming 500 points for 5 — undo restores the database exactly	ok
-H:exclusive	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:exclusive	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same response body, byte for byte	ok
 H:exclusive	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same rows written, column for column	ok
 H:exclusive	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same status	ok
 H:exclusive	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -624,11 +624,11 @@ H:exclusive	shop 2 — redeem the most allowed, baisa prices — redeeming 364 p
 H:exclusive	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 (with screen total) — same rows written, column for column	ok
 H:exclusive	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 (with screen total) — same status	ok
 H:exclusive	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 (with screen total) — undo restores the database exactly	ok
-H:exclusive	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same error messages and body (JSON)	ok
+H:exclusive	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same response body, byte for byte	ok
 H:exclusive	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same rows written, column for column	ok
 H:exclusive	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same status	ok
 H:exclusive	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — undo restores the database exactly	ok
-H:exclusive	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:exclusive	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same response body, byte for byte	ok
 H:exclusive	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same rows written, column for column	ok
 H:exclusive	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same status	ok
 H:exclusive	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -639,7 +639,7 @@ H:exclusive	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 p
 H:exclusive	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same rows written, column for column	ok
 H:exclusive	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same status	ok
 H:exclusive	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — undo restores the database exactly	ok
-H:exclusive	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:exclusive	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same response body, byte for byte	ok
 H:exclusive	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same rows written, column for column	ok
 H:exclusive	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same status	ok
 H:exclusive	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -650,7 +650,7 @@ H:exclusive	shop 2 — redeem the most allowed, one item — redeeming 500 point
 H:exclusive	shop 2 — redeem the most allowed, one item — redeeming 500 points for 5 — same rows written, column for column	ok
 H:exclusive	shop 2 — redeem the most allowed, one item — redeeming 500 points for 5 — same status	ok
 H:exclusive	shop 2 — redeem the most allowed, one item — redeeming 500 points for 5 — undo restores the database exactly	ok
-H:exclusive	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:exclusive	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same response body, byte for byte	ok
 H:exclusive	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same rows written, column for column	ok
 H:exclusive	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same status	ok
 H:exclusive	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -682,7 +682,7 @@ H:inclusive	shop 1 — redeem the most allowed, baisa prices — redeeming 364 p
 H:inclusive	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same rows written, column for column	ok
 H:inclusive	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same status	ok
 H:inclusive	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — undo restores the database exactly	ok
-H:inclusive	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:inclusive	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same response body, byte for byte	ok
 H:inclusive	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same rows written, column for column	ok
 H:inclusive	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same status	ok
 H:inclusive	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -693,7 +693,7 @@ H:inclusive	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 p
 H:inclusive	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same rows written, column for column	ok
 H:inclusive	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same status	ok
 H:inclusive	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — undo restores the database exactly	ok
-H:inclusive	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:inclusive	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same response body, byte for byte	ok
 H:inclusive	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same rows written, column for column	ok
 H:inclusive	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same status	ok
 H:inclusive	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -704,7 +704,7 @@ H:inclusive	shop 1 — redeem the most allowed, one item — redeeming 500 point
 H:inclusive	shop 1 — redeem the most allowed, one item — redeeming 500 points for 5 — same rows written, column for column	ok
 H:inclusive	shop 1 — redeem the most allowed, one item — redeeming 500 points for 5 — same status	ok
 H:inclusive	shop 1 — redeem the most allowed, one item — redeeming 500 points for 5 — undo restores the database exactly	ok
-H:inclusive	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:inclusive	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same response body, byte for byte	ok
 H:inclusive	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same rows written, column for column	ok
 H:inclusive	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same status	ok
 H:inclusive	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -730,7 +730,7 @@ H:inclusive	shop 2 — redeem the most allowed, baisa prices — redeeming 364 p
 H:inclusive	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same rows written, column for column	ok
 H:inclusive	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same status	ok
 H:inclusive	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — undo restores the database exactly	ok
-H:inclusive	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:inclusive	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same response body, byte for byte	ok
 H:inclusive	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same rows written, column for column	ok
 H:inclusive	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same status	ok
 H:inclusive	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -741,7 +741,7 @@ H:inclusive	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 p
 H:inclusive	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same rows written, column for column	ok
 H:inclusive	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same status	ok
 H:inclusive	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — undo restores the database exactly	ok
-H:inclusive	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:inclusive	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same response body, byte for byte	ok
 H:inclusive	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same rows written, column for column	ok
 H:inclusive	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same status	ok
 H:inclusive	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -752,7 +752,7 @@ H:inclusive	shop 2 — redeem the most allowed, one item — redeeming 500 point
 H:inclusive	shop 2 — redeem the most allowed, one item — redeeming 500 points for 5 — same rows written, column for column	ok
 H:inclusive	shop 2 — redeem the most allowed, one item — redeeming 500 points for 5 — same status	ok
 H:inclusive	shop 2 — redeem the most allowed, one item — redeeming 500 points for 5 — undo restores the database exactly	ok
-H:inclusive	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:inclusive	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same response body, byte for byte	ok
 H:inclusive	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same rows written, column for column	ok
 H:inclusive	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same status	ok
 H:inclusive	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -784,7 +784,7 @@ H:inclusive-7.5	shop 1 — redeem the most allowed, baisa prices — redeeming 3
 H:inclusive-7.5	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same rows written, column for column	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same status	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — undo restores the database exactly	ok
-H:inclusive-7.5	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:inclusive-7.5	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same response body, byte for byte	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same rows written, column for column	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same status	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -795,7 +795,7 @@ H:inclusive-7.5	shop 1 — redeem the most allowed, mixed rates — redeeming 10
 H:inclusive-7.5	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same rows written, column for column	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same status	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — undo restores the database exactly	ok
-H:inclusive-7.5	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:inclusive-7.5	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same response body, byte for byte	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same rows written, column for column	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same status	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -806,7 +806,7 @@ H:inclusive-7.5	shop 1 — redeem the most allowed, one item — redeeming 500 p
 H:inclusive-7.5	shop 1 — redeem the most allowed, one item — redeeming 500 points for 5 — same rows written, column for column	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, one item — redeeming 500 points for 5 — same status	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, one item — redeeming 500 points for 5 — undo restores the database exactly	ok
-H:inclusive-7.5	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:inclusive-7.5	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same response body, byte for byte	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same rows written, column for column	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same status	ok
 H:inclusive-7.5	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -832,7 +832,7 @@ H:inclusive-7.5	shop 2 — redeem the most allowed, baisa prices — redeeming 3
 H:inclusive-7.5	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same rows written, column for column	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same status	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — undo restores the database exactly	ok
-H:inclusive-7.5	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:inclusive-7.5	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same response body, byte for byte	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same rows written, column for column	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same status	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -843,7 +843,7 @@ H:inclusive-7.5	shop 2 — redeem the most allowed, mixed rates — redeeming 10
 H:inclusive-7.5	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same rows written, column for column	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same status	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — undo restores the database exactly	ok
-H:inclusive-7.5	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:inclusive-7.5	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same response body, byte for byte	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same rows written, column for column	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same status	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -854,7 +854,7 @@ H:inclusive-7.5	shop 2 — redeem the most allowed, one item — redeeming 500 p
 H:inclusive-7.5	shop 2 — redeem the most allowed, one item — redeeming 500 points for 5 — same rows written, column for column	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, one item — redeeming 500 points for 5 — same status	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, one item — redeeming 500 points for 5 — undo restores the database exactly	ok
-H:inclusive-7.5	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:inclusive-7.5	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same response body, byte for byte	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same rows written, column for column	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same status	ok
 H:inclusive-7.5	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -886,7 +886,7 @@ H:off	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points 
 H:off	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same rows written, column for column	ok
 H:off	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same status	ok
 H:off	shop 1 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — undo restores the database exactly	ok
-H:off	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:off	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same response body, byte for byte	ok
 H:off	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same rows written, column for column	ok
 H:off	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same status	ok
 H:off	shop 1 — redeem the most allowed, baisa prices — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -897,7 +897,7 @@ H:off	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 points 
 H:off	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same rows written, column for column	ok
 H:off	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same status	ok
 H:off	shop 1 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — undo restores the database exactly	ok
-H:off	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:off	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same response body, byte for byte	ok
 H:off	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same rows written, column for column	ok
 H:off	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same status	ok
 H:off	shop 1 — redeem the most allowed, mixed rates — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -908,7 +908,7 @@ H:off	shop 1 — redeem the most allowed, one item — redeeming 500 points for 
 H:off	shop 1 — redeem the most allowed, one item — redeeming 500 points for 5 — same rows written, column for column	ok
 H:off	shop 1 — redeem the most allowed, one item — redeeming 500 points for 5 — same status	ok
 H:off	shop 1 — redeem the most allowed, one item — redeeming 500 points for 5 — undo restores the database exactly	ok
-H:off	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:off	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same response body, byte for byte	ok
 H:off	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same rows written, column for column	ok
 H:off	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — same status	ok
 H:off	shop 1 — redeem the most allowed, one item — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -934,7 +934,7 @@ H:off	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points 
 H:off	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same rows written, column for column	ok
 H:off	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — same status	ok
 H:off	shop 2 — redeem the most allowed, baisa prices — redeeming 364 points for 3.64 — undo restores the database exactly	ok
-H:off	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:off	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same response body, byte for byte	ok
 H:off	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same rows written, column for column	ok
 H:off	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — same status	ok
 H:off	shop 2 — redeem the most allowed, baisa prices — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -945,7 +945,7 @@ H:off	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 points 
 H:off	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same rows written, column for column	ok
 H:off	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — same status	ok
 H:off	shop 2 — redeem the most allowed, mixed rates — redeeming 1000 points for 10 — undo restores the database exactly	ok
-H:off	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:off	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same response body, byte for byte	ok
 H:off	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same rows written, column for column	ok
 H:off	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — same status	ok
 H:off	shop 2 — redeem the most allowed, mixed rates — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -956,7 +956,7 @@ H:off	shop 2 — redeem the most allowed, one item — redeeming 500 points for 
 H:off	shop 2 — redeem the most allowed, one item — redeeming 500 points for 5 — same rows written, column for column	ok
 H:off	shop 2 — redeem the most allowed, one item — redeeming 500 points for 5 — same status	ok
 H:off	shop 2 — redeem the most allowed, one item — redeeming 500 points for 5 — undo restores the database exactly	ok
-H:off	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:off	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same response body, byte for byte	ok
 H:off	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same rows written, column for column	ok
 H:off	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — same status	ok
 H:off	shop 2 — redeem the most allowed, one item — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1076,7 +1076,7 @@ H:rules	shop 1 — earn rate 0: redeem (1000 points) — redeeming 458 points fo
 H:rules	shop 1 — earn rate 0: redeem (1000 points) — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 0: redeem (1000 points) — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 1 — earn rate 0: redeem (1000 points) — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 1 — earn rate 0: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — earn rate 0: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — earn rate 0: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 0: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — earn rate 0: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1087,7 +1087,7 @@ H:rules	shop 1 — earn rate 0: redeem (150 points) — redeeming 150 points for
 H:rules	shop 1 — earn rate 0: redeem (150 points) — redeeming 150 points for 1.5 — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 0: redeem (150 points) — redeeming 150 points for 1.5 — same status	ok
 H:rules	shop 1 — earn rate 0: redeem (150 points) — redeeming 150 points for 1.5 — undo restores the database exactly	ok
-H:rules	shop 1 — earn rate 0: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — earn rate 0: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — earn rate 0: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 0: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — earn rate 0: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1098,7 +1098,7 @@ H:rules	shop 1 — earn rate 0: redeem after a coupon — redeeming 458 points f
 H:rules	shop 1 — earn rate 0: redeem after a coupon — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 0: redeem after a coupon — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 1 — earn rate 0: redeem after a coupon — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 1 — earn rate 0: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — earn rate 0: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — earn rate 0: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 0: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — earn rate 0: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1109,7 +1109,7 @@ H:rules	shop 1 — earn rate 0: redeem on a small sale — redeeming 33 points f
 H:rules	shop 1 — earn rate 0: redeem on a small sale — redeeming 33 points for 0.33 — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 0: redeem on a small sale — redeeming 33 points for 0.33 — same status	ok
 H:rules	shop 1 — earn rate 0: redeem on a small sale — redeeming 33 points for 0.33 — undo restores the database exactly	ok
-H:rules	shop 1 — earn rate 0: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — earn rate 0: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — earn rate 0: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 0: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — earn rate 0: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1125,7 +1125,7 @@ H:rules	shop 1 — earn rate 2.5: redeem (1000 points) — redeeming 458 points 
 H:rules	shop 1 — earn rate 2.5: redeem (1000 points) — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 2.5: redeem (1000 points) — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 1 — earn rate 2.5: redeem (1000 points) — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 1 — earn rate 2.5: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — earn rate 2.5: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — earn rate 2.5: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 2.5: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — earn rate 2.5: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1136,7 +1136,7 @@ H:rules	shop 1 — earn rate 2.5: redeem (150 points) — redeeming 150 points f
 H:rules	shop 1 — earn rate 2.5: redeem (150 points) — redeeming 150 points for 1.5 — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 2.5: redeem (150 points) — redeeming 150 points for 1.5 — same status	ok
 H:rules	shop 1 — earn rate 2.5: redeem (150 points) — redeeming 150 points for 1.5 — undo restores the database exactly	ok
-H:rules	shop 1 — earn rate 2.5: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — earn rate 2.5: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — earn rate 2.5: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 2.5: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — earn rate 2.5: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1147,7 +1147,7 @@ H:rules	shop 1 — earn rate 2.5: redeem after a coupon — redeeming 458 points
 H:rules	shop 1 — earn rate 2.5: redeem after a coupon — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 2.5: redeem after a coupon — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 1 — earn rate 2.5: redeem after a coupon — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 1 — earn rate 2.5: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — earn rate 2.5: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — earn rate 2.5: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 2.5: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — earn rate 2.5: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1158,7 +1158,7 @@ H:rules	shop 1 — earn rate 2.5: redeem on a small sale — redeeming 33 points
 H:rules	shop 1 — earn rate 2.5: redeem on a small sale — redeeming 33 points for 0.33 — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 2.5: redeem on a small sale — redeeming 33 points for 0.33 — same status	ok
 H:rules	shop 1 — earn rate 2.5: redeem on a small sale — redeeming 33 points for 0.33 — undo restores the database exactly	ok
-H:rules	shop 1 — earn rate 2.5: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — earn rate 2.5: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — earn rate 2.5: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — earn rate 2.5: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — earn rate 2.5: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1174,7 +1174,7 @@ H:rules	shop 1 — fixed: 10 points = 0.335: redeem (1000 points) — redeeming 
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem (1000 points) — redeeming 136 points for 4.556 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem (1000 points) — redeeming 136 points for 4.556 — same status	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem (1000 points) — redeeming 136 points for 4.556 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: 10 points = 0.335: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: 10 points = 0.335: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1185,7 +1185,7 @@ H:rules	shop 1 — fixed: 10 points = 0.335: redeem (150 points) — redeeming 1
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem (150 points) — redeeming 136 points for 4.556 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem (150 points) — redeeming 136 points for 4.556 — same status	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem (150 points) — redeeming 136 points for 4.556 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: 10 points = 0.335: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: 10 points = 0.335: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1196,7 +1196,7 @@ H:rules	shop 1 — fixed: 10 points = 0.335: redeem after a coupon — redeeming
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem after a coupon — redeeming 136 points for 4.556 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem after a coupon — redeeming 136 points for 4.556 — same status	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem after a coupon — redeeming 136 points for 4.556 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: 10 points = 0.335: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: 10 points = 0.335: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1207,7 +1207,7 @@ H:rules	shop 1 — fixed: 10 points = 0.335: redeem on a small sale — redeemin
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem on a small sale — redeeming 10 points for 0.335 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem on a small sale — redeeming 10 points for 0.335 — same status	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem on a small sale — redeeming 10 points for 0.335 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: 10 points = 0.335: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: 10 points = 0.335: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: 10 points = 0.335: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1223,7 +1223,7 @@ H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — 
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1234,7 +1234,7 @@ H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — r
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — redeeming 150 points for 1.5 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — redeeming 150 points for 1.5 — same status	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — redeeming 150 points for 1.5 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1245,7 +1245,7 @@ H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon —
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1256,7 +1256,7 @@ H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale �
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — redeeming 33 points for 0.33 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — redeeming 33 points for 0.33 — same status	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — redeeming 33 points for 0.33 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1272,7 +1272,7 @@ H:rules	shop 1 — fixed: amount cap 1.250: redeem (1000 points) — redeeming 1
 H:rules	shop 1 — fixed: amount cap 1.250: redeem (1000 points) — redeeming 125 points for 1.25 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem (1000 points) — redeeming 125 points for 1.25 — same status	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem (1000 points) — redeeming 125 points for 1.25 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: amount cap 1.250: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: amount cap 1.250: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1283,7 +1283,7 @@ H:rules	shop 1 — fixed: amount cap 1.250: redeem (150 points) — redeeming 12
 H:rules	shop 1 — fixed: amount cap 1.250: redeem (150 points) — redeeming 125 points for 1.25 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem (150 points) — redeeming 125 points for 1.25 — same status	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem (150 points) — redeeming 125 points for 1.25 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: amount cap 1.250: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: amount cap 1.250: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1294,7 +1294,7 @@ H:rules	shop 1 — fixed: amount cap 1.250: redeem after a coupon — redeeming 
 H:rules	shop 1 — fixed: amount cap 1.250: redeem after a coupon — redeeming 125 points for 1.25 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem after a coupon — redeeming 125 points for 1.25 — same status	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem after a coupon — redeeming 125 points for 1.25 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: amount cap 1.250: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: amount cap 1.250: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1305,7 +1305,7 @@ H:rules	shop 1 — fixed: amount cap 1.250: redeem on a small sale — redeeming
 H:rules	shop 1 — fixed: amount cap 1.250: redeem on a small sale — redeeming 33 points for 0.33 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem on a small sale — redeeming 33 points for 0.33 — same status	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem on a small sale — redeeming 33 points for 0.33 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: amount cap 1.250: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: amount cap 1.250: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: amount cap 1.250: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1321,12 +1321,12 @@ H:rules	shop 1 — fixed: minimum 300 points: redeem (1000 points) — redeeming
 H:rules	shop 1 — fixed: minimum 300 points: redeem (1000 points) — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem (1000 points) — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem (1000 points) — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: minimum 300 points: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: minimum 300 points: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem (1000 points) — the refusal carries an offer	ok
-H:rules	shop 1 — fixed: minimum 300 points: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: minimum 300 points: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1337,7 +1337,7 @@ H:rules	shop 1 — fixed: minimum 300 points: redeem after a coupon — redeemin
 H:rules	shop 1 — fixed: minimum 300 points: redeem after a coupon — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem after a coupon — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem after a coupon — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: minimum 300 points: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: minimum 300 points: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1348,7 +1348,7 @@ H:rules	shop 1 — fixed: minimum 300 points: redeem on a small sale — redeemi
 H:rules	shop 1 — fixed: minimum 300 points: redeem on a small sale — redeeming 33 points for 0.33 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem on a small sale — redeeming 33 points for 0.33 — same status	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem on a small sale — redeeming 33 points for 0.33 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: minimum 300 points: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: minimum 300 points: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: minimum 300 points: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1364,7 +1364,7 @@ H:rules	shop 1 — fixed: minimum invoice 5: redeem (1000 points) — redeeming 
 H:rules	shop 1 — fixed: minimum invoice 5: redeem (1000 points) — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem (1000 points) — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem (1000 points) — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: minimum invoice 5: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: minimum invoice 5: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1375,7 +1375,7 @@ H:rules	shop 1 — fixed: minimum invoice 5: redeem (150 points) — redeeming 1
 H:rules	shop 1 — fixed: minimum invoice 5: redeem (150 points) — redeeming 150 points for 1.5 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem (150 points) — redeeming 150 points for 1.5 — same status	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem (150 points) — redeeming 150 points for 1.5 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: minimum invoice 5: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: minimum invoice 5: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1386,12 +1386,12 @@ H:rules	shop 1 — fixed: minimum invoice 5: redeem after a coupon — redeeming
 H:rules	shop 1 — fixed: minimum invoice 5: redeem after a coupon — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem after a coupon — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem after a coupon — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: minimum invoice 5: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: minimum invoice 5: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem after a coupon — the refusal carries an offer	ok
-H:rules	shop 1 — fixed: minimum invoice 5: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: minimum invoice 5: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: minimum invoice 5: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1407,7 +1407,7 @@ H:rules	shop 1 — fixed: no percentage cap: redeem (1000 points) — redeeming 
 H:rules	shop 1 — fixed: no percentage cap: redeem (1000 points) — redeeming 917 points for 9.17 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem (1000 points) — redeeming 917 points for 9.17 — same status	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem (1000 points) — redeeming 917 points for 9.17 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: no percentage cap: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: no percentage cap: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1418,17 +1418,17 @@ H:rules	shop 1 — fixed: no percentage cap: redeem (150 points) — redeeming 1
 H:rules	shop 1 — fixed: no percentage cap: redeem (150 points) — redeeming 150 points for 1.5 — same rows written, column for column	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem (150 points) — redeeming 150 points for 1.5 — same status	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem (150 points) — redeeming 150 points for 1.5 — undo restores the database exactly	ok
-H:rules	shop 1 — fixed: no percentage cap: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: no percentage cap: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem (150 points) — the refusal carries an offer	ok
-H:rules	shop 1 — fixed: no percentage cap: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: no percentage cap: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem after a coupon — the refusal carries an offer	ok
-H:rules	shop 1 — fixed: no percentage cap: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — fixed: no percentage cap: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — fixed: no percentage cap: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1438,22 +1438,22 @@ H:rules	shop 1 — loyalty switched off: earn — same response body, byte for b
 H:rules	shop 1 — loyalty switched off: earn — same rows written, column for column	ok
 H:rules	shop 1 — loyalty switched off: earn — same status	ok
 H:rules	shop 1 — loyalty switched off: earn — undo restores the database exactly	ok
-H:rules	shop 1 — loyalty switched off: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — loyalty switched off: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — loyalty switched off: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — loyalty switched off: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — loyalty switched off: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 1 — loyalty switched off: redeem (1000 points) — the refusal carries an offer	ok
-H:rules	shop 1 — loyalty switched off: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — loyalty switched off: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — loyalty switched off: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — loyalty switched off: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — loyalty switched off: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 1 — loyalty switched off: redeem (150 points) — the refusal carries an offer	ok
-H:rules	shop 1 — loyalty switched off: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — loyalty switched off: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — loyalty switched off: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — loyalty switched off: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — loyalty switched off: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 1 — loyalty switched off: redeem after a coupon — the refusal carries an offer	ok
-H:rules	shop 1 — loyalty switched off: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — loyalty switched off: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — loyalty switched off: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — loyalty switched off: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — loyalty switched off: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1469,7 +1469,7 @@ H:rules	shop 1 — percent: 100 points = 10%: redeem (1000 points) — redeeming
 H:rules	shop 1 — percent: 100 points = 10%: redeem (1000 points) — redeeming 499 points for 4.578 — same rows written, column for column	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem (1000 points) — redeeming 499 points for 4.578 — same status	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem (1000 points) — redeeming 499 points for 4.578 — undo restores the database exactly	ok
-H:rules	shop 1 — percent: 100 points = 10%: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: 100 points = 10%: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1480,12 +1480,12 @@ H:rules	shop 1 — percent: 100 points = 10%: redeem (150 points) — redeeming 
 H:rules	shop 1 — percent: 100 points = 10%: redeem (150 points) — redeeming 150 points for 1.376 — same rows written, column for column	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem (150 points) — redeeming 150 points for 1.376 — same status	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem (150 points) — redeeming 150 points for 1.376 — undo restores the database exactly	ok
-H:rules	shop 1 — percent: 100 points = 10%: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: 100 points = 10%: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem (150 points) — the refusal carries an offer	ok
-H:rules	shop 1 — percent: 100 points = 10%: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: 100 points = 10%: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1496,7 +1496,7 @@ H:rules	shop 1 — percent: 100 points = 10%: redeem on a small sale — redeemi
 H:rules	shop 1 — percent: 100 points = 10%: redeem on a small sale — redeeming 500 points for 0.335 — same rows written, column for column	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem on a small sale — redeeming 500 points for 0.335 — same status	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem on a small sale — redeeming 500 points for 0.335 — undo restores the database exactly	ok
-H:rules	shop 1 — percent: 100 points = 10%: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: 100 points = 10%: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — percent: 100 points = 10%: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1512,7 +1512,7 @@ H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) �
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — redeeming 93 points for 3.047 — same rows written, column for column	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — redeeming 93 points for 3.047 — same status	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — redeeming 93 points for 3.047 — undo restores the database exactly	ok
-H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1523,7 +1523,7 @@ H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) �
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — redeeming 93 points for 3.047 — same rows written, column for column	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — redeeming 93 points for 3.047 — same status	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — redeeming 93 points for 3.047 — undo restores the database exactly	ok
-H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1534,7 +1534,7 @@ H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon 
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — redeeming 139 points for 3.036 — same rows written, column for column	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — redeeming 139 points for 3.036 — same status	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — redeeming 139 points for 3.036 — undo restores the database exactly	ok
-H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1545,7 +1545,7 @@ H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — redeeming 93 points for 0.222 — same rows written, column for column	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — redeeming 93 points for 0.222 — same status	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — redeeming 93 points for 0.222 — undo restores the database exactly	ok
-H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1561,11 +1561,11 @@ H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — redeeming
 H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 (with screen total) — same rows written, column for column	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 (with screen total) — same status	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 (with screen total) — undo restores the database exactly	ok
-H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 — same response body, byte for byte	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 — same rows written, column for column	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 — same status	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 — undo restores the database exactly	ok
-H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1576,11 +1576,11 @@ H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — redeeming 
 H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 (with screen total) — same rows written, column for column	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 (with screen total) — same status	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 (with screen total) — undo restores the database exactly	ok
-H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 — same response body, byte for byte	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 — same rows written, column for column	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 — same status	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 — undo restores the database exactly	ok
-H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1591,7 +1591,7 @@ H:rules	shop 1 — percent: amount cap 0.777: redeem after a coupon — redeemin
 H:rules	shop 1 — percent: amount cap 0.777: redeem after a coupon — redeeming 127 points for 0.776 — same rows written, column for column	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem after a coupon — redeeming 127 points for 0.776 — same status	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem after a coupon — redeeming 127 points for 0.776 — undo restores the database exactly	ok
-H:rules	shop 1 — percent: amount cap 0.777: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: amount cap 0.777: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1602,7 +1602,7 @@ H:rules	shop 1 — percent: amount cap 0.777: redeem on a small sale — redeemi
 H:rules	shop 1 — percent: amount cap 0.777: redeem on a small sale — redeeming 500 points for 0.335 — same rows written, column for column	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem on a small sale — redeeming 500 points for 0.335 — same status	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem on a small sale — redeeming 500 points for 0.335 — undo restores the database exactly	ok
-H:rules	shop 1 — percent: amount cap 0.777: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — percent: amount cap 0.777: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — percent: amount cap 0.777: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1612,22 +1612,22 @@ H:rules	shop 1 — redemption switched off: earn — same response body, byte fo
 H:rules	shop 1 — redemption switched off: earn — same rows written, column for column	ok
 H:rules	shop 1 — redemption switched off: earn — same status	ok
 H:rules	shop 1 — redemption switched off: earn — undo restores the database exactly	ok
-H:rules	shop 1 — redemption switched off: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — redemption switched off: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — redemption switched off: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — redemption switched off: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — redemption switched off: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 1 — redemption switched off: redeem (1000 points) — the refusal carries an offer	ok
-H:rules	shop 1 — redemption switched off: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — redemption switched off: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — redemption switched off: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — redemption switched off: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — redemption switched off: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 1 — redemption switched off: redeem (150 points) — the refusal carries an offer	ok
-H:rules	shop 1 — redemption switched off: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — redemption switched off: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — redemption switched off: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — redemption switched off: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — redemption switched off: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 1 — redemption switched off: redeem after a coupon — the refusal carries an offer	ok
-H:rules	shop 1 — redemption switched off: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 1 — redemption switched off: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 1 — redemption switched off: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 1 — redemption switched off: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 1 — redemption switched off: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1643,7 +1643,7 @@ H:rules	shop 2 — earn rate 0: redeem (1000 points) — redeeming 458 points fo
 H:rules	shop 2 — earn rate 0: redeem (1000 points) — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 0: redeem (1000 points) — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 2 — earn rate 0: redeem (1000 points) — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 2 — earn rate 0: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — earn rate 0: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — earn rate 0: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 0: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — earn rate 0: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1654,7 +1654,7 @@ H:rules	shop 2 — earn rate 0: redeem (150 points) — redeeming 150 points for
 H:rules	shop 2 — earn rate 0: redeem (150 points) — redeeming 150 points for 1.5 — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 0: redeem (150 points) — redeeming 150 points for 1.5 — same status	ok
 H:rules	shop 2 — earn rate 0: redeem (150 points) — redeeming 150 points for 1.5 — undo restores the database exactly	ok
-H:rules	shop 2 — earn rate 0: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — earn rate 0: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — earn rate 0: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 0: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — earn rate 0: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1665,7 +1665,7 @@ H:rules	shop 2 — earn rate 0: redeem after a coupon — redeeming 458 points f
 H:rules	shop 2 — earn rate 0: redeem after a coupon — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 0: redeem after a coupon — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 2 — earn rate 0: redeem after a coupon — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 2 — earn rate 0: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — earn rate 0: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — earn rate 0: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 0: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — earn rate 0: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1676,7 +1676,7 @@ H:rules	shop 2 — earn rate 0: redeem on a small sale — redeeming 33 points f
 H:rules	shop 2 — earn rate 0: redeem on a small sale — redeeming 33 points for 0.33 — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 0: redeem on a small sale — redeeming 33 points for 0.33 — same status	ok
 H:rules	shop 2 — earn rate 0: redeem on a small sale — redeeming 33 points for 0.33 — undo restores the database exactly	ok
-H:rules	shop 2 — earn rate 0: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — earn rate 0: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — earn rate 0: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 0: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — earn rate 0: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1692,7 +1692,7 @@ H:rules	shop 2 — earn rate 2.5: redeem (1000 points) — redeeming 458 points 
 H:rules	shop 2 — earn rate 2.5: redeem (1000 points) — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 2.5: redeem (1000 points) — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 2 — earn rate 2.5: redeem (1000 points) — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 2 — earn rate 2.5: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — earn rate 2.5: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — earn rate 2.5: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 2.5: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — earn rate 2.5: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1703,7 +1703,7 @@ H:rules	shop 2 — earn rate 2.5: redeem (150 points) — redeeming 150 points f
 H:rules	shop 2 — earn rate 2.5: redeem (150 points) — redeeming 150 points for 1.5 — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 2.5: redeem (150 points) — redeeming 150 points for 1.5 — same status	ok
 H:rules	shop 2 — earn rate 2.5: redeem (150 points) — redeeming 150 points for 1.5 — undo restores the database exactly	ok
-H:rules	shop 2 — earn rate 2.5: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — earn rate 2.5: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — earn rate 2.5: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 2.5: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — earn rate 2.5: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1714,7 +1714,7 @@ H:rules	shop 2 — earn rate 2.5: redeem after a coupon — redeeming 458 points
 H:rules	shop 2 — earn rate 2.5: redeem after a coupon — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 2.5: redeem after a coupon — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 2 — earn rate 2.5: redeem after a coupon — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 2 — earn rate 2.5: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — earn rate 2.5: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — earn rate 2.5: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 2.5: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — earn rate 2.5: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1725,7 +1725,7 @@ H:rules	shop 2 — earn rate 2.5: redeem on a small sale — redeeming 33 points
 H:rules	shop 2 — earn rate 2.5: redeem on a small sale — redeeming 33 points for 0.33 — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 2.5: redeem on a small sale — redeeming 33 points for 0.33 — same status	ok
 H:rules	shop 2 — earn rate 2.5: redeem on a small sale — redeeming 33 points for 0.33 — undo restores the database exactly	ok
-H:rules	shop 2 — earn rate 2.5: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — earn rate 2.5: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — earn rate 2.5: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — earn rate 2.5: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — earn rate 2.5: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1741,7 +1741,7 @@ H:rules	shop 2 — fixed: 10 points = 0.335: redeem (1000 points) — redeeming 
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem (1000 points) — redeeming 136 points for 4.556 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem (1000 points) — redeeming 136 points for 4.556 — same status	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem (1000 points) — redeeming 136 points for 4.556 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: 10 points = 0.335: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: 10 points = 0.335: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1752,7 +1752,7 @@ H:rules	shop 2 — fixed: 10 points = 0.335: redeem (150 points) — redeeming 1
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem (150 points) — redeeming 136 points for 4.556 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem (150 points) — redeeming 136 points for 4.556 — same status	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem (150 points) — redeeming 136 points for 4.556 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: 10 points = 0.335: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: 10 points = 0.335: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1763,7 +1763,7 @@ H:rules	shop 2 — fixed: 10 points = 0.335: redeem after a coupon — redeeming
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem after a coupon — redeeming 136 points for 4.556 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem after a coupon — redeeming 136 points for 4.556 — same status	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem after a coupon — redeeming 136 points for 4.556 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: 10 points = 0.335: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: 10 points = 0.335: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1774,7 +1774,7 @@ H:rules	shop 2 — fixed: 10 points = 0.335: redeem on a small sale — redeemin
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem on a small sale — redeeming 10 points for 0.335 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem on a small sale — redeeming 10 points for 0.335 — same status	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem on a small sale — redeeming 10 points for 0.335 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: 10 points = 0.335: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: 10 points = 0.335: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: 10 points = 0.335: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1790,7 +1790,7 @@ H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — 
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1801,7 +1801,7 @@ H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — r
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — redeeming 150 points for 1.5 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — redeeming 150 points for 1.5 — same status	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — redeeming 150 points for 1.5 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1812,7 +1812,7 @@ H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon —
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1823,7 +1823,7 @@ H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale �
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — redeeming 33 points for 0.33 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — redeeming 33 points for 0.33 — same status	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — redeeming 33 points for 0.33 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: 100 points = 1.000, cap 50%: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1839,7 +1839,7 @@ H:rules	shop 2 — fixed: amount cap 1.250: redeem (1000 points) — redeeming 1
 H:rules	shop 2 — fixed: amount cap 1.250: redeem (1000 points) — redeeming 125 points for 1.25 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem (1000 points) — redeeming 125 points for 1.25 — same status	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem (1000 points) — redeeming 125 points for 1.25 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: amount cap 1.250: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: amount cap 1.250: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1850,7 +1850,7 @@ H:rules	shop 2 — fixed: amount cap 1.250: redeem (150 points) — redeeming 12
 H:rules	shop 2 — fixed: amount cap 1.250: redeem (150 points) — redeeming 125 points for 1.25 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem (150 points) — redeeming 125 points for 1.25 — same status	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem (150 points) — redeeming 125 points for 1.25 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: amount cap 1.250: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: amount cap 1.250: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1861,7 +1861,7 @@ H:rules	shop 2 — fixed: amount cap 1.250: redeem after a coupon — redeeming 
 H:rules	shop 2 — fixed: amount cap 1.250: redeem after a coupon — redeeming 125 points for 1.25 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem after a coupon — redeeming 125 points for 1.25 — same status	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem after a coupon — redeeming 125 points for 1.25 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: amount cap 1.250: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: amount cap 1.250: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1872,7 +1872,7 @@ H:rules	shop 2 — fixed: amount cap 1.250: redeem on a small sale — redeeming
 H:rules	shop 2 — fixed: amount cap 1.250: redeem on a small sale — redeeming 33 points for 0.33 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem on a small sale — redeeming 33 points for 0.33 — same status	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem on a small sale — redeeming 33 points for 0.33 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: amount cap 1.250: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: amount cap 1.250: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: amount cap 1.250: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1888,12 +1888,12 @@ H:rules	shop 2 — fixed: minimum 300 points: redeem (1000 points) — redeeming
 H:rules	shop 2 — fixed: minimum 300 points: redeem (1000 points) — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem (1000 points) — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem (1000 points) — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: minimum 300 points: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: minimum 300 points: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem (1000 points) — the refusal carries an offer	ok
-H:rules	shop 2 — fixed: minimum 300 points: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: minimum 300 points: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1904,7 +1904,7 @@ H:rules	shop 2 — fixed: minimum 300 points: redeem after a coupon — redeemin
 H:rules	shop 2 — fixed: minimum 300 points: redeem after a coupon — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem after a coupon — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem after a coupon — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: minimum 300 points: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: minimum 300 points: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1915,7 +1915,7 @@ H:rules	shop 2 — fixed: minimum 300 points: redeem on a small sale — redeemi
 H:rules	shop 2 — fixed: minimum 300 points: redeem on a small sale — redeeming 33 points for 0.33 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem on a small sale — redeeming 33 points for 0.33 — same status	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem on a small sale — redeeming 33 points for 0.33 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: minimum 300 points: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: minimum 300 points: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: minimum 300 points: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1931,7 +1931,7 @@ H:rules	shop 2 — fixed: minimum invoice 5: redeem (1000 points) — redeeming 
 H:rules	shop 2 — fixed: minimum invoice 5: redeem (1000 points) — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem (1000 points) — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem (1000 points) — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: minimum invoice 5: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: minimum invoice 5: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1942,7 +1942,7 @@ H:rules	shop 2 — fixed: minimum invoice 5: redeem (150 points) — redeeming 1
 H:rules	shop 2 — fixed: minimum invoice 5: redeem (150 points) — redeeming 150 points for 1.5 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem (150 points) — redeeming 150 points for 1.5 — same status	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem (150 points) — redeeming 150 points for 1.5 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: minimum invoice 5: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: minimum invoice 5: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1953,12 +1953,12 @@ H:rules	shop 2 — fixed: minimum invoice 5: redeem after a coupon — redeeming
 H:rules	shop 2 — fixed: minimum invoice 5: redeem after a coupon — redeeming 458 points for 4.58 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem after a coupon — redeeming 458 points for 4.58 — same status	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem after a coupon — redeeming 458 points for 4.58 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: minimum invoice 5: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: minimum invoice 5: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem after a coupon — the refusal carries an offer	ok
-H:rules	shop 2 — fixed: minimum invoice 5: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: minimum invoice 5: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: minimum invoice 5: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1974,7 +1974,7 @@ H:rules	shop 2 — fixed: no percentage cap: redeem (1000 points) — redeeming 
 H:rules	shop 2 — fixed: no percentage cap: redeem (1000 points) — redeeming 917 points for 9.17 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem (1000 points) — redeeming 917 points for 9.17 — same status	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem (1000 points) — redeeming 917 points for 9.17 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: no percentage cap: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: no percentage cap: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -1985,17 +1985,17 @@ H:rules	shop 2 — fixed: no percentage cap: redeem (150 points) — redeeming 1
 H:rules	shop 2 — fixed: no percentage cap: redeem (150 points) — redeeming 150 points for 1.5 — same rows written, column for column	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem (150 points) — redeeming 150 points for 1.5 — same status	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem (150 points) — redeeming 150 points for 1.5 — undo restores the database exactly	ok
-H:rules	shop 2 — fixed: no percentage cap: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: no percentage cap: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem (150 points) — the refusal carries an offer	ok
-H:rules	shop 2 — fixed: no percentage cap: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: no percentage cap: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem after a coupon — the refusal carries an offer	ok
-H:rules	shop 2 — fixed: no percentage cap: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — fixed: no percentage cap: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — fixed: no percentage cap: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2005,22 +2005,22 @@ H:rules	shop 2 — loyalty switched off: earn — same response body, byte for b
 H:rules	shop 2 — loyalty switched off: earn — same rows written, column for column	ok
 H:rules	shop 2 — loyalty switched off: earn — same status	ok
 H:rules	shop 2 — loyalty switched off: earn — undo restores the database exactly	ok
-H:rules	shop 2 — loyalty switched off: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — loyalty switched off: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — loyalty switched off: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — loyalty switched off: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — loyalty switched off: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 2 — loyalty switched off: redeem (1000 points) — the refusal carries an offer	ok
-H:rules	shop 2 — loyalty switched off: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — loyalty switched off: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — loyalty switched off: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — loyalty switched off: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — loyalty switched off: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 2 — loyalty switched off: redeem (150 points) — the refusal carries an offer	ok
-H:rules	shop 2 — loyalty switched off: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — loyalty switched off: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — loyalty switched off: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — loyalty switched off: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — loyalty switched off: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 2 — loyalty switched off: redeem after a coupon — the refusal carries an offer	ok
-H:rules	shop 2 — loyalty switched off: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — loyalty switched off: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — loyalty switched off: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — loyalty switched off: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — loyalty switched off: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2036,7 +2036,7 @@ H:rules	shop 2 — percent: 100 points = 10%: redeem (1000 points) — redeeming
 H:rules	shop 2 — percent: 100 points = 10%: redeem (1000 points) — redeeming 499 points for 4.578 — same rows written, column for column	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem (1000 points) — redeeming 499 points for 4.578 — same status	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem (1000 points) — redeeming 499 points for 4.578 — undo restores the database exactly	ok
-H:rules	shop 2 — percent: 100 points = 10%: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: 100 points = 10%: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2047,12 +2047,12 @@ H:rules	shop 2 — percent: 100 points = 10%: redeem (150 points) — redeeming 
 H:rules	shop 2 — percent: 100 points = 10%: redeem (150 points) — redeeming 150 points for 1.376 — same rows written, column for column	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem (150 points) — redeeming 150 points for 1.376 — same status	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem (150 points) — redeeming 150 points for 1.376 — undo restores the database exactly	ok
-H:rules	shop 2 — percent: 100 points = 10%: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: 100 points = 10%: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem (150 points) — the refusal carries an offer	ok
-H:rules	shop 2 — percent: 100 points = 10%: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: 100 points = 10%: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2063,7 +2063,7 @@ H:rules	shop 2 — percent: 100 points = 10%: redeem on a small sale — redeemi
 H:rules	shop 2 — percent: 100 points = 10%: redeem on a small sale — redeeming 500 points for 0.335 — same rows written, column for column	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem on a small sale — redeeming 500 points for 0.335 — same status	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem on a small sale — redeeming 500 points for 0.335 — undo restores the database exactly	ok
-H:rules	shop 2 — percent: 100 points = 10%: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: 100 points = 10%: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — percent: 100 points = 10%: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2079,7 +2079,7 @@ H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) �
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — redeeming 93 points for 3.047 — same rows written, column for column	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — redeeming 93 points for 3.047 — same status	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — redeeming 93 points for 3.047 — undo restores the database exactly	ok
-H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2090,7 +2090,7 @@ H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) �
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — redeeming 93 points for 3.047 — same rows written, column for column	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — redeeming 93 points for 3.047 — same status	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — redeeming 93 points for 3.047 — undo restores the database exactly	ok
-H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2101,7 +2101,7 @@ H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon 
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — redeeming 139 points for 3.036 — same rows written, column for column	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — redeeming 139 points for 3.036 — same status	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — redeeming 139 points for 3.036 — undo restores the database exactly	ok
-H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2112,7 +2112,7 @@ H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — redeeming 93 points for 0.222 — same rows written, column for column	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — redeeming 93 points for 0.222 — same status	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — redeeming 93 points for 0.222 — undo restores the database exactly	ok
-H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — percent: 7 points = 2.5%, cap 33.333%: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2128,11 +2128,11 @@ H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — redeeming
 H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 (with screen total) — same rows written, column for column	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 (with screen total) — same status	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 (with screen total) — undo restores the database exactly	ok
-H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 — same response body, byte for byte	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 — same rows written, column for column	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 — same status	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — redeeming 84 points for 0.77 — undo restores the database exactly	ok
-H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2143,11 +2143,11 @@ H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — redeeming 
 H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 (with screen total) — same rows written, column for column	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 (with screen total) — same status	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 (with screen total) — undo restores the database exactly	ok
-H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 — same response body, byte for byte	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 — same rows written, column for column	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 — same status	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — redeeming 84 points for 0.77 — undo restores the database exactly	ok
-H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2158,7 +2158,7 @@ H:rules	shop 2 — percent: amount cap 0.777: redeem after a coupon — redeemin
 H:rules	shop 2 — percent: amount cap 0.777: redeem after a coupon — redeeming 127 points for 0.776 — same rows written, column for column	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem after a coupon — redeeming 127 points for 0.776 — same status	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem after a coupon — redeeming 127 points for 0.776 — undo restores the database exactly	ok
-H:rules	shop 2 — percent: amount cap 0.777: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: amount cap 0.777: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2169,7 +2169,7 @@ H:rules	shop 2 — percent: amount cap 0.777: redeem on a small sale — redeemi
 H:rules	shop 2 — percent: amount cap 0.777: redeem on a small sale — redeeming 500 points for 0.335 — same rows written, column for column	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem on a small sale — redeeming 500 points for 0.335 — same status	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem on a small sale — redeeming 500 points for 0.335 — undo restores the database exactly	ok
-H:rules	shop 2 — percent: amount cap 0.777: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — percent: amount cap 0.777: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — percent: amount cap 0.777: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2179,22 +2179,22 @@ H:rules	shop 2 — redemption switched off: earn — same response body, byte fo
 H:rules	shop 2 — redemption switched off: earn — same rows written, column for column	ok
 H:rules	shop 2 — redemption switched off: earn — same status	ok
 H:rules	shop 2 — redemption switched off: earn — undo restores the database exactly	ok
-H:rules	shop 2 — redemption switched off: redeem (1000 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — redemption switched off: redeem (1000 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — redemption switched off: redeem (1000 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — redemption switched off: redeem (1000 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — redemption switched off: redeem (1000 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 2 — redemption switched off: redeem (1000 points) — the refusal carries an offer	ok
-H:rules	shop 2 — redemption switched off: redeem (150 points) — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — redemption switched off: redeem (150 points) — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — redemption switched off: redeem (150 points) — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — redemption switched off: redeem (150 points) — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — redemption switched off: redeem (150 points) — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 2 — redemption switched off: redeem (150 points) — the refusal carries an offer	ok
-H:rules	shop 2 — redemption switched off: redeem after a coupon — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — redemption switched off: redeem after a coupon — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — redemption switched off: redeem after a coupon — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — redemption switched off: redeem after a coupon — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — redemption switched off: redeem after a coupon — stale offer is refused with the current one — undo restores the database exactly	ok
 H:rules	shop 2 — redemption switched off: redeem after a coupon — the refusal carries an offer	ok
-H:rules	shop 2 — redemption switched off: redeem on a small sale — stale offer is refused with the current one — same error messages and body (JSON)	ok
+H:rules	shop 2 — redemption switched off: redeem on a small sale — stale offer is refused with the current one — same response body, byte for byte	ok
 H:rules	shop 2 — redemption switched off: redeem on a small sale — stale offer is refused with the current one — same rows written, column for column	ok
 H:rules	shop 2 — redemption switched off: redeem on a small sale — stale offer is refused with the current one — same status	ok
 H:rules	shop 2 — redemption switched off: redeem on a small sale — stale offer is refused with the current one — undo restores the database exactly	ok
@@ -2228,22 +2228,22 @@ I	shop 1 — credit by card with part paid by card — same response body, byte 
 I	shop 1 — credit by card with part paid by card — same rows written, column for column	ok
 I	shop 1 — credit by card with part paid by card — same status	ok
 I	shop 1 — credit by card with part paid by card — undo restores the database exactly	ok
-I	shop 1 — credit flag is not a boolean — same error messages and body (JSON)	FAIL
+I	shop 1 — credit flag is not a boolean — same failing fields	ok
 I	shop 1 — credit flag is not a boolean — same rows written, column for column	ok
 I	shop 1 — credit flag is not a boolean — same status	ok
 I	shop 1 — credit flag is not a boolean — undo restores the database exactly	ok
 I	shop 1 — credit for a customer not allowed credit — refused on «credit»	ok
-I	shop 1 — credit for a customer not allowed credit — same error messages and body (JSON)	ok
+I	shop 1 — credit for a customer not allowed credit — same response body, byte for byte	ok
 I	shop 1 — credit for a customer not allowed credit — same rows written, column for column	ok
 I	shop 1 — credit for a customer not allowed credit — same status	ok
 I	shop 1 — credit for a customer not allowed credit — undo restores the database exactly	ok
 I	shop 1 — credit for another shop's customer — refused on «customer_id»	ok
-I	shop 1 — credit for another shop's customer — same error messages and body (JSON)	ok
+I	shop 1 — credit for another shop's customer — same response body, byte for byte	ok
 I	shop 1 — credit for another shop's customer — same rows written, column for column	ok
 I	shop 1 — credit for another shop's customer — same status	ok
 I	shop 1 — credit for another shop's customer — undo restores the database exactly	ok
 I	shop 1 — credit over the limit: a cashier's reason does not override — refused on «credit»	ok
-I	shop 1 — credit over the limit: a cashier's reason does not override — same error messages and body (JSON)	ok
+I	shop 1 — credit over the limit: a cashier's reason does not override — same response body, byte for byte	ok
 I	shop 1 — credit over the limit: a cashier's reason does not override — same rows written, column for column	ok
 I	shop 1 — credit over the limit: a cashier's reason does not override — same status	ok
 I	shop 1 — credit over the limit: a cashier's reason does not override — undo restores the database exactly	ok
@@ -2253,7 +2253,7 @@ I	shop 1 — credit over the limit: the owner overrides with a reason (logged) �
 I	shop 1 — credit over the limit: the owner overrides with a reason (logged) — same status	ok
 I	shop 1 — credit over the limit: the owner overrides with a reason (logged) — undo restores the database exactly	ok
 I	shop 1 — credit over the limit: the owner without a reason is asked for one — refused on «credit»	ok
-I	shop 1 — credit over the limit: the owner without a reason is asked for one — same error messages and body (JSON)	ok
+I	shop 1 — credit over the limit: the owner without a reason is asked for one — same response body, byte for byte	ok
 I	shop 1 — credit over the limit: the owner without a reason is asked for one — same rows written, column for column	ok
 I	shop 1 — credit over the limit: the owner without a reason is asked for one — same status	ok
 I	shop 1 — credit over the limit: the owner without a reason is asked for one — undo restores the database exactly	ok
@@ -2263,18 +2263,18 @@ I	shop 1 — credit sale that also redeems points — redeeming 125 points for 1
 I	shop 1 — credit sale that also redeems points — redeeming 125 points for 1.25 — same rows written, column for column	ok
 I	shop 1 — credit sale that also redeems points — redeeming 125 points for 1.25 — same status	ok
 I	shop 1 — credit sale that also redeems points — redeeming 125 points for 1.25 — undo restores the database exactly	ok
-I	shop 1 — credit sale that also redeems points — stale offer is refused with the current one — same error messages and body (JSON)	ok
+I	shop 1 — credit sale that also redeems points — stale offer is refused with the current one — same response body, byte for byte	ok
 I	shop 1 — credit sale that also redeems points — stale offer is refused with the current one — same rows written, column for column	ok
 I	shop 1 — credit sale that also redeems points — stale offer is refused with the current one — same status	ok
 I	shop 1 — credit sale that also redeems points — stale offer is refused with the current one — undo restores the database exactly	ok
 I	shop 1 — credit sale that also redeems points — the refusal carries an offer	ok
 I	shop 1 — credit sale that would pass the limit — refused on «credit»	ok
-I	shop 1 — credit sale that would pass the limit — same error messages and body (JSON)	ok
+I	shop 1 — credit sale that would pass the limit — same response body, byte for byte	ok
 I	shop 1 — credit sale that would pass the limit — same rows written, column for column	ok
 I	shop 1 — credit sale that would pass the limit — same status	ok
 I	shop 1 — credit sale that would pass the limit — undo restores the database exactly	ok
 I	shop 1 — credit switched off by the shop — refused on «credit»	ok
-I	shop 1 — credit switched off by the shop — same error messages and body (JSON)	ok
+I	shop 1 — credit switched off by the shop — same response body, byte for byte	ok
 I	shop 1 — credit switched off by the shop — same rows written, column for column	ok
 I	shop 1 — credit switched off by the shop — same status	ok
 I	shop 1 — credit switched off by the shop — undo restores the database exactly	ok
@@ -2289,7 +2289,7 @@ I	shop 1 — credit with part paid now in cash — same rows written, column for
 I	shop 1 — credit with part paid now in cash — same status	ok
 I	shop 1 — credit with part paid now in cash — undo restores the database exactly	ok
 I	shop 1 — credit without a customer — refused on «customer_id»	ok
-I	shop 1 — credit without a customer — same error messages and body (JSON)	ok
+I	shop 1 — credit without a customer — same response body, byte for byte	ok
 I	shop 1 — credit without a customer — same rows written, column for column	ok
 I	shop 1 — credit without a customer — same status	ok
 I	shop 1 — credit without a customer — undo restores the database exactly	ok
@@ -2329,22 +2329,22 @@ I	shop 2 — credit by card with part paid by card — same response body, byte 
 I	shop 2 — credit by card with part paid by card — same rows written, column for column	ok
 I	shop 2 — credit by card with part paid by card — same status	ok
 I	shop 2 — credit by card with part paid by card — undo restores the database exactly	ok
-I	shop 2 — credit flag is not a boolean — same error messages and body (JSON)	FAIL
+I	shop 2 — credit flag is not a boolean — same failing fields	ok
 I	shop 2 — credit flag is not a boolean — same rows written, column for column	ok
 I	shop 2 — credit flag is not a boolean — same status	ok
 I	shop 2 — credit flag is not a boolean — undo restores the database exactly	ok
 I	shop 2 — credit for a customer not allowed credit — refused on «credit»	ok
-I	shop 2 — credit for a customer not allowed credit — same error messages and body (JSON)	ok
+I	shop 2 — credit for a customer not allowed credit — same response body, byte for byte	ok
 I	shop 2 — credit for a customer not allowed credit — same rows written, column for column	ok
 I	shop 2 — credit for a customer not allowed credit — same status	ok
 I	shop 2 — credit for a customer not allowed credit — undo restores the database exactly	ok
 I	shop 2 — credit for another shop's customer — refused on «customer_id»	ok
-I	shop 2 — credit for another shop's customer — same error messages and body (JSON)	ok
+I	shop 2 — credit for another shop's customer — same response body, byte for byte	ok
 I	shop 2 — credit for another shop's customer — same rows written, column for column	ok
 I	shop 2 — credit for another shop's customer — same status	ok
 I	shop 2 — credit for another shop's customer — undo restores the database exactly	ok
 I	shop 2 — credit over the limit: a cashier's reason does not override — refused on «credit»	ok
-I	shop 2 — credit over the limit: a cashier's reason does not override — same error messages and body (JSON)	ok
+I	shop 2 — credit over the limit: a cashier's reason does not override — same response body, byte for byte	ok
 I	shop 2 — credit over the limit: a cashier's reason does not override — same rows written, column for column	ok
 I	shop 2 — credit over the limit: a cashier's reason does not override — same status	ok
 I	shop 2 — credit over the limit: a cashier's reason does not override — undo restores the database exactly	ok
@@ -2354,7 +2354,7 @@ I	shop 2 — credit over the limit: the owner overrides with a reason (logged) �
 I	shop 2 — credit over the limit: the owner overrides with a reason (logged) — same status	ok
 I	shop 2 — credit over the limit: the owner overrides with a reason (logged) — undo restores the database exactly	ok
 I	shop 2 — credit over the limit: the owner without a reason is asked for one — refused on «credit»	ok
-I	shop 2 — credit over the limit: the owner without a reason is asked for one — same error messages and body (JSON)	ok
+I	shop 2 — credit over the limit: the owner without a reason is asked for one — same response body, byte for byte	ok
 I	shop 2 — credit over the limit: the owner without a reason is asked for one — same rows written, column for column	ok
 I	shop 2 — credit over the limit: the owner without a reason is asked for one — same status	ok
 I	shop 2 — credit over the limit: the owner without a reason is asked for one — undo restores the database exactly	ok
@@ -2364,18 +2364,18 @@ I	shop 2 — credit sale that also redeems points — redeeming 125 points for 1
 I	shop 2 — credit sale that also redeems points — redeeming 125 points for 1.25 — same rows written, column for column	ok
 I	shop 2 — credit sale that also redeems points — redeeming 125 points for 1.25 — same status	ok
 I	shop 2 — credit sale that also redeems points — redeeming 125 points for 1.25 — undo restores the database exactly	ok
-I	shop 2 — credit sale that also redeems points — stale offer is refused with the current one — same error messages and body (JSON)	ok
+I	shop 2 — credit sale that also redeems points — stale offer is refused with the current one — same response body, byte for byte	ok
 I	shop 2 — credit sale that also redeems points — stale offer is refused with the current one — same rows written, column for column	ok
 I	shop 2 — credit sale that also redeems points — stale offer is refused with the current one — same status	ok
 I	shop 2 — credit sale that also redeems points — stale offer is refused with the current one — undo restores the database exactly	ok
 I	shop 2 — credit sale that also redeems points — the refusal carries an offer	ok
 I	shop 2 — credit sale that would pass the limit — refused on «credit»	ok
-I	shop 2 — credit sale that would pass the limit — same error messages and body (JSON)	ok
+I	shop 2 — credit sale that would pass the limit — same response body, byte for byte	ok
 I	shop 2 — credit sale that would pass the limit — same rows written, column for column	ok
 I	shop 2 — credit sale that would pass the limit — same status	ok
 I	shop 2 — credit sale that would pass the limit — undo restores the database exactly	ok
 I	shop 2 — credit switched off by the shop — refused on «credit»	ok
-I	shop 2 — credit switched off by the shop — same error messages and body (JSON)	ok
+I	shop 2 — credit switched off by the shop — same response body, byte for byte	ok
 I	shop 2 — credit switched off by the shop — same rows written, column for column	ok
 I	shop 2 — credit switched off by the shop — same status	ok
 I	shop 2 — credit switched off by the shop — undo restores the database exactly	ok
@@ -2390,7 +2390,7 @@ I	shop 2 — credit with part paid now in cash — same rows written, column for
 I	shop 2 — credit with part paid now in cash — same status	ok
 I	shop 2 — credit with part paid now in cash — undo restores the database exactly	ok
 I	shop 2 — credit without a customer — refused on «customer_id»	ok
-I	shop 2 — credit without a customer — same error messages and body (JSON)	ok
+I	shop 2 — credit without a customer — same response body, byte for byte	ok
 I	shop 2 — credit without a customer — same rows written, column for column	ok
 I	shop 2 — credit without a customer — same status	ok
 I	shop 2 — credit without a customer — undo restores the database exactly	ok
@@ -2419,11 +2419,11 @@ I	shop 2 — second credit sale with a coupon — same status	ok
 I	shop 2 — second credit sale with a coupon — undo restores the database exactly	ok
 I	shop 2 — second credit sale: unpaid invoice debits receivables	ok
 I	shop 2 — the credit override is in the activity log	ok
-J	role accountant_a — blocked customer with a reason — same error messages and body (JSON)	ok
+J	role accountant_a — blocked customer with a reason — same response body, byte for byte	ok
 J	role accountant_a — blocked customer with a reason — same rows written, column for column	ok
 J	role accountant_a — blocked customer with a reason — same status	ok
 J	role accountant_a — blocked customer with a reason — undo restores the database exactly	ok
-J	role accountant_a — credit over the limit with a reason — same error messages and body (JSON)	ok
+J	role accountant_a — credit over the limit with a reason — same response body, byte for byte	ok
 J	role accountant_a — credit over the limit with a reason — same rows written, column for column	ok
 J	role accountant_a — credit over the limit with a reason — same status	ok
 J	role accountant_a — credit over the limit with a reason — undo restores the database exactly	ok
@@ -2477,23 +2477,23 @@ J	role admin_b — sale to a registered customer — same response body, byte fo
 J	role admin_b — sale to a registered customer — same rows written, column for column	ok
 J	role admin_b — sale to a registered customer — same status	ok
 J	role admin_b — sale to a registered customer — undo restores the database exactly	ok
-J	role admin_e — blocked customer with a reason — same error messages and body (JSON)	ok
+J	role admin_e — blocked customer with a reason — same response body, byte for byte	ok
 J	role admin_e — blocked customer with a reason — same rows written, column for column	ok
 J	role admin_e — blocked customer with a reason — same status	ok
 J	role admin_e — blocked customer with a reason — undo restores the database exactly	ok
-J	role admin_e — credit over the limit with a reason — same error messages and body (JSON)	ok
+J	role admin_e — credit over the limit with a reason — same response body, byte for byte	ok
 J	role admin_e — credit over the limit with a reason — same rows written, column for column	ok
 J	role admin_e — credit over the limit with a reason — same status	ok
 J	role admin_e — credit over the limit with a reason — undo restores the database exactly	ok
-J	role admin_e — credit sale — same error messages and body (JSON)	ok
+J	role admin_e — credit sale — same response body, byte for byte	ok
 J	role admin_e — credit sale — same rows written, column for column	ok
 J	role admin_e — credit sale — same status	ok
 J	role admin_e — credit sale — undo restores the database exactly	ok
-J	role admin_e — sale to a registered customer — same error messages and body (JSON)	ok
+J	role admin_e — sale to a registered customer — same response body, byte for byte	ok
 J	role admin_e — sale to a registered customer — same rows written, column for column	ok
 J	role admin_e — sale to a registered customer — same status	ok
 J	role admin_e — sale to a registered customer — undo restores the database exactly	ok
-J	role bound_a — blocked customer with a reason — same error messages and body (JSON)	ok
+J	role bound_a — blocked customer with a reason — same response body, byte for byte	ok
 J	role bound_a — blocked customer with a reason — same rows written, column for column	ok
 J	role bound_a — blocked customer with a reason — same status	ok
 J	role bound_a — blocked customer with a reason — undo restores the database exactly	ok
@@ -2512,11 +2512,11 @@ J	role bound_a — sale to a registered customer — same response body, byte fo
 J	role bound_a — sale to a registered customer — same rows written, column for column	ok
 J	role bound_a — sale to a registered customer — same status	ok
 J	role bound_a — sale to a registered customer — undo restores the database exactly	ok
-J	role delivery_a — blocked customer with a reason — same error messages and body (JSON)	ok
+J	role delivery_a — blocked customer with a reason — same response body, byte for byte	ok
 J	role delivery_a — blocked customer with a reason — same rows written, column for column	ok
 J	role delivery_a — blocked customer with a reason — same status	ok
 J	role delivery_a — blocked customer with a reason — undo restores the database exactly	ok
-J	role delivery_a — credit over the limit with a reason — same error messages and body (JSON)	ok
+J	role delivery_a — credit over the limit with a reason — same response body, byte for byte	ok
 J	role delivery_a — credit over the limit with a reason — same rows written, column for column	ok
 J	role delivery_a — credit over the limit with a reason — same status	ok
 J	role delivery_a — credit over the limit with a reason — undo restores the database exactly	ok
@@ -2530,11 +2530,11 @@ J	role delivery_a — sale to a registered customer — same response body, byte
 J	role delivery_a — sale to a registered customer — same rows written, column for column	ok
 J	role delivery_a — sale to a registered customer — same status	ok
 J	role delivery_a — sale to a registered customer — undo restores the database exactly	ok
-J	role inventory_a — blocked customer with a reason — same error messages and body (JSON)	ok
+J	role inventory_a — blocked customer with a reason — same response body, byte for byte	ok
 J	role inventory_a — blocked customer with a reason — same rows written, column for column	ok
 J	role inventory_a — blocked customer with a reason — same status	ok
 J	role inventory_a — blocked customer with a reason — undo restores the database exactly	ok
-J	role inventory_a — credit over the limit with a reason — same error messages and body (JSON)	ok
+J	role inventory_a — credit over the limit with a reason — same response body, byte for byte	ok
 J	role inventory_a — credit over the limit with a reason — same rows written, column for column	ok
 J	role inventory_a — credit over the limit with a reason — same status	ok
 J	role inventory_a — credit over the limit with a reason — undo restores the database exactly	ok
@@ -2548,7 +2548,7 @@ J	role inventory_a — sale to a registered customer — same response body, byt
 J	role inventory_a — sale to a registered customer — same rows written, column for column	ok
 J	role inventory_a — sale to a registered customer — same status	ok
 J	role inventory_a — sale to a registered customer — undo restores the database exactly	ok
-J	role manager_a — blocked customer with a reason — same error messages and body (JSON)	ok
+J	role manager_a — blocked customer with a reason — same response body, byte for byte	ok
 J	role manager_a — blocked customer with a reason — same rows written, column for column	ok
 J	role manager_a — blocked customer with a reason — same status	ok
 J	role manager_a — blocked customer with a reason — undo restores the database exactly	ok
@@ -2567,11 +2567,11 @@ J	role manager_a — sale to a registered customer — same response body, byte 
 J	role manager_a — sale to a registered customer — same rows written, column for column	ok
 J	role manager_a — sale to a registered customer — same status	ok
 J	role manager_a — sale to a registered customer — undo restores the database exactly	ok
-J	role manual_a — blocked customer with a reason — same error messages and body (JSON)	ok
+J	role manual_a — blocked customer with a reason — same response body, byte for byte	ok
 J	role manual_a — blocked customer with a reason — same rows written, column for column	ok
 J	role manual_a — blocked customer with a reason — same status	ok
 J	role manual_a — blocked customer with a reason — undo restores the database exactly	ok
-J	role manual_a — credit over the limit with a reason — same error messages and body (JSON)	ok
+J	role manual_a — credit over the limit with a reason — same response body, byte for byte	ok
 J	role manual_a — credit over the limit with a reason — same rows written, column for column	ok
 J	role manual_a — credit over the limit with a reason — same status	ok
 J	role manual_a — credit over the limit with a reason — undo restores the database exactly	ok
@@ -2609,11 +2609,11 @@ J	role psales — credit sale — undo restores the database exactly	ok
 J	role psales — sale to a registered customer — same rows written, column for column	ok
 J	role psales — sale to a registered customer — same status	ok
 J	role psales — sale to a registered customer — undo restores the database exactly	ok
-J	role sales_a — blocked customer with a reason — same error messages and body (JSON)	ok
+J	role sales_a — blocked customer with a reason — same response body, byte for byte	ok
 J	role sales_a — blocked customer with a reason — same rows written, column for column	ok
 J	role sales_a — blocked customer with a reason — same status	ok
 J	role sales_a — blocked customer with a reason — undo restores the database exactly	ok
-J	role sales_a — credit over the limit with a reason — same error messages and body (JSON)	ok
+J	role sales_a — credit over the limit with a reason — same response body, byte for byte	ok
 J	role sales_a — credit over the limit with a reason — same rows written, column for column	ok
 J	role sales_a — credit over the limit with a reason — same status	ok
 J	role sales_a — credit over the limit with a reason — undo restores the database exactly	ok

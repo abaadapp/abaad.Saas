@@ -1,9 +1,10 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
+import { Rule } from '../rule.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
 /** Support\WhatsAppOrderCheckout@preparation#1 — app/Support/WhatsAppOrderCheckout.php:265
  * في المصدر: CustomerInvoicePreparations::rules، $bid، CustomerInvoicePreparations::attributes */
-export const preparation = (p: { bid: Id }): RuleSet => ({
+export const preparation = (p: { bid: Id; customOccasions: string[] }): RuleSet => ({
   rules: {
     enabled: ['nullable', 'boolean'],
     fulfillment_type: ['nullable', 'required_if_accepted:enabled', 'in:"pickup","delivery"'],
@@ -28,7 +29,19 @@ export const preparation = (p: { bid: Id }): RuleSet => ({
     is_gift: ['nullable', 'boolean'],
     occasion_type: [
       'nullable',
-      'in:"birthday","anniversary","graduation","wedding","newborn","congratulations","apology","thank_you","love","other"',
+      Rule.in([
+        'birthday',
+        'anniversary',
+        'graduation',
+        'wedding',
+        'newborn',
+        'congratulations',
+        'apology',
+        'thank_you',
+        'love',
+        'other',
+        ...p.customOccasions,
+      ]),
     ],
     occasion_text: ['nullable', 'string', 'max:40'],
     card_message: ['nullable', 'string', 'max:500'],

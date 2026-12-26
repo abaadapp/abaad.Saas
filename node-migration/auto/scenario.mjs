@@ -72,7 +72,7 @@ async function flashOf(jar) {
   if (!jar?.id) return null
   const r = (await q(`select convert_from(decode(payload, 'base64'), 'UTF8')::jsonb as p from sessions where user_id = $1 order by last_activity desc limit 1`, [jar.id]).catch(() => []))[0]?.p ?? {}
   const bag = r.errors?.default ?? r.errors ?? null; const messages = bag?.messages ?? bag ?? {}
-  return { errors: textsOf(messages), toast: r.toast ?? null, old: r._old_input ?? null } // والمدخلُ المحفوظُ لإعادة ملء النموذج (withInput)
+  return { errors: textsOf(messages), toast: r.toast ?? null, old: r._old_input ?? null, keys: Object.keys(r).filter((k) => !/^(_|login_|password_hash_|errors$|toast$)/.test(k)).sort() } // والمدخلُ المحفوظُ لإعادة ملء النموذج (withInput)
 }
 async function runStep(base, jar, step, vars) {
   const s = subst(step, vars); const headers = { ...(s.headers ?? {}) }
@@ -174,6 +174,7 @@ if (process.argv[1] === import.meta.filename) {
   const files = opt('--file') ? [opt('--file')] : readdirSync(dir).filter((f) => f.endsWith('.mjs') && !f.startsWith('_')).map((f) => resolve(dir, f))
   const defs = []; for (const f of files) { const m = await import(f); defs.push(...(m.default ?? [])) }
   const sel = defs.filter((d) => !only || d.name === only || d.name.startsWith(only))
+  await q("update products set alert_qty = 0 where sku ~ '^T5-CASE-[2-5]$'") // خمسةُ أصنافٍ منخفضة بكمّيّةٍ واحدة: لا ترتيبَ للجرس بينها، فيتبدّل بين النظامين (كما في c13/flip.mjs)
   for (const d of sel) await jarOf(d.actor) // الدخول قبل اللقطة كي تدخل صفوف الجلسات فيها
   const bt = await createBaseline(); const baseDump = await dumpState(gaps().db_noise.map((x) => x.table))
   console.log(`# baseline created in ${bt} ms; scenarios=${sel.length}; normalisers: ${Object.keys(NORMALISERS).join(', ')}`)

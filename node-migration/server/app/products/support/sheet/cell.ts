@@ -14,7 +14,7 @@ export function toNumber(s: string): Cell {
   return real(Number(s))
 }
 /** عشريٌّ يُحفظ عشريًّا متى خرج عن المدى الذي يُكتب فيه الصحيحُ سواء */
-export const real = (n: number): Cell => (Number.isInteger(n) && Math.abs(n) >= 1e15 ? float(n) : n)
+export const real = (n: number): Cell => (Number.isInteger(n) && Math.abs(n) >= 1e14 ? float(n) : n)
 /** DataType::checkString */
 export const text = (s: string) => [...s].slice(0, 32767).join('').replace(/\r\n?/g, '\n')
 

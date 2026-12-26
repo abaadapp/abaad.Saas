@@ -398,6 +398,19 @@ if (want('C')) {
     const added = Number((await q('select count(*) c from stock_adjustments where business_id = 1'))[0].c) - before
     check('C', `${label}: six parallel adjustments on six products all write, one number each`, added === 6, { added })
     await dup(label + ' six products'); await trial('C', label + ' six products', 1)
+    // ومثلُها ستّةُ جردٍ معًا: لا يفصل بينها إلّا صفُّ المتجر
+    const counted = Number((await q('select count(*) c from stock_adjustments where business_id = 1'))[0].c)
+    await Promise.all(six.map((pid) => count(A, { branch_id: b1, counts: { [pid]: 7 } }, {})(base0)))
+    const wrote = await q('select number from stock_adjustments where business_id = 1 order by id offset $1', [counted])
+    check('C', `${label}: six parallel stocktakes on six products, one number each`, wrote.length === 6 && new Set(wrote.map((r) => r.number)).size === 6, { wrote: wrote.map((r) => r.number) })
+    // نقلٌ يُنفَّذ فورًا مع تعديلٍ على الرفّ نفسه: كلاهما يقفل الرفَّ ثمّ المتجر، فلا تعانق ولا كتابةَ تضيع
+    await q(`update plans set capabilities = '["enterprise_transfers"]' where id = (select plan_id from businesses where id = 1)`)
+    await seedShelf(P1.NORMAL, 50)
+    const other = (await q('select id from branches where business_id = 1 and deleted_at is null and id <> $1 order by id limit 1', [b1]))[0].id
+    const was = (await q(`select (select count(*) from stock_adjustments where business_id = 1)::int a, (select count(*) from branch_transfers where business_id = 1 and status = 'in_transit')::int t`))[0]
+    const mix = await Promise.all(Array.from({ length: 12 }, (_, i) => (i % 2 ? send(A, 'POST', REF.adjust, base({ quantity_delta: -1 }), {}) : send(A, 'POST', '/admin/inventory/transfers', { from_branch_id: b1, to_branch_id: other, items: [{ product_id: P1.NORMAL, quantity: 1 }], execute: true, self_approve: true }, { referer: '/admin/inventory/transfers' }))(base0)))
+    const now = (await q(`select (select count(*) from stock_adjustments where business_id = 1)::int a, (select count(*) from branch_transfers where business_id = 1 and status = 'in_transit')::int t, (select quantity from branch_stocks where product_id = $1 and branch_id = $2)::int left`, [P1.NORMAL, b1]))[0]
+    check('C', `${label}: six transfers sent at once with six adjustments on one shelf — all write, no deadlock`, now.a - was.a === 6 && now.t - was.t === 6 && now.left === 38 && mix.every((r) => r.status === 302), { was, now, statuses: mix.map((r) => r.status) })
     // الاستعادة
     const ch = await changes(b0); const { undo } = await import('../t3c/lib.mjs'); await undo(ch, b0)
   }

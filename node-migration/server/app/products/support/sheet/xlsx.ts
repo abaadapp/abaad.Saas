@@ -2,6 +2,7 @@
  * C14 — Reader\Xlsx في PhpSpreadsheet بوضع «البيانات وحدها»، ثمّ ‎Sheet::bound‎ و‎Sheet::neutralise‎: كلُّ الأوراق تُقرأ وتُعدّ في الحدود، وتعود الأولى —
  * أو آخرُ ورقةٍ فيها صيغة، لأنّ استبدالَ صيغها ينشّطها. ولا تُحسب صيغة: نتيجتُها المخزونة، وإلّا فنصُّها.
  */
+import { serial } from '../../../purchases/support/sheet/xml.js'
 import { inflateRawSync } from 'node:zlib'
 import { posix } from 'node:path'
 import { Bounds, LIMITS, TooLarge, Unreadable } from '../../../purchases/support/sheet/cell.js'
@@ -104,13 +105,6 @@ function open(files: Map<string, () => Buffer>): Book | null {
     }),
   }
 }
-/** Date::convertIsoDate */
-function isoDate(s: string): number {
-  const m = /^\s*(\d{4,5})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?Z?)?\s*$/.exec(s)
-  if (!m) throw new Unreadable('invalid ISO date')
-  const days = (Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000
-  return days + (+(m[4] ?? 0) * 3600 + +(m[5] ?? 0) * 60 + +(m[6] ?? 0)) / 86400
-}
 const missing = (what: string): never => { throw new Unreadable(`missing ${what}`) }
 function value(c: Node, strings: string[]): Cell {
   const type = c.attrs.t ?? '', v = child(c, 'v')?.text ?? null
@@ -120,10 +114,13 @@ function value(c: Node, strings: string[]): Cell {
     case 'str': return text(v ?? '')
     case 'inlineStr': return text(rich(child(c, 'is')))
     case 'e': return errorCode(v)
-    case 'd': return isoDate(v ?? '')
     default:
+      if (v !== null && isNumericText(v)) return toNumber(v)
+      if (type === 'd' && v) return serial(v) // تاريخٌ بصيغة ISO (المصنّفُ الصارم)
+      if (type === 'f') return text(v ?? '')
+      if (type === 'null') return null
+      if (type !== '' && type !== 'n') throw new Unreadable(`Invalid datatype ${type}`)
       if (v === null || (v === '' && type !== '')) return null
-      if (isNumericText(v)) return toNumber(v)
       if (type !== '') throw new Unreadable('Invalid numeric value for datatype Numeric')
       return bindText(v)
   }

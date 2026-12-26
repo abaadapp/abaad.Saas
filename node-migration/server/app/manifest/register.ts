@@ -41,6 +41,13 @@ function manifest(): ManifestRoute[] {
   return cache
 }
 
+let behindLogin: Set<string> | null = null
+/** أوراءَ `auth` هذا المسار؟ (باسمه وطريقته، كما في جدول Laravel) */
+export function needsLogin(method: string, name: string | undefined): boolean {
+  behindLogin ??= new Set(manifest().filter((r) => !r.domain && r.name && r.middleware.some((m) => base(m) === 'auth')).map((r) => `${r.method} ${r.name}`))
+  return behindLogin.has(`${method === 'HEAD' ? 'GET' : method} ${name}`)
+}
+
 const toAdonis = (uri: string) => uri.replace(/\{([^}?]+)\?\}/g, ':$1?').replace(/\{([^}]+)\}/g, ':$1')
 
 export function registerFromManifest(declared: Record<string, Handler>, opts: { onlyMethods?: string[] } = {}) {

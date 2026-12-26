@@ -644,6 +644,20 @@ async function render(w: Web, component: string, props: Row): Promise<unknown> {
   })
 }
 
+/**
+ * زائرٌ ردّه حارسُ قسمٍ آخر (302 إلى الدخول، أو 401 لعميل JSON): الجلسةُ تُكتب كما يكتبها Laravel، وفيها الصفحةُ التي طلبها فيعود إليها بعد الدخول (‎redirect()->guest()‎).
+ * الحرّاسُ يجدّدون كعكتَيه إن كانت جلستُه حيّة؛ وهنا تُكتبان مرّةً واحدة.
+ */
+export async function closeAsGuest(ctx: HttpContext): Promise<void> {
+  const w = new Web(ctx, await SessionStore.open(new Cookies(ctx).get(K.SESSION_COOKIE)))
+  if (ctx.response.getStatus() !== 401) {
+    if (w.writes) w.request = await LaravelRequest.from(ctx, { locale: w.locale, db, base: laravelBase, session: { sid: null, data: w.session.data() } })
+    w.session.put('url.intended', w.writes ? w.previous() : w.fullUrl)
+  }
+  ctx.response.removeHeader('Set-Cookie')
+  await w.close()
+}
+
 /** يشغّل المعالجَ خلف مجموعة `web` ثمّ وسائط المسار بترتيبها */
 export const web =
   (handler: Handler) =>

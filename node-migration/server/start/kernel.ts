@@ -43,6 +43,7 @@ server.use([
  */
 router.use([
   () => import('#middleware/evidence_middleware'),
+  () => import('#middleware/guest_middleware'),
   () => import('@adonisjs/core/bodyparser_middleware'),
 ])
 

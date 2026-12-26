@@ -3,6 +3,7 @@
  * الحمولة: base64(json) لأنّ config/session.php في أبعاد يضبط serialization=json (لا تسلسل PHP). مفتاح الدخول: login_web_<sha1(SessionGuard)>.
  * المنتهية (last_activity أقدم من lifetime) تُعامل كغير موجودة، كما في DatabaseSessionHandler::read.
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { timingSafeEqual } from 'node:crypto'
 import { appKey, db, K } from './env.js'
 import { decryptLaravelCookie, parseCookies } from './laravel_cookie.js'
@@ -25,7 +26,14 @@ async function userById(id: unknown): Promise<LaravelUser | null> {
   return r.rows[0] ?? null
 }
 
+/** أوّلُ جوابٍ عن «من الطالب؟» في هذا الطلب: يقرؤه وسيطُ الزائر بعد الحارس (guest_middleware) */
+export const whoAsked = new AsyncLocalStorage<{ user?: boolean }>()
 export async function resolveLaravelAuth(cookieHeader: string | undefined): Promise<Resolved> {
+  const r = await resolveAuth(cookieHeader), asked = whoAsked.getStore()
+  if (asked) asked.user ??= r.user !== null
+  return r
+}
+async function resolveAuth(cookieHeader: string | undefined): Promise<Resolved> {
   const cookies = parseCookies(cookieHeader)
   let session: Record<string, any> = {}
   let reason = 'no_session_cookie'

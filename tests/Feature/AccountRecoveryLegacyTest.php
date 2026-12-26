@@ -164,15 +164,13 @@ class AccountRecoveryLegacyTest extends TestCase
 
         // يبدأ من شاشة الاستعادة وهو خارج حسابه — نسي كلمته أصلًا
         Mail::fake();
-        $this->post(route('recovery.start'), ['email' => 'qadeem@abaadapp.om'])->assertRedirect();
+        $token = basename((string) $this->post(route('recovery.start'), ['email' => 'qadeem@abaadapp.om'])->assertRedirect()->headers->get('Location'));
 
         // والرمز ذهب إلى العنوان الذي كتبه المدير، لا إلى ما يكتبه الطالب
         Mail::assertSent(RecoveryOtpMail::class, fn ($m) => $m->hasTo('owner@gmail.com'));
 
-        $challenge = PasswordRecoveryChallenge::where('user_id', $this->owner->id)->latest('id')->firstOrFail();
-
         $this->post(route('recovery.check'), [
-            'challenge' => $challenge->token,
+            'challenge' => $token,
             'code' => $this->codeFromMail(),
         ])->assertRedirect();
 
@@ -180,7 +178,7 @@ class AccountRecoveryLegacyTest extends TestCase
         $this->assertNotNull($this->owner->fresh()->recovery_email_verified_at);
 
         $this->post(route('recovery.password.store'), [
-            'challenge' => $challenge->token,
+            'challenge' => $token,
             'password' => 'new-password-9',
             'password_confirmation' => 'new-password-9',
         ])->assertRedirect(route('login'));

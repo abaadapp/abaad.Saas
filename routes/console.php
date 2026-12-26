@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\GoogleBusiness;
+use App\Support\ScheduleOwnership;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -255,3 +256,6 @@ Schedule::command('images:optimize', ['--backlog', '--limit='.(int) config('imag
 foreach (Schedule::events() as $event) {
     $event->onOneServer();
 }
+
+// وما سُمّي في `SCHEDULE_OWNED_BY_NODE` يتركه Laravel لمجدول Node. فارغٌ افتراضًا: لا شيء يتبدّل
+ScheduleOwnership::apply(Schedule::events());

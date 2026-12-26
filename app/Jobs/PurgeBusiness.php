@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\PurgeRun;
 use App\Models\User;
 use App\Support\BusinessPurge;
+use App\Support\Refusal;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -120,7 +121,7 @@ class PurgeBusiness implements ShouldBeUnique, ShouldQueue
             'status' => PurgeRun::FAILED,
             'error' => $e === null
                 ? __('توقّفت المهمة في الخلفية بلا سبب مذكور.')
-                : mb_substr($e->getMessage(), 0, 480),
+                : mb_substr(Refusal::message($e), 0, 480),
             'finished_at' => now(),
         ]);
     }

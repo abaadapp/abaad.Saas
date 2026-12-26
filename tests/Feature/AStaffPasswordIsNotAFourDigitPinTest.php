@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\JobTitle;
 use App\Models\User;
+use App\Support\IssuedPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
@@ -120,7 +121,7 @@ class AStaffPasswordIsNotAFourDigitPinTest extends TestCase
     {
         $this->hire()->assertSessionHasNoErrors();
 
-        $issued = (string) session('issued_password');
+        $issued = (string) IssuedPassword::open(session('issued_password'));
         $this->assertSame(10, strlen($issued), 'المولَّدةُ ليست عشرةَ أحرف');
         $this->assertTrue(Hash::check($issued, (string) $this->hired()?->password));
     }

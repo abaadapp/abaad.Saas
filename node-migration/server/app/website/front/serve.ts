@@ -78,10 +78,10 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
   const v: Visit = call.bare ? { user: null, session: {}, sid: '', fresh: false, cookies: {} } : await open(ctx)
   const get = ctx.request.method() === 'GET'
   const write = !get && ctx.request.method() !== 'HEAD'
-  const done = async () => call.bare ? undefined : close(ctx, v, get && !ctx.request.ajax() ? { url: fullUrl(ctx), route: call.route } : null)
+  const done = async (token = true) => call.bare ? undefined : close(ctx, v, get && !ctx.request.ajax() ? { url: fullUrl(ctx), route: call.route } : null, token)
   // ما يُردّ قبل الصفحة (419 و429): ترويساتُ الأمان عليه أيضًا (ج٤-٩)، و‎Cache-Control‎ كما تكتبها Symfony
   const early = () => { ctx.response.header('Cache-Control', 'no-cache, private'); for (const [name, value] of Object.entries(securityHeaders(ctx.request.secure(), ''))) ctx.response.header(name, value) }
-  if (write && !call.bare && !csrfOk(ctx, v.session)) { early(); await done(); return sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
+  if (write && !call.bare && !csrfOk(ctx, v.session)) { early(); await done(false); return sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
   const limit = limitIn(call.middleware)
   if (limit) {
     const h = await throttle(v.user ? Number(v.user.id) : `${call.domain ?? ''}|${ctx.request.ip()}`, limit[2], limit[0], limit[1])

@@ -10,4 +10,5 @@ export STOREFRONT_CUSTOM_DOMAINS=true; bash servers.sh stop-keep-db > /dev/null 
 out="$(node c9/front.mjs --variants 'نطاق' 2>&1)"; code=$?; echo "$out"
 # والمفتاحُ مفتوحٌ حقًّا: وإلّا قيس 404 مرّتين
 [ $code = 0 ] && { echo "$out" | tail -1 | grep -q '"200"' || { echo 'FAIL  [c9] لا صفحةَ خرجت على نطاق التاجر'; exit 1; }; }
+node c9/host_doors.mjs || code=1
 exit $code

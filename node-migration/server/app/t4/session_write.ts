@@ -98,10 +98,11 @@ export async function ejectUser(sid: string | null, user: LaravelUser) {
 }
 
 /**
- * ValidateCsrfToken::tokensMatch — الرمز من _token أو X-CSRF-TOKEN، وإلّا X-XSRF-TOKEN (قيمة الكعكة المعمّاة).
+ * PreventRequestForgery: ‎Sec-Fetch-Site: same-origin‎ (يكتبها المتصفّح ولا تكتبها صفحةٌ أخرى) تكفي؛ وإلّا tokensMatch — الرمز من _token أو X-CSRF-TOKEN، وإلّا X-XSRF-TOKEN (قيمة الكعكة المعمّاة).
  * يُقارَن برمز جلسة Laravel نفسه بزمنٍ ثابت. لا رمز خاصّ بـAdonisJS ولا كعكة خاصّة به.
  */
 export function csrfOk(ctx: HttpContext, session: Record<string, any>): boolean {
+  if (ctx.request.header('sec-fetch-site') === 'same-origin') return true
   const expected = session?._token
   if (typeof expected !== 'string' || expected === '') return false
   let token: unknown = ctx.request.input('_token') ?? ctx.request.header('x-csrf-token')

@@ -33,16 +33,17 @@ export async function open(ctx: HttpContext): Promise<Visit> {
   if (a.sid) return { user: a.via === 'remember' ? null : a.user, session: a.session, sid: a.sid, fresh: false, cookies: a.cookies }
   return { user: null, session: { _token: rand(40), _flash: { old: [], new: [] } }, sid: rand(40), fresh: true, cookies: a.cookies }
 }
-/** آخرُ الطلب: ‎last_activity‎ و‎_previous‎ وتعميرُ الوميض، أو الصفُّ الجديد */
-export async function close(ctx: HttpContext, v: Visit, previous: { url: string; route: string } | null): Promise<void> {
+/** `token = false`: ردُّ 419 يخرج قبل أن يكتب ‎PreventRequestForgery‎ كعكتَه. آخرُ الطلب: ‎last_activity‎ و‎_previous‎ وتعميرُ الوميض، أو الصفُّ الجديد */
+export async function close(ctx: HttpContext, v: Visit, previous: { url: string; route: string } | null, token = true): Promise<void> {
   if (!v.fresh) {
     await touchAndAge(v.sid, seenFlash(v.session), previous)
-    return refreshCookies(ctx, v.cookies)
+    const { 'XSRF-TOKEN': xsrf, ...rest } = v.cookies
+    return refreshCookies(ctx, token && xsrf ? v.cookies : rest)
   }
   const payload = { ...v.session, ...(previous ? { _previous: previous } : {}) }
   await db.query('insert into sessions (id, user_id, ip_address, user_agent, payload, last_activity) values ($1, null, $2, $3, $4, $5) on conflict (id) do nothing', [
     v.sid, ctx.request.ip(), String(ctx.request.header('user-agent') ?? '').slice(0, 500), Buffer.from(JSON.stringify(payload)).toString('base64'), Math.floor(Date.now() / 1000),
   ])
   cookie(ctx, K.SESSION_COOKIE, v.sid, K.SESSION_LIFETIME_MIN, Boolean(K.SESSION_ATTRS.http_only))
-  cookie(ctx, 'XSRF-TOKEN', v.session._token, K.SESSION_LIFETIME_MIN, false)
+  if (token) cookie(ctx, 'XSRF-TOKEN', v.session._token, K.SESSION_LIFETIME_MIN, false)
 }

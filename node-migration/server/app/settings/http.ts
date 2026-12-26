@@ -35,6 +35,7 @@ import { C } from './constants.js'
 import { checkPassword } from './password.js'
 import * as P from './permissions.js'
 import { amendSession } from './session.js'
+import { openIssued } from './issued_password.js'
 
 export type Ctx = {
   http: HttpContext
@@ -393,7 +394,7 @@ async function render(c: Ctx, component: string, props: Record<string, any>) {
     flash: {
       toast: session.toast ?? null,
       status: session.status ?? null,
-      password: session.issued_password ?? null,
+      password: openIssued(session.issued_password),
       uploaded: session.uploaded ?? null,
       uploaded_meta: session.uploaded_meta ?? null,
       websiteConfirmed: session.website_confirmed ?? null,

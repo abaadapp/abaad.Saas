@@ -18,6 +18,7 @@ import { translations, tr } from '../t5/lang.js'
 import { featureMap } from '../t5/plan.js'
 import { NotPorted } from '../t3/sale.js'
 import { T5C } from '../t5/validate.js'
+import { openIssued } from '../settings/issued_password.js'
 
 const SUPPORTED = ['ar', 'en']
 
@@ -156,7 +157,7 @@ export async function renderShell(ctx: HttpContext, user: LaravelUser, session: 
     flash: {
       toast: session.toast ?? null,
       status: session.status ?? null,
-      password: session.issued_password ?? null,
+      password: openIssued(session.issued_password),
       uploaded: session.uploaded ?? null,
       uploaded_meta: session.uploaded_meta ?? null,
       websiteConfirmed: null,

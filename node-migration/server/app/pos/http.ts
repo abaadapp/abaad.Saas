@@ -32,6 +32,7 @@ import { stalePage, staleReason } from './paper.js'
 import { json, type JsonFlags } from './support/json.js'
 import { availableIn, take } from '../shell/rate_limiter.js'
 import { currentDevice, supportBranchId, touch, worksAt, type Device } from './support/terminal.js'
+import { openIssued } from '../settings/issued_password.js'
 
 export type Toast = { msg: string; type: string; [more: string]: unknown }
 export type Ctx = {
@@ -337,7 +338,7 @@ async function render(c: Ctx, component: string, props: Record<string, any>) {
     auth: { ...authProps(user, supporting, locale), impersonationLimit: supporting ? await supportViewOnly(user, c.t) : null, planFeatures: featureMap(c.shop) },
     translations: translations(locale),
     flash: {
-      toast: session.toast ?? null, status: session.status ?? null, password: session.issued_password ?? null,
+      toast: session.toast ?? null, status: session.status ?? null, password: openIssued(session.issued_password),
       uploaded: session.uploaded ?? null, uploaded_meta: session.uploaded_meta ?? null, websiteConfirmed: session.website_confirmed ?? null,
       paymentLink: session.paymentLink ?? null, whatsappClientLink: session.whatsappClientLink ?? null, paymentLinkIssued: Boolean(session.paymentLinkIssued),
     },

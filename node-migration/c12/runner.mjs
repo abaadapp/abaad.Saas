@@ -10,6 +10,7 @@ import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { gate, gateRace, raced } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { unzip } from '../c2/unzip.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
+import { issuedShape } from './issued.mjs'
 const bcrypt = createRequire(resolve(import.meta.dirname, '../server/package.json'))('bcryptjs')
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 let base = null
@@ -48,7 +49,7 @@ const kept = async (jar) => clean(jar?.sid ? await payload(jar.sid) : null)
 const clean = (p) => {
   if (!p) return p
   const { _previous, _token, ...rest } = p
-  if (rest.issued_password) rest.issued_password = '«password»'
+  if (rest.issued_password) rest.issued_password = issuedShape(rest.issued_password)
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
   return JSON.parse(canon(rest).replace(/(sign|platform-invoice|quote|i)\\?\/[0-9A-Za-z]{32,48}/g, '$1/«token»'))
 }

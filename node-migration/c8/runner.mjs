@@ -6,6 +6,7 @@ import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والرو
 import { request } from 'node:http'
 import { inflateRawSync } from 'node:zlib'
 import { actor, fetchPage, L, N, openCookie, patch, payload, q, state } from './world.mjs'
+import { issuedShape } from '../c12/issued.mjs'
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
 let base = null
 const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
@@ -45,7 +46,7 @@ const kept = async (jar) => {
   const p = jar?.sid ? await payload(jar.sid) : null
   if (!p) return p
   const { _previous, _token, ...rest } = p
-  if (rest.issued_password) rest.issued_password = /^[a-zA-Z2-9]{10}$/.test(rest.issued_password) ? '«password»' : rest.issued_password
+  if (rest.issued_password) rest.issued_password = issuedShape(rest.issued_password)
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
   return JSON.parse(maskReview(canon(rest))) // ترتيبُ مفاتيح الجلسة لا معنى له
 }

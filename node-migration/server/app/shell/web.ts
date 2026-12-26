@@ -38,6 +38,7 @@ import { permissionList } from './permission_list.js'
 import * as Limit from './rate_limiter.js'
 import { SessionStore } from './store.js'
 import { revokeSessionTickets, revokeTickets } from './till.js'
+import { openIssued } from '../settings/issued_password.js'
 
 type Row = Record<string, any>
 type Toast = { msg: string; type: string; [more: string]: unknown }
@@ -611,7 +612,7 @@ async function render(w: Web, component: string, props: Row): Promise<unknown> {
     flash: {
       toast: session.get('toast'),
       status: session.get('status'),
-      password: session.get('issued_password'),
+      password: openIssued(session.get('issued_password')),
       uploaded: session.get('uploaded'),
       uploaded_meta: session.get('uploaded_meta'),
       websiteConfirmed: session.get('website_confirmed'),

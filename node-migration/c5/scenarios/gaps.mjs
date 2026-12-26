@@ -2,6 +2,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { POC } from '../world.mjs'
+import { seal } from '../../c12/issued.mjs'
 const T1 = 'cashier_a@till1', FIN = 'c5_fin@till1'
 export default (id) => {
   const out = [], add = (name, as, steps, x = {}) => out.push({ name: 'gap/' + name, as, steps: [steps].flat(), ...x })
@@ -10,7 +11,7 @@ export default (id) => {
   const sell = (items, body = {}) => { const b = { items: [items].flat(), payment_method: 'نقدي', ...body }; return [post('/pos/checkout', { expected_total: 0, ...b }), (r) => post('/pos/checkout', { ...b, expected_total: r[0].json?.totals?.total ?? 0 })] }
   const today = "(now() at time zone 'Asia/Muscat')::date"
   // ── الجلسةُ وخصائصُ الصفحة
-  add('flash-props', T1, get('/pos/customers'), { session: { toast: { msg: 'س', type: 'success' }, status: 'حال', issued_password: 'p', uploaded: 'u', uploaded_meta: { a: 1 }, website_confirmed: true, paymentLink: 'l', whatsappClientLink: 'w', paymentLinkIssued: 1 } }); add('flash-after', T1, [{ path: '/pos/customers', body: { name: 'زبونة', language: 'ar' }, from: '/pos/customers' }, get('/pos/customers'), get('/pos/customers')]); add('page-twice', T1, [get('/pos/me', { xhr: false }), get('/pos/me')]); add('page-query', T1, [get('/pos/customers?b=2&a=1'), get('/pos/customers?')])
+  add('flash-props', T1, get('/pos/customers'), { session: { toast: { msg: 'س', type: 'success' }, status: 'حال', issued_password: seal('p'), uploaded: 'u', uploaded_meta: { a: 1 }, website_confirmed: true, paymentLink: 'l', whatsappClientLink: 'w', paymentLinkIssued: 1 } }); add('flash-after', T1, [{ path: '/pos/customers', body: { name: 'زبونة', language: 'ar' }, from: '/pos/customers' }, get('/pos/customers'), get('/pos/customers')]); add('page-twice', T1, [get('/pos/me', { xhr: false }), get('/pos/me')]); add('page-query', T1, [get('/pos/customers?b=2&a=1'), get('/pos/customers?')])
   add('branch-chosen', 'admin_a', [get('/pos/orders'), get('/pos/orders/' + rich), ...sell(p('p_rose'))], { session: { current_branch: 2 } }); for (const [k, v] of [['zero', 0], ['foreign', 3], ['gone', 99], ['text', '1']]) add('branch-' + k, 'admin_a', get('/pos/orders'), { session: { current_branch: v } }); add('branch-device-wins', 'admin_a@till2', get('/pos/orders'), { session: { current_branch: 1 } })
   add('support-unassigned', 'support:manager_a', [get('/pos/me'), post('/pos/language', { locale: 'en' })], { before: [`insert into branch_user (user_id, branch_id) select ${id.manager_a}, 2 where not exists (select 1 from branch_user where user_id = ${id.manager_a} and branch_id = 2)`, `delete from branch_user where user_id = ${id.manager_a} and branch_id <> 2`, 'update branches set deleted_at = now() where id = 2'] }); add('support-nobranches', 'support:admin_a', get('/pos/me'), { before: 'update branches set deleted_at = now() where business_id = 1' }); add('support-maintenance', 'support:admin_a', [post('/pos/language', { locale: 'en' }), { path: '/pos/language', body: { locale: 'en' } }, get('/pos/me')], { before: "insert into settings (business_id, key, value) values (null, 'maintenance_mode', '1')" })
   const g = id.shop_g ?? '(select business_id from users where email = \'admin_g@poc.test\')'

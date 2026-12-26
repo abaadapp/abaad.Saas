@@ -34,6 +34,7 @@ import {
   type Ctx,
   type Reply,
 } from './http.js'
+import { flashIssued } from './issued_password.js'
 import { hashPassword } from './password.js'
 import { syncEmployee } from './payroll_sync.js'
 import * as P from './permissions.js'
@@ -534,7 +535,7 @@ export async function store(c: Ctx, request: LaravelRequest): Promise<Reply> {
   if (issued !== null)
     return {
       to: routeUrl('admin.employees.show', { id }),
-      flash: { issued_password: issued },
+      flash: flashIssued(issued),
       toast: { msg: c.t('أُضيف الموظف — انسخ كلمة مروره قبل إغلاق النافذة'), type: 'success' },
     }
   return {
@@ -723,7 +724,7 @@ export async function resetPassword(c: Ctx): Promise<Reply> {
   })
   return back(
     { msg: c.t('وُلِّدت كلمة مرور جديدة — انسخها قبل إغلاق النافذة'), type: 'info' },
-    { issued_password: issued }
+    flashIssued(issued)
   )
 }
 

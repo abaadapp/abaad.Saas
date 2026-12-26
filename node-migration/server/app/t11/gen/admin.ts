@@ -21,6 +21,7 @@ import { json_encode } from './runtime/lib.js'
 import { answer, bind, context, injected, reqOf } from './serve.js'
 import { classOf } from './runtime/eloquent.js'
 import { K } from '../../website/constants.js'
+import { openIssued } from '../../settings/issued_password.js'
 
 /** كُتب الردُّ (صفحةُ HTML) على ctx.response: لا شيءَ يُرسَل بعده */
 export class Sent extends Error {}
@@ -78,7 +79,7 @@ export async function showPage(ctx: HttpContext, v: Visit | null, r: Page): Prom
     ...(user && { auth: { ...authProps(user, supporting, locale), impersonationLimit: null, planFeatures: featureMap(shop ?? null) } }),
     translations: translations(locale),
     flash: {
-      toast: session.toast ?? null, status: session.status ?? null, password: session.issued_password ?? null, uploaded: session.uploaded ?? null, uploaded_meta: session.uploaded_meta ?? null,
+      toast: session.toast ?? null, status: session.status ?? null, password: openIssued(session.issued_password), uploaded: session.uploaded ?? null, uploaded_meta: session.uploaded_meta ?? null,
       websiteConfirmed: session.website_confirmed ?? null, paymentLink: session.paymentLink ?? null, whatsappClientLink: session.whatsappClientLink ?? null, paymentLinkIssued: Boolean(session.paymentLinkIssued),
     },
     csrf: session._token ?? null,

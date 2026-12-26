@@ -95,6 +95,13 @@ return [
     'deploy_hold_file' => base_path('.deploy-hold'),
 
     /*
+    | المهامُّ المجدولة التي يشغّلها مجدولُ Node بدل Laravel، أسماءٌ بفواصل كما في
+    | routes/console.php (App\Support\ScheduleOwnership). فارغٌ: Laravel يشغّلها كلَّها.
+    | وبعد تغييره في .env يلزم `php artisan config:cache`، فالذاكرةُ هي ما يقرؤه cron.
+    */
+    'schedule_owned_by_node' => (string) env('SCHEDULE_OWNED_BY_NODE', ''),
+
+    /*
     | قفلُ النشر (`flock`) — يمسكه scripts/deploy.sh وrollback-code.sh ما داما يجريان،
     | في مجلّد حالة النشر (STATE_DIR). يسأله App\Support\DeployState بقفلٍ مشتركٍ لا
     | ينتظر: أيجري نشرٌ الآن؟ فلا تُطلق المهامُّ المجدولة تحت نشرٍ جارٍ.

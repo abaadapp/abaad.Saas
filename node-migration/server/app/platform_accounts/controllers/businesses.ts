@@ -10,6 +10,7 @@ import { hashPassword } from '../../settings/password.js'
 import { seconds } from '../../shell/config.js'
 import { S } from '../../shell/constants.js'
 import { mailConfigured, recoveryOtpMail, sendMail } from '../../shell/mail.js'
+import { fingerprint } from '../../shell/recovery_door.js'
 import { purgeEnabled } from '../../t12/businesses.js'
 import { K } from '../constants.js'
 import { back, platform, type Reply, type Req } from '../http.js'
@@ -271,7 +272,7 @@ async function sendVerification(x: P, owner: Row, email: string): Promise<boolea
   if (!mailConfigured()) return false
   const { OTP_SENT, USED, VERIFY } = S.RECOVERY, lasts = seconds('PASSWORD_RECOVERY_OTP_TTL', 600), code = String(randomInt(100000, 1000000)), after = (n: number) => stamp(now().plus({ seconds: n }))
   await x.exec('update password_recovery_challenges set used_at = $2, state = $3, updated_at = $2 where user_id = $1 and used_at is null', [owner.id, stamp(), USED])
-  const challenge = await x.create('password_recovery_challenges', { token: random(48), user_id: owner.id, business_id: owner.business_id, state: OTP_SENT, expires_at: after(seconds('PASSWORD_RECOVERY_CHALLENGE_TTL', 1800)), ip_address: x.ip })
+  const challenge = await x.create('password_recovery_challenges', { token: fingerprint(random(48)), user_id: owner.id, business_id: owner.business_id, state: OTP_SENT, expires_at: after(seconds('PASSWORD_RECOVERY_CHALLENGE_TTL', 1800)), ip_address: x.ip })
   await x.create('password_recovery_otps', { challenge_id: challenge.id, purpose: VERIFY, target_email: email, otp_hash: await hashPassword(code), attempts: 0, max_attempts: seconds('PASSWORD_RECOVERY_OTP_MAX_ATTEMPTS', 5), expires_at: after(lasts) })
   try { await sendMail(email, recoveryOtpMail(x.locale, code, Math.ceil(lasts / 60), false)); return true } catch (e: any) { x.note('error', 'recovery mail failed', { error: e?.message }); return false }
 }

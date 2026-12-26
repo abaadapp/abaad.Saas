@@ -8,6 +8,8 @@ import { seconds } from './config.js'
 import { cacheAdd, cacheForget, cacheGet, cacheInt, cachePut } from './rate_limiter.js'
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
+/** ‎RecoveryOtp::fingerprint‎ — ما يُحفظ من رمز المحاولة في جدولها وفي الذاكرة: بصمتُه لا هو */
+export const fingerprint = sha
 const key = (token: string) => `recovery:door:${sha(token)}`
 const now = () => Math.floor(Date.now() / 1000)
 export const cooldown = () => seconds('PASSWORD_RECOVERY_RESEND_COOLDOWN', 60)
@@ -20,13 +22,14 @@ export async function openDoor(identifier: string): Promise<string> {
   const mine = `recovery:last:${sha(identifier)}`
   const previous = /^s:\d+:"([A-Za-z0-9]+)";$/.exec((await cacheGet(mine)) ?? '')?.[1]
   if (previous) await closeDoor(previous)
-  await cachePut(mine, `s:${token.length}:"${token}";`, ttl)
+  await cachePut(mine, `s:64:"${fingerprint(token)}";`, ttl)
   await cachePut(key(token), 'b:1;', ttl)
   await takeTurn(token)
   return token
 }
 export const isOpen = async (token: string): Promise<boolean> => (await cacheGet(key(token))) !== null
-export const closeDoor = (token: string): Promise<void> => cacheForget(key(token))
+/** ببصمة رمزه */
+export const closeDoor = (print: string): Promise<void> => cacheForget(`recovery:door:${print}`)
 /** دورُ إرسالٍ واحد كلَّ مهلة: ما بقي من الثواني، أو 0 إن أُخذ الآن */
 export async function takeTurn(token: string): Promise<number> {
   const wait = cooldown()

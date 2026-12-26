@@ -64,6 +64,8 @@ export const abort = (status: number, message = ''): never => {
 }
 
 const REMEMBER_MINUTES = 576000
+/** ‎KeepSecretsOutOfTheSession::ROUTES‎ */
+const SECRET_PAGES = ['password.reset', 'recovery.verify', 'recovery.password']
 const FOLDERS: Record<string, string> = {
   Auth: 'guest',
   Pos: 'pos',
@@ -299,8 +301,10 @@ export class Web {
       !request.ajax() &&
       !prefetch.some((h) => h?.toLowerCase().startsWith('prefetch'))
     ) {
-      this.session.put('_previous.url', this.fullUrl)
-      this.session.put('_previous.route', this.route)
+      // صفحةٌ رمزُها في عنوانها لا تُكتب «صفحةً سابقة»: مكانَها شاشةُ الدخول (StartSessionKeepingLinksOut)
+      const secret = SECRET_PAGES.includes(this.route)
+      this.session.put('_previous.url', secret ? routeUrl('login', {}).replace(/\/$/, '') : this.fullUrl)
+      this.session.put('_previous.route', secret ? 'login' : this.route)
     }
     this.cookies.send(this.session.id, this.http.response.getStatus() === 419 ? null : this.session.token)
     await this.session.save({

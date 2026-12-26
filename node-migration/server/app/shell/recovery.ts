@@ -15,7 +15,7 @@ import { S } from './constants.js'
 import { mailConfigured, recoveryOtpMail, passwordResetMail, sendMail } from './mail.js'
 import { normalizeEmail } from './mask.js'
 import * as Limit from './rate_limiter.js'
-import { closeDoor, cooldown, doorId, isOpen, openDoor, takeTurn } from './recovery_door.js'
+import { closeDoor, cooldown, doorId, fingerprint, isOpen, openDoor, takeTurn } from './recovery_door.js'
 import { revokeTickets } from './till.js'
 import { endSessions } from './user_sessions.js'
 import { abort, loadUser, userRow, type Handler, type Reply, type Web } from './web.js'
@@ -71,8 +71,8 @@ export async function openChallenge(row: Row, token: string, ip: string): Promis
     )
     const { rows } = await tx.query(
       `insert into password_recovery_challenges (token, user_id, business_id, state, expires_at, ip_address, created_at, updated_at)
-       values ($1, $2, $3, $4, ${NOW} + $5 * interval '1 second', $6, ${NOW}, ${NOW}) returning id, token`,
-      [token, row.id, row.business_id, OTP_SENT, seconds('PASSWORD_RECOVERY_CHALLENGE_TTL', 1800), ip]
+       values ($1, $2, $3, $4, ${NOW} + $5 * interval '1 second', $6, ${NOW}, ${NOW}) returning id`,
+      [fingerprint(token), row.id, row.business_id, OTP_SENT, seconds('PASSWORD_RECOVERY_CHALLENGE_TTL', 1800), ip]
     )
     return rows[0]
   })
@@ -82,7 +82,7 @@ const resolveChallenge = (token: string): Promise<Row | null> =>
   first(
     `select *, coalesce(verified_email_at is not null and authorized_at + $2 * interval '1 second' > ${NOW_US}, false) as authorized
        from password_recovery_challenges where token = $1 and used_at is null and expires_at > ${NOW_US} limit 1`,
-    [token, seconds('PASSWORD_RECOVERY_AUTH_TTL', 900)]
+    [fingerprint(token), seconds('PASSWORD_RECOVERY_AUTH_TTL', 900)]
   )
 const pendingOtp = (challengeId: number): Promise<Row | null> =>
   first(
@@ -204,7 +204,7 @@ export const check: Handler = async (w) => {
     `update password_recovery_challenges set state = $2, verified_email_at = ${NOW}, authorized_at = ${NOW}, updated_at = ${NOW} where id = $1`,
     [challenge.id, AUTHORIZED]
   )
-  return { to: route('recovery.password', { challenge: challenge.token }) }
+  return { to: route('recovery.password', { challenge: data.challenge }) }
 }
 export const resend: Handler = async (w) => {
   abortWithoutMail(w)
@@ -233,7 +233,7 @@ export const password: Handler = async (w) => {
   if (!challenge?.authorized) return again(w)
   return {
     page: 'Auth/ResetRecoveredPassword',
-    props: { challenge: challenge.token, year: await year() },
+    props: { challenge: w.http.params.challenge, year: await year() },
   }
 }
 const changed = (w: Web): Reply => ({

@@ -44,7 +44,7 @@ try {
       reached.add(m); hit++
       // عيّنةٌ أوّلًا، ثمّ كلُّ حالةٍ بلغت الشرط قبل أن يُقال «نجت»
       const use = [...xs.filter((i) => runs[i].get && !shaky.has(i)), ...xs.filter((i) => !runs[i].get).sort((a, b) => weight[a] - weight[b])], step = Math.max(1, Math.ceil(use.length / (TRIES * 4))); let dead = false
-      for (const rest of AGAIN ? [true, false] : [false, true]) for (let j = 0; j < use.length && !dead; j++) { if ((j % step === 0) === rest) continue; await set(m); let got; try { got = strip(await runs[use[j]].go()) } catch (e) { got = { broke: String(e) } } await set(-1); if (!same(got, base[use[j]])) { if (runs[use[j]].get) dead = true; else { const again = strip(await runs[use[j]].go()); if (!same(got, again)) dead = true; else { wobbly++; base[use[j]] = again } } /* الأساسُ يبتعد زمنُه («قبل كذا دقيقة»): يُقاس بجوارها */ } }
+      for (const rest of AGAIN ? [true, false] : [false, true]) for (let j = 0; j < use.length && !dead; j++) { if ((j % step === 0) === rest) continue; await set(m); let got; try { got = strip(await runs[use[j]].go()) } catch (e) { got = { broke: String(e) } } await set(-1); if (!same(got, base[use[j]])) { { const again = strip(await runs[use[j]].go()); if (!same(got, again)) dead = true; else { wobbly++; base[use[j]] = again } } /* الأساسُ يبتعد زمنُه («قبل كذا دقيقة»): يُقاس بجوارها */ } }
       if (hit % 25 === 0) writeFileSync(resolve(OUT, 'mutants_hand.progress'), `${hit}/${order.length} قُتل ${killed} · ${((Date.now() - t0) / 1000).toFixed(0)}ث`)
       if (dead) killed++; else alive.push(LIST[m] + ` (${xs.length})`)
     }

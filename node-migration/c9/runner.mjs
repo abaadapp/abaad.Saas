@@ -64,7 +64,7 @@ async function send(baseUrl, step, dflt, prev = []) {
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
 /** نصُّ عطب الشبكة نصُّ مكتبةٍ لا نصُّنا (الفرق ج): cURL هناك وfetch هنا */
-const wire = (x) => JSON.parse(JSON.stringify(x).replace(/cURL error \d+: [^"]*|fetch failed/g, '«عطبُ شبكة»'))
+const wire = (x) => JSON.parse(JSON.stringify(x).replace(/cURL error \d+: [^"]*|fetch failed/g, '«عطبُ شبكة»').replace(/\bweb-(\d+)-[a-z0-9]{18}\b/g, 'web-$1-«r»' /* مرجعُ الدفعة العشوائيّ في نصّ السجلّ */))
 export async function side(baseUrl, def) {
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)

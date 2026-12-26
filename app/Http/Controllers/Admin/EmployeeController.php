@@ -9,6 +9,7 @@ use App\Models\JobTitle;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\Demo;
+use App\Support\IssuedPassword;
 use App\Support\MerchantAccount;
 use App\Support\Permissions;
 use App\Support\PlanFeatures;
@@ -237,8 +238,7 @@ class EmployeeController extends Controller
 
         // والمولَّدةُ تُقرأ في بطاقته لا في القائمة: هناك وحدَه تُعرض — انظر `resetPassword`
         if ($issued !== null) {
-            return redirect()->route('admin.employees.show', $employee->id)
-                ->with('issued_password', $issued)
+            return IssuedPassword::flash(redirect()->route('admin.employees.show', $employee->id), $issued)
                 ->with('toast', ['msg' => __('أُضيف الموظف — انسخ كلمة مروره قبل إغلاق النافذة'), 'type' => 'success']);
         }
 
@@ -1347,8 +1347,7 @@ class EmployeeController extends Controller
          * تُعرض في الشاشة لتُنسخ، ولا تُكتب في سجلّ النشاط ولا في القاعدة:
          * المحفوظ تجزئتُها وحدها، وهذه آخر مرّة تُقرأ فيها.
          */
-        return back()
-            ->with('issued_password', $temp)
+        return IssuedPassword::flash(back(), $temp)
             ->with('toast', ['msg' => __('وُلِّدت كلمة مرور جديدة — انسخها قبل إغلاق النافذة'), 'type' => 'info']);
     }
 }

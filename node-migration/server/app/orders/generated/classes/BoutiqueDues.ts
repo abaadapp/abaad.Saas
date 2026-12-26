@@ -4,6 +4,7 @@ import { BoutiqueComponentDue } from './BoutiqueComponentDue.js'
 import { StockLedger } from '../../../invoices/generated/classes/StockLedger.js'
 import { PosCashier } from '../../../invoices/generated/classes/PosCashier.js'
 import { Ledger } from './Ledger.js'
+import { OrderItemAddon } from './OrderItemAddon.js'
 import { BoutiquePolicy } from '../../../invoices/generated/classes/BoutiquePolicy.js'
 import { R, F, DB, ValidationException } from '../../render/runtime.js'
 import { BoutiqueDues as Base } from '../../../invoices/generated/classes/BoutiqueDues.js'
@@ -290,6 +291,19 @@ export const BoutiqueDues: any = extend(
           []
         ),
         'all',
+        []
+      )
+    }
+
+    static async pointsAtAddonsOf($item: any): Promise<any> {
+      return await R.call(
+        BoutiqueComponentDue.query().whereIn(
+          'order_item_addon_id',
+          R.call(OrderItemAddon.query().where('order_item_id', R.prop($item, 'id')), 'select', [
+            'id',
+          ])
+        ),
+        'exists',
         []
       )
     }

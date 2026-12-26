@@ -1172,6 +1172,17 @@ export class OrderCorrection {
     await CouponLimits.release($order)
   }
 
+  static async removeLine($item: any): Promise<any> {
+    if (R.t(await BoutiqueDues.pointsAtAddonsOf($item))) {
+      await R.call(
+        R.call(DB.table('order_item_addons'), 'where', ['order_item_id', R.prop($item, 'id')]),
+        'delete',
+        []
+      )
+    }
+    await R.call($item, 'delete', [])
+  }
+
   static async replaceLine(
     $order: any,
     $old: any,
@@ -1242,7 +1253,7 @@ export class OrderCorrection {
           await R.call($locked, 'loadMissing', ['addons.addon'])
           await OrderCorrection.releaseAddons($order, $locked)
           $removed = await OrderLineRemovals.capture('order_items', R.int(R.prop($locked, 'id')))
-          await R.call($locked, 'delete', [])
+          await OrderCorrection.removeLine($locked)
           $item = await OrderCorrection.writeLine(
             $order,
             await OrderCorrection.priceOne($order, $wanted)
@@ -1799,7 +1810,7 @@ export class OrderCorrection {
             await R.call($item, 'loadMissing', ['addons.addon'])
             await OrderCorrection.releaseAddons($order, $item)
             $removed = await OrderLineRemovals.capture('order_items', R.int(R.prop($item, 'id')))
-            await R.call($item, 'delete', [])
+            await OrderCorrection.removeLine($item)
           } else {
             await R.call($item, 'update', [
               R.m(

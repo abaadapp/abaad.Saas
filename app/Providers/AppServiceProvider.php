@@ -13,6 +13,7 @@ use App\Support\MarketingSettings;
 use App\Support\MigrationLockTimeout;
 use App\Support\PlatformConfig;
 use App\Support\ProductionGuard;
+use App\Support\Session\MergingDatabaseSessionHandler;
 use App\Support\Session\OwnerCheckedDatabaseSessionHandler;
 use App\Support\TillTicket;
 use App\Support\Website\Domain\CustomDomainProvider;
@@ -73,13 +74,18 @@ class AppServiceProvider extends ServiceProvider
         /*
          * جلسةٌ أُلغيت لا يُعيدها طلبٌ كان جاريًا لحظةَ إلغائها (`OwnerCheckedDatabaseSessionHandler`).
          * والاسمُ يبقى `database`: منه يعرف `UserSessions` و`AccountRecoveryController` أنّ للجلسات جدولًا يُحذف منه.
+         * و`session.merge` (مطفأٌ افتراضيًّا) يضيف إليه الدمجَ بدل الاستبدال (`MergingDatabaseSessionHandler`).
          */
-        $this->callAfterResolving('session', fn ($sessions) => $sessions->extend('database', fn ($app) => new OwnerCheckedDatabaseSessionHandler(
-            $app['db']->connection($app['config']->get('session.connection')),
-            $app['config']->get('session.table'),
-            $app['config']->get('session.lifetime'),
-            $app,
-        )));
+        $this->callAfterResolving('session', fn ($sessions) => $sessions->extend('database', function ($app) {
+            $handler = $app['config']->get('session.merge') ? MergingDatabaseSessionHandler::class : OwnerCheckedDatabaseSessionHandler::class;
+
+            return new $handler(
+                $app['db']->connection($app['config']->get('session.connection')),
+                $app['config']->get('session.table'),
+                $app['config']->get('session.lifetime'),
+                $app,
+            );
+        }));
 
         /*
          * وذاكرةُ الإعدادات تموت مع الطلب — وعاملُ الطابور لا طلبَ له.

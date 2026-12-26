@@ -8,6 +8,16 @@
   "admin.boutiques.holds.review": "boutique accounting policy, available=false — PROGRESS-C14 §4",
   "admin.boutiques.agreements.store": "boutique accounting policy, available=false — PROGRESS-C14 §4",
   "admin.boutiques.agreements.end": "boutique accounting policy, available=false — PROGRESS-C14 §4",
-  "admin.boutiques.movements": "boutique accounting policy, available=false — PROGRESS-C14 §4"
+  "admin.boutiques.movements": "boutique accounting policy, available=false — PROGRESS-C14 §4",
+  "admin.inventory.stockCount": "approved stock count, policy available=false: 404 for everyone — progress/mutation/STOCK-TRANSFERS.md",
+  "admin.inventory.stockCount.start": "approved stock count, policy available=false: 404 for everyone — progress/mutation/STOCK-TRANSFERS.md",
+  "admin.inventory.stockCount.empty": "approved stock count, policy available=false: 404 for everyone — progress/mutation/STOCK-TRANSFERS.md",
+  "admin.inventory.stockCount.approve": "approved stock count, policy available=false: 404 for everyone — progress/mutation/STOCK-TRANSFERS.md",
+  "admin.inventory.stockCount.lines": "approved stock count, policy available=false: 404 for everyone — progress/mutation/STOCK-TRANSFERS.md",
+  "admin.inventory.stockCount.void": "approved stock count, policy available=false: 404 for everyone — progress/mutation/STOCK-TRANSFERS.md",
+  "admin.customerInvoices.update": "the work stands behind a policy with available=false; refused as Laravel refuses — C6, 2026-12-25 22:36",
+  "admin.customerInvoices.editPreview": "the work stands behind a policy with available=false; refused as Laravel refuses — C6, 2026-12-25 22:36",
+  "admin.customerInvoices.replace": "the work stands behind a policy with available=false; refused as Laravel refuses — C6, 2026-12-25 22:36",
+  "admin.customerInvoices.boutiquePieces": "the work stands behind a policy with available=false; refused as Laravel refuses — C6, 2026-12-25 22:36"
  }
 }

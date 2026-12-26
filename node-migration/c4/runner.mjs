@@ -6,6 +6,7 @@ import { M, POC } from './lib.mjs'
 import { canon, compareResponses, gaps, hostUnify } from '../auto/lib.mjs'
 import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { actor, db, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
+import { issuedShape } from '../c12/issued.mjs'
 const { encryptLaravelCookie } = await M('../t4/laravel_cookie.ts')
 const KEY = Buffer.from(readFileSync(resolve(POC, 'laravel-ref/.env'), 'utf8').match(/^APP_KEY=base64:(.*)$/m)[1].trim(), 'base64')
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
@@ -39,7 +40,7 @@ const kept = async (jar) => {
   const p = jar?.sid ? await payload(jar.sid) : null
   if (!p) return p
   const { _previous, _token, ...rest } = p
-  if (rest.issued_password) rest.issued_password = /^[a-zA-Z2-9]{10}$/.test(rest.issued_password) ? '«password»' : rest.issued_password
+  if (rest.issued_password) rest.issued_password = issuedShape(rest.issued_password)
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
   // رمزُ البريد عشوائيّ، ومهلةُ العدّاد تنقص بالثواني
   if (rest._old_input?.code && rest._old_input.code === lastCode) rest._old_input.code = '«code»'
@@ -132,7 +133,7 @@ async function judge(def) {
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   // استعلامُ Laravel بلا ORDER BY: الصفوفُ نفسُها بترتيبٍ آخر
-  const sorted = (rows) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map(({ id, ...r }) => JSON.stringify(r.after ? { ...r, before: { ...r.before }, after: r.after } : r)).sort()]))]))
+  const sorted = (rows) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map(({ id, ...r }) => JSON.stringify(r.after ? { ...r, before: { ...r.before }, after: r.after } : r)).sort()]))]))
   if (def.unordered) eq('الصفوف', sorted(l.rows), sorted(n.rows))
   else if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   // المتزامنُ لا يُعرف أيُّهما رُدّ: يُقارَن ما قيل لهما مجموعةً

@@ -6,6 +6,7 @@ import { createDecipheriv, createHmac } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { issuedShape } from '../c12/issued.mjs'
 /** ما تعيده دالّتا الإرسال: الحالُ والرسالةُ ورابطُ المشاركة، والصفُّ نفسُه يُقارَن في القاعدة */
 const short = (j) => (j.value?.send ? { value: { ...j.value, send: j.value.send.id } } : j)
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
@@ -45,7 +46,7 @@ const kept = async (jar) => {
   if (rest._previous?.url) rest._previous = { ...rest._previous, url: rest._previous.url.replaceAll(new URL(N).host, new URL(L).host).replace(/(\/admin\/[^?]*\?)(.*)$/, (_, a, b) => a + b.split('&').sort().join('&')) } // سلسلةُ C4 لا ترتّب مفاتيحَ الاستعلام كما يرتّبها Symfony (PROGRESS §7)
   // رابطُ العميل يُعرض مرّةً ورمزُه عشوائيّ؛ وأنّه يفتح بابَه يُقاس بخطوةٍ تزوره (visit)
   if (rest.whatsappClientLink) rest.whatsappClientLink = JSON.parse(JSON.stringify(rest.whatsappClientLink).replaceAll(new URL(N).host, new URL(L).host).replace(/(connect\\?\/whatsapp\\?\/)[A-Za-z0-9]{40}/g, '$1«رابط»'))
-  if (rest.issued_password) rest.issued_password = /^[a-zA-Z2-9]{10}$/.test(rest.issued_password) ? '«password»' : rest.issued_password
+  if (rest.issued_password) rest.issued_password = issuedShape(rest.issued_password)
   if (rest.google_business_state?.at) rest.google_business_state = { ...rest.google_business_state, state: /^\w{40}$/.test(rest.google_business_state.state) ? '«state»' : rest.google_business_state.state, at: '«at»' }
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
   return JSON.parse(canon(rest)) // ترتيبُ مفاتيح الجلسة لا معنى له

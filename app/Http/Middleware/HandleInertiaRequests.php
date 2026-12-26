@@ -10,6 +10,7 @@ use App\Support\CrmWebsiteInquiries;
 use App\Support\CrmWhatsApp;
 use App\Support\CustomerInvoicePreparations;
 use App\Support\Demo;
+use App\Support\IssuedPassword;
 use App\Support\LiveStamp;
 use App\Support\Permissions;
 use App\Support\PlanFeatures;
@@ -343,9 +344,9 @@ class HandleInertiaRequests extends Middleware
                  *
                  * كانت تُرسل داخل نصّ التوست فتختفي بعد ثوانٍ: يقرؤها المدير
                  * نصفَ قراءة، ولا سبيل إلى استرجاعها لأنّها تُحفظ مُجزَّأةً.
-                 * فيُعيد التوليد مرّةً بعد مرّة.
+                 * فيُعيد التوليد مرّةً بعد مرّة. وهي في الجلسة معمّاة (`IssuedPassword`).
                  */
-                'password' => $request->session()->get('issued_password'),
+                'password' => IssuedPassword::open($request->session()->get(IssuedPassword::FLASH)),
                 /*
                  * رابطُ الصورة التي رُفعت الآن.
                  *

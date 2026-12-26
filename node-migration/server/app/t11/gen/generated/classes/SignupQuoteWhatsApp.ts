@@ -9,6 +9,7 @@ import { SignupRequestDocument } from './SignupRequestDocument.js'
 import { CrmWhatsApp } from './CrmWhatsApp.js'
 import { WhatsAppMedia } from './WhatsAppMedia.js'
 import { MetaWhatsAppClient } from './MetaWhatsAppClient.js'
+import { Refusal } from './Refusal.js'
 import { Invoice } from './Invoice.js'
 import { PlatformPaper } from './PlatformPaper.js'
 import { SignupDocuments } from './SignupDocuments.js'
@@ -139,7 +140,7 @@ $file = (await SignupQuoteWhatsApp.afterPaymentFile($doc, R.prop($row, "kind")))
 R.fatal(err);
 {
 $e = err;
-(await SignupQuoteWhatsApp.mark($row, "failed", R.call($e, "getMessage", [])));
+(await SignupQuoteWhatsApp.mark($row, "failed", Refusal.message($e)));
 return R.m(["ok", false], ["retryable", false]);
 }
 }

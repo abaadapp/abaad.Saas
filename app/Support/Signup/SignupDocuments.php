@@ -13,6 +13,7 @@ use App\Support\Platform\PlatformInvoiceDesign;
 use App\Support\Platform\PlatformPaper;
 use App\Support\PlatformBilling;
 use App\Support\PlatformDocuments;
+use App\Support\Refusal;
 use DomainException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -204,7 +205,7 @@ final class SignupDocuments
             ]);
         } catch (\Throwable $e) {
             Log::error('signup document pdf archive failed', ['doc' => $doc->id, 'number' => $doc->number, 'error' => $e->getMessage()]);
-            $doc->update(['pdf_status' => self::PDF_FAILED, 'pdf_error' => mb_substr($e->getMessage(), 0, 255)]);
+            $doc->update(['pdf_status' => self::PDF_FAILED, 'pdf_error' => mb_substr(Refusal::message($e), 0, 255)]);
             Activity::log('updated', 'تعذّرت أرشفة ملفّ الوثيقة '.$doc->number.' — تُعاد من ملفّ الطلب', [
                 'business_id' => null, 'subject_id' => $doc->signup_request_id, 'subject_type' => 'signup_request',
             ]);

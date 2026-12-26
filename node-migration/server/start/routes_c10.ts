@@ -17,6 +17,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'subscription.expired': [C, 'subscriptionExpired'],
   'impersonate.stop': [C, 'stopImpersonating'],
   'health': [C, 'health'],
+  'routeGroups.show': [C, 'routeGroup'],
   'register': [C, 'register'],
   'register.store': [C, 'registerStore'],
   'password.request': [C, 'forgotPassword'],

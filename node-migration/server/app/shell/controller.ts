@@ -6,6 +6,7 @@ import { appHome } from './app_home.js'
 import * as archives from './archives.js'
 import * as auth from './auth.js'
 import { health } from './health.js'
+import { routeGroup } from './route_groups.js'
 import * as backup from './backup.js'
 import { dashboard } from './dashboard.js'
 import T4Controller from '../controllers/t4_controller.js'
@@ -30,6 +31,7 @@ export default class ShellController {
   subscriptionExpired = web(auth.subscriptionExpired)
   stopImpersonating = web(auth.stopImpersonating)
   health = web(health)
+  routeGroup = web(routeGroup)
 
   register = web(signup.show)
   registerStore = web(signup.store)

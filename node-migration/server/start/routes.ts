@@ -9,7 +9,6 @@ assertLang()
 // C13: ‎/admin/dashboard‎ من C10 (ولـC2 نسخةٌ ثانية في routes_c2_dashboard.ts لم تُربط)، ‎/pos/checkout‎ من C5، ‎/admin/customer-payments‎ من C6 — بدل T4/T3/T3C
 const T4Controller = () => import('#controllers/t4_controller')
 
-router.get('/route-groups/:group', [T4Controller, 'routeGroup']).where('group', /^[a-z]+$/)
 if (DIAGNOSTICS) {
   router.get('/__t4/decisions', [T4Controller, 'decisions'])
   router.get('/__t4/group-sizes', [T4Controller, 'groupSizes'])

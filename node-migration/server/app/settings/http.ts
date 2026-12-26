@@ -5,6 +5,7 @@
  * يُنشئ Node جلسةً ولا يهدمها. يكتب last_activity والوميض و_previous، وما يحفظه المتحكّم في الجلسة (اللغة، الفرع الحاليّ).
  * وجلسةُ الدعم (CheckTenantStatus::support) كاملة: ممنوعةُ الكتابة على متجرٍ محجوب، وكلُّ كتابةٍ يُسجَّل طلبُها وحالةُ ردّه.
  */
+import { laravelErrorPage } from '../t12/error_page.js'
 import { ziggyFn } from '../core/ziggy_fn.js'
 import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -106,16 +107,16 @@ const escapeHtml = (s: string) =>
 export function sendError(
   ctx: HttpContext,
   locale: string,
-  status: 403 | 404 | 419,
+  status: 401 | 403 | 404 | 419,
   message: string
 ) {
   if (expectsJson((n) => ctx.request.header(n))) return sendJson(ctx, status, { message })
-  const page = (C.ERROR_PAGES as Record<string, Record<string, string>>)[locale][status]
+  const page = (C.ERROR_PAGES as Record<string, Record<string, string>>)[locale][status] as string | undefined
   const text = escapeHtml(trans(locale, message || 'Forbidden'))
   return ctx.response
     .status(status)
     .header('content-type', 'text/html; charset=utf-8')
-    .send(page.replace('@@', () => text))
+    .send(page === undefined ? laravelErrorPage(status) : page.replace('@@', () => text)) // ما لا قالبَ له في الثوابت (401)
 }
 function sendJson(ctx: HttpContext, status: number, body: unknown) {
   return ctx.response.status(status).header('content-type', 'application/json').send(phpJson(body))

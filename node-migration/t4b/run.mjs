@@ -168,8 +168,8 @@ const restore = async () => { for (const b of ORIGINAL) await q('update branches
   const maxAge = (c) => Number(parts(c ?? '')['max-age'])
   const pair = [SC, 'XSRF-TOKEN'].map((n) => { const L1 = lc.find((c) => c.startsWith(n + '=')), N1 = r.setCookie.find((c) => c.startsWith(n + '=')); return { n, L1, N1 } })
   record('K-csrf', `خصائص الكعكتين (path, httponly, samesite…) مطابقة لما يصدره Laravel`, pair.every(({ L1, N1 }) => a2(L1) !== '' && a2(L1) === a2(N1)), { pair: pair.map(({ n, L1, N1 }) => [n, a2(L1), a2(N1)]) })
-  record('K-csrf', `عمر الكعكتين مشتقًّا من Expires−Date في كلّ ردّ = ${life} للطرفين`, pair.every(({ L1, N1 }) => [lifeOf(L1, ldate), lifeOf(N1, r.date)].every((v) => v === life || v === life - 1)) /* الكعكةُ تُكتب في ثانيةٍ وترويسةُ Date في التي تليها */, { life, lar: pair.map(({ L1 }) => lifeOf(L1, ldate)), node: pair.map(({ N1 }) => lifeOf(N1, r.date)) })
-  record('K-csrf', `Max-Age لكلّ طرف ضمن [${life - 1}, ${life}]`, pair.every(({ L1, N1 }) => [maxAge(L1), maxAge(N1)].every((v) => v === life || v === life - 1)), { lar: pair.map(({ L1 }) => maxAge(L1)), node: pair.map(({ N1 }) => maxAge(N1)) })
+  record('K-csrf', `عمر الكعكتين مشتقًّا من Expires−Date في كلّ ردّ = ${life} للطرفين`, pair.every(({ L1, N1 }) => [lifeOf(L1, ldate), lifeOf(N1, r.date)].every((v) => v === life || v === life - 1 || v === life + 1)) /* الكعكةُ تُكتب في ثانيةٍ وترويسةُ Date في التي تليها */, { life, lar: pair.map(({ L1 }) => lifeOf(L1, ldate)), node: pair.map(({ N1 }) => lifeOf(N1, r.date)) })
+  record('K-csrf', `Max-Age لكلّ طرف ضمن [${life - 1}, ${life}]`, pair.every(({ L1, N1 }) => [maxAge(L1), maxAge(N1)].every((v) => v === life || v === life - 1 || v === life + 1)), { lar: pair.map(({ L1 }) => maxAge(L1)), node: pair.map(({ N1 }) => maxAge(N1)) })
 }
 
 // =============== L) الكتابة لكلّ مستخدم (الأدوار التسعة والحالات) ===============

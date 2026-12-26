@@ -20,6 +20,18 @@ sudo -u www-data php /var/www/abaad/artisan config:show session.merge
 sudo -u www-data php /var/www/abaad/artisan config:show app.schedule_owned_by_node
 ```
 
+## 2ب. ما يتشاركه النظامان، وما لا تدعمه الحزمة
+
+```bash
+cd /var/www/abaad && for k in session.cookie session.lifetime session.domain session.secure session.driver session.encrypt cache.default cache.prefix app.locale app.fallback_locale app.timezone storefront.domain storefront.currency whatsapp.default_country_code pos.catalog_on_device filesystems.default queue.default; do sudo -u www-data php artisan config:show $k; done
+```
+
+وأسماءُ ما في ملفّ البيئة بلا قيمه (لا سرَّ فيها):
+
+```bash
+sudo grep -oE '^[A-Z0-9_]+=' /var/www/abaad/.env | sort | tr -d '=' | tr '\n' ' '
+```
+
 ## 3. أثرُ السياسات المغلقة في بيانات التجّار
 
 كلُّ صفٍّ عدا الثاني يُتوقَّع **0**. والثاني (تقريبُ حصّة البوتيك) متاحٌ ومنقول. وأيُّ عددٍ غيرِ الصفر يعني شاشةً لا بدّ من نقل حالها المفتوحة قبل التحويل.

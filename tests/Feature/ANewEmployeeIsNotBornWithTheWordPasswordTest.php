@@ -7,6 +7,7 @@ use App\Models\Business;
 use App\Models\JobTitle;
 use App\Models\Plan;
 use App\Models\User;
+use App\Support\IssuedPassword;
 use App\Support\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -86,7 +87,7 @@ class ANewEmployeeIsNotBornWithTheWordPasswordTest extends TestCase
         $response->assertRedirect(route('admin.employees.show', $salim->id))
             ->assertSessionHas('issued_password');
 
-        $issued = session('issued_password');
+        $issued = IssuedPassword::open(session('issued_password'));
         $this->assertIsString($issued);
         $this->assertGreaterThanOrEqual(8, strlen($issued));
         $this->assertTrue(Hash::check($issued, $salim->password), 'الكلمةُ المعروضة ليست كلمةَ الحساب');

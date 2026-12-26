@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\JobTitle;
 use App\Models\User;
+use App\Support\IssuedPassword;
 use App\Support\MerchantAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -73,7 +74,7 @@ class AnEmployeeEntersWithThePasswordHeWasGivenTest extends TestCase
             ])
             ->assertSessionHasNoErrors();
 
-        $issued = session('issued_password');
+        $issued = IssuedPassword::open(session('issued_password'));
         $this->flushSession();
         Auth::logout();
 
@@ -142,7 +143,7 @@ class AnEmployeeEntersWithThePasswordHeWasGivenTest extends TestCase
             ->post(route('admin.employees.resetPassword', $employee->id))
             ->assertSessionHasNoErrors();
 
-        $fresh = session('issued_password');
+        $fresh = IssuedPassword::open(session('issued_password'));
         $this->flushSession();
         Auth::logout();
 

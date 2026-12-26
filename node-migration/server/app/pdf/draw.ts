@@ -17,6 +17,9 @@ export const pdfEngine = () =>
     queue: Number(process.env.ABAAD_PDF_QUEUE ?? 20),
     // متصفّحٌ لا يُطبع به يُغلق فتعود ذاكرتُه؛ والورقةُ التالية تدفع إقلاعَه (0 = يبقى)
     idleMs: Number(process.env.ABAAD_PDF_IDLE_MS ?? 0),
+    // خادمٌ بغيغابايت واحد: 150 (docs/PDF-CUTOVER.md §الذاكرة)
+    part: Number(process.env.ABAAD_PDF_PART ?? 500),
+    nice: Number(process.env.ABAAD_PDF_NICE ?? 0),
     args: process.env.ABAAD_PDF_NO_SANDBOX === '1' ? ['--no-sandbox'] : [],
   }))
 setEngine((job) => pdfEngine().render(job), mergePdf)

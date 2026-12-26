@@ -4,7 +4,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { setPriority, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 
@@ -42,14 +42,16 @@ export class Cdp {
   alive = true
   readonly gone: Promise<void>
 
-  constructor(bin: string, args: string[]) {
+  constructor(bin: string, args: string[], nice = 0) {
     sweep()
     this.dir = mkdtempSync(join(tmpdir(), `abaad-pdf-${process.pid}-`))
-    this.child = spawn(bin, [...args, '--remote-debugging-pipe', `--user-data-dir=${this.dir}`, 'about:blank'], {
+    this.child = spawn(bin, [...args, '--remote-debugging-pipe', `--user-data-dir=${this.dir}`, '--no-startup-window'], {
       stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
       // لا شيء من بيئة الخادم (أسراره) يبلغ المتصفّح
       env: { HOME: this.dir, PATH: '/usr/bin:/bin', TZ: 'UTC', LANG: 'C.UTF-8' },
     })
+    // قبل أن يلد أبناءَه فيرثوها: الشاشاتُ تسبق الورقَ على معالجٍ واحد
+    if (nice && this.child.pid) setPriority(this.child.pid, nice)
     this.out = this.child.stdio[3] as Writable
     const input = this.child.stdio[4] as Readable
     this.gone = new Promise((done) => {

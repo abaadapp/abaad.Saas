@@ -7,6 +7,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"; ROOT="$PWD"; URL="${1:?عنوان المو�
 E="data/laravel-ref/.env"; DB="${ABAAD_TEST_DB:-abaad_node_test}"; PORT_DB="${PGPORT:-5432}"
 [ -e "$E" ] && { echo "يوجد إعدادٌ من قبل: $E"; exit 1; }
 [[ "$DB" == abaad ]] && { echo "اسمُ قاعدة الإنتاج مرفوض"; exit 1; }
+$PSQL_ADMIN -p "$PORT_DB" -d postgres -Atc "select 1" > /dev/null || { echo "لا يُفتح PostgreSQL على المنفذ $PORT_DB (PSQL_ADMIN=$PSQL_ADMIN)"; exit 1; }
 for c in openssl psql; do command -v $c > /dev/null || { echo "ينقص: $c"; exit 1; }; done
 [ "$($PSQL_ADMIN -p "$PORT_DB" -d postgres -Atc "select count(*) from pg_database where datname = '$DB'")" = 0 ] || { echo "القاعدةُ $DB موجودة؛ لا يُكتب فوقها"; exit 1; }
 umask 077; P="$(openssl rand -hex 24)"; mkdir -p config
@@ -29,6 +30,7 @@ T4_SESSION_OWNER=shared
 C10_NODE_ENDS_SESSIONS=1
 T5_PHP_UPLOAD_MAX_FILESIZE=5M
 T5_PHP_POST_MAX_SIZE=48M
+ABAAD_PDF_PARALLEL=1
 ABAAD_PDF_CHROMIUM=${ABAAD_PDF_CHROMIUM:-$(command -v chromium-headless-shell || command -v chromium || command -v google-chrome || true)}
 X
 printf "create role %s login password '%s' connection limit 45;\ncreate database %s owner %s encoding 'UTF8' template template0;\n" "$DB" "$P" "$DB" "$DB" | $PSQL_ADMIN -p "$PORT_DB" -d postgres -v ON_ERROR_STOP=1 -q

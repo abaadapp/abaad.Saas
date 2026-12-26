@@ -15,6 +15,7 @@ step services node c9/services.mjs
 step pages node c9/pages.mjs
 step front node c9/front.mjs
 step variants node c9/front.mjs --variants
+step custom-domains bash c9/custom_domains.sh
 step https node c9/https.mjs
 step https-variants node c9/https.mjs --variants "كما بُذر|قائمة|هدايا|محجوز|نطاق"
 for part in loyalty,whatsapp,website,path,products,seo maps,gbp,review store site checkout wa,pre,contact deep; do step "writes-${part%%,*}" node c9/writes.mjs "$part" --quiet; done

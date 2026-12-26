@@ -39,7 +39,9 @@ const SEEN_501 = JSON.parse(readFileSync(new URL('./seen-501.json', import.meta.
 const SHIPPED = JSON.parse(readFileSync(new URL('./as-shipped.json', import.meta.url))).names
 /** a reachable 501 the owner names himself */
 const DECLARED = JSON.parse(readFileSync(new URL('./declared-501.json', import.meta.url))).names
-const strict = (r) => { const e = st.routes[rkey(r)]; if (['complete', 'registered-untested'].includes(e.status) && DECLARED[r.name]) return 'partial501'; if (e.status === 'complete' && SHIPPED[r.name]) return 'closed as shipped'; if (['complete', 'registered-untested'].includes(e.status) && SEEN_501[`${r.method} ${r.uri}`]) return 'partial501'; return e.status !== 'complete' ? e.status : (r.method !== 'GET' && NO_STAMP.has(`${r.method} ${r.uri}`)) || !mutated(r) ? 'reached, not proven' : cut(r) ? 'complete but shared props excluded' : 'complete' }
+/** a row bound to a host name counts only when a green step got a successful answer from it, not refusals alone */
+const refusedOnly = (r) => r.domain && !st.routes[rkey(r)].evidence.some((e) => e.step_passed && Object.keys(e.statuses ?? {}).some((s) => /^[23]/.test(s)))
+const strict = (r) => { const e = st.routes[rkey(r)]; if (['complete', 'registered-untested'].includes(e.status) && DECLARED[r.name]) return 'partial501'; if (e.status === 'complete' && SHIPPED[r.name]) return 'closed as shipped'; if (['complete', 'registered-untested'].includes(e.status) && SEEN_501[`${r.method} ${r.uri}`]) return 'partial501'; return e.status !== 'complete' ? e.status : (r.method !== 'GET' && NO_STAMP.has(`${r.method} ${r.uri}`)) || !mutated(r) || refusedOnly(r) ? 'reached, not proven' : cut(r) ? 'complete but shared props excluded' : 'complete' }
 const rows = man.routes.filter((r) => r.method && !r.ref_patch)
 const count = (list, f) => { const c = {}; for (const r of list) { const s = f(r); c[s] = (c[s] ?? 0) + 1 } return c }
 const tool = (r) => st.routes[rkey(r)].status

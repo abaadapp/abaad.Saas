@@ -65,10 +65,8 @@ export async function start(c: Ctx, request: LaravelRequest): Promise<Reply> {
     return { back: true, errors: { recovery_email: why }, input: false }
   }
   await logActivity(db, c, 'settings', 'طلب توثيق بريد استعادة جديد', { icon: 'mail' })
-  return back(
-    { msg: c.t('أرسلنا رمز التحقق إلى البريد الجديد'), type: 'success' },
-    { recovery_challenge: token }
-  )
+  // ولا يُوضع رمزُ المحاولة في الجلسة: confirm يستخرجها من الحساب
+  return back({ msg: c.t('أرسلنا رمز التحقق إلى البريد الجديد'), type: 'success' })
 }
 
 export async function confirm(c: Ctx, request: LaravelRequest): Promise<Reply> {

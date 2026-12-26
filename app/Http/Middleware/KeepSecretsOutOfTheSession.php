@@ -28,10 +28,14 @@ class KeepSecretsOutOfTheSession
         'password', 'password_confirmation', 'current_password',
         'login_password', // كلمةُ مرور مالك متجرٍ يكتبها مديرُ المنصّة
         'token', // رمزُ استعادة كلمة المرور: ما زال صالحًا حين تُرفض الكلمةُ الجديدة
+        'challenge', // ورمزُ محاولة الاستعادة كذلك
         'google_api_key',
         'secret_key', 'hmac_secret', 'api_key', // Paymob
         'access_token', 'app_secret', 'pin', // واتساب
     ];
+
+    /** صفحاتٌ رمزُها في عنوانها — لا يُحفظ عنوانُها «صفحةً سابقة» (`StartSessionKeepingLinksOut`) */
+    public const ROUTES = ['password.reset', 'recovery.verify', 'recovery.password'];
 
     public function handle(Request $request, Closure $next): Response
     {

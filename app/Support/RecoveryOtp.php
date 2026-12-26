@@ -115,6 +115,16 @@ class RecoveryOtp
     }
 
     /**
+     * ما يُخزَّن من رمز المحاولة — بصمتُه لا هو: من قرأ الجدولَ لا يفتح به بابًا.
+     *
+     * و`sha256` تكفي هنا، لا `bcrypt`: الرمزُ 48 حرفًا عشوائيًّا فلا يُخمَّن، والصفُّ يُطلب ببصمته.
+     */
+    public static function fingerprint(string $token): string
+    {
+        return hash('sha256', $token);
+    }
+
+    /**
      * محاولةٌ جديدة — والقديمة لهذا الحساب تُبطَل.
      *
      * محاولتان مفتوحتان لحسابٍ واحد تعنيان بابين؛ ومن بدأ الاستعادة مرّتين
@@ -127,7 +137,7 @@ class RecoveryOtp
             ->update(['used_at' => now(), 'state' => PasswordRecoveryChallenge::USED]);
 
         return PasswordRecoveryChallenge::create([
-            'token' => $token ?? self::challengeToken(),
+            'token' => self::fingerprint($token ?? self::challengeToken()),
             'user_id' => $user->id,
             'business_id' => $user->business_id,
             'state' => PasswordRecoveryChallenge::OTP_SENT,
@@ -149,7 +159,7 @@ class RecoveryOtp
             return null;
         }
 
-        $challenge = PasswordRecoveryChallenge::with('user')->where('token', $token)->first();
+        $challenge = PasswordRecoveryChallenge::with('user')->where('token', self::fingerprint($token))->first();
 
         return $challenge && $challenge->isLive() ? $challenge : null;
     }

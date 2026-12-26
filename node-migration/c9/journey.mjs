@@ -43,6 +43,8 @@ async function travel(base, name) {
   say(JSON.stringify(once) === JSON.stringify({ طلبات: 1, قيود: 2, معاملات: 1, رفّ: 2, كوبون: 1, 'حركاتُ مخزون': 1 }), `${name}: ثلاثةُ إشعاراتٍ ⇒ طلبٌ واحد وقيداه ومعاملتُه، والرفُّ ينقص قطعتيه مرّة`, once)
   out.books = JSON.stringify(books); out.order = JSON.stringify(Object.fromEntries(['status', 'payment_status', 'payment_method', 'channel', 'subtotal', 'discount', 'tax', 'delivery_fee', 'total', 'balance_due', 'number'].map((k) => [k, o[k]])))
   const e = await actor('admin_e'), page = (p) => fetchPage(base, e, p) /* أوّلُ تحميل: لا رقمَ إصدارٍ يُرسَل */
+  // دقيقةُ كتابة الطلب نفسِه كما في القاعدة: رحلتان متتاليتان تعبران الدقيقة، فيُستبدل وقتُ كلِّ طلبٍ هو لا كلُّ وقت
+  out.minute = (await q("select to_char(created_at, 'YYYY-MM-DD HH24:MI') m from orders where id = $1", [o.id ?? 0]))[0]?.m
   out.board = await page('/admin/preparation'); out.orders = await page('/admin/orders'); out.show = await page(`/admin/orders/${o.number}`)
   for (const [k, w] of [['board', 'لوحة التجهيز'], ['orders', 'قائمة الطلبات']]) say(out[k].status === 200 && JSON.stringify(out[k].page?.props ?? {}).includes(o.number), `${name}: الطلبُ المدفوع في ${w}`, { status: out[k].status, notPorted: out[k].notPorted, text: out[k].text.slice(0, 200) })
   const [i] = await q('select reference from store_payment_intents where order_id = $1', [o.id ?? 0]); out.paying = await go(`/paying/${i?.reference}`)
@@ -61,6 +63,11 @@ const parts = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; 
 await world(['admin_e'], async () => {
   const l = await travel(L, 'Laravel'), x = await travel(N, 'Node'), gp = gaps()
   // رابطُ الفاتورة العامّ على ورقة الطلب: رمزٌ عشوائيّ وعنوانُ الخادم الذي رسمها
+  for (const o of [l, x]) {
+    const own = (v) => typeof v === 'string' ? v.replaceAll(o.minute, '«دقيقةُ الطلب»') : v, { orders: list } = o.orders.page?.props ?? {}, one = o.show.page?.props
+    for (const r of Array.isArray(list) ? list : list?.data ?? []) if (r.number === JSON.parse(o.order).number) r.date = own(r.date)
+    if (one?.order) one.order.date = own(one.order.date); if (one?.paper?.html) one.paper.html = own(one.paper.html); delete o.minute
+  }
   for (const o of [l, x]) { const p = o.show.page?.props?.paper; if (p?.html) p.html = p.html.replace(/http:\/\/127\.0\.0\.1:\d+\/i\/\w{22}/g, '«رابط»') }
   // كعكاتُ البوّابة مئةَ مرّة: لا تغيب في طلبٍ منها
   { let gone = 0; for (let i = 0; i < 100; i++) if (!((await raw(N, { path: '/my?lang=en', host: HOST })).headers['set-cookie'] ?? []).some((c) => c.startsWith('rb_my_lang='))) gone++; say(!gone, 'Node: كعكةُ لغة البوّابة في 100 طلبٍ من 100', { غابت: gone }) }

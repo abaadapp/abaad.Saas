@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\PasswordRecoveryChallenge;
 use App\Models\User;
+use App\Support\RecoveryOtp;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
@@ -181,7 +182,7 @@ class RecoveryNeverSaysWhichAccountsExistTest extends TestCase
             ->assertRedirect(route('login'));
         $this->post('/login', ['email' => self::REAL, 'password' => 'new-password-9']);
         $this->assertAuthenticated();
-        $this->assertNotNull(PasswordRecoveryChallenge::where('token', $token)->value('used_at'));
+        $this->assertNotNull(PasswordRecoveryChallenge::where('token', RecoveryOtp::fingerprint($token))->value('used_at'));
         auth()->logout();
         $this->assertSame(302, $this->screen($token)[0]);
     }

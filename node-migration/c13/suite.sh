@@ -51,7 +51,7 @@ case "$ID" in
     [ -f /opt/abaad-harness/faketime/lib/libfaketime.so.1 ] && export C11_FAKETIME="${C11_FAKETIME:-/opt/abaad-harness/faketime/lib/libfaketime.so.1}"; own ;;
   c13limits) hook_c9; ready; run login node c13/login_burst.mjs; run audit node c12/throttle_audit.mjs; run burst node c12/throttle_audit.mjs --burst; curl -s -m 2 -o /dev/null http://127.0.0.1:$C9_STUB_PORT/__calls || { nohup node c9/stub.mjs > /dev/null 2>&1 & sleep 1; }; run flood node c9/flood.mjs ;;   # request limits on the whole system, one by one and all at once
   c13origin) hook_c9; ready; run same-origin node c13/same_origin.mjs ;;   # the shops' own hosts need c9's hook
-  c13closed) hook_c9; ready; run closed-doors node c13/closed_doors.mjs ;;   # every policy key written in the shop's settings, and the closed doors stay closed in both
+  c13closed) hook_c9; ready; run policy-doors node c13/policy_doors.mjs ;;   # every policy key written in the shop's settings, and the closed doors stay closed in both
   # what is bound to a host name: the customer portal of RIBBON, and a shop's own domain with its switch on
   c13domains) hook_c9; ready; curl -s -m 2 -o /dev/null http://127.0.0.1:${C9_STUB_PORT:-8980}/__calls || { nohup node c9/stub.mjs > /dev/null 2>&1 & sleep 1; }
     run portal node c9/portal.mjs; run own-domain bash c9/custom_domains.sh; python3 c8/hooks.py > /dev/null; bash c8/db.sh seed > "$OUT/c8seed.log" 2>&1; run my node c8/writes.mjs my/; bash c8/db.sh restore > /dev/null 2>&1

@@ -10,9 +10,9 @@ WorkingDirectory=/opt/abaad-node-test
 ExecStart=/bin/bash /opt/abaad-node-test/start.sh
 Restart=on-failure
 RestartSec=5
-# نفادُ الذاكرة يُسقط الورقةَ وحدها لا الخدمة (جُرّب: 700MB، سقط المتصفّحُ وبقي الخادم)؛ وتقريرُ 3,000 صفّ يبلغ 1.07GB
+# نفادُ الذاكرة يُسقط الورقةَ وحدها لا الخدمة. وللخادم بـ1GB تُقاس الحدودُ في docs/PRODUCTION-FIT.md
 OOMPolicy=continue
-MemoryMax=1500M
+MemoryMax=600M
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

@@ -31,6 +31,9 @@ C10_NODE_ENDS_SESSIONS=1
 T5_PHP_UPLOAD_MAX_FILESIZE=5M
 T5_PHP_POST_MAX_SIZE=48M
 ABAAD_PDF_PARALLEL=1
+ABAAD_PDF_PART=${ABAAD_PDF_PART:-200}
+ABAAD_PDF_NICE=${ABAAD_PDF_NICE:-5}
+ABAAD_PDF_IDLE_MS=${ABAAD_PDF_IDLE_MS:-20000}
 ABAAD_PDF_CHROMIUM=${ABAAD_PDF_CHROMIUM:-$(command -v chromium-headless-shell || command -v chromium || command -v google-chrome || true)}
 X
 printf "create role %s login password '%s' connection limit 45;\ncreate database %s owner %s encoding 'UTF8' template template0;\n" "$DB" "$P" "$DB" "$DB" | $PSQL_ADMIN -p "$PORT_DB" -d postgres -v ON_ERROR_STOP=1 -q

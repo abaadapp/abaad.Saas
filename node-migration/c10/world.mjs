@@ -48,7 +48,8 @@ async function pass(title, list, run, only) {
   const verbose = process.argv.includes('--verbose'); let bad = 0, ran = 0
   for (const def of list.filter((d) => !only || new RegExp(only).test(d.name)).filter((_, i) => i % PARTS === PART - 1)) {
     // دقيقةٌ أو يومٌ انقلب بين الجهتين (كلُّ الفرق عمرٌ نسبيٌّ واحدٌ بدرجةٍ تالية): يُعاد السيناريو كلُّه، ولا يُقبل فرق
-    const aged = (d) => { const [a, b] = [d.laravel, d.node].map((v) => String(v)); return a.replace(/منذ [^":(]*?(دقيقة|دقيقتين|دقائق|ساعة|ساعتين|ساعات|يوم|يومين|أيام)/, '«»') === b.replace(/منذ [^":(]*?(دقيقة|دقيقتين|دقائق|ساعة|ساعتين|ساعات|يوم|يومين|أيام)/, '«»') && a.includes('منذ') }
+    const AGE = /(منذ [^":(]*?(دقيقة|دقيقتين|دقائق|ساعة|ساعتين|ساعات|يوم|يومين|أيام)|\d+ (minute|hour|day)s? ago)/
+    const aged = (d) => { const [a, b] = [d.laravel, d.node].map((v) => String(v)); return a.replace(AGE, '«»') === b.replace(AGE, '«»') && AGE.test(a) }
     let r; try { r = await run(def); for (let k = 0; k < 2 && r.diffs.length && r.diffs.every(aged); k++) { console.log(`# ${def.name}: انقلب الوقتُ بين الجهتين — إعادةٌ كاملة`); r = await run(def) } } catch (e) { r = { diffs: [{ path: 'runner', laravel: String(e.stack).slice(0, 600), node: '' }], status: [] } }
     ran++; if (r.diffs.length) bad++
     console.log(`${r.diffs.length ? 'FAIL' : 'PASS'}  [${title}] ${def.name} → ${r.status.join(',')}`)

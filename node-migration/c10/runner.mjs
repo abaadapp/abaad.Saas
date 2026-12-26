@@ -145,11 +145,11 @@ async function once(base, def) {
   const record = (phase) => live(namer(at_ - phase)(raw))
   return { files, broken, replies, record, raw: kept, seen: { d, sent, client } }
 }
-/** ينتظر حتى يهدأ عملُ ما بعد الردّ: لا جملةَ جاريةً في القاعدة ولا جديدَ في البريد طوال 400 ميلّي */
+/** ينتظر حتى يهدأ عملُ ما بعد الردّ: لا جملةَ جاريةً في القاعدة ولا جديدَ في البريد طوال ثانيةٍ ونصف (كانت 600 ميلّي، فسبقها الاختبارُ على جهازٍ مزدحم والرمزُ لم يُكتب بعد) */
 async function settled(node) {
   if (!node) return
   const seen = async () => JSON.stringify([mails.length, await q("select (select max(id) from activity_logs) a, (select max(id) from password_recovery_otps) o, (select string_agg(token, ',') from password_reset_tokens) t").catch(() => [])])
-  for (let last = '', same = 0; same < 4; ) { await new Promise((r) => setTimeout(r, 150)); const now = await seen(); same = now === last ? same + 1 : 0; last = now }
+  for (let last = '', same = 0; same < 10; ) { await new Promise((r) => setTimeout(r, 150)); const now = await seen(); same = now === last ? same + 1 : 0; last = now }
 }
 let warm = false
 export async function run(def) {

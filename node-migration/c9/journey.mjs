@@ -65,7 +65,7 @@ await world(['admin_e'], async () => {
   // رابطُ الفاتورة العامّ على ورقة الطلب: رمزٌ عشوائيّ وعنوانُ الخادم الذي رسمها
   for (const o of [l, x]) {
     const own = (v) => typeof v === 'string' ? v.replaceAll(o.minute, '«دقيقةُ الطلب»') : v, { orders: list } = o.orders.page?.props ?? {}, one = o.show.page?.props
-    for (const r of Array.isArray(list) ? list : list?.data ?? []) if (r.number === JSON.parse(o.order).number) r.date = own(r.date)
+    for (const r of Array.isArray(list) ? list : list?.data ?? []) if (Object.values(r).includes(JSON.parse(o.order).number)) r.date = own(r.date)
     if (one?.order) one.order.date = own(one.order.date); if (one?.paper?.html) one.paper.html = own(one.paper.html); delete o.minute
   }
   for (const o of [l, x]) { const p = o.show.page?.props?.paper; if (p?.html) p.html = p.html.replace(/http:\/\/127\.0\.0\.1:\d+\/i\/\w{22}/g, '«رابط»') }

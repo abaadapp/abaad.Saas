@@ -17,6 +17,7 @@ run scenarios node c3/run-scenarios.mjs --quiet
 run queue-vectors node --import "$TS" c3/queue-vectors.mjs
 run two-owners node --import "$TS" c3/two-owners.mjs
 run serve node --import "$TS" c3/serve.mjs
+run background node --import "$TS" c3/background.mjs
 run backup node c3/backup.mjs
 run handover-ln node c3/run-scenarios.mjs --handover ln --quiet
 run handover-nl node c3/run-scenarios.mjs --handover nl --quiet

@@ -106,7 +106,6 @@ export async function withoutOverlapping(q: Querier, e: Entry, work: () => Promi
 // ── المالكُ أثناء التحويل ──
 /** ما يملكه Node من المجدول (SCHEDULE_OWNED_BY_NODE، أسماءٌ بفواصل). الفارغُ أو الغائبُ = لا شيء. واسمٌ لا يعرفه المجدولُ يرمي: خطأُ إملاءٍ لا يصير أمرًا لا يشغّله أحد */
 export function ownedByNode(list: string | null = env('SCHEDULE_OWNED_BY_NODE', '')): Entry[] {
-  if ((list ?? '').trim() === '*') return [...SCHEDULE] // الكلّ: لخادمٍ لا Laravel فيه
   const names = (list ?? '').split(',').map((v) => v.trim()).filter(Boolean)
   for (const n of names) if (!SCHEDULE.some((e) => e.command === n)) throw new Error(`SCHEDULE_OWNED_BY_NODE: no such schedule entry: ${n}`)
   return SCHEDULE.filter((e) => names.includes(e.command))
@@ -130,7 +129,7 @@ export const claimRun = async (q: Querier, e: Entry, t: DateTime): Promise<boole
  * وLaravel يتجاهل ملفًّا جاوز نصفَ ساعةٍ إن كان الكودُ على قاعدته؛ وNode لا يعرف ذلك فيبقى ممسكًا ما بقي الملفّ: يقف ولا يخمّن.
  */
 export const deployHolds = (): boolean => existsSync(env('DEPLOY_HOLD_FILE') || resolve(process.env.ABAAD_LARAVEL_ENV ? dirname(process.env.ABAAD_LARAVEL_ENV) : resolve(pocRoot, 'laravel-ref'), '.deploy-hold'))
-/** تشغيلةُ أمرٍ في موعده: ما لا يملكه Node لا يُلمس، ثمّ المطالبة، ثمّ قفلُ التداخل. يناديها bin/scheduler.ts، وهو مطفأٌ ما خلا SCHEDULE_OWNED_BY_NODE */
+/** تشغيلةُ أمرٍ في موعده: ما لا يملكه Node لا يُلمس، ثمّ المطالبة، ثمّ قفلُ التداخل. تناديها serve_schedule.ts */
 export async function runOwned(q: Querier, e: Entry, t: DateTime, work: () => Promise<void>, owned = ownedByNode()): Promise<'not-ours' | 'held' | 'already-ran' | 'overlapping' | 'ran'> {
   if (!owned.includes(e)) return 'not-ours'
   assertSharedLocks()

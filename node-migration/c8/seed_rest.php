@@ -36,3 +36,9 @@ $collect = function (string $k, float $amount) use (&$made, $call, $owner, $b1) 
 $sell('w-cash', 'مؤكّد', [[$box, 1], $lonely], ['credit' => true, 'paid_now' => 0]); $collect('w-cash', (float) $made['w-cash']->total);
 $sell('w-rebill', 'مؤكّد', [[$box, 2]], ['credit' => true, 'paid_now' => 0]); $voided = App\Models\CustomerInvoice::whereHas('orders', fn ($q) => $q->whereKey($made['w-rebill']->id))->firstOrFail();
 $call($owner, 'POST', "/admin/customer-invoices/{$voided->id}/cancel", ['reason' => 'خطأ'], $b1); $collect('w-rebill', 2.1);
+// آجلٌ بتنسيقٍ حقولُه مملوءة: تُكتب في بنود فاتورته
+$sell('w-arr', 'مؤكّد', [[null, 1, ['custom' => ['template_id' => $template->id, 'mode' => 'value', 'price' => 9.5, 'base_value' => 9.5, 'fields' => [['field_id' => $colour->id, 'value' => [$red->id, $white->id]], ['field_id' => $secret->id, 'value' => 'همسة']]]]]], ['credit' => true, 'paid_now' => 0]);
+// باقةُ بوتيكٍ فيها مادّةٌ للمحلّ بتكلفة: تكلفةُ البند منهما
+$ribbon = $product(5, 'C8 شريط البوّابة', 1); $ribbon->update(['cost' => 2]); $bouquet('C8 باقةٌ وشريط', 28, [[$silver, 1], [$ribbon, 1]]);
+// صنفٌ أقدمُ من مادّة وصفته: يُقفل قبلها، ومن نسيه قفل المادّةَ أوّلًا (c8/deadlocks.mjs)
+$elder = $product(1, 'C8 باقةٌ أقدمُ من مادّتها', 5); $newer = $make('C8 مادّةٌ أحدث', 1, ['cost' => 0.2, 'quantity' => 60]); App\Models\RecipeItem::create(['business_id' => 1, 'product_id' => $elder->id, 'component_product_id' => $newer->id, 'quantity' => 2, 'wastage_percent' => 0]);

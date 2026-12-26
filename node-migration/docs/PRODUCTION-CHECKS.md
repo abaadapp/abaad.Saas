@@ -1,40 +1,42 @@
-# فحوصُ الإنتاج التي لم تُنفَّذ — قراءةٌ فقط، يشغّلها المالك على الخادم
+# فحوصُ الإنتاج — قراءةٌ فقط، يشغّلها المالك على الخادم بالترتيب
 
-لا وصولَ من بيئة العمل إلى الإنتاج، فما هنا لم يُنفَّذ بعد. **لا شيءَ منه يكتب أو يغيّر إعدادًا.** النتائجُ أعدادٌ وأحجامٌ بلا أسماء عملاء، فتُلصق كما هي.
+لا وصولَ من بيئة العمل إلى الإنتاج. **لا شيءَ هنا يكتب أو يغيّر إعدادًا أو يعيد تشغيلَ خدمة،** ولا يطبع قيمةَ مفتاحٍ أو كلمةَ مرورٍ ولا اسمَ عميل. الأمرُ الذي يخطئ يُلصق خطؤه ويُكمَل بالذي بعده.
 
-## 1. المواردُ الفعليّة (آخرُ قراءةٍ مسجَّلة 19-12: معالجٌ واحد، 961MB)
-
-```bash
-nproc; free -m; swapon --show; df -h / | tail -1; uptime; ps -eo rss,comm --sort=-rss | awk 'NR>1{a[$2]+=$1;n[$2]++} END{for(k in a) if(a[k]>8000) printf "%s %d MB (%d)\n",k,a[k]/1024,n[k]}' | sort -k2 -rn
-```
-
-## 2. `SESSION_MERGE` كما يراه التطبيقُ الآن
+## 1. المواردُ (آخرُ قراءةٍ مسجَّلة 19-12: معالجٌ واحد، 961MB)
 
 ```bash
-sudo -u www-data php /var/www/abaad/artisan config:show session.merge
+nproc; free -m; swapon --show; df -h / | tail -1; uptime; ps -eo rss,comm --sort=-rss | awk 'NR>1{a[$2]+=$1} END{for(k in a) if(a[k]>8000) printf "%6d MB  %s\n",a[k]/1024,k}' | sort -rn
 ```
 
-المتوقَّع `false`. ومعه قائمةُ المهامّ المسلَّمة لـNode، والمتوقَّع أن تكون فارغة:
+## 2. النظامُ وما تحتاجه الحزمة
 
 ```bash
-sudo -u www-data php /var/www/abaad/artisan config:show app.schedule_owned_by_node
+grep PRETTY_NAME /etc/os-release; uname -m; ldd --version | head -1; psql --version; php -v | head -1; nginx -v; command -v chromium chromium-browser google-chrome chromium-headless-shell || echo "no chromium"
 ```
 
-## 2ب. ما يتشاركه النظامان، وما لا تدعمه الحزمة
+## 3. الخدمات، وقتلُ نفاد الذاكرة في 30 يومًا
 
 ```bash
-cd /var/www/abaad && for k in session.cookie session.lifetime session.domain session.secure session.driver session.encrypt cache.default cache.prefix app.locale app.fallback_locale app.timezone storefront.domain storefront.currency whatsapp.default_country_code pos.catalog_on_device filesystems.default queue.default; do sudo -u www-data php artisan config:show $k; done
+systemctl list-units --type=service --state=running --no-pager --no-legend | awk '{print $1}' | grep -E 'nginx|php|postgres|abaad|redis|cron'; systemctl list-timers --no-pager --no-legend | grep -i abaad; echo "failed units:"; systemctl --failed --no-legend --no-pager; echo "oom kills:"; sudo journalctl -k --since "30 days ago" --no-pager | grep -ci "killed process"
 ```
 
-وأسماءُ ما في ملفّ البيئة بلا قيمه (لا سرَّ فيها):
+## 4. إعدادُ التطبيق كما يراه الآن
 
 ```bash
-sudo grep -oE '^[A-Z0-9_]+=' /var/www/abaad/.env | sort | tr -d '=' | tr '\n' ' '
+for k in app.env app.debug session.merge app.schedule_owned_by_node session.cookie session.lifetime session.domain session.secure session.same_site session.driver session.encrypt cache.default cache.prefix app.locale app.fallback_locale app.timezone storefront.domain storefront.currency whatsapp.default_country_code pos.catalog_on_device filesystems.default queue.default mail.default; do sudo -u www-data php /var/www/abaad/artisan config:show "$k" --no-ansi | grep -v '^ *$'; done
 ```
 
-## 3. أثرُ السياسات المغلقة في بيانات التجّار
+المتوقَّع: `app.env` ‏`production`، و`app.debug` و`session.merge` و`session.encrypt` ‏`false`، و`schedule_owned_by_node` فارغة، و`session.driver` و`cache.default` ‏`database`، والمنطقةُ `Asia/Muscat`.
 
-كلُّ صفٍّ عدا الثاني يُتوقَّع **0**. والثاني (تقريبُ حصّة البوتيك) متاحٌ ومنقول. وأيُّ عددٍ غيرِ الصفر يعني شاشةً لا بدّ من نقل حالها المفتوحة قبل التحويل.
+## 5. أسماءُ ما في ملفّ البيئة، بلا قيمه
+
+```bash
+sudo sed -nE 's/^([A-Za-z0-9_]+)=.*/\1/p' /var/www/abaad/.env | sort | tr '\n' ' '; echo; echo -n "APP_PREVIOUS_KEYS set: "; sudo grep -cE '^APP_PREVIOUS_KEYS=.+' /var/www/abaad/.env
+```
+
+## 6. السياساتُ المغلقة، وحجمُ القاعدة
+
+كلُّ صفٍّ عدا `boutique_line_rounding on` يُتوقَّع **0**؛ وذاك متاحٌ ومنقول. وأيُّ عددٍ غيرِ الصفر يعني حالًا لا بدّ من نقلها قبل التحويل. المعاملةُ `read only`: القاعدةُ نفسُها ترفض أيَّ كتابة.
 
 ```bash
 sudo -u postgres psql -d abaad <<'SQL'
@@ -55,17 +57,25 @@ union all select 'customer_invoice_revisions', count(*) from customer_invoice_re
 union all select 'financial_corrections', count(*) from financial_corrections
 union all select 'employee_advances', count(*) from employee_advances
 union all select 'business_purges', count(*) from business_purges;
+select name, setting, unit from pg_settings where name in ('server_version', 'max_connections', 'shared_buffers', 'work_mem') order by name;
+select coalesce(state, '-') as connections, count(*) from pg_stat_activity where datname = current_database() group by 1;
 rollback;
 SQL
 ```
 
-## 4. سجلُّ الأخطاء بعد نشر اليوم
+## 7. حوضُ PHP وnginx (التوجيهاتُ وحدها، بلا شهاداتٍ ولا مفاتيح)
 
 ```bash
-sudo grep -hE "production\.(ERROR|CRITICAL|ALERT|EMERGENCY)" $(sudo ls -t /var/www/abaad/storage/logs/*.log | head -2) | sed -E 's/\{.*//' | cut -c1-160 | sort | uniq -c | sort -rn | head -20
+sudo grep -hE '^(pm|pm\.max_children|pm\.start_servers|pm\.min_spare_servers|pm\.max_spare_servers|pm\.max_requests) *=' /etc/php/*/fpm/pool.d/*.conf; ls /etc/nginx/sites-enabled/; sudo grep -hE '^\s*(server \{|listen|server_name|root|index|location|try_files|fastcgi_pass|proxy_pass|client_max_body_size|return|\})' /etc/nginx/sites-available/abaad
 ```
 
-## 5. بيد المالك في المتصفّح
+## 8. أنواعُ الأخطاء في آخر سجلّين (النوعُ والعدد، بلا نصّ الرسالة: قد يحمل بيانات)
+
+```bash
+sudo bash -c 'for f in $(ls -t /var/www/abaad/storage/logs/*.log | head -2); do echo "== $(basename $f)"; grep -hE "production\.(ERROR|CRITICAL|ALERT|EMERGENCY):" "$f" | grep -oE "^\[[0-9-]{10}|\[object\] \([A-Za-z0-9_\\]+" | paste -sd" " | sed "s/ \[20/\n[20/g" | sort | uniq -c | sort -rn | head -15; done'
+```
+
+## 9. بيد المالك في المتصفّح
 
 | الفحص | المتوقَّع |
 |---|---|

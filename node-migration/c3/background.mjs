@@ -1,4 +1,5 @@
 // C3 — المجدولُ والعاملُ في عمليّةٍ واحدة (node:background)، ومُدخلُ الإنتاج بقائمة الملكيّة، والرجوعُ منهما إلى Laravel. كلُّ مجموعةٍ على نسخةٍ لها من القاعدة، معًا.
+// الساعةُ تبدأ قبل الموعد بثلاثين ثانية: بخمسٍ كان الإقلاعُ وحدَه يفوّته على جهازٍ مزدحم.
 //   node --import …/ts-exec c3/background.mjs [مجموعة]
 import { spawn } from 'node:child_process'
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -20,7 +21,7 @@ async function world(group) {
     const p = spawn('node', ['--import', TS, `app/${CON}/test_serve.ts`, kind, ...(at ? [at] : [])], { cwd: resolve(POC, 'server'), env }); live.add(p)
     const s = { p, out: '', err: '', code: null, lines: () => s.out.trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l) } catch { return { raw: l } } }) }
     p.stdout.on('data', (d) => (s.out += d)); p.stderr.on('data', (d) => (s.err += d)); s.end = new Promise((r) => p.on('close', (c, sig) => { s.code = c ?? sig; live.delete(p); r(s.code) }))
-    s.until = async (f, ms = 25000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(50)) { if (await f(s)) return true; if (s.code !== null) return Boolean(await f(s)) } return false }
+    s.until = async (f, ms = 60000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(50)) { if (await f(s)) return true; if (s.code !== null) return Boolean(await f(s)) } return false }
     s.saw = (event, more = () => true, ms) => s.until((x) => x.lines().some((l) => l.event === event && more(l)), ms); s.ran = (command, ms) => s.saw('schedule', (l) => l.command === command && l.result === 'ran', ms)
     s.stop = async (ms = 15000) => { s.p.kill('SIGTERM'); await Promise.race([s.end, wait(ms)]); return s.code }; return s
   }
@@ -58,23 +59,23 @@ const GROUPS = {
   },
   // ── الاثنان معًا ──
   async together({ ok, start, Q, push, lead, sale, posted, holdShop, blocked }) {
-    await sale(); const s = start('background', {}, '2026-03-11 01:29:55'); ok('starts both, and says what each does', await s.saw('worker started') && await s.saw('scheduler started') && s.lines().find((l) => l.event === 'scheduler started').runs >= 20 && s.lines().find((l) => l.event === 'scheduler started').connections >= 28, s.err)
+    await sale(); const s = start('background', {}, '2026-03-11 01:29:30'); ok('starts both, and says what each does', await s.saw('worker started') && await s.saw('scheduler started') && s.lines().find((l) => l.event === 'scheduler started').runs >= 20 && s.lines().find((l) => l.event === 'scheduler started').connections >= 28, s.err)
     await push([lead(1)]); ok('the 01:30 command runs and a queued mail is handled, in one process', await s.ran(SALES) && await posted() === 1 && await s.saw('job', (l) => l.name === MAIL && l.result === 'done'), s.out + s.err)
     const [w, b] = [start('worker'), start('background', {}, '2026-03-11 02:29:55')]; await Promise.race([Promise.all([w.end, b.end]), wait(20000)]); ok('neither a second worker nor a second single process may join', w.code === 1 && b.code === 1 && /another Node worker/.test(w.err) && /another Node worker/.test(b.err) && !b.out.includes('scheduler started'), w.err + b.err)
     ok('SIGTERM ends both', await s.stop() === 0 && s.out.includes('scheduler stopped') && s.out.includes('worker stopped'), `${s.code} ${s.out}`)
     // SIGTERM وأمرٌ ومهمّةٌ جاريان
-    await sale(); let open; const smtp = await mailbox(new Promise((r) => { open = r })), free = await holdShop(), t = start('background', { MAIL_MAILER: 'smtp', MAIL_HOST: '127.0.0.1', MAIL_PORT: smtp.port }, '2026-03-11 01:29:55'); await push([lead(2)]); const busy = await t.until(async () => smtp.calls() === 1 && await blocked())
+    await sale(); let open; const smtp = await mailbox(new Promise((r) => { open = r })), free = await holdShop(), t = start('background', { MAIL_MAILER: 'smtp', MAIL_HOST: '127.0.0.1', MAIL_PORT: smtp.port }, '2026-03-11 01:29:30'); await push([lead(2)]); const busy = await t.until(async () => smtp.calls() === 1 && await blocked())
     t.p.kill('SIGTERM'); await wait(1500); const still = t.code === null; open(); await free(); await Promise.race([t.end, wait(15000)]); ok('SIGTERM with a command and a job running: both finish first', busy && still && t.code === 0 && await posted() === 1 && smtp.got.length === 1 && (await Q('select 1 from jobs')).length === 0, `${busy} ${still} ${t.code} ${t.out} ${t.err}`); smtp.close()
   },
   async holds({ ok, start, Q, push, lead, sale, posted, name }) {
-    const f = resolve(POC, 'results', `c3-hold-${name}`); writeFileSync(f, 'phase: swapping\n'); await sale(); const s = start('background', { DEPLOY_HOLD_FILE: f }, '2026-03-11 01:29:55'); await s.saw('worker started'); await push([lead(2)])
+    const f = resolve(POC, 'results', `c3-hold-${name}`); writeFileSync(f, 'phase: swapping\n'); await sale(); const s = start('background', { DEPLOY_HOLD_FILE: f }, '2026-03-11 01:29:30'); await s.saw('worker started'); await push([lead(2)])
     const named = await s.saw('held: a deploy is swapping the code', (l) => l.missed?.includes(SALES)); await wait(1000); ok('a deploy is running: neither runs anything', named && await posted() === 0 && (await Q('select 1 from jobs where attempts = 0 and reserved_at is null')).length === 1 && (await Q("select 1 from cache_locks where key like '%schedule-%'")).length === 0, s.out)
     const paused = async (on) => on ? Q("insert into cache (key, value, expiration) values ('abad-pos-cache-illuminate:queue:paused:database:default', 'b:1;', 9999999999)") : Q("delete from cache where key like '%queue:paused%'"); await paused(true); rmSync(f); await wait(1500); ok('the deploy ended and the queue is still paused: the job waits', (await Q('select 1 from jobs where attempts = 0')).length === 1, s.out); await paused(false); ok('resumed: it is taken', await s.saw('job', (l) => l.result === 'done'), s.out + s.err); await s.stop()
   },
   // ── مهمّةٌ جاوزت مهلتَها وأمرٌ مجدولٌ في وسطه ──
   async timeout({ ok, start, Q, push, lead, limit, sale, posted, holdShop, blocked }) {
     const silent = createServer((c) => { c.on('error', () => {}); c.write('220 stub\r\n') }); await new Promise((r) => silent.listen(0, '127.0.0.1', r)); const smtp = { MAIL_MAILER: 'smtp', MAIL_HOST: '127.0.0.1', MAIL_PORT: String(silent.address().port) }
-    await sale(); const free = await holdShop(), s = start('background', smtp, '2026-03-11 01:29:55'); const mid = await s.until(blocked); await push([lead(3)], true); await limit(2, 1)
+    await sale(); const free = await holdShop(), s = start('background', smtp, '2026-03-11 01:29:30'); const mid = await s.until(blocked); await push([lead(3)], true); await limit(2, 1)
     const cut = await s.saw('job', (l) => l.result === 'cut at its time limit' && l.name === MAIL), failed = await Q('select exception from failed_jobs'); ok('the last try is recorded as a failure and the job is gone, as in Laravel', mid && cut && failed.length === 1 && /TimeoutExceededException/.test(failed[0].exception) && (await Q('select 1 from jobs')).length === 0, s.out + s.err)
     await push([lead(4)], true); await limit(2, 3); ok('the next job is taken by the same process', await s.until(() => s.lines().filter((l) => l.result === 'cut at its time limit').length === 2), s.out)
     const row = (await Q('select attempts, reserved_at from jobs'))[0]; ok('  a try that is not the last leaves its row taken, to come back after retry_after', row?.attempts === 1 && row.reserved_at !== null, JSON.stringify(row))
@@ -84,7 +85,7 @@ const GROUPS = {
   // مهمّةٌ لا تسمع القطع: لا تكتب ولا ترسل، ولا تُعاد العمليّةُ حتى يفرغ الأمرُ الجاري
   async deaf({ ok, start, Q, push, lead, limit, sale, posted, holdShop, blocked }) {
     let asked = 0; const late = http((_, r) => { asked++; r.end('x') }); late.on('connection', () => asked++); await new Promise((r) => late.listen(0, '127.0.0.1', r))
-    await sale(); const free = await holdShop(), s = start('background', { C3_HANG: MAIL, C3_LATE: `http://127.0.0.1:${late.address().port}`, C3_SETTLE: '4000' }, '2026-03-11 01:29:55'); await s.until(blocked); await push([lead(5)], true); await limit(1, 1); await s.until(async () => (await Q('select 1 from jobs where reserved_at is not null')).length === 1); await push([lead(6)])
+    await sale(); const free = await holdShop(), s = start('background', { C3_HANG: MAIL, C3_LATE: `http://127.0.0.1:${late.address().port}`, C3_SETTLE: '4000' }, '2026-03-11 01:29:30'); await s.until(blocked); await push([lead(5)], true); await limit(1, 1); await s.until(async () => (await Q('select 1 from jobs where reserved_at is not null')).length === 1); await push([lead(6)])
     const told = await s.saw('late'), tried = s.lines().find((l) => l.event === 'late')?.tried ?? []; ok('what it tries after its time limit is refused: its connection, a new one, a request, a socket', told && tried.length === 4 && tried.every((t) => t.endsWith('refused')) && asked === 0, tried.join() + ' ' + asked)
     ok('  its open transaction is gone and nothing of it is in the database', (await Q("select 1 from settings where key = 'c3-hang'")).length === 0 && (await Q('select 1 from failed_jobs')).length === 1)
     await s.saw('worker stopped: the job that was cut has not ended'); await wait(2500); ok('  no other job is taken, and the process stays while a scheduled command runs', s.code === null && (await Q('select 1 from jobs where attempts = 0')).length === 1, s.out); await free(); await Promise.race([s.end, wait(70000)])
@@ -105,11 +106,11 @@ const GROUPS = {
   // ── مُدخلُ الإنتاج بقائمته، على قاعدةٍ اصطناعيّة ──
   async production({ ok, start, name, Q, push, lead, sale, posted }) {
     const OPEN = { APP_ENV: 'production', ABAAD_NODE_PRODUCTION: name }
-    await sale(); await Q("insert into sessions (id, last_activity, payload) values ('old', 0, 'x')"); const none = start('schedule', { ...OPEN, SCHEDULE_OWNED_BY_NODE: ' , ' }, '2026-03-11 01:29:55'), sweep = start('schedule', { ...OPEN, SCHEDULE_OWNED_BY_NODE: '' }, '2026-03-11 01:49:55'); await none.saw('scheduler started'); await wait(9000)
+    await sale(); await Q("insert into sessions (id, last_activity, payload) values ('old', 0, 'x')"); const none = start('schedule', { ...OPEN, SCHEDULE_OWNED_BY_NODE: ' , ' }, '2026-03-11 01:29:30'), sweep = start('schedule', { ...OPEN, SCHEDULE_OWNED_BY_NODE: '' }, '2026-03-11 01:49:30'); await none.saw('scheduler started'); await wait(36000)
     ok('an empty list runs nothing, not even the sweep of sessions', none.lines().length === 1 && none.lines()[0].runs === 0 && sweep.lines().length === 1 && await posted() === 0 && (await Q('select 1 from cache_locks')).length === 0 && (await Q("select 1 from sessions where id = 'old'")).length === 1, none.out + none.err + sweep.out); await none.stop(); await sweep.stop()
     const smtp = await mailbox(), { got } = smtp
     // 0.0.0.0 هو هذا الجهاز، وليس في قائمة العناوين المحلّيّة عند الحارس: فالوصولُ إليه يثبت أنّ قفلَ الخروج مفتوح، ولا يخرج شيءٌ من الجهاز
-    const real = { MAIL_MAILER: 'smtp', MAIL_HOST: '0.0.0.0', MAIL_PORT: smtp.port }, s = start('background', { ...OPEN, ...real, SCHEDULE_OWNED_BY_NODE: `${SALES}, trash:purge` }, '2026-03-11 01:29:55'); await push([lead(7)])
+    const real = { MAIL_MAILER: 'smtp', MAIL_HOST: '0.0.0.0', MAIL_PORT: smtp.port }, s = start('background', { ...OPEN, ...real, SCHEDULE_OWNED_BY_NODE: `${SALES}, trash:purge` }, '2026-03-11 01:29:30'); await push([lead(7)])
     ok('says in its first lines what is real now', await s.saw('worker started', (l) => l.production === true && l.outbound === 'open' && l.mailer === 'smtp' && l.meta === '127.0.0.1') && await s.saw('scheduler started', (l) => JSON.stringify(l.owned) === JSON.stringify(['trash:purge', SALES])), s.out + s.err)
     ok('runs what is named and nothing else', await s.ran(SALES) && await posted() === 1 && s.lines().filter((l) => l.event === 'schedule').every((l) => l.command === SALES), s.out); ok('mail goes where the settings say, with no outbound lock', await s.saw('job', (l) => l.result === 'done') && got.length === 1 && /^To: lead7@poc\.test$/m.test(got[0]), s.out + s.err); await s.stop()
     const t = start('worker', real); await Promise.race([t.end, wait(15000)]); ok('the same settings on a test server are refused', t.code === 1 && /real mail/.test(t.err), t.err); smtp.close()
@@ -125,7 +126,7 @@ const GROUPS = {
     // الذهاب: Node يملك، وLaravel يتخطّى ولا يطالب. ثمّ الرجوع: Laravel يستعيد أوّلًا وNode ما زال يعمل، ثمّ يُوقف
     await sale(); const P = { APP_ENV: 'production', ABAAD_NODE_PRODUCTION: name, SCHEDULE_OWNED_BY_NODE: SALES }
     ok('named: Laravel leaves the 01:30 command and its due time', !(await laravel('2026-03-11 01:30:01', SALES)).includes(SALES) && (await Q('select key from cache_locks')).length > 0 && !(await Q('select key from cache_locks')).some((r) => r.key.endsWith(claimOf(SALES))))
-    await Q('delete from cache_locks'); const s = start('background', P, '2026-03-11 01:29:55'); ok('  and the single process runs it', await s.ran(SALES) && await posted() === 1, s.out + s.err)
+    await Q('delete from cache_locks'); const s = start('background', P, '2026-03-11 01:29:30'); ok('  and the single process runs it', await s.ran(SALES) && await posted() === 1, s.out + s.err)
     ok('both own it for a moment (Laravel took it back, Node not stopped yet): it is not run again', !(await laravel('2026-03-11 01:30:40', '')).includes(SALES)); await push([lead(8)]); await s.saw('job'); ok('SIGTERM: ends cleanly, no overlap lock and no taken job left', await s.stop() === 0 && (await Q("select key from cache_locks where key ~ 'schedule-[0-9a-f]{40}$'")).length === 0 && (await Q('select 1 from jobs where reserved_at is not null')).length === 0, s.out + s.err)
     ok('the next day Laravel runs it', (await laravel('2026-03-12 01:30:02', '')).includes(SALES)); await push([lead(9)]); const one = await new Promise((r) => spawn('php', ['laravel-ref/artisan', 'queue:work', 'database', '--once', '--queue=whatsapp,default'], { cwd: POC, env: { ...base, MAIL_MAILER: 'array' }, stdio: 'ignore' }).on('close', r)); ok('  and its worker takes the queue', one === 0 && (await Q('select 1 from jobs')).length === 0 && (await Q('select 1 from failed_jobs')).length === 0)
   },

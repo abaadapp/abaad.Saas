@@ -22,9 +22,10 @@ async function run(name: string, job: Parsed, act: (j: any) => Promise<any>): Pr
   return j
 }
 /** سياقُ أمرٍ أو مهمّة: ما أُجّل إلى ما بعد التثبيت يُنفَّذ، ثمّ يُختم التغيّر */
+/* اللغة كما في env() عند Laravel: بيئةُ العمليّة أوّلًا ثمّ ملفُّ ‎.env */
 async function background<T>(act: () => Promise<T>): Promise<T> {
   const wrote = new Set<string>()
-  const r = await withCtx({ db, locale: serverRead('APP_LOCALE') || 'en', user: null, request: new Req(), console: true, baseUrl: laravelBase.replace(/\/+$/, ''), wrote, after: [], session: new Map() }, act)
+  const r = await withCtx({ db, locale: process.env.APP_LOCALE || serverRead('APP_LOCALE') || 'en', user: null, request: new Req(), console: true, baseUrl: laravelBase.replace(/\/+$/, ''), wrote, after: [], session: new Map() }, act)
   await stamp(wrote, 0)
   return r
 }

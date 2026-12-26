@@ -17,9 +17,9 @@
     "names: super-admin.reports*, export.businesses|invoices": "PROGRESS-C2: group PT, 7 of 7 killed",
     "names: logout": "PROGRESS-C10 §2, group auth; registered outside the table the counter reads",
     "names: papers, reports, exports (C15)": "C15 at c3721b77c: 3,001 mutants, 2,940 killed, 61 equivalent with written reasons, 0 open or unreached; c15 step on the merged tree: every part green in R20, the HTML part 7,040 of 7,040 in a rerun after its test data was given one row order",
-    "names: coupons, templates, customers, orders, preparation (C8, 46 rows)": "C8 at 8a68e5eb2: 337 hand-written mutants (330 killed), 79 of 79 SQL conditions of actions, 199 of reads (189 killed), 15 locks (13 killed), the rest with reasons in c8/MUTANTS.md. TARGETED lists, not every condition of every file. c8 step on the merged tree: 0 different; its generator check passed after a fix, in a rerun",
     "names: stock and transfers (C13, 18 rows)": "c13/flip.mjs: 330 and 450 flips, every condition of seven files; what is left has its reason in progress/mutation/STOCK-TRANSFERS.md; locks by t5b/mutate.mjs a04 a05 a06 s03 s05 s06",
-    "names: invoices, quotations, payments, projects (C6, 65 rows)": "C6 at 0e737afb2: 4,397 conditions, none open: 2,518 killed by its own witnesses, 396 by C15 on the same text, 129 at their owner, 64 equivalent with reasons, 337 behind closed policies, 953 not called by its doors (a static call graph, not a run). c6 step on the merged tree: every part green, writes (715) and amounts in a rerun"
+    "names: invoices, quotations, payments, projects (C6, 65 rows)": "C6 at 0e737afb2: 4,397 conditions, none open: 2,518 killed by its own witnesses, 396 by C15 on the same text, 129 at their owner, 64 equivalent with reasons, 337 behind closed policies, 953 not called by its doors (a static call graph, not a run). c6 step on the merged tree: every part green, writes (715) and amounts in a rerun",
+    "names: orders, preparation, customers, coupons, templates (C8, 65 rows)": "C8 at b6c6d7652: hand-written 337 (330 killed; TARGETED, not every condition of every file), SQL of actions 79 of 79, reads 199 (189), every `if` of its generated classes 317 (281), gift-card matcher 28 (27), locks 20 (18), the rest with reasons in c8/MUTANTS.md, 0 open. c8 step on the merged tree: 0 different; its generator check passed after a fix, in a rerun"
   },
   "files": [
     "routes_c2.ts",
@@ -276,10 +276,28 @@
     "review.submit",
     "documents.sign",
     "documents.sign.submit",
-    "webhooks.paymob"
+    "webhooks.paymob",
+    "admin.orders.destroy",
+    "admin.orders.show",
+    "admin.orders.balance.collect",
+    "admin.orders.boutique-checks",
+    "admin.orders.boutique-pieces",
+    "admin.orders.boutique-returns",
+    "admin.orders.cancelQuestion",
+    "admin.orders.collectOnDelivery",
+    "admin.orders.items.store",
+    "admin.orders.items.update",
+    "admin.orders.items.addons.update",
+    "admin.orders.items.note",
+    "admin.orders.items.replace",
+    "admin.orders.payment.update",
+    "admin.orders.status",
+    "admin.preparation.invoiceDetails",
+    "admin.preparation.invoiceMove",
+    "admin.preparation.cancelQuestion",
+    "admin.preparation.move"
   ],
   "not_counted": {
-    "C8": "19 rows on generated code: about 114 conditions not put to a mutant yet (C8, 2026-12-25 21:56)",
     "C9": "about 120 conditions not judged, 56 of them in store_image.ts"
   },
   "except": "^admin\\.expenses|import"

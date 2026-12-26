@@ -19,8 +19,15 @@ export function sql(text: TemplateStringsArray, ...vals: unknown[]): Frag {
 }
 /** شرطٌ يُضاف متى صحّ */
 export const when = (on: unknown, f: () => Frag): Frag => (on ? f() : NONE)
-export const list = (vals: readonly unknown[]): Frag =>
-  vals.reduce<Frag>((a, v, i) => (i ? sql`${a}, ${v}` : sql`${v}`), NONE)
+/**
+ * قائمةٌ في ‎in (…)‎، مسطّحةً: المتداخلةُ عمقُها عددُ عناصرها فيطفح مكدسُ compile في متجرٍ له آلافُ الطلبات.
+ * وما جاوز الألفَ من أعدادٍ صحيحة يُكتب في النصّ كما تفعل ‎whereIntegerInRaw‎ في Laravel: PostgreSQL يقبل 65,535 معاملًا لا غير.
+ */
+export const list = (vals: readonly unknown[]): Frag => {
+  if (!vals.length) return NONE
+  if (vals.length > 1000 && vals.every((v) => Number.isSafeInteger(v))) return raw(vals.join(', '))
+  return new Frag(['', ...Array<string>(vals.length - 1).fill(', '), ''], vals)
+}
 
 export function compile(f: Frag): { text: string; values: unknown[] } {
   const values: unknown[] = []

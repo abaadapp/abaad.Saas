@@ -141,10 +141,9 @@ class AccountRecoverySecurityTest extends TestCase
         config(['mail.mailers.smtp.password' => 'the-gmail-app-password']);
 
         [, $user] = $this->shop('محل', 'shop@abaadapp.om');
-        $this->post(route('recovery.start'), ['email' => 'shop@abaadapp.om']);
-        $challenge = PasswordRecoveryChallenge::where('user_id', $user->id)->latest('id')->firstOrFail();
+        $token = basename((string) $this->post(route('recovery.start'), ['email' => 'shop@abaadapp.om'])->headers->get('Location'));
 
-        foreach ([route('password.request'), route('recovery.verify', ['challenge' => $challenge->token])] as $url) {
+        foreach ([route('password.request'), route('recovery.verify', ['challenge' => $token])] as $url) {
             $body = $this->get($url)->getContent();
             $this->assertStringNotContainsString('the-gmail-app-password', $body);
             $this->assertStringNotContainsString('smtp.gmail.com', $body);
@@ -160,8 +159,7 @@ class AccountRecoverySecurityTest extends TestCase
     {
         [, $user] = $this->shop('محل', 'shop@abaadapp.om');
 
-        $this->post(route('recovery.start'), ['email' => 'shop@abaadapp.om']);
-        $challenge = PasswordRecoveryChallenge::where('user_id', $user->id)->latest('id')->firstOrFail();
+        $token = basename((string) $this->post(route('recovery.start'), ['email' => 'shop@abaadapp.om'])->headers->get('Location'));
 
         $code = null;
         Mail::assertSent(RecoveryOtpMail::class, function ($mail) use (&$code) {
@@ -170,9 +168,9 @@ class AccountRecoverySecurityTest extends TestCase
             return true;
         });
 
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => $code]);
+        $this->post(route('recovery.check'), ['challenge' => $token, 'code' => $code]);
         $this->post(route('recovery.password.store'), [
-            'challenge' => $challenge->token,
+            'challenge' => $token,
             'password' => 'a-very-secret-password',
             'password_confirmation' => 'a-very-secret-password',
         ]);
@@ -181,7 +179,7 @@ class AccountRecoverySecurityTest extends TestCase
         $this->assertStringNotContainsString((string) $code, $logs);
         $this->assertStringNotContainsString('a-very-secret-password', $logs);
         // ولا رمزُ المحاولة نفسه
-        $this->assertStringNotContainsString($challenge->token, $logs);
+        $this->assertStringNotContainsString($token, $logs);
     }
 
     /**
@@ -196,8 +194,7 @@ class AccountRecoverySecurityTest extends TestCase
 
         $tokens = [];
         for ($i = 0; $i < 3; $i++) {
-            $this->post(route('recovery.start'), ['email' => 'shop@abaadapp.om']);
-            $tokens[] = PasswordRecoveryChallenge::where('user_id', $user->id)->latest('id')->value('token');
+            $tokens[] = basename((string) $this->post(route('recovery.start'), ['email' => 'shop@abaadapp.om'])->headers->get('Location'));
         }
 
         $this->assertCount(3, array_unique($tokens), 'رمزان متطابقان يعنيان اشتقاقًا لا عشوائية');

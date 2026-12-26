@@ -99,8 +99,8 @@ class RecoveryEmailController extends Controller
             'icon' => 'mail',
         ]);
 
-        return back()->with('recovery_challenge', $challenge->token)
-            ->with('toast', ['msg' => __('أرسلنا رمز التحقق إلى البريد الجديد'), 'type' => 'success']);
+        // ولا يُوضع رمزُ المحاولة في الجلسة: `confirm` يستخرجها من الحساب
+        return back()->with('toast', ['msg' => __('أرسلنا رمز التحقق إلى البريد الجديد'), 'type' => 'success']);
     }
 
     /**

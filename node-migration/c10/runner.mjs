@@ -13,7 +13,7 @@ export const ENV = Object.fromEntries(readFileSync(resolve(POC, 'laravel-ref/.en
 const KEY = Buffer.from(ENV.APP_KEY.replace('base64:', ''), 'base64')
 export const K = JSON.parse(readFileSync(resolve(POC, 't4/data/constants.json'), 'utf8'))
 export const PASSWORD = readFileSync(resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()
-export const SID = K.SESSION_COOKIE, REMEMBER = K.REMEMBER_COOKIE
+export const SID = process.env.C10_SID ?? K.SESSION_COOKIE, REMEMBER = K.REMEMBER_COOKIE
 export const encrypt = (name, value) => encryptLaravelCookie(name, value, KEY)
 export const supportFingerprint = (id, token) => createHmac('sha256', ENV.APP_KEY).update(`${id}|${token ?? ''}`).digest('hex')
 

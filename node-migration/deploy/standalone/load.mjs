@@ -1,5 +1,5 @@
 // حملٌ على خادم الاختبار وحده: مستخدمون يفتحون الشاشات، ويبيعون من الصندوق، ويطلبون التقارير. يُطبع الزمنُ والأخطاءُ لكلّ نوع.
-//   node tools/load.mjs --users 30 --seconds 600 [--sale 20] [--report 10] [--pdf 0] [--think 3] [--url http://127.0.0.1:3333]
+//   node tools/load.mjs --users 30 --seconds 600 [--sale 20] [--report 10] [--pdf 0] [--pdf-path /admin/inventory/export-pdf,/admin/finance/pdf] [--think 3] [--url http://127.0.0.1:3333]
 //   يرفض كلَّ خادمٍ لا يدخله حسابُ الاختبار الاصطناعيّ (admin_a@poc.test)
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -7,6 +7,7 @@ const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ?
 const AT = arg('url', process.env.APP_URL ?? 'http://127.0.0.1:3333').replace(/\/$/, ''), USERS = Number(arg('users', 5)), SECONDS = Number(arg('seconds', 60)), SALE = Number(arg('sale', 20)), REPORT = Number(arg('report', 10)), PDF = Number(arg('pdf', 0)), THINK = Number(arg('think', 3)) * 1000
 const WORD = readFileSync(resolve(import.meta.dirname, '../config/test-password.txt'), 'utf8').trim(), BASIC = process.env.LOAD_BASIC ? { Authorization: 'Basic ' + Buffer.from(process.env.LOAD_BASIC).toString('base64') } : {}
 const READS = ['/admin/dashboard', '/admin/orders', '/admin/products', '/admin/customers', '/admin/customer-invoices', '/admin/expenses', '/admin/finance', '/admin/inventory', '/admin/purchases', '/admin/employees', '/admin/settings', '/pos'], REPORTS = ['/admin/reports', '/admin/reports/finance', '/admin/reports/vat', '/admin/orders?range=all']
+const PDFS = arg('pdf-path', '/admin/orders/export-pdf?range=all&expected_business_id=1').split(',')   // فوق 3,000 صفّ يردّ النظامان 422، فلا يعمل المتصفّح
 const kinds = {}, codes = {}, note = (kind, ms, status, error) => { (kinds[kind] ??= []).push(ms); if (error || status >= 400) { const k = `${kind} ${error ?? status}`; codes[k] = (codes[k] ?? 0) + 1 } }
 class Visitor {
   jar = {}
@@ -33,7 +34,7 @@ await Promise.all(crowd.map(async (v) => {
     const x = Math.random() * 100
     if (x < SALE && goods.length) { const g = pick(goods); await timed('بيع', () => v.go('/pos/checkout', { json: { items: [{ id: g.id, name: g.name, qty: 1 }], payment_method: 'نقدي', client_uuid: crypto.randomUUID() } })) }
     else if (v.till) await timed('صندوق', () => v.go('/pos'))
-    else if (x < SALE + PDF) await timed('PDF', () => v.go('/admin/orders/export-pdf?range=all&expected_business_id=1'))
+    else if (x < SALE + PDF) await timed('PDF', () => v.go(pick(PDFS)))
     else if (x < SALE + PDF + REPORT) await timed('تقرير', () => v.go(pick(REPORTS)))
     else await timed('شاشة', () => v.go(pick(READS)))
     await wait(THINK * (0.5 + Math.random()))

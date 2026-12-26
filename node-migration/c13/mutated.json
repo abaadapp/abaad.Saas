@@ -20,7 +20,8 @@
     "names: stock and transfers (C13, 18 rows)": "c13/flip.mjs: 330 and 450 flips, every condition of seven files; what is left has its reason in progress/mutation/STOCK-TRANSFERS.md; locks by t5b/mutate.mjs a04 a05 a06 s03 s05 s06",
     "names: invoices, quotations, payments, projects (C6, 65 rows)": "C6 at 0e737afb2: 4,397 conditions, none open: 2,518 killed by its own witnesses, 396 by C15 on the same text, 129 at their owner, 64 equivalent with reasons, 337 behind closed policies, 953 not called by its doors (a static call graph, not a run). c6 step on the merged tree: every part green, writes (715) and amounts in a rerun",
     "names: orders, preparation, customers, coupons, templates (C8, 65 rows)": "C8 at b6c6d7652: hand-written 337 (330 killed; TARGETED, not every condition of every file), SQL of actions 79 of 79, reads 199 (189), every `if` of its generated classes 317 (281), gift-card matcher 28 (27), locks 20 (18), the rest with reasons in c8/MUTANTS.md, 0 open. c8 step on the merged tree: 0 different; its generator check passed after a fix, in a rerun",
-    "names: expenses, supplier and bank imports (C13, 13 rows)": "expenses/store.ts: 75 mutants, 66 killed, the rest with reasons in c11/mutants-verdicts.mjs. Shared import reader: 1,265 mutants against PHP vectors, then 728 again after three faults of the port were fixed: 18 left, each with a reason. c11 and c7 steps green after the fixes"
+    "names: expenses, supplier and bank imports (C13, 13 rows)": "expenses/store.ts: 75 mutants, 66 killed, the rest with reasons in c11/mutants-verdicts.mjs. Shared import reader: 1,265 mutants against PHP vectors, then 728 again after three faults of the port were fixed: 18 left, each with a reason. c11 and c7 steps green after the fixes",
+    "routes_c9.ts": "PROGRESS-C9, 2026-12-26 (3069d8dc1): generated code 2,751 conditions, 2,082 killed, 366 judged at C16 on the same text, 303 with reasons, 0 without; hand-written files 393, 380, 523, 81, 105 with the rest killed by vectors or reasoned; route guards 235 of 236. About 630 verdicts were carried over by name for classes whose text did not change"
   },
   "files": [
     "routes_c2.ts",
@@ -32,7 +33,8 @@
     "routes_c7.ts",
     "routes_c10.ts",
     "routes_c11.ts",
-    "routes_c16.ts"
+    "routes_c16.ts",
+    "routes_c9.ts"
   ],
   "names": [
     "admin.export.inventory",
@@ -311,8 +313,6 @@
     "admin.suppliers.import.confirm",
     "admin.suppliers.import.preview"
   ],
-  "not_counted": {
-    "C9": "about 120 conditions not judged, 56 of them in store_image.ts"
-  },
+  "not_counted": {},
   "except": "^$"
 }

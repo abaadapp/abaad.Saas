@@ -86,7 +86,8 @@ step c13door - node c13/closed_doors.mjs
 step c13limits - bash c13/suite.sh c13limits
 step c13plan - node c13/plan_gate.mjs   # ميزاتُ الباقة حارسَ وصولٍ على كلّ الأقسام
 step auto-fn  - node auto/fn-parity.mjs
-step auto-scn - node --import ./c13/net_retry.mjs auto/scenario.mjs
+# أصنافُ السيناريوهات من بذور t5 وt5b، وخطوتاهما تمحوانها بعدهما
+step auto-scn - bash -c 'for f in t5/oracle.php t5/seed.php t3b/oracle.php t5b/seed.php t5b/oracle.php t4/oracle.php; do php $f > /dev/null || exit 1; done; node --import ./c13/net_retry.mjs auto/scenario.mjs'
 step auto-get - $KA node --import ./c13/net_retry.mjs auto/get-parity.mjs --full
 if wanted manifest; then node manifest/report.mjs --verify > results/manifest-verify.log 2>&1 && echo "PASS  manifest  (كلّ حالةٍ فوق «مسجَّل» لها أدلّة)" || { echo "FAIL  manifest  (results/manifest-verify.log)"; fail=1; }; fi
 node manifest/names.mjs > results/names.log 2>&1

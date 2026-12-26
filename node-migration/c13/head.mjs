@@ -7,7 +7,7 @@ const rows = man.filter((r) => r.method === 'GET' && !r.domain && !r.ref_patch &
 const jar = process.argv[2] === 'guest' ? null : await jarOf('admin_a'), KEYS = [...Object.keys(EVERYWHERE), 'content-type', 'cache-control']
 const ask = async (base, path, me) => {
   const r = await fetch(base + path, { method: 'HEAD', redirect: 'manual', headers: { Accept: 'text/html', ...(me ? { Cookie: jar.ck() } : {}) } })
-  return { status: r.status, location: r.headers.get('location')?.replace(/^https?:\/\/(127\.0\.0\.1|localhost):\d+/, '').replace(/^$/, '/') ?? null, ...Object.fromEntries(KEYS.map((k) => [k, r.headers.get(k)?.toLowerCase().split(/,\s*/).sort().join(', ') ?? null])) }
+  return { status: r.status, location: r.headers.get('location')?.replace(/^https?:\/\/(127\.0\.0\.1|localhost):\d+/, '').replace(/^$/, '/').replace(/([?&]state=)[\w-]{16,}/, '$1«random»') ?? null, ...Object.fromEntries(KEYS.map((k) => [k, r.headers.get(k)?.toLowerCase().split(/,\s*/).sort().join(', ') ?? null])) }
 }
 let n = 0, i = 0; const bad = {}, seen = {}, jobs = rows.flatMap((r) => (jar ? [0, 1] : [0]).map((me) => ({ me, name: r.uri, p: '/' + r.uri.replace(/^\//, '').replace(/\{\w+\??\}/g, '1') })))
 await Promise.all(Array.from({ length: 4 }, async () => { while (i < jobs.length) {

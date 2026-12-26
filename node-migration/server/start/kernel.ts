@@ -10,6 +10,10 @@
 
 import router from '@adonisjs/core/services/router'
 import server from '@adonisjs/core/services/server'
+import { serverRead } from '../app/t4/env.js'
+import { assertServer } from '../app/t4/server_env.js'
+
+assertServer(serverRead)
 
 /**
  * The error handler is used to convert an exception

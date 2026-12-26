@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import pg from 'pg'
 
 import { existsSync } from 'node:fs'
+import { fromServer } from './server_env.js'
 /**
  * مكانان للتشغيل:
  *  - التجربة المحلّيّة (الافتراضيّ): كلّ شيء بجوار laravel-ref داخل node-migration.
@@ -41,6 +42,9 @@ const rawKey = laravelEnv('APP_KEY')
 export const appKeyRaw = rawKey
 export const appKey = Buffer.from(rawKey.replace(/^base64:/, ''), 'base64')
 export const K = JSON.parse(readFileSync(resolve(pocRoot, 't4/data/constants.json'), 'utf8'))
+// الجلسةُ والكاشُ بإعداد هذا الخادم لا بإعداد جهاز التوليد
+export const serverRead = (key: string) => { try { return laravelEnv(key) } catch { return undefined } }
+fromServer(K, serverRead)
 export const ziggy = JSON.parse(readFileSync(resolve(pocRoot, 't4/data/ziggy.json'), 'utf8'))
 export const laravelBase = laravelEnv('APP_URL')
 

@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | النظام | Linux x86-64، ‏glibc ‏2.31 فما فوق (Ubuntu 22.04 أو 24.04) |
-| الذاكرة | تعمل كاملةً مع PostgreSQL في 751MB ومعالجٍ واحد (`docs/PRODUCTION-FIT.md`): ‏332MB ساكنة، و635MB مع 20 مستخدمًا وأكبر تقرير. ورقةٌ واحدةٌ في المرّة (`ABAAD_PDF_PARALLEL=1`، ودفعةٌ من 200 صفّ) |
+| الذاكرة | تعمل كاملةً مع PostgreSQL في 751MB ومعالجٍ واحد (`docs/PRODUCTION-FIT.md`): ‏332MB ساكنة، ونحو 580 إلى 656MB وتقاريرُ PDF تتوالى، ولم يُقتل شيء. ورقةٌ واحدةٌ في المرّة (`ABAAD_PDF_PARALLEL=1`، ودفعةٌ من 200 صفّ) |
 | القرص | 3GB |
 | PostgreSQL | 16، على الجهاز نفسه |
 | Chromium | لملفّات PDF: `chromium` أو `google-chrome` |

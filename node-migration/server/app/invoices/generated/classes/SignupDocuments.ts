@@ -1,7 +1,6 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
 /* eslint-disable */
 import { SignupRequest } from './SignupRequest.js'
-import { Refusal } from './Refusal.js'
 import { Activity } from './Activity.js'
 import { SignupRequestDocument } from './SignupRequestDocument.js'
 import { PlatformPaper } from './PlatformPaper.js'
@@ -72,7 +71,7 @@ export class SignupDocuments {
         await R.call($doc, 'update', [
           R.m(
             ['pdf_status', SignupDocuments.PDF_FAILED],
-            ['pdf_error', F.mb_substr(Refusal.message($e), 0, 255)]
+            ['pdf_error', F.mb_substr(R.call($e, 'getMessage', []), 0, 255)]
           ),
         ])
         await Activity.log(

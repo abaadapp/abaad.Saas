@@ -5,7 +5,9 @@
 import { existsSync } from 'node:fs'
 import { Cdp, EngineGone } from './cdp.js'
 import { LAYOUT } from './layout.js'
-import { prepare, PX } from './page.js'
+import { footerPages, prepare, PX } from './page.js'
+import { join, open, type Drawn } from './merge.js'
+import { next, part, plan, steps, TAIL, widest, type Plan } from './split.js'
 import type { Job } from './types.js'
 
 export type EngineOptions = {
@@ -25,6 +27,8 @@ export type EngineOptions = {
 }
 export class EngineBusy extends Error {}
 export class EngineTimeout extends Error {}
+/** ماتت عمليّةُ رسم الورقة: نفدت ذاكرةُ الخادم أو جاوزت الورقةُ كومتَها. الورقةُ وحدها تسقط، ولا تُعاد */
+export class EngineMemory extends Error {}
 
 /**
  * أثرُ كلّ وسيطٍ مقيسٌ في docs/PDF-CUTOVER.md §الذاكرة. ولا ‎--renderer-process-limit‎ عمدًا: به تتقاسم الأوراقُ عمليّةَ عرضٍ واحدةً
@@ -140,29 +144,70 @@ export class PdfEngine {
     }
   }
   private async once(job: Job): Promise<Buffer> {
+    const p = job.kind === 'sheet' ? plan(job.html) : null
+    const pdf = (p && (await this.parts(job as Sheet, p))) || (await this.page((c, s) => draw(c, s, job)))
+    this.drawn++
+    this.stats.drawn++
+    return pdf
+  }
+  /** دفعاتٌ: قياسُ الأعمدة على الصفوف كلِّها، ثمّ الرسم، ثمّ الضمُّ بترقيمٍ واحد. و‎null‎ إن لم يُضمن التساوي فتُرسم كاملةً */
+  private async parts(job: Sheet, p: Plan): Promise<Buffer | null> {
+    const G: Shared = { t: {}, from: 0, tail: 0, use: false, no: false, fit: false }, bare = { ...job.preset, footer: 0 }, out: Drawn[] = []
+    // لكلّ دفعةٍ مهلةُ الورقة، وللورقة كلِّها ثلاثُ مهل
+    const end = Date.now() + this.o.timeoutMs * 3, step = <A>(run: (c: Cdp, s: string) => Promise<A>) => this.page(run, end - Date.now())
+    for (const at of steps(p)) {
+      Object.assign(G, await step((c, s) => measure(c, s, { ...job, preset: bare, html: part(p, at) }, G)))
+      if (G.no) return null
+    }
+    // ما يوزّعه المتصفّحُ يُقاس مرّةً على أعرض صفوفه
+    if (Object.values(G.t).some((t) => t.top)) {
+      const few = widest(p, G.t)
+      Object.assign(G, await step((c, s) => measure(c, s, { ...job, preset: bare, html: part(few, { from: 0, to: few.rows }) }, { ...G, fit: true })), { fit: false })
+      if (Object.values(G.t).some((t) => t.top && !t.w)) return null
+    }
+    G.use = true
+    for (let from = 0; from < p.rows; ) {
+      const at = next(p, from), last = at.to === p.rows
+      const doc = await open(await step((c, s) => draw(c, s, { ...job, preset: bare, html: part(p, at) }, { ...G, from, tail: last ? 0 : TAIL })))
+      if (last) {
+        out.push({ doc, pages: doc.pages.length })
+        break
+      }
+      // الصفحةُ الأخيرة ناقصة: تُترك، وتبدأ التاليةُ بأوّل صفٍّ فيها. ويجب أن يكون الذي قبله في الصفحة التي قبلها
+      const n = doc.pages.length - 1, first = doc.pages[n]?.[0], before = doc.pages[n - 1]?.at(-1)
+      if (n < 1 || first === undefined || first !== before! + 1) return null
+      out.push({ doc, pages: n })
+      from = first
+    }
+    const total = out.reduce((n, d) => n + d.pages, 0)
+    return join(out, job.preset.footer > 0 ? await step((c, s) => draw(c, s, { ...job, html: footerPages(total) })) : null)
+  }
+  /** صفحةٌ في المتصفّح تُفتح لعملٍ واحد وتُغلق بعده فتعود ذاكرتُها. ولكلّ عملٍ مهلتُه */
+  private async page<A>(run: (c: Cdp, session: string) => Promise<A>, left = Infinity): Promise<A> {
     const c = await this.browser()
     let timer: NodeJS.Timeout | undefined
     let target = ''
+    let dead: (e: Error) => void
+    const crash = new Promise<never>((_, no) => (dead = no))
     const work = async () => {
       const t = await c.send('Target.createTarget', { url: 'about:blank', width: 1, height: 1 })
       target = t.targetId
       const { sessionId } = await c.send('Target.attachToTarget', { targetId: target, flatten: true })
+      void c.once(sessionId, 'Inspector.targetCrashed').then(() => dead(new EngineMemory('ماتت عمليّةُ رسم الورقة')))
       try {
-        return await draw(c, sessionId, job)
+        return await run(c, sessionId)
       } finally {
         c.forget(sessionId)
       }
     }
     try {
-      const pdf = await Promise.race([
+      return await Promise.race([
         work(),
+        crash,
         new Promise<never>((_, no) => {
-          timer = setTimeout(() => no(new EngineTimeout('تجاوز رسمُ الورقة مهلتَه')), this.o.timeoutMs)
+          timer = setTimeout(() => no(new EngineTimeout('تجاوز رسمُ الورقة مهلتَه')), Math.min(this.o.timeoutMs, left))
         }),
       ])
-      this.drawn++
-      this.stats.drawn++
-      return pdf
     } catch (e) {
       // ورقةٌ علقت: لا يُؤتمن المتصفّحُ بعدها
       if (e instanceof EngineTimeout) await c.kill()
@@ -181,7 +226,11 @@ export class PdfEngine {
 
 /** نصُّ الورقة المرئيّ — للاختبار وحده */
 export const probe: { text: ((t: string, job: Job) => void) | null; expr?: string; tagged?: boolean } = { text: null }
-async function draw(c: Cdp, s: string, job: Job): Promise<Buffer> {
+type Sheet = Extract<Job, { kind: 'sheet' }>
+/** ما يحمله حسابُ الأعمدة بين الدفعات (layout.ts §6) */
+type Shared = { t: Record<string, { max?: number[]; min?: number[]; sum?: number[]; top?: string[]; best?: [number, string][][]; w?: number[] }>; fit: boolean; wide?: number; from: number; tail: number; use: boolean; no: boolean }
+/** تُفتح الورقةُ وتُحسب أعمدتُها */
+async function lay(c: Cdp, s: string, job: Job, shared: Shared | null) {
   const p = prepare(job)
   const send = (m: string, a: object = {}) => c.send(m, a, s)
   const { frameTree } = await send('Page.getFrameTree')
@@ -199,7 +248,12 @@ async function draw(c: Cdp, s: string, job: Job): Promise<Buffer> {
   const js = async (expression: string) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value
   await set(p.html)
   await js('document.fonts.ready.then(()=>Promise.all([...document.images].map(i=>i.decode().catch(()=>0)))).then(()=>1)')
-  await js(LAYOUT)
+  const got = (await js(`${LAYOUT}(${JSON.stringify(shared)})`)) as Shared | null
+  return { p, send, js, got }
+}
+const measure = async (c: Cdp, s: string, job: Sheet, shared: Shared) => (await lay(c, s, job, shared)).got!
+async function draw(c: Cdp, s: string, job: Job, shared: Shared | null = null): Promise<Buffer> {
+  const { p, send, js } = await lay(c, s, job, shared)
   if (probe.text) probe.text(await js(probe.expr ?? `document.body.innerText+'\\u0001'+[...document.querySelectorAll('thead,tfoot')].map(x=>x.innerText).join(' ')`), job)
   // بلا وسومِ بنية: mPDF لا يكتبها، وهي أكثرُ من نصف حجم القوائم الطويلة
   const print = async (o: object) => Buffer.from((await send('Page.printToPDF', { generateTaggedPDF: probe.tagged ?? false, printBackground: true, preferCSSPageSize: true, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, ...o })).data, 'base64')

@@ -212,7 +212,7 @@
 | WhatsAppAutomation | 488 | 6 |
 | WhatsAppPhone | 62 | 6 |
 | AddonStock | 109 | 5 |
-| BoutiqueDues | 1222 | 5 |
+| BoutiqueDues | 1228 | 5 |
 | BoutiqueHolds | 647 | 5 |
 | BoutiqueSwitches | 54 | 5 |
 | CustomerFlags | 228 | 5 |

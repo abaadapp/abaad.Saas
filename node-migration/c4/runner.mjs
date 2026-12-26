@@ -23,11 +23,14 @@ const letters = () => (MAIL?.mails.splice(0) ?? []).map((m) => ({ ...m, html: m.
 const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
 const SECRET = { password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), nonce: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«nonce»' : v), token: (v) => (/^\w{48}$/.test(v) ? '«token»' : /^[0-9a-f]{64}$/.test(v) ? '«fingerprint»' : v), otp_hash: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v) }
 const STORED = /^(logos|covers|avatars)\/\w{40}\.(jpg|png|webp)$/ // اسمُ ملفٍّ مرفوع
+/** «الآن» ما كُتب منذ بدأ هذا الجانبُ من السيناريو، لا ما قرُب من الساعة: صفُّ البذرة أقدمُ منه دائمًا فيُقارَن حرفًا، ولا يعبر أحدُ الجانبين الدقيقةَ دون الآخر */
+let began = 0
+const fresh = (at, now) => at >= began - 1000 && at <= now + 1000
 /** لحظةُ تشغيل السياسة نصًّا في الصفّ والسجلّ */
-const moment = (v, now) => v.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00/g, (t) => (Math.abs(Date.parse(t) - now) < 60000 ? '«now»' : t))
+const moment = (v, now) => v.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00/g, (t) => (fresh(Date.parse(t), now) ? '«now»' : t))
 /** مهلةٌ تُحسب من لحظة الطلب: تُقارَن بمدّتها إلى أقرب نصف دقيقة */
 const due = (k, v, now) => { const left = (Date.parse(v + '+04:00') - now) / 30000; return k === 'expires_at' && left > 2 && left < 240 ? `«now+${Math.round(left) / 2}m»` : null }
-const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : due(k, v, now) ?? (STORED.test(v) ? v.replace(/\w{40}/, '«40»') : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : moment(v, now))]))
+const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : due(k, v, now) ?? (STORED.test(v) ? v.replace(/\w{40}/, '«40»') : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && fresh(Date.parse(v + '+04:00'), now) ? '«now»' : moment(v, now))]))
 /** ‎dumpState‎ بلا ORDER BY: موضعُ الصفّ المحدَّث على القرص يتبدّل من جانبٍ إلى آخر. يُرتَّب بمعرّفه، والمعرّفُ نفسُه يبقى مقارَنًا */
 const byId = (row) => (a, b) => (row(a).id - row(b).id) || JSON.stringify(a).localeCompare(JSON.stringify(b))
 async function delta() {
@@ -84,6 +87,7 @@ async function side(baseUrl, def) {
 }
 async function once(baseUrl, def) {
   await state.restoreBaseline()
+  began = Date.now()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
   base = await state.dumpState(NOISE)

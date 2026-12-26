@@ -28,6 +28,8 @@ split -n r/4 -d --additional-suffix=.jsonl $O/pdf/jobs.jsonl $O/pdf/part-
 for i in 00 01 02 03; do php c15/mpdf.php $O/pdf/part-$i.jsonl $O/pdf > $O/mpdf-$i.log 2>&1 & done; wait
 node --no-warnings c15/draw_pdf.mjs --text 1 || bad 'المحرّك'
 "$PY" c15/compare.py $O/pdf --visual --gate || bad 'المقارنة بـmPDF'
+# التقريرُ الطويلُ المرسومُ دفعاتٍ هو الكاملُ نفسُه: كلُّ قالبٍ بألف صفّ، ثمّ أشكالُ الجداول
+for a in '' --small; do node --no-warnings c15/split.mjs $a > $O/split.log 2>&1 || { grep '✗' $O/split.log | head; bad 'قسمةُ التقرير'; }; "$PY" c15/split.py $O/split || bad 'التقريرُ المقسوم يخالف الكامل'; done
 # قاعدةُ المالك في كسر الصفحات: الأوراقُ نفسُها بوسوم البنية، وضابطٌ أُذن فيه بقطع الصفوف
 node --no-warnings c15/draw_pdf.mjs --tagged 1 > /dev/null && node --no-warnings c15/draw_pdf.mjs --tagged 1 --cut 1 --only '^(ordersReport|salesReport|pdf-ReportDownload)-.*en-1' > /dev/null && "$PY" c15/rule.py $O/pdf || bad 'قاعدةُ كسر الصفحات'
 rm -rf $O/sweep; "$PY" c15/sweep.py make $O/pdf $O/sweep > /dev/null && node --no-warnings c15/draw_pdf.mjs --dir $O/sweep --text 1 > /dev/null && node --no-warnings c15/draw_pdf.mjs --dir $O/sweep --tagged 1 > /dev/null && "$PY" c15/sweep.py check $O/sweep || bad 'حافّةُ الصفحة'

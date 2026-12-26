@@ -58,6 +58,9 @@ function footer(job: Extract<Job, { kind: 'sheet' }>): string {
   return `@bottom-${start}{content:${cssText(name)};${base}${color}text-align:${start};direction:${rtl ? 'rtl' : 'ltr'}}@bottom-${end}{content:"Page " counter(page) " of " counter(pages)${number === '' ? '' : ' ' + cssText(' - ' + number)};${base}${color}text-align:${end}}`
 }
 
+/** صفحاتٌ فارغةٌ بتذييلها وحده: يوضع فوق ورقةٍ رُسمت دفعات، فيحمل ترقيمَها كلَّه. والرقمان المخفيّان يحمّلان الخطَّ قبل الطبع: لا نصَّ غيرَهما في المتن */
+export const footerPages = (n: number): string => '<b style="position:absolute;visibility:hidden">1</b><span style="position:absolute;visibility:hidden">1</span>' + '<div style="height:1px;break-after:page"></div>'.repeat(n - 1) + '<div style="height:1px"></div>'
+
 /**
  * الافتراضيُّ الذي يبدأ منه mPDF (Css/DefaultCss) بدل افتراضيّ المتصفّح — تسبق أنماطَ القالب فتغلبها أنماطُه.
  * وأهمُّه: خليّةُ الجدول سطرُها 1.2 لا ترث سطرَ المتن. والمستندُ بلا doctype عمدًا: في هذا الوضع لا يرفع السطرَ إلّا حرفٌ فيه

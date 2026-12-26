@@ -4,7 +4,7 @@
 import './ts.mjs'
 import { spawn } from 'node:child_process'
 import { createHash, createHmac } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { request } from 'node:http'
 import { resolve } from 'node:path'
@@ -41,6 +41,8 @@ if (!role) {
   add('رابطٌ قائم', 'admin_a', '/admin/' + E(`${C1}/pdf`), { twice: true }); add('إنجليزيّ', 'admin_a', '/admin/' + E(`${C1}/pdf`), { sql: ["update users set locale = 'en' where email = 'admin_a@poc.test'"] })
   add('رقمٌ فيه محرفُ تحكّم', 'admin_a', '/admin/' + E('orders/C15%01A/pdf'), { sql: [`update orders set number = 'C15' || chr(1) || 'A' where number = '${num}'`] }); add('رقمٌ عربيّ', 'admin_a', '/admin/' + E(`orders/${encodeURIComponent('طلب-١')}/pdf`), { sql: [`update orders set number = 'طلب-١' where number = '${num}'`] })
   add('طابورٌ ممتلئ', 'admin_a', '/admin/' + E('orders/export-pdf?range=all'), { burst: 4 }); add('طابورٌ ممتلئ json', 'admin_a', '/admin/' + E('orders/export-pdf?range=all'), { burst: 4, headers: J })
+  // نفدت الذاكرةُ أثناء الرسم: 503 بقولٍ واضح، بلغة القارئ وصيغته
+  for (const [n, x] of [['', {}], [' json', { headers: J }], [' إنجليزيّ', { headers: J, sql: ["update users set locale = 'en' where email = 'admin_a@poc.test'"] }]]) add('نفدت الذاكرة' + n, 'admin_a', '/admin/' + E('orders/export-pdf?range=all'), { ...x, oom: true })
   // العامّ برمز: معروفٌ ومجهول، زائرٌ وداخل، وكعكةُ النسخة الموقّعة، والعدّادُ عند كلّ حدّ
   const T48 = 'c5'.repeat(24), T32 = 'c5'.repeat(16), H = (t) => `encode(sha256('${t}'::bytea), 'hex')`
   const open = [`update invoices set share_token_hash = ${H(T48)}, share_token_enc = 'x', share_expires_at = now() + interval '9 days', share_revoked_at = null, status = 'مدفوعة' where id = (select max(id) from invoices)`, `update signup_request_documents set token_hash = ${H(T48)}, token_expires_at = now() + interval '9 days', token_revoked_at = null where id = ${doc.id}`, `update platform_documents set token = '${T32}', token_hash = ${H(T32)}, copy_key_hash = ${H('copy-key')} where id = (select max(id) from platform_documents)`]
@@ -102,13 +104,15 @@ async function reset() {
   for (const t of TABLES) for (const r of await q(`select id::text id, md5(x::text) h from ${t} x`)) { const k = keep[t].get(r.id); if (!k) await q(`delete from ${t} where id::text = $1`, [r.id]); else if (k.h !== r.h) { const c = Object.keys(k.j).filter((x) => x !== 'id').map((x) => `"${x}"`).join(); await q(`update ${t} t set (${c}) = (select ${c} from jsonb_populate_record(null::${t}, $1::jsonb)) where id::text = $2`, [JSON.stringify(k.j), r.id]) } }
 }
 const wrote = async () => JSON.stringify([await q('select key, case when key like \'%live-stamp%\' then \'ختم\' else value end v, expiration from cache order by key'), (await q('select to_jsonb(x) - \'id\' - \'created_at\' - \'updated_at\' j from activity_logs x where id > $1 order by id', [m0.a])), await q("select to_jsonb(x) - 'id' - 'created_at' - 'updated_at' j from document_links x order by linkable_type, linkable_id"), (await q("select to_jsonb(x) - 'path' - 'size' - 'sha256' j, id::text id from platform_attachments x order by id")).filter((r) => !keep.platform_attachments.get(r.id)).map(({ j: { id, ...j } }) => j), ...(await Promise.all(['sessions', 'customer_portal_links', 'customer_portal_sessions'].map(async (t) => (await q(`select to_jsonb(x) j, md5(x::text) h, id::text id from ${t} x order by id`)).filter((r) => keep[t].get(r.id)?.h !== r.h).map((r) => r.j)))) ])
+/** يقتل عمليّةَ رسمِ هذا الخادم حين تكبر، كما يفعل النظامُ إن نفدت ذاكرتُه */
+const reap = () => { const mine = (p) => { for (let i = 0; i < 6 && p > 1; i++) { if (p === child.pid) return true; try { p = Number(/^PPid:\s+(\d+)/m.exec(readFileSync(`/proc/${p}/status`, 'utf8'))[1]) } catch { return false } } return false }; return setInterval(() => { for (const p of readdirSync('/proc')) if (/^\d+$/.test(p)) try { if (readFileSync(`/proc/${p}/cmdline`, 'latin1').includes('--type=renderer') && Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${p}/status`, 'utf8'))[1]) > 170000 && mine(Number(p))) process.kill(Number(p), 'SIGKILL') } catch { /* انتهت */ } }, 15) }
 const body = (r) => (r.h?.['content-type']?.includes('pdf') ? r.b.toString('latin1').replace(/\/(CreationDate|ModDate) ?\(D:[^)]*\)/g, '').replace(/\/ID ?\[[^\]]*\]/g, '') : (r.b?.toString('utf8') ?? ''))
 async function probe(i, mut) {
   const c = R[i]; await reset(); for (const s of c.sql ?? []) await q(s)
   const cookie = [c.who && jar[c.who], c.cookie].filter(Boolean).join('; '), h = { Host: '127.0.0.1:3333', Accept: 'text/html', ...(cookie ? { Cookie: cookie } : {}), ...c.headers }; for (const k of Object.keys(h)) if (h[k] === null) delete h[k]
   await ctl(`/on?i=${mut}`)
   if (c.burst) { const r = await Promise.all(Array.from({ length: c.burst }, () => get(c.path, h))), by = {}; for (const x of r) (by[x.status] ??= []).push(x); const n = c.path.includes('export') ? Object.keys(by).sort() : Object.entries(by).map(([k, v]) => k + '×' + v.length).sort(); const hits = await ctl('/on?i=0'); return { sig: JSON.stringify([n, ...Object.values(by).map((v) => (v[0].status === 200 ? '' : [...new Set(v.map((x) => JSON.stringify([x.h?.['content-type'], x.status === 429 ? x.h?.['x-ratelimit-reset'] : '', x.h?.['retry-after'], x.b?.toString()])))].sort()))]), hits, text: JSON.stringify(n) } }
-  const r = await get(c.path, h); let r2 = null; if (c.twice) r2 = await get(c.path, h)
+  const axe = c.oom && reap(), r = await get(c.path, h); clearInterval(axe); let r2 = null; if (c.twice) r2 = await get(c.path, h)
   const hits = await ctl('/on?i=0').catch(() => []), head = r.h && Object.fromEntries(Object.entries(r.h).filter(([k]) => !['date', 'connection', 'keep-alive', 'content-length', 'transfer-encoding', 'x-request-id'].includes(k)))
   const parts = [r.status, head, sha(body(r)), r2 && [r2.status, sha(body(r2))], await wrote()]; return { sig: JSON.stringify(parts), hits, text: `${r.status} ${r.h?.['content-type']}`, parts }
 }

@@ -15,7 +15,8 @@ import './generated/models.js'
 import { CheckPlanFeature } from './generated/classes/CheckPlanFeature.js'
 import { TenantExportGuard } from './generated/classes/TenantExportGuard.js'
 import { User } from './generated/classes/User.js'
-import { EngineBusy } from './engine/engine.js'
+import { EngineGone } from './engine/cdp.js'
+import { EngineBusy, EngineMemory } from './engine/engine.js'
 import './draw.js'
 import { LiveStamp } from './generated/classes/LiveStamp.js'
 import { exceeded } from './throttle.js'
@@ -26,10 +27,13 @@ import { Req } from './runtime/request.js'
 
 export const wantsJson = (http: HttpContext) => /\/(?:[^,;]*\+)?json/i.test((http.request.header('accept') ?? '').split(',')[0])
 /** أخطاءُ PHP ← رموزُ HTTP كما في معالج استثناءات Laravel */
-function asAbort(http: HttpContext, e: unknown): unknown {
+function asAbort(http: HttpContext, e: unknown, locale: string): unknown {
   if (e instanceof HttpException) return new Abort(e.status, e.message)
   if (e instanceof PhpError && e.kind.endsWith('ModelNotFoundException')) return new Abort(404, wantsJson(http) ? e.message : '')
   if (e instanceof EngineBusy) return new Abort(503, 'الطباعة مزدحمة الآن، أعد المحاولة بعد لحظات.')
+  // نفدت الذاكرةُ (أو سقط المتصفّحُ مرّتين): الورقةُ وحدها تفشل، وبقولٍ يدلّ على ما يُفعل
+  if (e instanceof EngineMemory || e instanceof EngineGone)
+    return new Abort(503, locale === 'en' ? 'This document needs more memory than the server has right now. Choose a shorter period or narrower filters, or export to Excel, then try again.' : 'تحتاج هذه الورقة ذاكرةً أكبر من المتاح على الخادم الآن. اختر فترةً أقصر أو مرشّحاتٍ أضيق، أو صدّر إلى Excel، ثم أعد المحاولة.')
   return e
 }
 export type Args = (ctx: HttpContext, req: Req) => any[]
@@ -66,7 +70,7 @@ export async function perform(http: HttpContext, e: Reader, controller: () => Pr
     if (body instanceof View) body = await withCtx(c, () => body.render())
     return out.send(Buffer.isBuffer(body) ? body : Buffer.from(s(body)))
   } catch (err) {
-    throw asAbort(http, err)
+    throw asAbort(http, err, e.c.locale)
   } finally {
     if (wrote) await stampLive(db, e.c.bid)
   }

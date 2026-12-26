@@ -68,6 +68,7 @@ export class PdfEngine {
   private running = 0
   private line: (() => void)[] = []
   private drawn = 0
+  private spent = false
   private idle: NodeJS.Timeout | null = null
   private o: Required<EngineOptions>
   stats = { drawn: 0, failed: 0, restarts: 0, launches: 0 }
@@ -101,6 +102,7 @@ export class PdfEngine {
         this.stats.launches++
         this.cdp = c
         this.drawn = 0
+        this.spent = false
         return c
       } finally {
         this.starting = null
@@ -134,11 +136,13 @@ export class PdfEngine {
       }
     } catch (e) {
       this.stats.failed++
+      // ضاقت الذاكرة: يُبدَّل المتصفّحُ حين يفرغ فيعود ما يمسكه، ولا تُقطع ورقةٌ معه
+      if (e instanceof EngineMemory) this.spent = true
       throw e
     } finally {
       this.free()
       if (this.running === 0) {
-        if (this.o.recycle && this.drawn >= this.o.recycle) void this.stop()
+        if (this.spent || (this.o.recycle && this.drawn >= this.o.recycle)) void this.stop()
         else if (this.o.idleMs) this.idle = setTimeout(() => void this.stop(), this.o.idleMs).unref()
       }
     }
@@ -256,7 +260,11 @@ async function draw(c: Cdp, s: string, job: Job, shared: Shared | null = null): 
   const { p, send, js } = await lay(c, s, job, shared)
   if (probe.text) probe.text(await js(probe.expr ?? `document.body.innerText+'\\u0001'+[...document.querySelectorAll('thead,tfoot')].map(x=>x.innerText).join(' ')`), job)
   // بلا وسومِ بنية: mPDF لا يكتبها، وهي أكثرُ من نصف حجم القوائم الطويلة
-  const print = async (o: object) => Buffer.from((await send('Page.printToPDF', { generateTaggedPDF: probe.tagged ?? false, printBackground: true, preferCSSPageSize: true, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, ...o })).data, 'base64')
+  // عمليّةٌ ماتت أثناء الطبع: ردُّه «Printing failed» يسبق إشعارَ موتها. وخطأُ المعاملات نصُّه غيرُه، فيبقى خطأً
+  const failed = (e: Error) => {
+    throw e.message.trim() === 'Printing failed' ? new EngineMemory('ماتت عمليّةُ الطبع', { cause: e }) : e
+  }
+  const print = async (o: object) => Buffer.from((await send('Page.printToPDF', { generateTaggedPDF: probe.tagged ?? false, printBackground: true, preferCSSPageSize: true, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, ...o }).catch(failed)).data, 'base64')
   if (job.kind === 'strip') {
     const px = await js('document.getElementById("abaad-strip").getBoundingClientRect().height')
     // ‎max(60, round(المحتوى + 4, 1))‎ كما في MpdfDriver::stripHeight

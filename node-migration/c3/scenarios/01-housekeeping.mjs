@@ -7,7 +7,7 @@ const failed = (h, uuid, at) => h.ins('failed_jobs', { uuid, connection: 'databa
 const SUBS = 'subscriptions:expire'
 export default [
   { name: SUBS + '/nothing', now: '2026-01-15 00:10:00', writes: false, setup: (h) => h.q(`update businesses set ends_at='2027-01-01'`), run: [[SUBS]] },
-  { name: SUBS + '/typical-rerun', now: '2026-12-23 00:10:00', run: [[SUBS], [SUBS]], expect: (d) => (d.activity_logs?.inserted.length === 2 ? null : 'expected two flips') },
+  { name: SUBS + '/typical-rerun', now: '2026-12-23 00:10:00', setup: async (h) => { await h.q(`update businesses set ends_at='2027-01-01'`); await biz(h, 1, '2026-12-20'); await biz(h, 2, '2026-12-22') }, run: [[SUBS], [SUBS]], expect: (d) => (d.activity_logs?.inserted.length === 2 ? null : 'expected two flips') },
   { name: SUBS + '/dry', now: '2026-12-23 00:10:00', writes: false, run: [[SUBS, '--dry']] },
   { name: SUBS + '/last-day-is-inside', now: '2026-01-31 23:59:59', writes: false, setup: async (h) => { await h.q(`update businesses set ends_at='2027-01-01'`); await biz(h, 1, '2026-01-31') }, run: [[SUBS]] },
   { name: SUBS + '/first-second-after', now: '2026-02-01 00:00:00', setup: async (h) => { await h.q(`update businesses set ends_at='2027-01-01'`); await biz(h, 1, '2026-01-31'); await biz(h, 2, '2026-02-01') }, run: [[SUBS]], expect: (d) => (d.businesses.updated.length === 1 ? null : 'one flip') },

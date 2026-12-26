@@ -11,7 +11,7 @@ import { whoAsked } from '../t4/session.js'
  */
 export default class GuestMiddleware {
   async handle(ctx: HttpContext, next: NextFn) {
-    if (!needsLogin(ctx.request.method(), ctx.route?.name)) return next()
+    if (!needsLogin(ctx.request.method(), ctx.route?.pattern)) return next()
     const asked: { user?: boolean } = {}
     const out = await whoAsked.run(asked, () => next())
     if (asked.user !== false) return out

@@ -41,11 +41,12 @@ function manifest(): ManifestRoute[] {
   return cache
 }
 
+const trimmed = (uri: string) => uri.replace(/^\/+/, '')
 let behindLogin: Set<string> | null = null
-/** أوراءَ `auth` هذا المسار؟ (باسمه وطريقته، كما في جدول Laravel) */
-export function needsLogin(method: string, name: string | undefined): boolean {
-  behindLogin ??= new Set(manifest().filter((r) => !r.domain && r.name && r.middleware.some((m) => base(m) === 'auth')).map((r) => `${r.method} ${r.name}`))
-  return behindLogin.has(`${method === 'HEAD' ? 'GET' : method} ${name}`)
+/** أوراءَ `auth` هذا المسار؟ (بطريقته ونمطه كما في جدول Laravel: الاسمُ يختلف في ما سُجّل يدويًّا) */
+export function needsLogin(method: string, pattern: string | undefined): boolean {
+  behindLogin ??= new Set(manifest().filter((r) => !r.domain && r.middleware.some((m) => base(m) === 'auth')).map((r) => `${r.method} ${trimmed(toAdonis(r.uri))}`))
+  return behindLogin.has(`${method === 'HEAD' ? 'GET' : method} ${trimmed(pattern ?? '')}`)
 }
 
 const toAdonis = (uri: string) => uri.replace(/\{([^}?]+)\?\}/g, ':$1?').replace(/\{([^}]+)\}/g, ':$1')

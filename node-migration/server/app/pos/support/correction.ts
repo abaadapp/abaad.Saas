@@ -410,6 +410,14 @@ async function follow(f: Fix, o: Row, before: number, settles: boolean, method: 
   await syncLoyalty(f, o)
   return s
 }
+/**
+ * إضافاتٌ يشير إليها مستحقُّ بوتيك تُحذف قبل بندها بأمرٍ صريح لا بالتتابع: صفُّه يشير إليهما معًا، وترتيبُ التفريغين في أمرٍ واحد
+ * بأسماء المشغّلات، وينقلب في قاعدةٍ استُعيدت من ‎pg_dump‎ فيفشل الحذف 23503 (C5-6؛ ‎OrderCorrection::removeLine‎ في #501).
+ */
+async function removeLine(x: Work, id: number): Promise<void> {
+  await x.q('delete from order_item_addons where order_item_id = $1 and exists (select 1 from boutique_component_dues d join order_item_addons a on a.id = d.order_item_addon_id where a.order_item_id = $1)', [id])
+  await x.q('delete from order_items where id = $1', [id])
+}
 export async function setQuantity(f: Fix, item: Row, next: number): Promise<void> {
   const { x, c, order, reason } = f
   assertSameDay(f)
@@ -439,7 +447,7 @@ export async function setQuantity(f: Fix, item: Row, next: number): Promise<void
     if (next === 0) {
       await releaseAddons(f, o, item)
       removed = await capture(x, 'order_items', item.id)
-      await x.q('delete from order_items where id = $1', [item.id])
+      await removeLine(x, item.id)
     } else await x.update('order_items', item, { quantity: next, total: r3(fl(item.price) * next) }, { total: 'dec3' })
     const settlement = await follow(f, o, before, settles, method)
     const edit = await edited(f, o, before, { order_item_id: next === 0 ? null : item.id, kind: EDIT.LINE, subject: item.name, qty_before: was, qty_after: next })
@@ -561,7 +569,7 @@ export async function replaceLine(f: Fix, old: Row, wanted: Wanted): Promise<voi
     await Dues.resizeItem(x, c, o, locked.id, 0, reason)
     await releaseAddons(f, o, locked)
     const removed = await capture(x, 'order_items', locked.id)
-    await x.q('delete from order_items where id = $1', [locked.id])
+    await removeLine(x, locked.id)
     const item = await writeLine(f, o, await priceOne(f, o, wanted))
     await takeStock(f, o, item)
     await recordSettlement(f, o, await follow(f, o, before, true, method))

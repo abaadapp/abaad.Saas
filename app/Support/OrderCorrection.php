@@ -758,10 +758,8 @@ class OrderCorrection
      */
     private static function removeLine(OrderItem $item): void
     {
-        $addons = DB::table('order_item_addons')->where('order_item_id', $item->id);
-
-        if (DB::table('boutique_component_dues')->whereIn('order_item_addon_id', (clone $addons)->select('id'))->exists()) {
-            $addons->delete();
+        if (BoutiqueDues::pointsAtAddonsOf($item)) {
+            DB::table('order_item_addons')->where('order_item_id', $item->id)->delete();
         }
 
         $item->delete();

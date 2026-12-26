@@ -551,6 +551,12 @@ class BoutiqueDues
         self::rewrite(self::live()->where('order_item_id', $item->id)->whereNull('order_item_addon_id'), $quantity, $reason);
     }
 
+    /** أيشير مستحقٌّ أو عكسُه إلى إضافةٍ من إضافات هذا البند؟ — يُسأل قبل حذف البند (`OrderCorrection::removeLine`) */
+    public static function pointsAtAddonsOf(OrderItem $item): bool
+    {
+        return BoutiqueComponentDue::whereIn('order_item_addon_id', OrderItemAddon::where('order_item_id', $item->id)->select('id'))->exists();
+    }
+
     public static function resizeAddon(OrderItemAddon $row, int $quantity, ?string $reason = null): void
     {
         $rows = self::live()->where('order_item_addon_id', $row->id);

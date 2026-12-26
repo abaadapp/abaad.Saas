@@ -50,6 +50,9 @@ case "$ID" in
   c11) F=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1; [ -f $F ] && export C11_FAKETIME="${C11_FAKETIME:-$F}"   # the system's own: the harness copy is built for another C library and `node` refuses it
     [ -f /opt/abaad-harness/faketime/lib/libfaketime.so.1 ] && export C11_FAKETIME="${C11_FAKETIME:-/opt/abaad-harness/faketime/lib/libfaketime.so.1}"; own ;;
   c13limits) hook_c9; ready; run login node c13/login_burst.mjs; run audit node c12/throttle_audit.mjs; run burst node c12/throttle_audit.mjs --burst; curl -s -m 2 -o /dev/null http://127.0.0.1:$C9_STUB_PORT/__calls || { nohup node c9/stub.mjs > /dev/null 2>&1 & sleep 1; }; run flood node c9/flood.mjs ;;   # request limits on the whole system, one by one and all at once
+  # what is bound to a host name: the customer portal of RIBBON, and a shop's own domain with its switch on
+  c13domains) hook_c9; ready; curl -s -m 2 -o /dev/null http://127.0.0.1:${C9_STUB_PORT:-8980}/__calls || { nohup node c9/stub.mjs > /dev/null 2>&1 & sleep 1; }
+    run portal node c9/portal.mjs; run own-domain bash c9/custom_domains.sh; python3 c8/hooks.py > /dev/null; bash c8/db.sh seed > "$OUT/c8seed.log" 2>&1; run my node c8/writes.mjs my/; run papers node c15/portal.mjs; bash c8/db.sh restore > /dev/null 2>&1 ;;
   *) [ -f "$ID/run.sh" ] || { echo "unknown suite $ID"; exit 2; }; own ;;
 esac
 exit $fail

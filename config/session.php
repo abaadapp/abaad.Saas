@@ -230,4 +230,10 @@ return [
 
     'serialization' => 'json',
 
+    /*
+     * حفظُ الجلسة بالدمج: طلبان معًا على جلسةٍ واحدة لا يمحو أحدُهما ما كتبه الآخر، ومعرّفٌ لا صفَّ له لا يُعتمد.
+     * لمشغّل `database` وحدَه. مطفأ: يعمل كلُّ شيءٍ كما كان. انظر `MergingDatabaseSessionHandler`.
+     */
+    'merge' => (bool) env('SESSION_MERGE', false),
+
 ];

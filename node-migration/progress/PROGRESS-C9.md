@@ -41,6 +41,7 @@
 
 ### طلبٌ إلى C13
 
+- **المُسلَّم للدمج:** `3069d8dc1` على `migration/c9-website` (مدموجٌ مع `migration/integration` حتّى `e521ae128`). بعد الدمج: `tsc` نظيف، والمولَّدُ يطابق مصدرَه، و`reasons.mjs` ‏PASS.
 - في `c13/mutated.json`: أضف `"routes_c9.ts"` إلى `files`، واحذف `not_counted.C9`، وانقل المصدر من هذا القسم. الصفوفُ الـ105 في `progress/mutation/WAITING.md` كلُّها في `routes_c9.ts`.
 - **لا أطلب احتسابَ ما يسقط لسببٍ آخر** (501 مسمّاة، أو خطوةٌ حمراء، أو خصائصُ مشتركة): قاعدتُك في `counts.mjs` تحكم فيها.
 - التحقّق: `node c9/reasons.mjs` على نتائج `bash c9/run.sh --mutants` (نحو ساعة). ويلزم `receipts` ‏python فيه pymupdf وfonttools (`C16_PYTHON` أو `~/venv`)، وبديلُ الخدمات على `$C9_STUB_PORT`.

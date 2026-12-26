@@ -20,7 +20,7 @@ const codeIn = (m) => /letter-spacing[^>]*>(\d{6})</.exec(m?.html ?? '')?.[1]
 let lastCode = null
 const letters = () => (MAIL?.mails.splice(0) ?? []).map((m) => ({ ...m, html: m.html.replace(codeIn(m) ?? '«»', '«code»') }))
 const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
-const SECRET = { password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), nonce: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«nonce»' : v), token: (v) => (/^\w{48}$/.test(v) ? '«token»' : v), otp_hash: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v) }
+const SECRET = { password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), nonce: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«nonce»' : v), token: (v) => (/^\w{48}$/.test(v) ? '«token»' : /^[0-9a-f]{64}$/.test(v) ? '«fingerprint»' : v), otp_hash: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v) }
 const STORED = /^(logos|covers|avatars)\/\w{40}\.(jpg|png|webp)$/ // اسمُ ملفٍّ مرفوع
 /** لحظةُ تشغيل السياسة نصًّا في الصفّ والسجلّ */
 const moment = (v, now) => v.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00/g, (t) => (Math.abs(Date.parse(t) - now) < 60000 ? '«now»' : t))
@@ -39,7 +39,6 @@ const kept = async (jar) => {
   const p = jar?.sid ? await payload(jar.sid) : null
   if (!p) return p
   const { _previous, _token, ...rest } = p
-  if (rest.recovery_challenge) rest.recovery_challenge = /^\w{48}$/.test(rest.recovery_challenge) ? '«token»' : rest.recovery_challenge
   if (rest.issued_password) rest.issued_password = /^[a-zA-Z2-9]{10}$/.test(rest.issued_password) ? '«password»' : rest.issued_password
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
   // رمزُ البريد عشوائيّ، ومهلةُ العدّاد تنقص بالثواني

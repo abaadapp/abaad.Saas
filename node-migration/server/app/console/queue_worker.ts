@@ -3,7 +3,7 @@
  * معرَّفةٌ ومبرهنةٌ لا أكثر: لا شيء يناديها في التشغيل، وعاملُ Laravel هو المالك (قرار المالك 2026-12-22).
  * ولا تأخذ إلّا صفًّا لمهمّةٍ لها معالجٌ هنا (`handlers`) — فلا تخطف من Laravel ما لا تعرفه.
  */
-import { type Ctx, env, withCtx } from './ctx.js'
+import { type Ctx, cachePrefix, env, withCtx } from './ctx.js'
 import { now, unix } from './clock.js'
 import { type Parsed, parsePayload, releaseLock } from './laravel_queue.js'
 
@@ -28,10 +28,19 @@ export class ModelNotFound extends Error { phpClass = 'Illuminate\\Database\\Elo
 /** Worker::calculateBackoff — ما للمحاولة هذه، وآخرُ القائمة لما بعدها */
 export const backoffFor = (list: number[] | null, attempts: number, fallback = 0): number => { const l = list ?? [fallback]; return Math.trunc(l[attempts - 1] ?? l[l.length - 1]) }
 
+/** Queue::getPausedQueues — `queue:pause` (وهو ما يوقف به النشرُ الطابورَ) صفٌّ في الكاش؛ ولا يقطع مهمّةً جارية */
+async function pausedQueues(x: Ctx, o: Options, at: number): Promise<Set<string>> {
+  const key = (queue: string) => `${cachePrefix()}illuminate:queue:paused:${o.connection ?? env('QUEUE_CONNECTION', 'database')}:${queue}`, queues = o.queues ?? ['default']
+  const rows = await x.q('select key, value, expiration from cache where key = any($1)', [queues.map(key)]), over = rows.filter((r) => Number(r.expiration) <= at).map((r) => r.key)
+  if (over.length) await x.q('delete from cache where key = any($1) and expiration <= $2', [over, at]) // DatabaseStore::many يمحو ما انقضى حين يقرؤه
+  const on = new Set(rows.filter((r) => !over.includes(r.key) && r.value !== 'b:0;').map((r) => r.key))
+  return new Set(queues.filter((queue) => on.has(key(queue))))
+}
 /** DatabaseQueue::pop لكلّ طابورٍ بترتيبه: المتاحُ، أو المأخوذُ الذي انقضت مهلتُه، تحت FOR UPDATE SKIP LOCKED */
 async function reserve(x: Ctx, names: string[], o: Options) {
-  const at = unix(now())
+  const at = unix(now()), paused = await pausedQueues(x, o, at)
   for (const queue of o.queues ?? ['default']) {
+    if (paused.has(queue)) continue
     const row = await x.tx(async () => {
       const r = await x.one(`select * from jobs where queue = $1 and ((reserved_at is null and available_at <= $2) or reserved_at <= $3) and payload::json->>'displayName' = any($4)${o.beside ? ` and coalesce(nullif(payload::json->>'timeout', '')::int, $5) between 1 and $6` : ''} order by id asc limit 1 for update skip locked`,
         [queue, at, at - retryAfter(o), names, ...(o.beside ? [o.timeout ?? DEFAULT_TIMEOUT, retryAfter(o) - 1] : [])])

@@ -80,7 +80,7 @@ async function runSide(side, def) {
     else if (step.day) outs.push(await day(step))
     else if (step.held) outs.push(await held(hand(), step, def))
     else if (typeof step === 'function') await step(helpers)
-    else outs.push(await exec(!Array.isArray(step) && (step.push || step.artisan) ? side : hand(), step, def))
+    else outs.push(await exec(!Array.isArray(step) && (step.push || step.artisan) ? step.by ?? side : hand(), step, def))
   }
   outs.mail = existsSync(box) ? readFileSync(box, 'utf8').trim().split('\n').map((l) => { const m = JSON.parse(l); return { ...m, html: tidy(m.html) } }) : []; rmSync(box, { force: true })
   outs.http = existsSync(box + '.http') ? readFileSync(box + '.http', 'utf8').trim().split('\n') : []; rmSync(box + '.http', { force: true })

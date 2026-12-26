@@ -29,6 +29,8 @@ const M = [
   ['four connections for everything', S, 'room(AT_ONCE * 4 + 4)', ''],
   ['no limit on what runs at once', 'room.ts', 'if (free > 0) free--; else', 'if (true) free--; else'],
   ['a failure keeps its place', 'room.ts', 'try { return await work() } finally { const next = queue.shift(); if (next) next(); else free++ }', 'const v = await work(); const next = queue.shift(); if (next) next(); else free++; return v'],
+  ['conditions and commands during a deploy', S, 'if (deployHolds()) { const missed', 'if (false) { const missed'],
+  ['the worker works during a deploy', W, 'if (held) {', 'if (false) {'],
   ['a second Node worker', W, '.rows[0].got) throw', '.rows[0].got && false) throw'],
   ['never says what it leaves', W, '!mine[name] && !told.has(name)', 'false'],
   ['says it at every look', W, ' && !told.has(name)', ''],

@@ -349,10 +349,11 @@ final class BusinessPurge
              *
              * يُكتب ليقرأه من ينظر في الشاشة، ويُرفع ليراه الطابورُ فيضع
              * المهمّةَ في الفاشلات — فلا تُقرأ «فشلت» في مكانٍ و«نجحت» في آخر.
+             * وعطبُ القاعدة يُكتب «أعد المحاولة»، ونصُّه في السجلّ وحدَه (`Refusal`).
              */
             $run->update([
                 'status' => PurgeRun::FAILED,
-                'error' => mb_substr($e->getMessage(), 0, 480),
+                'error' => mb_substr(Refusal::message($e), 0, 480),
                 'finished_at' => now(),
             ]);
 

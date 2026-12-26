@@ -1,6 +1,6 @@
 # C13: state of the final round, so that any session can continue it
 
-**2026-12-26, 20:50 UTC.** Branch `migration/integration` only. Nothing goes to `main` or to production without the owner's typed word.
+**2026-12-26, 21:00 UTC.** Branch `migration/integration` only. Nothing goes to `main` or to production without the owner's typed word.
 
 ## Done
 

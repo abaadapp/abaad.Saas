@@ -29,6 +29,8 @@ const setup = [
   `insert into branch_supply_requests (id, business_id, number, branch_id, branch_name, status, requested_by, requested_by_name, created_at, updated_at)
      values (9110, 2, 'SUP-009110', 3, 'ف٣', 'pending', 3, 'x', ${TS}, ${TS})`,
   `insert into branches (id, business_id, name, created_at, updated_at) values (9201, 1, 'فرع ثالث', ${TS}, ${TS})`,
+  // معرّفُ السند المزروع فوق التسلسل، والرقمُ التالي يُؤخذ من أعلى معرّف: بلا هذا السطر يصطدم السندُ الثاني برقم الأوّل فيردّ النظامان ٥٠٠ ولا يُختبَر الاعتمادُ من فرعين
+  `select setval('branch_transfers_id_seq', 9181, true)`,
 ]
 const perms = (list, branch) => [...setup, `update users set permissions = '${JSON.stringify(list)}'::jsonb where id = 4`, ...(branch ? [`insert into branch_user (user_id, branch_id, created_at, updated_at) values (4, ${branch}, ${TS}, ${TS})`] : [])]
 const K = JSON.parse(readFileSync(new URL('../../t4/data/constants.json', import.meta.url), 'utf8'))

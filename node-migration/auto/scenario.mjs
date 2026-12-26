@@ -116,7 +116,7 @@ const relink = (x, tokens) => { if (!tokens.length) return x; const f = (v) => {
 const ro = (x) => ({ held: x.held, sheet: x.sheet, status: x.status, location: x.location, ctype: x.ctype, headers: x.headers, page: x.page, json: x.json, text: x.text, bytes: x.bytes })
 
 /** يشغّل سيناريوًا واحدًا. mutate: { laravel?:fn, node?:fn } لتعديل خطوةٍ على جانبٍ واحد؛ afterNode: SQL يُحقن بعد Node (طفرة فرق) */
-export async function runScenario(def, { mutate, afterNode, baseDump, kept } = {}) {
+export async function runScenario(def, { mutate, afterNode, baseDump, kept, held } = {}) {
   const t0 = performance.now(); const gp = gaps(); const exclude = gp.db_noise.map((x) => x.table)
   const jar = await jarOf(def.actor)
   const vars = {}; await restoreBaseline()
@@ -128,6 +128,8 @@ export async function runScenario(def, { mutate, afterNode, baseDump, kept } = {
   for (const side of ['laravel', 'node']) {
     // جوابُ Laravel لا يتبدّل بين طفرات Node: يُحفظ من المرّة الأولى (`kept`، c13/flip.mjs)
     if (side === 'laravel' && kept?.res) { [res[side], states[side], live[side], clock[side], timing.restore_laravel] = [kept.res, kept.state, kept.live, kept.clock, 0]; continue }
+    // وجوابُ Node يُحفظ كذلك (`held`) حين يُعاد جانبُ Laravel وحده لسباقٍ له أكثرُ من مآل
+    if (side === 'node' && held?.res) { [res[side], states[side], live[side], clock[side], timing.restore_node] = [held.res, held.state, held.live, held.clock, 0]; continue }
     const t1 = performance.now(); const rr = await restoreBaseline(); timing[`restore_${side}`] = rr.ms
     clock[side] = [Date.now()]
     for (const sql of def.setup ?? []) await q(sql) // تهيئة حالةٍ لا تُنتجها البذرة (تُنفَّذ على الجانبين بعد استعادة الأساس)
@@ -137,7 +139,8 @@ export async function runScenario(def, { mutate, afterNode, baseDump, kept } = {
     clock[side].push(Date.now())
     if (side === 'node' && afterNode) await q(afterNode)
     states[side] = await dumpState(exclude); timing[`run_${side}`] = Math.round(performance.now() - t1) - rr.ms
-    if (side === 'laravel' && kept) Object.assign(kept, { res: res[side], state: states[side], live: live[side], clock: clock[side] })
+    const keep = side === 'laravel' ? kept : held
+    if (keep) Object.assign(keep, { res: res[side], state: states[side], live: live[side], clock: clock[side] })
   }
   await restoreBaseline()
   const dL = await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise), dN = await normaliseDelta(await deltaOf(baseDump, states.node), def.normalise)
@@ -181,7 +184,11 @@ if (process.argv[1] === import.meta.filename) {
   const all = []; let bad = 0
   for (const d of sel) {
     const m = mutant ? (await import(resolve(dir, '_mutants.mjs'))).default[mutant] : null
-    const r = await runScenario(d, { baseDump, mutate: m?.mutate, afterNode: m?.afterNode })
+    // خطوةٌ متزامنة: قد يكون لها في Laravel نفسه أكثرُ من مآل (من سبق). يُحفظ جوابُ Node الأوّل كما هو ويُعاد جانبُ Laravel حتّى ستّ مرّات، ويجب أن يساويه مآلٌ
+    // وصل إليه Laravel فعلًا، بصفوفه ووميضه وحالاته كاملةً (كما في gate.mjs/gateRace). لا يُستثنى شيء، وإن لم يصل بقيت فروقُ المرّة الأولى.
+    const held = d.steps.some((x) => x.parallel) ? {} : undefined, o = { baseDump, mutate: m?.mutate, afterNode: m?.afterNode, held }
+    let r = await runScenario(d, o)
+    for (let i = 0; held && !r.ok && i < 6; i++) { const x = await runScenario(d, o); if (x.ok) { console.log(`# ${d.name}: مآلُ Node يساوي مآلَ Laravel في إعادته ${i + 1}`); r = x } }
     all.push(r); if (!r.ok) bad++
     const mark = mutant ? (r.ok ? 'MISSED' : 'CAUGHT') : r.ok ? 'PASS' : 'FAIL'
     console.log(`${mark}  [scenario] ${r.name} — statuses L=${JSON.stringify(r.statuses)} N=${JSON.stringify(r.nodeStatuses)} rows=${r.rows} tables=${r.writtenTables.join(',')} | ${r.timing.total} ms (restore ${r.timing.restore_laravel}+${r.timing.restore_node}, L ${r.timing.run_laravel}, N ${r.timing.run_node})`)

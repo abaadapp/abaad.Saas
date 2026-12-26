@@ -26,7 +26,7 @@ class PasswordRecoveryChallenge extends Model
         'expires_at' => 'datetime',
     ];
 
-    /** الرمز لا يخرج في `toArray` — والباب هو ما تُعيده المتحكّمات صراحةً */
+    /** `token` بصمةُ الرمز لا هو (`RecoveryOtp::fingerprint`) — ولا تخرج في `toArray` */
     protected $hidden = ['token'];
 
     public const OTP_SENT = 'otp_sent';

@@ -50,7 +50,7 @@ export const LAYOUT = `((G) => {
       const set = new Set(full), odd = rows.filter((r) => r.parentNode.nodeName === 'TBODY' && !set.has(r))
       if (odd.some((r) => ![...r.cells].some((c) => c.colSpan > 1))) { G.no = true; return }
       const top = [...(G.t[big]?.top ?? [rows.find((r) => r.parentNode.nodeName === 'TBODY').outerHTML]), ...odd.map((r) => r.outerHTML)], best = G.t[big]?.best ?? []
-      t.style.width = 'max-content'; t.classList.add('abaad-max')
+      t.classList.add('abaad-max')
       const got = full.map((r) => [...r.cells].map((c) => { const g = document.createRange(); g.selectNodeContents(c); let m = 0; const it = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); for (let x; (x = it.nextNode()); ) { const p = getComputedStyle(x.parentNode); m = Math.max(m, long(p.fontWeight + ' ' + p.fontSize + ' ' + p.fontFamily, x.data)) } return [c.firstChild ? g.getBoundingClientRect().width : 0, m] }))
       for (let j = 0; j < n; j++) for (const q of [0, 1]) {
         const k = 2 * j + q, all = [...(best[k] ?? []), ...full.map((r, i) => [got[i][j][q], r.parentNode.nodeName === 'TBODY' ? r.outerHTML : ''])]

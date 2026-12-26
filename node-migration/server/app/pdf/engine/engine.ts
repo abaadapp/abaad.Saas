@@ -224,10 +224,9 @@ export class PdfEngine {
     } finally {
       if (target && c.alive) {
         const was = left < Infinity ? await renderers(c) : null
-        const closed = c.send('Target.closeTarget', { targetId: target }).catch(() => {})
+        c.send('Target.closeTarget', { targetId: target }).catch(() => {})
         // دفعةٌ بعد دفعة: لا تُفتح التاليةُ وعمليّةُ السابقة ما زالت تمسك ذاكرتَها (تخرج بعد نحو 30ms من ردّ الإغلاق)
         for (let i = 0; was && i < 30 && was.length; i++) {
-          await closed
           const now = await renderers(c)
           if (was.some((id) => !now.includes(id))) break
           await new Promise((r) => setTimeout(r, 10))

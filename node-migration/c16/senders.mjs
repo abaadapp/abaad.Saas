@@ -23,7 +23,7 @@ await world(['super', 'psales'], async () => {
     if (def.drawn && k === want) for (let i = 0; i < k; i++) { drawn++; for (const [who, b] of [['laravel', papers[i]], ['node', papers[i + k]]]) writeFileSync(resolve(DIR, `${def.name.slice(5)} ${i + 1}.${who}.pdf`), b) }
     n++; if (!r.ok) failed++
     if (!r.ok || !quiet) print(r)
-    const lost = [...seeded].filter((f) => !tree().has(f)), left = [...tree()].filter((f) => !seeded.has(f))
+    const now = tree(), lost = [...seeded].filter((f) => !now.has(f)), left = [...now].filter((f) => !seeded.has(f))
     if (lost.length || left.length) { failed++; console.log(`FAIL  ${def.name}: ملفّاتٌ بقيت ${left.length} أو ضاعت ${lost.length} ${[...left, ...lost][0]}`); for (const f of left) unlinkSync(f) }
   }
 }).finally(() => { for (const f of tree()) if (!had.has(f)) unlinkSync(f) })

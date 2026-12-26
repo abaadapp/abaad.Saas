@@ -277,6 +277,8 @@ function sig(n: number, k: number): [string, number] {
   let head = all.slice(0, k)
   let at = Number(e) + 1
   const rest = all.slice(k)
+  // نصفٌ تامٌّ يُقرَّب إلى الزوجيّ: يُترك الرأسُ بأصفاره، كما في PHP (6.8353512808680E+14)
+  if (/^50*$/.test(rest) && Number(head[k - 1]) % 2 === 0) return [head, at]
   if (
     rest[0] > '5' ||
     (rest[0] === '5' && (/[1-9]/.test(rest.slice(1)) || Number(head[k - 1]) % 2 === 1))

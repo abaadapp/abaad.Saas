@@ -3,10 +3,18 @@
  * فبلغ تقريرُ 3000 صفٍّ 1.5 غيغابايت. هنا يُقطع جدولُه: كلُّ دفعةٍ صفحةٌ وحدها في المتصفّح تُغلق بعد رسمها، والتاليةُ تبدأ من أوّل صفٍّ
  * في آخر صفحةٍ من التي قبلها، فتقع الصفحاتُ حيث كانت تقع. ولا يُقسم إلّا ما يُضمن تساويه، وغيرُه يُرسم كاملًا كما كان.
  */
-const ROWS = { split: 700, batch: 500, tail: 100 }
+/**
+ * ‎batch‎ صفوفُ الدفعة، و‎split‎ ما يُقسم فوقه، و‎tail‎ ما يُوسم من آخرها فيُعرف أين انتهت الصفحة: يجب أن يفوق صفوفَ صفحةٍ واحدة (نحو 40).
+ * والدفعةُ الصغيرة لخادمٍ ضيّق الذاكرة (ABAAD_PDF_PART)
+ */
+export type Size = { split: number; batch: number; tail: number }
+export const sizeOf = (batch: number): Size => {
+  const b = Math.max(120, batch || 500), tail = b < 500 ? 60 : 100
+  return { split: b + tail * 2, batch: b, tail }
+}
 export type Table = { open: string; cols: string; head: string; rows: string[]; foot: string }
 /** ‎front‎: الأنماطُ وما قبل المتن، في كلّ دفعة. و‎flow‎: نصٌّ أو جدولٌ طويل، بترتيب الورقة */
-export type Plan = { front: string; flow: (string | Table)[]; rows: number }
+export type Plan = { front: string; flow: (string | Table)[]; rows: number; size: Size }
 export type Slice = { from: number; to: number }
 
 const cut = (html: string): { front: string; body: string } => {
@@ -22,8 +30,9 @@ function table(html: string): Table | null {
   return { open: m[1], cols: m[2] ?? '', head: m[3] ?? '', rows, foot: m[5] ?? '' }
 }
 /** خطّةُ التقسيم، أو ‎null‎ لما يُرسم كاملًا */
-export function plan(html: string): Plan | null {
-  if ((html.match(/<tr\b/gi)?.length ?? 0) <= ROWS.split) return null
+export function plan(html: string, batch = 500): Plan | null {
+  const size = sizeOf(batch)
+  if ((html.match(/<tr\b/gi)?.length ?? 0) <= size.split) return null
   const { front, body } = cut(html), start = /<body\b[^>]*>/i.exec(body)
   const text = start ? body.slice(start.index + start[0].length) : body, flow: Plan['flow'] = []
   let depth = 0, at = 0, last = 0, rows = 0
@@ -33,24 +42,24 @@ export function plan(html: string): Plan | null {
     if (!m[1]) { if (depth++ === 0) at = m.index; continue }
     if (--depth !== 0 || m[2].toLowerCase() !== 'table') continue
     const end = m.index + m[0].length, t = table(text.slice(at, end))
-    if (!t || t.rows.length < ROWS.tail * 2) continue
+    if (!t || t.rows.length < size.tail * 2) continue
     flow.push(text.slice(last, at), t)
     last = end
     rows += t.rows.length
   }
   flow.push(text.slice(last))
   const rest = flow.reduce((n, f) => n + (typeof f === 'string' ? (f.match(/<tr\b/gi)?.length ?? 0) : 0), 0)
-  return depth !== 0 || rows <= ROWS.split || rest > ROWS.split ? null : { front: front + (start?.[0] ?? ''), flow, rows }
+  return depth !== 0 || rows <= size.split || rest > size.split ? null : { front: front + (start?.[0] ?? ''), flow, rows, size }
 }
 /** الدفعةُ التي تبدأ من هذا الصفّ: آخرُها في عمق جدولٍ لا عند أوّله، فلا يضيع عنوانٌ بين دفعتين */
 export function next(p: Plan, from: number): Slice {
-  let to = from + ROWS.batch, n = 0
+  let to = from + p.size.batch, n = 0
   for (const t of p.flow) {
     if (typeof t === 'string') continue
-    if (to > n && to < n + ROWS.tail + 1) to = n + ROWS.tail + 1
+    if (to > n && to < n + p.size.tail + 1) to = n + p.size.tail + 1
     n += t.rows.length
   }
-  return { from, to: p.rows - to < ROWS.tail ? p.rows : to }
+  return { from, to: p.rows - to < p.size.tail ? p.rows : to }
 }
 export const steps = (p: Plan): Slice[] => {
   const o: Slice[] = []
@@ -72,7 +81,6 @@ export function part(p: Plan, { from, to }: Slice): string {
   }
   return p.front + '<style>table[data-more]{margin-top:0!important}</style>' + o
 }
-export const TAIL = ROWS.tail
 /** الورقةُ بأعرض صفوفها وحدها */
 export function widest(p: Plan, t: Record<string, { top?: string[]; best?: [number, string][][] }>): Plan {
   let big = 0

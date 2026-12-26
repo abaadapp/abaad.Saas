@@ -6,8 +6,8 @@ import { existsSync } from 'node:fs'
 import { Cdp, EngineGone } from './cdp.js'
 import { LAYOUT } from './layout.js'
 import { footerPages, prepare, PX } from './page.js'
-import { join, open, type Drawn } from './merge.js'
-import { next, part, plan, steps, TAIL, widest, type Plan } from './split.js'
+import { gather, open } from './merge.js'
+import { next, part, plan, steps, widest, type Plan } from './split.js'
 import type { Job } from './types.js'
 
 export type EngineOptions = {
@@ -22,6 +22,10 @@ export type EngineOptions = {
   /** عمليّةٌ خاملةٌ تُغلق بعد (ميلّي ثانية؛ 0 = تبقى) */
   idleMs?: number
   args?: string[]
+  /** صفوفُ الدفعة في التقرير الطويل: أصغرُ = ذاكرةٌ أقلّ ووقتٌ أطول */
+  part?: number
+  /** أولويّةُ المعالج للمتصفّح كما في nice (0 = كالخادم؛ 10 = بعده) */
+  nice?: number
   /** بدلَ وسائط التشغيل كلِّها — للقياس وحده */
   base?: string[]
 }
@@ -50,6 +54,8 @@ export const ARGS = [
   '--host-resolver-rules=MAP * ~NOTFOUND',
   '--proxy-server=127.0.0.1:9',
   '--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,PaintHolding,SpareRendererForSitePerProcess,site-per-process,IsolateOrigins,AudioServiceOutOfProcess',
+  // خدمةُ الشبكة في عمليّة المتصفّح لا في عمليّةٍ وحدها (نحو 13 MB): لا شبكةَ للورقة أصلًا، وهي على Linux بلا صندوقٍ في الحالين
+  '--enable-features=NetworkServiceInProcess2',
   // 128 كانت تكفي القوائمَ حتّى 1500 صفّ، وتختنق عند 3000 (حدُّ الورقة في Laravel): 28 ثانية، فتقطعها المهلة. وبهذه 9، والذاكرةُ كما هي لما دونها
   '--js-flags=--max-old-space-size=256 --jitless',
   '--font-render-hinting=none',
@@ -74,7 +80,7 @@ export class PdfEngine {
   stats = { drawn: 0, failed: 0, restarts: 0, launches: 0 }
 
   constructor(o: EngineOptions = {}) {
-    this.o = { bin: o.bin ?? defaultBin(), parallel: o.parallel ?? 2, queue: o.queue ?? 20, timeoutMs: o.timeoutMs ?? 20000, recycle: o.recycle ?? 500, idleMs: o.idleMs ?? 0, args: o.args ?? [], base: o.base ?? ARGS }
+    this.o = { bin: o.bin ?? defaultBin(), parallel: o.parallel ?? 2, queue: o.queue ?? 20, timeoutMs: o.timeoutMs ?? 20000, recycle: o.recycle ?? 500, idleMs: o.idleMs ?? 0, args: o.args ?? [], part: o.part ?? 500, nice: o.nice ?? 0, base: o.base ?? ARGS }
   }
   get pid() {
     return this.cdp?.pid
@@ -84,7 +90,7 @@ export class PdfEngine {
     if (this.cdp?.alive) return this.cdp
     return (this.starting ??= (async () => {
       try {
-        const c = new Cdp(this.o.bin, [...this.o.base, ...this.o.args])
+        const c = new Cdp(this.o.bin, [...this.o.base, ...this.o.args], this.o.nice)
         let timer: NodeJS.Timeout | undefined
         try {
           await Promise.race([
@@ -148,7 +154,7 @@ export class PdfEngine {
     }
   }
   private async once(job: Job): Promise<Buffer> {
-    const p = job.kind === 'sheet' ? plan(job.html) : null
+    const p = job.kind === 'sheet' ? plan(job.html, this.o.part) : null
     const pdf = (p && (await this.parts(job as Sheet, p))) || (await this.page((c, s) => draw(c, s, job)))
     this.drawn++
     this.stats.drawn++
@@ -156,7 +162,7 @@ export class PdfEngine {
   }
   /** دفعاتٌ: قياسُ الأعمدة على الصفوف كلِّها، ثمّ الرسم، ثمّ الضمُّ بترقيمٍ واحد. و‎null‎ إن لم يُضمن التساوي فتُرسم كاملةً */
   private async parts(job: Sheet, p: Plan): Promise<Buffer | null> {
-    const G: Shared = { t: {}, from: 0, tail: 0, use: false, no: false, fit: false }, bare = { ...job.preset, footer: 0 }, out: Drawn[] = []
+    const G: Shared = { t: {}, from: 0, tail: 0, use: false, no: false, fit: false }, bare = { ...job.preset, footer: 0 }, out = await gather()
     // لكلّ دفعةٍ مهلةُ الورقة، وللورقة كلِّها ثلاثُ مهل
     const end = Date.now() + this.o.timeoutMs * 3, step = <A>(run: (c: Cdp, s: string) => Promise<A>) => this.page(run, end - Date.now())
     for (const at of steps(p)) {
@@ -172,19 +178,18 @@ export class PdfEngine {
     G.use = true
     for (let from = 0; from < p.rows; ) {
       const at = next(p, from), last = at.to === p.rows
-      const doc = await open(await step((c, s) => draw(c, s, { ...job, preset: bare, html: part(p, at) }, { ...G, from, tail: last ? 0 : TAIL })))
+      const doc = await open(await step((c, s) => draw(c, s, { ...job, preset: bare, html: part(p, at) }, { ...G, from, tail: last ? 0 : p.size.tail })))
       if (last) {
-        out.push({ doc, pages: doc.pages.length })
+        await out.add(doc, doc.pages.length)
         break
       }
       // الصفحةُ الأخيرة ناقصة: تُترك، وتبدأ التاليةُ بأوّل صفٍّ فيها. ويجب أن يكون الذي قبله في الصفحة التي قبلها
       const n = doc.pages.length - 1, first = doc.pages[n]?.[0], before = doc.pages[n - 1]?.at(-1)
       if (n < 1 || first === undefined || first !== before! + 1) return null
-      out.push({ doc, pages: n })
+      await out.add(doc, n)
       from = first
     }
-    const total = out.reduce((n, d) => n + d.pages, 0)
-    return join(out, job.preset.footer > 0 ? await step((c, s) => draw(c, s, { ...job, html: footerPages(total) })) : null)
+    return out.save(job.preset.footer > 0 ? await step((c, s) => draw(c, s, { ...job, html: footerPages(out.pages()) })) : null)
   }
   /** صفحةٌ في المتصفّح تُفتح لعملٍ واحد وتُغلق بعده فتعود ذاكرتُها. ولكلّ عملٍ مهلتُه */
   private async page<A>(run: (c: Cdp, session: string) => Promise<A>, left = Infinity): Promise<A> {
@@ -217,8 +222,18 @@ export class PdfEngine {
       if (e instanceof EngineTimeout) await c.kill()
       throw e
     } finally {
+      if (target && c.alive) {
+        const was = left < Infinity ? await renderers(c) : null
+        c.send('Target.closeTarget', { targetId: target }).catch(() => {})
+        // دفعةٌ بعد دفعة: لا تُفتح التاليةُ وعمليّةُ السابقة ما زالت تمسك ذاكرتَها (تخرج بعد نحو 30ms من ردّ الإغلاق)
+        for (let i = 0; was && i < 30 && was.length; i++) {
+          const now = await renderers(c)
+          if (was.some((id) => !now.includes(id))) break
+          await new Promise((r) => setTimeout(r, 10))
+        }
+      }
+      // بعد الإغلاق لا قبله: أنبوبُ المتصفّح لا يُبقي Node حيًّا، وهذا المؤقّتُ يُبقيه حتّى تخرج الورقة
       clearTimeout(timer)
-      if (target && c.alive) c.send('Target.closeTarget', { targetId: target }).catch(() => {})
     }
   }
   async stop(): Promise<void> {
@@ -230,6 +245,9 @@ export class PdfEngine {
 
 /** نصُّ الورقة المرئيّ — للاختبار وحده */
 export const probe: { text: ((t: string, job: Job) => void) | null; expr?: string; tagged?: boolean } = { text: null }
+/** عمليّاتُ الرسم الحيّة. ومتصفّحٌ سقط: لا شيء */
+const renderers = (c: Cdp): Promise<number[]> =>
+  c.send('SystemInfo.getProcessInfo').then((r) => r.processInfo.filter((p: any) => p.type === 'renderer').map((p: any) => p.id), () => [])
 type Sheet = Extract<Job, { kind: 'sheet' }>
 /** ما يحمله حسابُ الأعمدة بين الدفعات (layout.ts §6) */
 type Shared = { t: Record<string, { max?: number[]; min?: number[]; sum?: number[]; top?: string[]; best?: [number, string][][]; w?: number[] }>; fit: boolean; wide?: number; from: number; tail: number; use: boolean; no: boolean }
@@ -260,6 +278,8 @@ async function draw(c: Cdp, s: string, job: Job, shared: Shared | null = null): 
   const { p, send, js } = await lay(c, s, job, shared)
   if (probe.text) probe.text(await js(probe.expr ?? `document.body.innerText+'\\u0001'+[...document.querySelectorAll('thead,tfoot')].map(x=>x.innerText).join(' ')`), job)
   // بلا وسومِ بنية: mPDF لا يكتبها، وهي أكثرُ من نصف حجم القوائم الطويلة
+  // دفعةٌ في تقريرٍ طويل: ما خلّفه حسابُ الأعمدة يُكنس قبل الطبع (نحو 40 MB من ذروتها)
+  if (shared) await send('HeapProfiler.collectGarbage')
   // عمليّةٌ ماتت أثناء الطبع: ردُّه «Printing failed» يسبق إشعارَ موتها. وخطأُ المعاملات نصُّه غيرُه، فيبقى خطأً
   const failed = (e: Error) => {
     throw e.message.trim() === 'Printing failed' ? new EngineMemory('ماتت عمليّةُ الطبع', { cause: e }) : e

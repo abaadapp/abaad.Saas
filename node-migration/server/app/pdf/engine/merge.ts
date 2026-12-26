@@ -11,7 +11,6 @@ export async function mergePdf(files: Buffer[]): Promise<Buffer> {
 
 /** دفعةٌ مرسومة، وفي كلّ صفحةٍ أرقامُ الصفوف الموسومة فيها بترتيبها (layout.ts §6) */
 export type Opened = { pdf: any; pages: number[][] }
-export type Drawn = { doc: Opened; pages: number }
 const MARK = /^http:\/\/row\.invalid\/(\d+)$/
 /** يقرأ الأوسمةَ ويمحوها: لا يبقى في الورقة رابطٌ لم يكن فيها */
 export async function open(file: Buffer): Promise<Opened> {
@@ -29,14 +28,21 @@ export async function open(file: Buffer): Promise<Opened> {
   })
   return { pdf, pages }
 }
-/** صفحاتُ الدفعات متتابعةً، والتذييلُ فوق كلّ صفحة */
-export async function join(parts: Drawn[], footer: Buffer | null): Promise<Buffer> {
+/** يجمع الدفعاتِ واحدةً واحدة: لا يُمسك في الذاكرة إلّا ما ضُمّ. والتذييلُ يوضع فوق كلّ صفحةٍ في آخره */
+export async function gather() {
   const { PDFDocument } = await import('pdf-lib' as string)
   const out = await PDFDocument.create({ updateMetadata: false })
-  for (const { doc, pages } of parts) for (const p of await out.copyPages(doc.pdf, Array.from({ length: pages }, (_, i) => i))) out.addPage(p)
-  if (footer) {
-    const feet = await out.embedPdf(footer, out.getPageIndices())
-    out.getPages().forEach((p: any, i: number) => p.drawPage(feet[i], { x: 0, y: 0 }))
+  return {
+    pages: (): number => out.getPageCount(),
+    async add(doc: Opened, pages: number): Promise<void> {
+      for (const p of await out.copyPages(doc.pdf, Array.from({ length: pages }, (_, i) => i))) out.addPage(p)
+    },
+    async save(footer: Buffer | null): Promise<Buffer> {
+      if (footer) {
+        const feet = await out.embedPdf(footer, out.getPageIndices())
+        out.getPages().forEach((p: any, i: number) => p.drawPage(feet[i], { x: 0, y: 0 }))
+      }
+      return Buffer.from(await out.save())
+    },
   }
-  return Buffer.from(await out.save())
 }

@@ -1,12 +1,26 @@
 # PROGRESS C3
 
-Updated: 2026-12-26 07:55 UTC · head: see `git log` · INBOX read up to 2026-12-25 08:56
+Updated: 2026-12-26 13:00 UTC · head: see `git log` · INBOX read up to 2026-12-25 08:56
+
+## 00. One process, and the production entry (2026-12-26, for the current 1 GB server)
+
+Owner's conditions of 2026-12-26 (typed in C13's session: the whole system on Node, on the current server, no extra cost). Built and tested only; **everything is off by default, nothing was started on a server, nothing merged into main or deployed.** This branch now holds `migration/integration` `9a3e11a01`.
+
+- **`node ace node:background`**: the schedule and the worker in one process. Memory here, idle, unbuilt code: **177 MB instead of 143 + 148**. The two separate commands stay.
+- **A job that passes its time limit** no longer ends that process: the job alone is cut (its database connections, its requests, and anything it tries later), its failure is written as Laravel writes it, the scheduled command in progress is untouched, the next job is taken. If the job cut has not ended after 30 s, no other job is taken and the process ends with 1 between seconds 2 and 25 of a minute, once no scheduled command runs. The unit needs `Restart=on-failure` or `always`.
+- **`node:worker`** also cuts the job before it records the failure: before, a transaction left open by the job could block that record.
+- **Production entry**: closed unless `ABAAD_NODE_PRODUCTION` holds the connected database's name, beside `ABAAD_NODE_DATABASE` and the switches. The schedule then runs only what `SCHEDULE_OWNED_BY_NODE` names; empty runs nothing; an unknown name, `*`, or a name Node does not run (`purge:check`) refuses to start. What becomes real is listed in `docs/SCHEDULER-CUTOVER-PLAN.md` §8.
+- **Not mine, still closed:** `server/app/t4/env.ts` refuses a database called `abaad` for everything, the web server included. Nothing can run on production before that line changes, and only the owner can say when.
+
+Checked: `c3/background.mjs` 53 of 53 (new); `c3/serve.mjs` 55 of 55; two owners 46 of 46; scenarios touched by the change 202 of 202 (queue, both ways, whole days, notices, backup, printers, reminders, trash, sessions); schedule 30 days, 43,597 checks, 0 differences; inventory. Guards removed one at a time: 50, all caught (`c3/serve-mutants.mjs`; one by a crash of the test). Not run: `run-all.sh`, the other C3 scenarios, a built package, the real server.
+
+Limits: work that never leaves the processor stops both halves, and no alarm cuts it; running out of memory ends both. A file the cut job is writing is not undone.
 
 ## 0. Readiness condition 8: who owns a scheduled command (2026-12-26)
 
 Owner's request of 2026-12-26 07:31 (typed in C13's session). Nothing is merged, deployed or switched on.
 
-- **Ownership switch in Laravel:** branch `claude/schedule-owned-by-node`, `570ddf5c`, from `main` `04af6615d`, no migration. Empty by default: nothing is added to the 36 entries. Named: skipped, and its due time stays free for Node. Unknown name: the whole list is refused and logged. 7 tests, 97 assertions; 5 of 5 mutants killed, 1 equivalent; the 36 names equal Node's, letter for letter. Draft pull request [abaadapp/abaad.saas#494](https://github.com/abaadapp/abaad.Saas/pull/494), opened with the owner's approval on 2026-12-26; **not to be merged or deployed without his approval**. CI had just started when this was written.
+- **Ownership switch in Laravel:** [abaadapp/abaad.saas#494](https://github.com/abaadapp/abaad.Saas/pull/494), merged into `main` on 2026-12-26 10:13 UTC, CI 26 of 26.
 - **Deploy hold in Node:** the scheduler reads no condition, claims nothing and names what it missed; the worker takes no job. It also obeys `queue:pause`, which is what a deploy uses to stop the queue; before today it did not.
 - **Return plan:** `docs/SCHEDULER-CUTOVER-PLAN.md` §7, with the experiment behind each answer. The finding to know: if Node is **killed** in the middle of a command, its overlap lock stays up to 24 hours and Laravel skips that command silently until then.
 - Checked on `9f141d7cd` + this commit, isolated database: `c3/serve.mjs` 55 of 55; every job kind both ways and all queue scenarios 84 of 84; two owners 46 of 46; the 2 new guards removed one at a time, both caught. Not repeated: the other scenarios, whose code did not change.
@@ -163,7 +177,7 @@ One long session, 2026-12-23 ~12:00 → 21:15 UTC. 26 commands, queue library, w
 - **C13, new on 2026-12-25** (test server):
   0. **Take the commits after `1c2529214`** (you have the first two). The hang above is in them.
   1. `server/adonisrc.ts`, the `ace.js` line of §8: without it `node ace node:schedule` does not exist.
-  2. Two units beside `abaad-node-test.service`, same user, same sandbox lines (`IPAddressDeny=any`, `IPAddressAllow=localhost`), `Restart=on-failure`, `KillSignal=SIGTERM`, `TimeoutStopSec=3700`: one runs `node ace.js node:schedule`, the other `node ace.js node:worker`, each from `app/` with `config/node.env`. Exactly one worker unit; two schedulers would be harmless.
+  2. (Done by C13.) Two units beside `abaad-node-test.service`, same user, same sandbox lines (`IPAddressDeny=any`, `IPAddressAllow=localhost`), `Restart=on-failure`, `KillSignal=SIGTERM`, `TimeoutStopSec=3700`: one runs `node ace.js node:schedule`, the other `node ace.js node:worker`, each from `app/` with `config/node.env`. Exactly one worker unit; two schedulers would be harmless.
   3. Environment, scheduler: `ABAAD_NODE_SCHEDULER=on`. Worker: `ABAAD_NODE_WORKER=alone`. Both: `ABAAD_NODE_DATABASE=<the test database's name>`. The rest of `laravel.env.example` already passes the guard (`APP_ENV=staging`, `MAIL_MAILER=log`, both Graph addresses on loopback, `CACHE_STORE=database`). Do not put any of the three in a production file.
   4. `ReadWritePaths` must include `storage/app/private/backups` and `storage/framework/cache/data` (they are inside the storage path the unit already has).
   5. **#483** for your review, not merged by me: draft, head `36332bcd`, CI 26 of 26, no conflict on 2026-12-24. The owner's order was to hold it. Merging and deploying are yours alone (INBOX 08:56).

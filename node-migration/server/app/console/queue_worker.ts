@@ -5,6 +5,7 @@
  */
 import { type Ctx, cachePrefix, env, withCtx } from './ctx.js'
 import { now, unix } from './clock.js'
+import { outside } from './fence.js'
 import { type Parsed, parsePayload, releaseLock } from './laravel_queue.js'
 
 export type Handler = { handle: (x: Ctx, job: Parsed) => Promise<void>; failed?: (x: Ctx, job: Parsed, e: Error) => Promise<void> }
@@ -12,7 +13,9 @@ export type Options = { queues?: string[]; tries?: number; backoff?: number; ret
   /** بجوار عاملٍ آخر على الجدول نفسه: لا تُؤخذ مهمّةٌ مهلتُها تبلغ مهلةَ إعادة الأخذ — فلا يأخذها الآخرُ وهي جارية */
   beside?: boolean
   /** ثواني المهمّة التي لا تعلن مهلتَها (queue:work --timeout، 60). وعند انقضائها يُنادى `kill` (process.exit) كما يقتل Laravel عمليّتَه */
-  timeout?: number; kill?: (code: number) => void }
+  timeout?: number; kill?: (code: number, name: string) => void
+  /** يقطع المهمّةَ قبل أن يُكتب فشلُها (fence.ts): معاملةٌ مفتوحةٌ فيها قد تمسك الصفَّ الذي تكتبه `failed()` */
+  cut?: () => void }
 export type Outcome = { id: number; name: string; result: 'done' | 'released' | 'failed'; delay?: number; error?: string } | null
 
 /** Illuminate\Queue\MaxAttemptsExceededException */
@@ -72,10 +75,10 @@ export async function processNext(x: Ctx, handlers: Record<string, Handler>, o: 
   // registerTimeoutHandler: انقضت المهلة ⇒ آخرُ محاولةٍ تُكتب فشلًا، وغيرُها يبقى صفُّها مأخوذًا فيُعاد بعد مهلته؛ ثمّ تُقتل العمليّةُ فلا يكمل العملُ من ورائها
   const seconds = job.timeout ?? o.timeout ?? DEFAULT_TIMEOUT
   let over = false
-  const alarm = seconds > 0 ? setTimeout(async () => {
-    over = true
-    try { if (max > 0 && attempts >= max) await withCtx(async (y) => { await fail(new TimedOut(`${job.name} has timed out.`), y); return 0 }) } catch (e) { x.report(e, { job: job.name, attempts }) } finally { (o.kill ?? ((c) => process.exit(c)))(1) }
-  }, seconds * 1000) : undefined
+  const alarm = seconds > 0 ? setTimeout(() => outside(async () => {
+    over = true; o.cut?.()
+    try { if (max > 0 && attempts >= max) await withCtx(async (y) => { await fail(new TimedOut(`${job.name} has timed out.`), y); return 0 }) } catch (e) { x.report(e, { job: job.name, attempts }) } finally { (o.kill ?? ((c) => process.exit(c)))(1, job.name) }
+  }), seconds * 1000) : undefined
   try {
     await handler.handle(x, job)
     if (over) return null

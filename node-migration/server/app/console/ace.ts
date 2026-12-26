@@ -1,6 +1,6 @@
 /**
  * C3 — محمِّل أوامر Ace لهذا المجلّد. يُفعَّل بسطرٍ واحد في adonisrc.ts:  commands: [ …, () => import('./app/console/ace.js') ]
- * كلُّ أمرٍ من أوامر Laravel يعمل مرّةً ويخرج. وأمران يبقيان (`node:schedule` و`node:worker`) لخادم الاختبار وحدَه، ومطفآن ما لم يُصرَّح بهما.
+ * كلُّ أمرٍ من أوامر Laravel يعمل مرّةً ويخرج. وثلاثةٌ تبقى حتّى تُوقَف (`node:schedule` و`node:worker`، و`node:background` لهما معًا)، ومطفأةٌ ما لم يُصرَّح بها.
  */
 import { BaseCommand, ListLoader } from '@adonisjs/core/ace'
 import type { Def } from './define.js'
@@ -31,7 +31,7 @@ export function toAce(def: Def): typeof BaseCommand {
  * السجلُّ يُحمَّل عند السؤال لا عند الاستيراد: كلُّ `node ace …` (ومنه build على جهازٍ بلا قاعدة ولا ‎.env‎ لـLaravel) يمرّ من هنا.
  * فإن غابت البيئةُ غابت هذه الأوامرُ وحدَها وقيل ذلك، ولم يسقط ace كلُّه.
  */
-/** ما يعمل حتّى يُوقَف — لخادم الاختبار المستقلّ وحدَه، ومطفأٌ بلا مفتاحه (guard.ts). ليس من أوامر Laravel فلا يدخل السجلّ */
+/** ما يعمل حتّى يُوقَف — مطفأٌ بلا مفتاحه، وعلى الإنتاج بمفتاحين (guard.ts). ليس من أوامر Laravel فلا يدخل السجلّ */
 function service(name: string, description: string, file: string): typeof BaseCommand {
   const Cmd = class extends BaseCommand {
     static commandName = name
@@ -45,7 +45,7 @@ function service(name: string, description: string, file: string): typeof BaseCo
   Cmd.boot()
   return Cmd as any
 }
-const SERVICES = [service('node:schedule', 'Test server only: run the schedule until stopped', './serve_schedule.js'), service('node:worker', 'Test server only: work the queue until stopped', './serve_worker.js')]
+const SERVICES = [service('node:schedule', 'Run the schedule until stopped (off unless switched on)', './serve_schedule.js'), service('node:worker', 'Work the queue until stopped (off unless switched on)', './serve_worker.js'), service('node:background', 'Both in one process, until stopped (off unless switched on)', './serve_background.js')]
 let loader: Promise<ListLoader<any>> | null = null
 const load = () => (loader ??= import('./state.js').then(({ commands }) => commands()).then((all) => new ListLoader([...all.map(toAce), ...SERVICES] as any), (e) => {
   if (process.env.ACE_DEBUG || !['build', undefined].includes(process.argv[2])) process.stderr.write(`console commands are unavailable: ${e.message}\n`)

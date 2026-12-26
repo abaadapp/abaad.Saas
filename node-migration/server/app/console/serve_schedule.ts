@@ -1,22 +1,23 @@
 /**
- * C3 — مجدولُ Node لخادم الاختبار المستقلّ: `node ace node:schedule` يعمل حتّى يُوقَف. نظيرُ سطر cron و`schedule:run` كلَّ دقيقة.
- * مطفأٌ ما لم يُكتب ABAAD_NODE_SCHEDULER=on، ويرفضه guard.ts على الإنتاج. وكلُّ تشغيلةٍ تمرّ بـrunOwned: الملكيّة، والنشر، والمطالبةُ بالموعد، والتداخل.
+ * C3 — مجدولُ Node: `node ace node:schedule` يعمل حتّى يُوقَف. نظيرُ سطر cron و`schedule:run` كلَّ دقيقة.
+ * مطفأٌ ما لم يُكتب ABAAD_NODE_SCHEDULER=on، وعلى الإنتاج بابٌ ثانٍ مغلقٌ (guard.ts). وكلُّ تشغيلةٍ تمرّ بـrunOwned: الملكيّة، والنشر، والمطالبةُ بالموعد، والتداخل.
  * كلُّ دقيقةٍ مستقلّة (كما تبدأ cron عمليّةً جديدة): أمرٌ طال لا يؤخّر دقائقَ بعده. وما فات والخادمُ متوقّفٌ لا يُستدرك، كما عند Laravel.
  */
 import { APP_TZ, type DateTime, now } from './clock.js'
-import { type Ctx, db, withCtx } from './ctx.js'
+import { type Ctx, db, env, withCtx } from './ctx.js'
 import type { Def, Input } from './define.js'
-import { assertTestServer, say, stopper } from './guard.js'
+import { assertMayRun, reach, say, stopper } from './guard.js'
 import { acquireLock } from './laravel_queue.js'
 import { useConfiguredTransport } from './mail.js'
 import { room, turns } from './room.js'
-import { type Entry, SCHEDULE, assertSharedLocks, deployHolds, dueAt, runOwned } from './schedule.js'
+import { type Entry, SCHEDULE, assertSharedLocks, deployHolds, dueAt, ownedByNode, runOwned } from './schedule.js'
 import { sweepSessions } from './sweep.js'
 import { commands, nameOf, refusal, whenPasses } from './state.js'
 
 // أربعةُ أوامرَ معًا على الأكثر عبر الدقائق كلِّها، ولكلٍّ أربعُ وصلات، وأربعٌ للمطالبات
 const AT_ONCE = 4, turn = turns(AT_ONCE)
-room(AT_ONCE * 4 + 4)
+export const SCHEDULE_ROOM = AT_ONCE * 4 + 4
+room(SCHEDULE_ROOM)
 
 /** سطرُ الجدول ← مدخلُ الأمر */
 export function inputOf(def: Def, command: string): Input {
@@ -51,21 +52,28 @@ export async function minute(t: DateTime, owned: Entry[], stopped: () => boolean
   if (deployHolds()) { const missed = dueAt(t).filter((e) => owned.includes(e)).map((e) => e.command); if (missed.length) say('held: a deploy is swapping the code', { due: t.toFormat('yyyy-MM-dd HH:mm'), missed }); return }
   const behind: Promise<void>[] = []
   // ليس من جدول Laravel (قرعةٌ هناك): كلَّ ساعةٍ عند الدقيقة 50، بمطالبةٍ كغيره فلا يكنس اثنان
-  if (t.minute === 50 && (await acquireLock(db, 'node/sweep-sessions' + t.toFormat('HHmm'), 3600)) !== null) await withCtx(async (x) => { say('sweep', { sessions: await sweepSessions(x) }); return 0 }).catch((e) => say('sweep', { error: String(e?.message ?? e) }))
+  if (owned.length && t.minute === 50 && (await acquireLock(db, 'node/sweep-sessions' + t.toFormat('HHmm'), 3600)) !== null) await withCtx(async (x) => { say('sweep', { sessions: await sweepSessions(x) }); return 0 }).catch((e) => say('sweep', { error: String(e?.message ?? e) }))
   for (const e of dueAt(t)) {
-    if (stopped()) break
     if (!owned.includes(e)) continue
     const run = () => turn(async () => { if (!stopped()) await one(e, t, owned) })
     if (e.background) behind.push(run()); else await run()
   }
   await Promise.all(behind)
 }
-export async function serve(): Promise<void> {
-  const s = stopper()
-  await withCtx(async (x) => { await assertTestServer(x, 'ABAAD_NODE_SCHEDULER', ['on']); return 0 })
-  assertSharedLocks()
-  const mailer = await useConfiguredTransport(), { owned, refused } = await plan(), running = new Set<Promise<void>>()
-  say('scheduler started', { runs: owned.length, refused: Object.fromEntries(refused), mailer })
+/**
+ * ما يملكه Node من الجدول. في الإنتاج: القائمةُ التي يقرؤها Laravel نفسُها (SCHEDULE_OWNED_BY_NODE، App\Support\ScheduleOwnership) ولا شيء سواها؛
+ * اسمٌ مجهولٌ يردّها كلَّها، واسمٌ لا يستطيع Node تشغيلَه كذلك — فقد تخطّاه Laravel ولن يشغّله أحد. والفارغةُ لا تشغّل شيئًا.
+ * وعلى خادم الاختبار: كلُّ ما يستطيع، إلّا إن كُتبت قائمةٌ فتُتّبع. تُقرأ مرّةً عند البدء.
+ */
+export async function ownership(production: boolean): Promise<{ owned: Entry[]; refused: [string, string][] }> {
+  const all = await plan()
+  if (!production && (env('SCHEDULE_OWNED_BY_NODE') ?? '').trim() === '') return all
+  const owned = ownedByNode(), cannot = all.refused.filter(([c]) => owned.some((e) => e.command === c))
+  if (cannot.length) throw new Error(`SCHEDULE_OWNED_BY_NODE names what Node does not run, so nobody would: ${cannot.map(([c, why]) => `${c} (${why})`).join('; ')}`)
+  return { owned, refused: all.refused }
+}
+/** حلقةُ الدقائق حتّى الإيقاف. `running` ما يجري الآن منها */
+export async function loop(s: ReturnType<typeof stopper>, owned: Entry[], running: Set<Promise<void>>): Promise<void> {
   while (!s.stopped()) {
     const next = now().setZone(APP_TZ).startOf('minute').plus({ minutes: 1 }); await s.wait(next.toMillis() - now().toMillis())
     if (s.stopped()) break
@@ -74,4 +82,12 @@ export async function serve(): Promise<void> {
     const p: Promise<void> = minute(next, owned, s.stopped).finally(() => running.delete(p)); running.add(p)
   }
   say('scheduler stopping', { waitingFor: running.size }); await Promise.all(running); say('scheduler stopped')
+}
+export async function serve(): Promise<void> {
+  const s = stopper(); let production = false
+  await withCtx(async (x) => { ({ production } = await assertMayRun(x, { ABAAD_NODE_SCHEDULER: ['on'] })); return 0 })
+  assertSharedLocks()
+  const { owned, refused } = await ownership(production), mailer = await useConfiguredTransport()
+  say('scheduler started', { runs: owned.length, ...(production ? { owned: owned.map((e) => e.command) } : {}), refused: Object.fromEntries(refused), ...reach(production, mailer) })
+  await loop(s, owned, new Set())
 }

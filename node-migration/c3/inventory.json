@@ -1791,7 +1791,7 @@
                 "cache"
             ],
             "dispatched_from": [
-                "app/Support/Platform/InvoiceSends.php:160"
+                "app/Support/Platform/InvoiceSends.php:161"
             ],
             "class_c3": "whatsapp-instagram",
             "data": "يرسل فاتورة المنصّة"
@@ -1817,7 +1817,7 @@
                 "log"
             ],
             "dispatched_from": [
-                "app/Support/Signup/SignupQuoteWhatsApp.php:183"
+                "app/Support/Signup/SignupQuoteWhatsApp.php:184"
             ],
             "class_c3": "whatsapp-instagram",
             "data": "يرسل وثيقة طلب التسجيل"

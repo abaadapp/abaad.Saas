@@ -18,5 +18,5 @@ step pages node c8/pages.mjs
 step writes node c8/writes.mjs
 step races node c8/races.mjs
 step deadlocks node c8/deadlocks.mjs
-if [[ " $* " == *" --mutants "* ]]; then step mutants-http node c8/mutate_http.mjs; step mutants-auto node c8/mutate_http.mjs --auto; step mutants-pages node c8/mutate_pages.mjs; step mutants-generated node c8/mutate_http.mjs --generated; step mutants-locks bash c8/mutate_locks.sh; fi
+if [[ " $* " == *" --mutants "* ]]; then step mutants-http node c8/mutate_http.mjs; step mutants-auto node c8/mutate_http.mjs --auto; step mutants-pages node c8/mutate_pages.mjs; step reach node c8/reach.mjs; step mutants-generated node c8/mutate_http.mjs --generated; step mutants-services node c8/mutate_services.mjs; step mutants-equivalent node c8/mutate_http.mjs --equivalent; step mutants-locks bash c8/mutate_locks.sh; fi
 exit $fail

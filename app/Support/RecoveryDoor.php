@@ -26,7 +26,7 @@ final class RecoveryDoor
             self::close($previous);
         }
 
-        Cache::put($mine, $token, $ttl);
+        Cache::put($mine, RecoveryOtp::fingerprint($token), $ttl); // بصمتُه: الذاكرةُ جدولٌ في القاعدة
         Cache::put(self::key($token), true, $ttl);
         self::takeTurn($token);
 
@@ -38,9 +38,10 @@ final class RecoveryDoor
         return Cache::has(self::key($token));
     }
 
-    public static function close(string $token): void
+    /** ببصمة رمزه — لا يحفظ الخادمُ الرمزَ نفسَه في موضع */
+    public static function close(string $fingerprint): void
     {
-        Cache::forget(self::key($token));
+        Cache::forget('recovery:door:'.$fingerprint);
     }
 
     /**
@@ -62,6 +63,6 @@ final class RecoveryDoor
 
     private static function key(string $token): string
     {
-        return 'recovery:door:'.hash('sha256', $token);
+        return 'recovery:door:'.RecoveryOtp::fingerprint($token);
     }
 }

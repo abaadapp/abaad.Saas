@@ -53,7 +53,7 @@ step t4b  85 env ABAAD_TEST_DIAGNOSTICS=1 node t4b/run.mjs
 
 any_wanted t4c && ABAAD_TEST_DIAGNOSTICS=1 T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
 step t4c  28 env ABAAD_TEST_DIAGNOSTICS=1 node t4c/run.mjs merge
-any_wanted t2 t3 t3b t3c t3d t5-0 t5a t5b t5lang t11 t12 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c14 c14conv c15 c16 c13hdr c13bytes c13route c13head c13worker c13shared c13pol c13door c13limits c13groups c13domains c13origin c13closed c13profile c13guest c13plan auto-fn auto-scn auto-get && T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
+any_wanted t2 t3 t3b t3c t3d t5-0 t5a t5b t5lang t11 t12 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c14 c14conv c15 c16 c13hdr c13bytes c13route c13head c13worker c13shared c13pol c13door c13limits c13groups c13domains c13origin c13closed c13profile c13guest c13safety c13plan auto-fn auto-scn auto-get && T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
 step t2   -  node t2/run.mjs
 step t3   -  bash t3/run.sh t3-run
 [ -f t3b/run.sh ] && step t3b - bash t3b/run.sh t3b-run
@@ -89,6 +89,7 @@ step c13origin - bash c13/suite.sh c13origin   # a browser's same-origin request
 step c13closed - bash c13/suite.sh c13closed
 step c13profile - bash c13/server_profile.sh
 step c13guest - node --no-warnings c13/guest_return.mjs   # من طلب صفحةً ولم يدخل يعود إليها بعد الدخول
+step c13safety - node --no-warnings c13/return_safety.mjs   # ولا تخرجه الوجهةُ من الموقع ولا تفتح له ما ليس له
 step c13domains - bash c13/suite.sh c13domains
 step c13plan - node c13/plan_gate.mjs   # ميزاتُ الباقة حارسَ وصولٍ على كلّ الأقسام
 step auto-fn  - node auto/fn-parity.mjs

@@ -314,7 +314,10 @@ await restore()
   await q('update sessions set last_activity = $2 where id = $1', [sid, nowS() - life - 60])
   const old = await la()
   const ex = await page(N, jar)
-  record('N-activity', `الجلسة المنتهية لا تُحيا: AdonisJS ${ex.status}→${ex.location}، و last_activity لم يُمسّ، ولا كعكة تُجدَّد`, ex.status === 302 && ex.location === '/' && (await la()) === old && ex.setCookie.length === 0)
+  // الدخولُ لا يُحيا. والصفُّ يصير جلسةَ زائرٍ فيها وجهتُه، كما يفعل Laravel بالطلب نفسِه (كان Node لا يكتبها فيضيع مكانُه بعد الدخول)
+  const guest = async (r, id) => { const [s] = await q('select payload, user_id from sessions where id = $1', [id]), p = s && JSON.parse(Buffer.from(s.payload, 'base64').toString()); return JSON.stringify({ status: r.status, to: r.location, cookies: r.setCookie.length, row: Boolean(s), user: s?.user_id ?? null, keys: p && Object.keys(p).filter((k) => k !== '_token').sort(), intended: p?.url?.intended?.replace(/^https?:\/\/[^/]+/, '') }) }
+  const mine = await guest(ex, sid), jl = await login('manager_a@poc.test'); await q('update sessions set last_activity = $2 where id = $1', [jl.sid, old]); const theirs = await guest(await page(L, jl, { absorb: false }), jl.sid)
+  record('N-activity', `الجلسة المنتهية لا تُحيا: تصير جلسةَ زائرٍ كما في Laravel، بلا مستخدمٍ ولا مفتاح دخول`, ex.status === 302 && ex.location === '/' && mine === theirs && /"user":null/.test(mine) && !/login_/.test(mine), { mine, theirs })
   const w = await put(N, A1.id, jar, keep(A1))
   record('N-activity', `كتابة بجلسة منتهية ⇒ AdonisJS ${w.status} (كما Laravel: ${(await put(L, A1.id, jar.clone(), keep(A1), { absorb: false })).status})`, w.status === 419)
   // 403 أيضًا يحدّث النشاط (كما في Laravel: كلّ طلب بجلسة صالحة)
@@ -375,7 +378,9 @@ await restore()
   const c0 = Number((await q('select count(*) c from sessions'))[0].c)
   const badJar = new Jar(); badJar.c[K.REMEMBER_COOKIE] = encodeURIComponent(forge(K.REMEMBER_COOKIE, `${uid}|wrong|x`))
   const nb = await page(N, badJar)
-  record('O-remember', `رمز تذكّر خاطئ لا يُنشئ جلسة ولا كعكة (${nb.status}→${nb.location})`, nb.status === 302 && nb.setCookie.length === 0 && Number((await q('select count(*) c from sessions'))[0].c) === c0)
+  const newest = async () => (await q('select id, user_id, payload from sessions order by last_activity desc, (user_id is null) desc limit 1'))[0]
+  const c1 = Number((await q('select count(*) c from sessions'))[0].c), sn = await newest(), lb = await page(L, badJar, { absorb: false }), c2 = Number((await q('select count(*) c from sessions'))[0].c)
+  record('O-remember', `رمز تذكّر خاطئ لا يُدخل أحدًا: جلسةُ زائرٍ واحدة كما في Laravel (${nb.status}→${nb.location})`, nb.status === 302 && lb.status === 302 && nb.location === lb.location && nb.setCookie.length === lb.setCookie.length && c1 - c0 === 1 && c2 - c1 === 1 && sn.user_id === null && !/login_/.test(Buffer.from(sn.payload, 'base64').toString()), { c0, c1, c2, n: nb.setCookie.length, l: lb.setCookie.length })
 }
 
 // =============== P) التزامن بين النظامين ===============

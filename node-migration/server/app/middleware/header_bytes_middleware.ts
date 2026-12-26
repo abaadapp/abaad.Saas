@@ -38,6 +38,8 @@ function seal(ctx: HttpContext) {
 
 export default class HeaderBytesMiddleware {
   handle(ctx: HttpContext, next: NextFn) {
+    // لا يثق Laravel بـ‎X-Forwarded-Host‎ (لا TrustProxies عنده، والمضيفُ من nginx)، وAdonis يثق بها لأنّ الوصلةَ من الجهاز نفسِه: فكان من يكتبها يغيّر أصلَ كلّ رابطٍ وكلّ وجهة
+    delete ctx.request.request.headers['x-forwarded-host']
     seal(ctx)
     const res = ctx.response.response as any
     const setHeader = res.setHeader.bind(res), writeHead = res.writeHead.bind(res)

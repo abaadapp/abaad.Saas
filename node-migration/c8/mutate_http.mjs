@@ -67,7 +67,7 @@ await world(actorsOf(scenarios({})), async () => {
       let dead = !(await restart()) && 'لم يُقلع'
       for (const d of chosen) if (!dead) { const r = await run(d); if (!r.ok) dead = d.name }
       if (!dead && (reach ? (reach.lab[key] ?? []).length : /(^|,)policy\//.test(names)) && !process.env.C8_POLICIES) { console.log(`للمختبر  ${file} «${from.slice(0, 90)}» ${key ?? `(${names})`}`); lab++; writeFileSync(path, original[path]); continue }
-      const why = !dead && REASONED.find(([f, x]) => f === file && x === from)?.[2]; if (why) excused++
+      const why = !dead && REASONED.find(([f, x]) => f === file && (x === from || (key && from.includes(x))))?.[2]; if (why) excused++
       console.log(`${dead ? 'قُتلت' : why ? 'مكافئة' : '✗ نجت'}  ${file} «${from.replace(/\s+/g, ' ').trim().slice(0, 90)}»⇒«${to.trim().slice(0, 40)}» ${dead ? '← ' + dead : (why ?? `(${names})`)} ${Math.round((Date.now() - t0) / 1000)}s`)
       if (!dead && !why) survived.push([file, from, to])
       writeFileSync(path, original[path])

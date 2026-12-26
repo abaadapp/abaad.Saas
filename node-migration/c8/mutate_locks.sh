@@ -33,5 +33,12 @@ try server/app/orders/support/portal.ts "s/if \(\(e as \{ code\?: string \}\)\.c
 # متكافئتان: لا ينادي هذا الفرعَ من الصنف المولَّد إلّا القبضُ عند التسليم وصفُّ المتجر في يده (دليلُ الأولى يُشغَّل: c8/equivalents.mjs)؛ وقفلُ العميل بعده لا يُقرأ تحته شيءٌ يكتبه من لا يمسك المتجر
 SAME=1 try $I/CustomerPayments.ts "s/(if \(R\.t\(\\\$askIfRepeated\)\) \{\s*await R\.call\(\s*R\.call\(Business\.query\(\)\.whereKey\(\\\$businessId\), )'lockForUpdate'/\${1}'reorder'/s" 'ممسوك: قبضٌ'
 SAME=1 try $I/CustomerPayments.ts "s/(Customer\.query\(\)\.whereKey\(R\.prop\(\\\$customer, 'id'\)\), 'where', \[.*?\]\),\s*)'lockForUpdate'/\${1}'reorder'/s" 'ممسوك: قبضٌ'
+# والتكلفةُ تُقرأ بعد قفل الرفّ (‎SaleLines::recost‎)
+S=$O/SaleLines.ts; R='(async recost\(.*?)'
+try $S "s/${R}if \(R\.t\(\(\\\$p = R\.at\(\\\$l, 'product'\) \?\? null\)\)\)/\${1}if (!R.t((\\\$p = R.at(\\\$l, 'product') ?? null)))/s" 'ممسوك: صنفٌ يُضاف'
+try $S "s/${R}if \(R\.t\(R\.at\(\\\$l, 'has_recipe'\) \?\? false\)\)/\${1}if (!R.t(R.at(\\\$l, 'has_recipe') ?? false))/s" 'ممسوك: صنفٌ يُضاف'
+try $S "s/${R}if \(!R\.t\(\\\$ids\)\)/\${1}if (R.t(\\\$ids))/s" 'ممسوك: صنفٌ يُضاف'
+try $S "s/(L16: .*?)if \(R\.t\(\(\\\$p = R\.at\(\\\$l, 'product'\) \?\? null\)\)\)/\${1}if (!R.t((\\\$p = R.at(\\\$l, 'product') ?? null)))/s" 'ممسوك: صنفٌ يُضاف'
+try $S "s/(async shelvesOf\(.*?)if \(\(R\.at\(\\\$l, 'product'\) \?\? null\) != null\)/\${1}if (false)/s" 'ممسوك: صنفٌ يُضاف'
 bash servers.sh restart-node > /dev/null
 echo "$([ $alive = 0 ] && echo PASS || echo FAIL)  [c8] طفراتُ الأقفال — $total: ناجية $alive"; [ $alive = 0 ]

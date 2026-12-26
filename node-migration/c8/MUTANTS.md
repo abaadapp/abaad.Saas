@@ -7,7 +7,8 @@
 | اليدويّة | `node c8/mutate_http.mjs` · ما لا يبلغه إلّا سياسةٌ مغلقة يُسمّى «للمختبر» ويُحكم في نسخة `c8/policies.mjs` |
 | الآليّة في SQL الأفعال | `node c8/mutate_http.mjs --auto` |
 | القراءة | `node c8/mutate_pages.mjs` · تعيد القاعدةَ قبل كلّ صفحة، وتبدأ وتنتهي بشاهدٍ بلا طفرة |
-| شروطُ المولَّد | `node c8/mutate_http.mjs --generated` |
+| شروطُ المولَّد | `node c8/reach.mjs` ثمّ `node c8/mutate_http.mjs --generated` · كلُّ أصناف `generated/classes` تدخل من نفسها، ويُحكم بكلّ شرطٍ بالسيناريوهات التي تبلغه |
+| ما تثبته المتّجهات (`card_identity.ts`) | `node c8/mutate_services.mjs` |
 | الأقفال | `bash c8/mutate_locks.sh` |
 | المتكافئاتُ بدليلٍ يُشغَّل | `node c8/mutate_http.mjs --equivalent` |
 
@@ -32,3 +33,10 @@
 | `support/collections.ts:39`، `orders_list.ts:321/327`، `board.ts:160/301`، `payment_state.ts:43` · شرطُ المتجر بجوار معرّفات | الزائدُ يوضع في خريطةٍ لا يُقرأ منها إلّا بمعرّفاتٍ أُخذت قبلها من متجر السائل: لا يظهر شيءٌ لغيره |
 | `support/collections.ts:23` · ترتيبُ رابط السند | `customer_payment_links.customer_payment_id` فريد |
 | `support/register.ts:120` و`165` ×2 | `paid` خاليةٌ لطلبٍ حيٍّ تغطّيه فاتورةٌ صادرة وحده؛ وما يزيد لا نصيبَ له فلا يُقرأ |
+| `CustomerFlags` ×4 · يومُ الميلاد | صفحةُ الطلب تأخذ من السياق التنبيهَ وحده (`Demo.ts:160`) |
+| `SaleLines::recost` · إضافةٌ مستقلّة | لا تصل هنا (أدناه)، والمقلوبُ يسأل عن تكلفة صنفٍ رقمُه صفر |
+| `card_identity.ts:75` · «و» بدل «أو» | اختصارٌ: بلا كلماتٍ في أحدهما كلُّ بحثٍ بعده على قائمةٍ فارغة، فالجوابُ نفسُه |
+
+## لا بابَ له من هذا القسم (31 شرطًا)
+
+`CustomArrangement` (21)، و`CustomOrderTemplate` (1)، وفروعُ التنسيق المخصَّص والإضافة المستقلّة في `SaleLines` (9). المنادي الوحيد هنا `OrderCorrection::priceOne`، ويبني البندَ بستّة مفاتيح ثابتة ليس فيها `custom` ولا `addon_id` (`app/Support/OrderCorrection.php:1641`). ولم يبلغها واحدٌ من نحو 1,700 سيناريو وصفحة. هي طريقُ الصندوق والموقع، ونسختاهما عند C5 وC9. فإن بلغها سيناريو يومًا حُكم بها كغيرها.

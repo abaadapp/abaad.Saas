@@ -20,6 +20,8 @@ export default [
 export const WITNESS = [[T, CALL, `${VENOM}; $order.isDirty('status')`, 'status/new'], [PAY, ASK, probe('customers', "R.prop($customer, 'id')"), 'cod/يقبض admin_a,cod/بلا فاتورة'], [M, SYNC, `${LACED}; this.isDirty(k)`, 'status/new'], [G, KEEP, `${BITTER}; model.isDirty(c)`, 'cancel/بنقاطٍ']]
 /** ما نجا وسببُه في الشيفرة لا في سُمّ: [الملفّ، النصّ المبدَّل، السبب]. والسيناريو يشترط الترويسات بقيمها، فنجاتُه تعني أنّها خرجت من موضعها الثاني */
 export const REASONED = [
+  ['generated/classes/SaleLines.ts', "(R.t(R.prop(R.at($l, 'standalone_addon') ?? null, 'inventory_product_id')))", 'لا إضافةَ مستقلّةً تصل هنا (انظر UNREACHABLE)؛ والمقلوبُ يزيد الرقمَ صفرًا إلى قائمة أصنافٍ تُسأل عن تكلفتها، ولا صنفَ برقم صفر'],
+  ...["CustomerFlags.BIRTHDAYS", "reminderDays($settings)) <= 0", "'birth_day') == null", "'lt', [$today]"].map((x) => ['generated/classes/CustomerFlags.ts', x, "يومُ الميلاد لا يُقرأ هنا: صفحةُ الطلب تأخذ من ‎CustomerFlags::context‎ التنبيهَ وحده (Demo.ts:160)؛ وشاشةُ الصندوق بنسختها عند C5"]),
   ['support/card_identity.ts', 'if (!said.length || !mine.length) return false', 'اختصارٌ لا حكم: بلا كلماتٍ في أحدهما كلُّ ‎some‎ بعده على قائمةٍ فارغة، فالجوابُ false نفسُه', '&&'],
   ['acts.ts', "if (c.session[CASHIER] && !ctx().session?.has(CASHIER)) await", 'ينساه run نفسُه الذي تلفّه هذه الدالّة (invoices/render/bridge.ts:111)'],
   ['customer_portal.ts', '        secureHeaders(ctx)\n        return sendError', 'يكتبها معالجُ الأخطاء المشترك لكلّ ردٍّ خلا منها (exceptions/handler.ts:40)'],

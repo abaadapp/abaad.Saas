@@ -7,6 +7,7 @@
 import { stamp } from './clock.js'
 import { has } from './generated.js'
 import type { Ctx } from './ctx.js'
+import { failed, isDatabase } from '../invoices/kit.js'
 import { type Handler, type Options, type Outcome, processNext } from './queue_worker.js'
 
 export class NotPortedJob extends Error {}
@@ -44,7 +45,7 @@ export const HANDLERS: Record<string, Handler> = {
     async failed(x, job, e) {
       const run = await x.one('select * from business_purges where id = $1', [job.command.get('runId')])
       if (!run || !['pending', 'running'].includes(run.status)) return
-      await x.update('business_purges', run, { status: 'failed', error: [...e.message].slice(0, 480).join(''), finished_at: stamp() }, { finished_at: 'datetime' })
+      await x.update('business_purges', run, { status: 'failed', error: [...(isDatabase(e) ? failed(e, (k) => x.__(k)) : e.message)].slice(0, 480).join(''), finished_at: stamp() }, { finished_at: 'datetime' })
     },
   },
 }

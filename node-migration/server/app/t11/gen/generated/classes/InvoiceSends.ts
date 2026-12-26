@@ -8,6 +8,7 @@ import { Invoice } from './Invoice.js'
 import { Business } from './Business.js'
 import { CrmWhatsApp } from './CrmWhatsApp.js'
 import { MetaWhatsAppClient } from './MetaWhatsAppClient.js'
+import { Refusal } from './Refusal.js'
 import { WhatsAppMedia } from './WhatsAppMedia.js'
 import { SignupRequest } from './SignupRequest.js'
 import { CrmLead } from './CrmLead.js'
@@ -89,7 +90,7 @@ $file = (await InvoiceSends.file($business, $invoice, R.prop($row, "kind")));
 R.fatal(err);
 {
 $e = err;
-(await InvoiceSends.mark($row, "failed", R.call($e, "getMessage", [])));
+(await InvoiceSends.mark($row, "failed", Refusal.message($e)));
 return R.m(["ok", false], ["retryable", false]);
 }
 }

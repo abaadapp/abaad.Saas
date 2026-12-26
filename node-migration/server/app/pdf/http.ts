@@ -15,11 +15,12 @@ import './generated/models.js'
 import { CheckPlanFeature } from './generated/classes/CheckPlanFeature.js'
 import { TenantExportGuard } from './generated/classes/TenantExportGuard.js'
 import { User } from './generated/classes/User.js'
-import { EngineBusy } from './engine/engine.js'
+import { EngineGone } from './engine/cdp.js'
+import { EngineBusy, EngineMemory } from './engine/engine.js'
 import './draw.js'
 import { LiveStamp } from './generated/classes/LiveStamp.js'
 import { exceeded } from './throttle.js'
-import { fromJs, PhpError, s } from './runtime/core.js'
+import { fromJs, m, PhpError, s } from './runtime/core.js'
 import { ctx, withCtx, type Ctx } from './runtime/ctx.js'
 import { HttpException, View } from './runtime/facades.js'
 import { Req } from './runtime/request.js'
@@ -31,6 +32,11 @@ function asAbort(http: HttpContext, e: unknown): unknown {
   if (e instanceof PhpError && e.kind.endsWith('ModelNotFoundException')) return new Abort(404, wantsJson(http) ? e.message : '')
   if (e instanceof EngineBusy) return new Abort(503, 'الطباعة مزدحمة الآن، أعد المحاولة بعد لحظات.')
   return e
+}
+/** نفدت الذاكرةُ أثناء الرسم (أو سقط المتصفّحُ مرّتين): الورقةُ وحدها تفشل، وبقولٍ يدلّ على ما يُفعل */
+const FULL: Record<string, [message: string, detail: string]> = {
+  ar: ['تعذّر إخراج الورقة: تحتاج ذاكرةً أكبر من المتاح على الخادم الآن.', 'اختر فترةً أقصر أو مرشّحاتٍ أضيق، أو صدّر إلى Excel، ثم أعد المحاولة.'],
+  en: ['This document needs more memory than the server has right now.', 'Choose a shorter period or narrower filters, or export to Excel, then try again.'],
 }
 export type Args = (ctx: HttpContext, req: Req) => any[]
 /** من يقرأ: المستخدم (أو زائر)، وجلستُه، ومتجرُه (0 = بلا متجر)، ولغتُه */
@@ -66,7 +72,12 @@ export async function perform(http: HttpContext, e: Reader, controller: () => Pr
     if (body instanceof View) body = await withCtx(c, () => body.render())
     return out.send(Buffer.isBuffer(body) ? body : Buffer.from(s(body)))
   } catch (err) {
-    throw asAbort(http, err)
+    if (!(err instanceof EngineMemory || err instanceof EngineGone)) throw asAbort(http, err)
+    const [message, detail] = FULL[e.c.locale === 'en' ? 'en' : 'ar']
+    if (wantsJson(http)) throw new Abort(503, `${message} ${detail}`)
+    // صفحةُ 503 العامّة لا تعرض نصًّا («Service Unavailable»)؛ فهذه صفحةُ رفض التقرير الكبير نفسُها (PdfRows)
+    const page = new View('exports.pdf-too-large', m(['message', message], ['detail', detail]))
+    return http.response.status(503).header('content-type', 'text/html; charset=utf-8').send(await withCtx(c, () => page.render()))
   } finally {
     if (wrote) await stampLive(db, e.c.bid)
   }

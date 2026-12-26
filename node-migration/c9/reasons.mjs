@@ -13,7 +13,7 @@ const one = (name, f) => { const d = read(f); /* domains.ts يُحسب مع ال
   if (!d?.names || !live) { bad++; console.log('FAIL  المولَّد — لم يُشغَّل') } else {
     const dead = new Set([...d.dead, ...live.filter((x) => x.dead).map((x) => x.m)]), rest = d.names.flatMap((n, i) => (dead.has(i) ? [] : [n])), mine = rest.filter((n) => !judgedByC16(n))
     console.log(`  المولَّد — ${d.names.length} شرطًا: ${dead.size} قُتلت، ${rest.length - mine.length} حُكم فيها عند C16 ‏(النصُّ واحدٌ حرفًا)، ${mine.length} لها أسبابُها أدناه`); judge('المولَّد', mine) } }
-one('باب الواجهة', 'mutants_live_front.json'); one('الصور', 'mutants_images.json')
+one('باب الواجهة', 'mutants_live_front.json'); one('الصور', 'mutants_images.json'); one('السقوف', 'mutants_throttle.json')
 { // المكتوبُ بيد: ما قتلته السيناريوهاتُ أو المتّجهات فقد قُتل. والصورُ والسقفُ لهما أداتاهما
   const h = HAND.map(read), v = read('mutants_vectors.json'); if (h.some((x) => !x) || !v) { bad++; console.log('FAIL  المكتوبُ بيد — دفعةٌ لم تُشغَّل') } else {
     const V = new Set([...v.alive, ...v.missed].map(bare)); judge('المكتوبُ بيد', [...new Set(h.flatMap((d) => [...d.alive, ...d.missed]).map(bare))].filter((x) => !/^(store_image|image_size|throttle)\.ts/.test(x) && (!VECTORED.some((f) => x.startsWith(f)) || V.has(x)))) } }

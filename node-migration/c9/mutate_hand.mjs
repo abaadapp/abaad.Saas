@@ -39,6 +39,7 @@ try {
     await state.restoreBaseline(); await stub(GOOGLE)
     const same = (a, b) => (a.page && b.page ? !compareResponses({ ...a.page, text: '' }, { ...b.page, text: '' }, gp).diffs.length : alike(a, b))
     const shaky = new Set(); for (const [i, r] of runs.entries()) if (r.get && !same(strip(await r.go()), base[i])) shaky.add(i)
+    for (const m of by.keys()) reached.add(m) // ومع ‎--again‎ لا يُعدّ ما حُكم فيه من قبل «لم يُبلَغ»
     const order = [...by].filter(([m]) => !AGAIN || AGAIN.has(LIST[m])).sort((a, b) => a[0] - b[0])
     for (const [m, xs] of order) {
       reached.add(m); hit++

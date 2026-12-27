@@ -60,5 +60,10 @@ return R.int(F.config("services.instagram.timeout", 15));
 $path = R.s($path); $versioned = R.t($versioned); 
 return ((F.rtrim(R.s(F.config("services.instagram.unified_graph_url")), "/") + R.s((R.t($versioned) ? ("/" + R.s(F.config("services.instagram.api_version"))) : ""))) + R.s($path));
   }
+
+  static why($r: any): any {
+
+return ((R.at($r, "error") === "network_error") ? F.__("تعذّر الوصول إلى إنستقرام — حاول بعد قليل") : R.s(R.at($r, "error")));
+  }
 }
 R.register(InstagramGraph)

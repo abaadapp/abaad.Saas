@@ -22,6 +22,7 @@ import { MarketingSettings } from './MarketingSettings.js'
 import { CostsAndLosses } from './CostsAndLosses.js'
 import { GoogleBusinessReview } from './GoogleBusinessReview.js'
 import { WhatsAppHealth } from './WhatsAppHealth.js'
+import { WhatsAppBusinessApp } from './WhatsAppBusinessApp.js'
 import { Setting } from './Setting.js'
 import { Permissions } from './Permissions.js'
 import { BusinessArchive } from './BusinessArchive.js'
@@ -242,11 +243,11 @@ $waAlert = WhatsAppHealth.alertFor($waDelivery);
 $waSender = (await WhatsAppSender.bell($limit, $bid, R.l("merchant")));
 L12: for (const [, v12] of R.each(R.at($waSender, "broken"))) {
 $b = v12;
-(await $add(("wa-sender-down-" + R.s(R.prop(R.at($b, "connection"), "id"))), R.m(["text", F.__("رسائل واتساب متجرك لا تخرج: :why", R.m(["why", R.at(WhatsAppSender.say(R.at(R.at($b, "problem"), "code"), R.at(R.at($b, "problem"), "params")), "text")]))], ["time", (R.at(R.at($b, "problem"), "since") ?? F.__("الآن"))], ["section", "integrations"], ["icon", "message-circle"], ["color", "danger"], ["url", F.route("admin.integrations.whatsapp")])));
+(await $add(("wa-sender-down-" + R.s(R.prop(R.at($b, "connection"), "id"))), R.m(["text", F.__("رسائل واتساب متجرك لا تخرج: :why", R.m(["why", R.at(WhatsAppSender.say(R.at(R.at($b, "problem"), "code"), R.at(R.at($b, "problem"), "params")), "text")]))], ["time", (R.at(R.at($b, "problem"), "since") ?? F.__("الآن"))], ["section", "integrations"], ["icon", "message-circle"], ["color", "danger"], ["url", WhatsAppBusinessApp.urlFor(R.at($b, "connection"))])));
 }
 L13: for (const [, v13] of R.each(R.at($waSender, "waiting"))) {
 $r = v13;
-(await $add(("wa-sender-wait-" + R.s(R.prop($r, "id"))), R.m(["text", F.__("رقمك مربوط ولم يصر رقم إرسال متجرك بعد: :why", R.m(["why", R.at(WhatsAppSender.waitingFor($r), "text")]))], ["time", R.call(F.optional(R.prop($r, "created_at")), "format", ["Y-m-d H:i"])], ["section", "integrations"], ["icon", "message-circle"], ["color", "warning"], ["url", F.route("admin.integrations.whatsapp")])));
+(await $add(("wa-sender-wait-" + R.s(R.prop($r, "id"))), R.m(["text", F.__("رقمك مربوط ولم يصر رقم إرسال متجرك بعد: :why", R.m(["why", R.at(WhatsAppSender.waitingFor($r), "text")]))], ["time", R.call(F.optional(R.prop($r, "created_at")), "format", ["Y-m-d H:i"])], ["section", "integrations"], ["icon", "message-circle"], ["color", "warning"], ["url", WhatsAppBusinessApp.urlFor((await R.prop($r, "connection")))])));
 }
 if ((R.same(R.at($waSender, "broken"), R.l()) && (($waAlert != null) || R.same(R.at($waDelivery, "state"), WhatsAppHealth.PARTIAL)))) {
 (await $add("wa-delivery", R.m(["text", ((($waAlert == null)) ? F.__("لم تصل :n رسالة واتساب إلى :c عميل — واتساب يعمل، فتحقّق من أرقامهم", R.m(["n", R.at($waDelivery, "failed")], ["c", R.at($waDelivery, "customers")])) : (R.t(R.at($waAlert, "ours"))) ? F.__("لم تصل :n رسالة واتساب إلى زبائنك — العطب عندنا ونعالجه", R.m(["n", R.at($waAlert, "count")])) : F.__("لم تصل :n رسالة واتساب إلى زبائنك — راجع أرقامهم", R.m(["n", R.at($waAlert, "count")])))], ["time", F.__("آخر يوم")], ["section", "marketing"], ["icon", "message-circle"], ["color", (($waAlert == null) ? "warning" : "danger")], ["url", F.route("admin.marketing.whatsapp.log", R.m(["filter", "failed"]))])));
@@ -360,11 +361,11 @@ $toInvoice = (((await R.prop($link, "invoice")) != null) && (R.t($unfiltered) ||
 }
 L26: for (const [, v26] of R.each(R.at($waSender, "adopted"))) {
 $r = v26;
-(await $add(("wa-sender-on-" + R.s(R.prop($r, "id"))), R.m(["text", F.__("رسائل متجرك تخرج الآن من رقمك :phone", R.m(["phone", (R.t(_t6 = R.prop($r, "phone")) ? _t6 : "—")]))], ["time", R.call(F.optional(R.prop($r, "adopted_at")), "format", ["Y-m-d H:i"])], ["section", "integrations"], ["icon", "message-circle"], ["color", "success"], ["url", F.route("admin.integrations.whatsapp")])));
+(await $add(("wa-sender-on-" + R.s(R.prop($r, "id"))), R.m(["text", F.__("رسائل متجرك تخرج الآن من رقمك :phone", R.m(["phone", (R.t(_t6 = R.prop($r, "phone")) ? _t6 : "—")]))], ["time", R.call(F.optional(R.prop($r, "adopted_at")), "format", ["Y-m-d H:i"])], ["section", "integrations"], ["icon", "message-circle"], ["color", "success"], ["url", WhatsAppBusinessApp.urlFor((await R.prop($r, "connection")))])));
 }
 L27: for (const [, v27] of R.each((await WhatsAppClientLinks.recent($limit, $bid)))) {
 $l = v27;
-(await $add(("wa-client-link-" + R.s(R.prop($l, "id"))), R.m(["text", F.__("رُبط رقم واتساب :phone بمتجرك من رابطٍ أرسله فريق أبعاد — إن لم يكن منك فافصله وراسلنا", R.m(["phone", (R.t(_t7 = R.prop($l, "connected_phone")) ? _t7 : "—")]))], ["time", R.call(F.optional(R.prop($l, "connected_at")), "format", ["Y-m-d H:i"])], ["section", "integrations"], ["icon", "message-circle"], ["color", "info"], ["url", F.route("admin.integrations.whatsapp")])));
+(await $add(("wa-client-link-" + R.s(R.prop($l, "id"))), R.m(["text", F.__("رُبط رقم واتساب :phone بمتجرك من رابطٍ أرسله فريق أبعاد — إن لم يكن منك فافصله وراسلنا", R.m(["phone", (R.t(_t7 = R.prop($l, "connected_phone")) ? _t7 : "—")]))], ["time", R.call(F.optional(R.prop($l, "connected_at")), "format", ["Y-m-d H:i"])], ["section", "integrations"], ["icon", "message-circle"], ["color", "info"], ["url", WhatsAppBusinessApp.urlFor((await R.prop($l, "connection")))])));
 }
 L28: for (const [, v28] of R.each((await PaymobRefunds.linkCases($bid, $limit)))) {
 $case = v28;

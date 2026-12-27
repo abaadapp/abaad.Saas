@@ -6,10 +6,10 @@ import { Entitlements } from './Entitlements.js'
 import { WhatsAppStatus } from './WhatsAppStatus.js'
 import { WhatsAppMode } from './WhatsAppMode.js'
 import { PricingPolicy } from './PricingPolicy.js'
+import { PlanFeatures } from './PlanFeatures.js'
 import { Setting } from './Setting.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
 import { Integration } from './Integration.js'
-import { PlanFeatures } from './PlanFeatures.js'
 import { WhatsAppBillingLock } from './WhatsAppBillingLock.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { WhatsAppOwnApp } from './WhatsAppOwnApp.js'
@@ -98,6 +98,16 @@ return (await WhatsAppFeature.platformFlag(WhatsAppFeature.GLOBAL_KEY, false));
   static async needsOwnNumberAddon($business: any): Promise<any> {
 
 return (R.t(PricingPolicy.isAddons($business)) && !R.t((await WhatsAppFeature.servicePurchased($business))));
+  }
+
+  static async openedByAddon($business: any): Promise<any> {
+
+return ((($business != null) && R.t((await Agreement.strictIntegrations($business)))) && R.t((await WhatsAppFeature.servicePurchased($business))));
+  }
+
+  static async opens($business: any): Promise<any> {
+
+return (R.t((await PlanFeatures.allows($business, "whatsapp"))) || R.t((await WhatsAppFeature.openedByAddon($business))));
   }
 
   static async platformFlag($key: any, $default: any): Promise<any> {

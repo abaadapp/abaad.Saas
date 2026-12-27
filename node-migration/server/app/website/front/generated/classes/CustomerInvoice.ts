@@ -39,7 +39,7 @@ return ("(SELECT COALESCE(SUM(n.amount), 0) FROM customer_credit_notes n" + " WH
 
   async creditedTotal(): Promise<any> {
 
-return F.round(R.num((await R.call(R.call(this, "creditNotes", []), "sum", ["amount"]))), 3);
+return (R.at(R.prop(this, "amounts"), "credited") ?? F.round(R.num((await R.call(R.call(this, "creditNotes", []), "sum", ["amount"]))), 3));
   }
 
   customer(): any {
@@ -59,7 +59,7 @@ return ("(SELECT COALESCE(SUM(d.amount), 0) FROM customer_debit_notes d" + " WHE
 
   async debitedTotal(): Promise<any> {
 
-return F.round(R.num((await R.call(R.call(this, "debitNotes", []), "sum", ["amount"]))), 3);
+return (R.at(R.prop(this, "amounts"), "debited") ?? F.round(R.num((await R.call(R.call(this, "debitNotes", []), "sum", ["amount"]))), 3));
   }
 
   async effectiveTotal(): Promise<any> {
@@ -92,7 +92,16 @@ return ((("(SELECT COALESCE(SUM(a.amount), 0) FROM customer_payment_allocations 
 
   async paidTotal(): Promise<any> {
 
+if ((R.prop(this, "amounts") != null)) {
+return R.at(R.prop(this, "amounts"), "paid");
+}
 return F.round(R.num((await R.call(R.call(R.call(R.call(R.call(DB.table("customer_payment_allocations as a"), "join", ["customer_payments as p", "p.id", "=", "a.customer_payment_id"]), "where", ["a.customer_invoice_id", R.prop(this, "id")]), "whereNull", ["p.cancelled_at"]), "where", [(($q: any): any => R.call(R.call($q, "whereNull", ["p.cheque_status"]), "orWhere", ["p.cheque_status", "<>", Cheques.BOUNCED]))]), "sum", ["a.amount"]))), 3);
+  }
+
+  refresh(): any {
+
+R.setProp(this, "amounts", null);
+return super.refresh();
   }
 
   scopeLive($query: any): any {

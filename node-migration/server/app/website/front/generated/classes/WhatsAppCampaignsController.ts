@@ -61,7 +61,7 @@ return (R.t(R.at($r, "ok")) ? R.call(F.back(), "with", ["toast", R.m(["msg", F._
   async index(): Promise<any> {
 let $business: any; 
 $business = (await this.business());
-return Inertia.render("Admin/Marketing/WhatsappCampaigns", R.m(["view", (await WhatsAppCampaigns.view($business, this.mayManage()))], ["automations", (await ChannelAutomations.available($business))], ["home", (await WhatsAppBusinessApp.home($business))]));
+return Inertia.render("Admin/Marketing/WhatsappCampaigns", R.m(["view", (await WhatsAppCampaigns.view($business, this.mayManage()))], ["automations", (await ChannelAutomations.available($business))], ["home", (await WhatsAppBusinessApp.home($business, R.call(F.request(), "query", ["app"])))]));
   }
 
   mayManage(): any {

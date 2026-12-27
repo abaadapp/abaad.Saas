@@ -72,12 +72,12 @@ $explicit = ((R.t(R.call($rows, "has", [WhatsAppAutoReply.ENABLED])) && (R.at($r
 return R.m(["enabled", (R.t($explicit) ? (R.s(R.at($rows, WhatsAppAutoReply.ENABLED)) === "1") : true)], ["explicit", $explicit], ["ar", R.s((R.at($rows, WhatsAppAutoReply.TEXT_AR) ?? ""))], ["en", R.s((R.at($rows, WhatsAppAutoReply.TEXT_EN) ?? ""))], ["branch_id", (F.filled((R.at($rows, WhatsAppAutoReply.BRANCH) ?? null)) ? R.int(R.at($rows, WhatsAppAutoReply.BRANCH)) : null)], ["cooldown_hours", ((R.cmp($cooldown, 0) > 0) ? $cooldown : WhatsAppAutoReply.DEFAULT_COOLDOWN)]);
   }
 
-  static async state($business: any): Promise<any> {
+  static async state($business: any, $line: any = null): Promise<any> {
 let $connection: any, $reason: any; 
 if (!R.t(R.at((await WhatsAppAutoReply.settings(R.int(R.prop($business, "id")))), "enabled"))) {
 return R.m(["state", WhatsAppAutoReply.OFF], ["reason", null]);
 }
-$connection = (await WhatsAppConnections.forBusiness(R.int(R.prop($business, "id"))));
+$connection = ($line ?? (await WhatsAppConnections.forBusiness(R.int(R.prop($business, "id")))));
 $reason = ((((await WhatsAppFeature.blockReason($business)) != null)) ? F.__("واتساب غير متاح لحسابك الآن — يعمل الرد حين يُفتح.") : (!R.t((await WhatsAppFeature.canUseOwnNumber($business)))) ? F.__("يعمل الرد من رقم متجرك الخاص وحده — باقتك لا تتيح الرقم الخاص بعد.") : ((($connection == null) || !R.same(R.prop($connection, "owner_type"), WhatsAppMode.OWNER_BUSINESS))) ? F.__("بانتظار ربط رقم متجرك — يعمل الرد فور اكتماله.") : (R.t(WhatsAppOwnApp.awaitsBilling($connection))) ? F.__("بانتظار إثبات فوترة ميتا — يعمل الرد فور مراجعة الدليل.") : (((await WhatsAppBillingLock.stop($connection)) != null)) ? R.at(WhatsAppBillingLock.says(R.s((await WhatsAppBillingLock.stop($connection)))), "text") : (!R.t((await R.call($connection, "isUsable", [])))) ? F.__("بانتظار اكتمال ربط رقمك — يعمل الرد فور عودته.") : ((R.at((await WhatsAppOwnApp.sendAccount($connection)), "problem") != null)) ? WhatsAppOwnApp.say(R.s(R.at((await WhatsAppOwnApp.sendAccount($connection)), "problem"))) : null);
 return R.m(["state", (($reason == null) ? WhatsAppAutoReply.WORKING : WhatsAppAutoReply.WAITING)], ["reason", $reason]);
   }

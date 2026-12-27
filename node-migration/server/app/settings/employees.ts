@@ -383,9 +383,9 @@ async function inboxGrant(
   const wanted = asked !== null && (LEVELS as string[]).includes(asked) ? asked : null
   if (wanted === (e?.whatsapp_inbox || null)) return [true, wanted]
   const refusal = !P.grantsInbox(c.user)
-    ? 'صلاحيات محادثات واتساب يمنحها صاحب النشاط، أو مديرٌ منحه هو الردّ على المحادثات.'
+    ? 'صلاحيات المحادثات يمنحها صاحب النشاط، أو مديرٌ منحه هو الردّ على المحادثات.'
     : P.isOwner(e)
-      ? 'صاحب النشاط يملك محادثات واتساب بدوره — لا تُعدَّل صلاحيته.'
+      ? 'صاحب النشاط يملك المحادثات بدوره — لا تُعدَّل صلاحيته.'
       : e?.id === c.user.id
         ? 'لا يمكنك تعديل صلاحيات حسابك الخاص.'
         : wanted !== null && !inboxAvailable(c.shop)
@@ -734,7 +734,7 @@ export async function inboxAccess(c: Ctx, request: LaravelRequest): Promise<Repl
   if (!P.grantsInbox(c.user))
     throw new Abort(
       403,
-      c.t('صلاحيات محادثات واتساب يمنحها صاحب النشاط، أو مديرٌ منحه هو الردّ على المحادثات.')
+      c.t('صلاحيات المحادثات يمنحها صاحب النشاط، أو مديرٌ منحه هو الردّ على المحادثات.')
     )
   const data = await request.validateSet(rules.inboxAccess())
   const wanted = new Map(
@@ -754,7 +754,7 @@ export async function inboxAccess(c: Ctx, request: LaravelRequest): Promise<Repl
       : wanted.has(c.user.id)
         ? c.t('لا يمكنك تعديل صلاحيات حسابك الخاص.')
         : found.some((u) => P.isOwner(u))
-          ? c.t('صاحب النشاط يملك محادثات واتساب بدوره — لا تُعدَّل صلاحيته.')
+          ? c.t('صاحب النشاط يملك المحادثات بدوره — لا تُعدَّل صلاحيته.')
           : above
             ? c.t('حساب :name يفتح ما لا تفتحه — لا يُمسّ إلا ممّن يملكه.', { name: above.name })
             : null
@@ -772,7 +772,7 @@ export async function inboxAccess(c: Ctx, request: LaravelRequest): Promise<Repl
   })
   return back(
     n === 0
-      ? { msg: c.t('لم يتغيّر شيء في صلاحيات محادثات واتساب'), type: 'info' }
-      : { msg: c.t('حُدّثت صلاحيات محادثات واتساب لـ:n موظف', { n }), type: 'success' }
+      ? { msg: c.t('لم يتغيّر شيء في صلاحيات المحادثات'), type: 'info' }
+      : { msg: c.t('حُدّثت صلاحيات المحادثات لـ:n موظف', { n }), type: 'success' }
   )
 }

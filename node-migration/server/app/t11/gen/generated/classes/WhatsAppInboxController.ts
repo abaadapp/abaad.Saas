@@ -4,7 +4,9 @@ import { Controller } from './Controller.js'
 import { WhatsAppInbox } from './WhatsAppInbox.js'
 import { WhatsAppMedia } from './WhatsAppMedia.js'
 import { WhatsAppOrders } from './WhatsAppOrders.js'
+import { ConversationChannels } from './ConversationChannels.js'
 import { WhatsAppFeature } from './WhatsAppFeature.js'
+import { WhatsAppBusinessApp } from './WhatsAppBusinessApp.js'
 import { WhatsAppMode } from './WhatsAppMode.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
 import { WhatsAppStatus } from './WhatsAppStatus.js'
@@ -52,20 +54,22 @@ return R.call(F.back(), "with", ["toast", ((R.prop($sent, "status") === "failed"
   }
 
   async index($request: any): Promise<any> {
-let $business: any, $user: any, $q: any, $filter: any, $page: any, $thread: any, $chatId: any, $chat: any, $check: any; 
+let $business: any, $user: any, $q: any, $filter: any, $chatId: any, $chat: any, $channel: any, $page: any, $thread: any, $check: any; 
 $business = (await this.business($request));
 $user = R.call($request, "user", []);
 $q = R.s(R.call($request, "query", ["q", ""]));
 $filter = (R.same(R.call($request, "query", ["f"]), WhatsAppInbox.UNREAD) ? WhatsAppInbox.UNREAD : null);
-$page = (await WhatsAppInbox.page($business, $user, $q, $filter));
-$thread = null;
 $chatId = R.s(R.call($request, "query", ["c", ""]));
-if ((R.t(F.ctype_digit($chatId)) && R.t(($chat = (await WhatsAppInbox.find($business, R.int($chatId))))))) {
+$chat = (R.t(F.ctype_digit($chatId)) ? (await WhatsAppInbox.find($business, R.int($chatId))) : null);
+$channel = (await ConversationChannels.active($business, R.call($request, "query", ["ch"]), $chat));
+$page = (await WhatsAppInbox.page($business, $user, $q, $filter, $channel));
+$thread = null;
+if (($chat != null)) {
 (await WhatsAppInbox.markRead($chat, $user));
 $check = (await WhatsAppInbox.check($chat));
 $thread = R.add(R.add((await WhatsAppInbox.contact($chat, $user)), (await WhatsAppInbox.thread($chat))), R.m(["blocked", R.at($check, "reason")], ["template", (R.t(R.at($check, "template")) ? R.s(R.prop(R.at($check, "template"), "template_name")) : null)], ["log_url", (R.t((await R.call($user, "allows", ["marketing"]))) ? F.route("admin.marketing.whatsapp.log", R.m(["q", R.s(R.prop($chat, "customer_phone"))])) : null)], ["order", (await WhatsAppOrders.forChat($chat))]));
 }
-return Inertia.render("Admin/WhatsAppInbox/Index", R.m(["chats", R.call($page, "items", [])], ["pagination", R.m(["current_page", R.call($page, "currentPage", [])], ["last_page", R.call($page, "lastPage", [])], ["prev_page_url", R.call($page, "previousPageUrl", [])], ["next_page_url", R.call($page, "nextPageUrl", [])])], ["params", R.m(["q", $q], ["c", (R.t($thread) ? R.s(R.at($thread, "id")) : null)], ["f", ($filter ?? "all")])], ["thread", $thread], ["canReply", (await WhatsAppInbox.canReply($user))], ["line", (await WhatsAppInboxController.line($business))], ["readiness", (await WhatsAppFeature.readiness($business))], ["mayManage", R.t(R.call($user, "isAdmin", []))], ["unread", (await WhatsAppInbox.unreadTotal($user))], ["unreadChats", (await WhatsAppInbox.unreadChats($business, $user))], ["stamp", (await WhatsAppInbox.stamp($business))], ["files", R.m(["max", WhatsAppMedia.MAX_FILES], ["max_kb", WhatsAppMedia.MAX_KB], ["accept", ("." + F.implode(",.", WhatsAppMedia.EXTENSIONS))])]));
+return Inertia.render("Admin/WhatsAppInbox/Index", R.m(["chats", R.call($page, "items", [])], ["pagination", R.m(["current_page", R.call($page, "currentPage", [])], ["last_page", R.call($page, "lastPage", [])], ["prev_page_url", R.call($page, "previousPageUrl", [])], ["next_page_url", R.call($page, "nextPageUrl", [])])], ["params", R.m(["q", $q], ["c", (R.t($thread) ? R.s(R.at($thread, "id")) : null)], ["f", ($filter ?? "all")], ["ch", $channel])], ["thread", $thread], ["canReply", (await WhatsAppInbox.canReply($user))], ["line", (await WhatsAppInboxController.line($business))], ["readiness", (await WhatsAppFeature.readiness($business))], ["mayManage", R.t(R.call($user, "isAdmin", []))], ["unread", (await WhatsAppInbox.unreadTotal($user))], ["unreadChats", (await WhatsAppInbox.unreadChats($business, $user, $channel))], ["channels", (await ConversationChannels.of($business, $user))], ["connectUrl", F.route((((await WhatsAppBusinessApp.home($business)) === "business") ? "admin.integrations.whatsapp.business" : "admin.integrations.whatsapp"))], ["stamp", (await WhatsAppInbox.stamp($business))], ["files", R.m(["max", WhatsAppMedia.MAX_FILES], ["max_kb", WhatsAppMedia.MAX_KB], ["accept", ("." + F.implode(",.", WhatsAppMedia.EXTENSIONS))])]));
   }
 
   static async line($business: any): Promise<any> {

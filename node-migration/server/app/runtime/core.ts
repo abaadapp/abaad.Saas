@@ -392,10 +392,12 @@ export function isA(x: any, c: string): boolean {
       (c === 'Exception' && !/Error$/.test(x.kind))
     )
   if (x instanceof Error) {
-    const db = /^[0-9A-Z]{5}$/.test((x as any).code ?? '') && 'severity' in x // خطأُ PostgreSQL
+    const gone = (x as any).dbGone === true // انقطاعُ القاعدة (t4/db_gone.ts)
+    const db = gone || (/^[0-9A-Z]{5}$/.test((x as any).code ?? '') && 'severity' in x) // خطأُ PostgreSQL
     return (
       c === 'Throwable' ||
       c === 'Exception' ||
+      (gone && c === 'Illuminate\\Database\\LostConnectionException') ||
       (db && (c === 'RuntimeException' || c === 'PDOException' || c === 'Illuminate\\Database\\QueryException' || (c === 'Illuminate\\Database\\UniqueConstraintViolationException' && (x as any).code === '23505')))
     )
   }
@@ -439,7 +441,9 @@ export function call(x: any, name: string, args: any[] = [], nullsafe = false): 
   if (x instanceof Error && !(x instanceof PhpError) && name === 'getPrevious') return x.cause ?? null
   if (x instanceof Error && !(x instanceof PhpError) && name === 'getMessage')
     // خطأُ القاعدة يبدأ كما يبدؤه PDO: منه تعرف PaidIntents ما يُعاد من تلقائه
-    return 'severity' in x ? `SQLSTATE[${(x as any).code}]: ${(x as any).severity}:  ${x.message}` : x.message
+    return 'severity' in x ? `SQLSTATE[${(x as any).code}]: ${(x as any).severity}:  ${x.message}` : (x as any).dbGone ? `SQLSTATE[08006] [7] ${x.message}` : x.message
+  // رمزُ PDO: ‏SQLSTATE لخطأ القاعدة، و7 لاتصالٍ لم يقم؛ وخطأُ JavaScript كخطأ PHP الداخليّ بلا رمز
+  if (x instanceof Error && !(x instanceof PhpError) && name === 'getCode') return 'severity' in x ? ((x as any).code ?? 0) : (x as any).dbGone ? 7 : 0
   throw new PhpError('Error', `Call to undefined method ${cls(x)}::${name}()`)
 }
 export const calld = async (x: any, name: any, args: any[]) => call(x, s(name), args)

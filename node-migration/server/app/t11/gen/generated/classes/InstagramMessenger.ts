@@ -58,7 +58,7 @@ return R.m(["ok", true], ["posts", $cached], ["error", null]);
 $r = (await InstagramGraph.get((("/" + R.s(R.prop($c, "ig_user_id"))) + "/media"), R.m(["fields", "id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp"], ["limit", InstagramMessenger.PICKER_POSTS], ["access_token", R.s(R.prop($c, "access_token"))])));
 if (!R.t(R.at($r, "ok"))) {
 (await InstagramMessenger.dead($c, $r));
-return R.m(["ok", false], ["posts", R.l()], ["error", F.__("لم نقرأ منشورات إنستقرام: :why", R.m(["why", R.at($r, "error")]))]);
+return R.m(["ok", false], ["posts", R.l()], ["error", F.__("لم نقرأ منشورات إنستقرام: :why", R.m(["why", InstagramGraph.why($r)]))]);
 }
 $posts = F.array_values(F.array_map((($m: any): any => { let _t1c1: any; return R.m(["id", R.s((R.at($m, "id") ?? ""))], ["caption", F.mb_substr(F.trim(R.s((R.at($m, "caption") ?? ""))), 0, 120)], ["image", (R.t(_t1c1 = R.s((R.at($m, "thumbnail_url") ?? (((R.at($m, "media_type") ?? "") === "VIDEO") ? "" : (R.at($m, "media_url") ?? ""))))) ? _t1c1 : null)], ["reel", ((R.at($m, "media_product_type") ?? "") === "REELS")], ["link", (F.filled((R.at($m, "permalink") ?? null)) ? R.s(R.at($m, "permalink")) : null)], ["at", (F.filled((R.at($m, "timestamp") ?? null)) ? R.s(R.at($m, "timestamp")) : null)]) }), F.array_filter(R.arr((R.at(R.at($r, "body"), "data") ?? R.l())), (($m: any): any => F.filled((R.at($m, "id") ?? null))))));
 (await Cache.put($key, $posts, InstagramMessenger.PICKER_TTL_SECONDS));
@@ -73,6 +73,7 @@ return (await InstagramMessenger.post($c, R.m(["comment_id", $commentId]), R.m([
   static async publicReply($c: any, $commentId: any, $text: any): Promise<any> {
 let $r: any; $commentId = R.s($commentId); $text = R.s($text); 
 $r = (await InstagramGraph.json((("/" + R.s(F.rawurlencode($commentId))) + "/replies"), R.s(R.prop($c, "access_token")), R.m(["message", F.mb_substr($text, 0, InstagramMessenger.COMMENT_TEXT)])));
+(await InstagramMessenger.dead($c, $r));
 return R.m(["ok", R.at($r, "ok")], ["code", (R.t(R.at($r, "ok")) ? null : InstagramMessenger.code($r))]);
   }
 

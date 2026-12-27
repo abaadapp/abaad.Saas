@@ -6,13 +6,13 @@ import { R, F, Str, RuntimeException } from '../../runtime/index.js'
 export class Catalog {
   static fqcn = "App\\Support\\Addons\\Catalog"
   static get WA_API(): any { return R.once(this, 'WA_API', () => "whatsapp_api") }
+  static get INSTAGRAM(): any { return R.once(this, 'INSTAGRAM', () => "instagram") }
   static get FEATURE_KEYS(): any { return R.once(this, 'FEATURE_KEYS', () => R.l(Catalog.POS, "website", "marketing_tools", "loyalty", "whatsapp")) }
   static get POS(): any { return R.once(this, 'POS', () => "pos") }
   static get OWN_NUMBER(): any { return R.once(this, 'OWN_NUMBER', () => "whatsapp_own_number") }
   static get WA_BUSINESS_APP(): any { return R.once(this, 'WA_BUSINESS_APP', () => "whatsapp_business_app") }
   static get ELIGIBLE(): any { return R.once(this, 'ELIGIBLE', () => "eligible") }
   static get INTEGRATIONS(): any { return R.once(this, 'INTEGRATIONS', () => R.l(Catalog.WA_BUSINESS_APP, Catalog.WA_API, Catalog.INSTAGRAM)) }
-  static get INSTAGRAM(): any { return R.once(this, 'INSTAGRAM', () => "instagram") }
   static get CAPABILITIES(): any { return R.once(this, 'CAPABILITIES', () => R.m([Catalog.POS, "نظام الكاشير ونقاط البيع"], ["website", "الموقع الإلكتروني"], ["marketing_tools", "أدوات التسويق"], ["loyalty", "برنامج الولاء"], ["whatsapp", "إشعارات واتساب"], [Catalog.GIFT_ORDERS, "الهدايا والطلبات المخصّصة"], [Catalog.OWN_NUMBER, "ربط واتساب برقم المتجر"], [Catalog.BRANCHES, "فروعٌ فوق سقف الباقة"], [Catalog.WA_BUSINESS_APP, "واتساب بزنس (تطبيق الأعمال)"], [Catalog.WA_API, "واتساب API"], [Catalog.INSTAGRAM, "ربط إنستقرام"])) }
   static get QUOTE(): any { return R.once(this, 'QUOTE', () => "quote") }
   static get SEPARATE_NOTES(): any { return R.once(this, 'SEPARATE_NOTES', () => R.m([Catalog.WA_BUSINESS_APP, "خدمةٌ باشتراكٍ مستقلّ عن باقتك — ليست ضمنها ولا مجّانيّة."], [Catalog.WA_API, "خدمةٌ باشتراكٍ مستقلّ عن باقتك — ورسومُ الرسائل تُدفع لـMeta مباشرةً ولا تدخل في الاشتراك."], [Catalog.INSTAGRAM, "خدمةٌ باشتراكٍ مستقلّ عن باقتك — ليست ضمنها ولا مجّانيّة."])) }

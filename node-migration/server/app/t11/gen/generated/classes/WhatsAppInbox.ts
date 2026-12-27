@@ -26,6 +26,7 @@ import { WhatsAppChatRead } from './WhatsAppChatRead.js'
 import { Contention } from './Contention.js'
 import { WhatsAppConversations } from './WhatsAppConversations.js'
 import { Digits } from './Digits.js'
+import { ConversationChannels } from './ConversationChannels.js'
 import { CrmWhatsApp } from './CrmWhatsApp.js'
 import { CrmMessage } from './CrmMessage.js'
 import { WhatsAppInboundMessage } from './WhatsAppInboundMessage.js'
@@ -269,8 +270,8 @@ $phone = (WhatsAppPhone.normalize(R.prop($m, "recipient_phone")) ?? R.s(R.prop($
 return (await Contention.retry((async () => (await WhatsAppChat.query().firstOrCreate(R.m(["business_id", R.prop($business, "id")], ["phone_number_id", R.s(R.prop($m, "sender_phone_number_id"))], ["customer_phone", $phone]), R.m(["whatsapp_connection_id", R.prop($m, "whatsapp_connection_id")], ["source_mode", R.prop($m, "source_mode")], ["last_preview", (await WhatsAppInbox.noticePreview($m))], ["last_direction", WhatsAppChatMessage.OUT], ["customer_id", (R.prop($m, "customer_id") ?? (await WhatsAppInbox.customerFor(R.prop($business, "id"), $phone)))]))))));
   }
 
-  static async page($business: any, $user: any, $q: any, $filter: any = null): Promise<any> {
-let $unreadOnly: any, $like: any, $digits: any, $customers: any, $chats: any, $quiet: any, $page: any, $rows: any, $chatIds: any, $messageIds: any, $found: any, $notices: any, $names: any, $kinds: any; if ($q != null) $q = R.s($q); if ($filter != null) $filter = R.s($filter); 
+  static async page($business: any, $user: any, $q: any, $filter: any = null, $channel: any = null): Promise<any> {
+let $unreadOnly: any, $like: any, $digits: any, $customers: any, $chats: any, $quiet: any, $page: any, $rows: any, $chatIds: any, $messageIds: any, $found: any, $notices: any, $names: any, $kinds: any; if ($q != null) $q = R.s($q); if ($filter != null) $filter = R.s($filter); if ($channel != null) $channel = R.s($channel); 
 $unreadOnly = R.same($filter, WhatsAppInbox.UNREAD);
 $q = F.trim(F.str_replace("%", "", R.s($q)));
 $like = Search.like();
@@ -290,6 +291,8 @@ R.call($w, "orWhere", ["m.recipient_phone", $like, (("%" + R.s($digits)) + "%")]
 if (R.t(R.call($customers, "isNotEmpty", []))) {
 R.call($w, "orWhereIn", ["m.customer_id", $customers]);
 } })]))]), "groupBy", ["m.recipient_phone", "m.sender_phone_number_id", "m.source_mode"]), "selectRaw", ["null as chat_id, max(m.id) as message_id, max(m.created_at) as last_at"]);
+(await ConversationChannels.narrow($business, $chats, $channel, "whatsapp_chats.phone_number_id", "whatsapp_chats.whatsapp_connection_id"));
+(await ConversationChannels.narrow($business, $quiet, $channel, "m.sender_phone_number_id", "max(m.whatsapp_connection_id)", true));
 $page = R.call((await R.call(R.call(R.call(R.call(R.call(R.call(DB.query(), "fromSub", [(R.t($unreadOnly) ? $chats : R.call($chats, "unionAll", [$quiet])), "inbox"]), "orderByRaw", ["case when last_at is null then 1 else 0 end"]), "orderByDesc", ["last_at"]), "orderByDesc", ["chat_id"]), "orderByDesc", ["message_id"]), "paginate", [WhatsAppInbox.PER_PAGE])), "withQueryString", []);
 $rows = F.collect(R.call($page, "items", []));
 $chatIds = R.call(R.call((await R.call($rows, "pluck", ["chat_id"])), "filter", []), "map", [(($id: any): any => R.int($id))]);
@@ -452,9 +455,11 @@ $items = R.call(R.call(R.call((await R.call($rows, "map", [(async ($m: any) => (
 return R.m(["messages", R.call($items, "all", [])], ["has_more", $more], ["before", (R.t($more) ? R.int(R.prop(R.call($rows, "last", []), "id")) : null)]);
   }
 
-  static async unreadChats($business: any, $user: any): Promise<any> {
-
-return (await R.call(R.call(WhatsAppChat.query().where("business_id", R.prop($business, "id")), "whereExists", [WhatsAppInbox.unreadFor($user, "whatsapp_chats.id")]), "count", []));
+  static async unreadChats($business: any, $user: any, $channel: any = null): Promise<any> {
+let $chats: any; if ($channel != null) $channel = R.s($channel); 
+$chats = R.call(WhatsAppChat.query().where("business_id", R.prop($business, "id")), "whereExists", [WhatsAppInbox.unreadFor($user, "whatsapp_chats.id")]);
+(await ConversationChannels.narrow($business, $chats, $channel, "whatsapp_chats.phone_number_id", "whatsapp_chats.whatsapp_connection_id"));
+return (await R.call($chats, "count", []));
   }
 
   static unreadFor($user: any, $chatColumn: any): any {

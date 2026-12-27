@@ -44,6 +44,9 @@ R.fatal(err);
 {
 $e = err;
 F.report($e);
+if (R.t(InstagramWebhooks.passing($e))) {
+return F.response("", 503);
+}
 }
 }
 return F.response("", 200);

@@ -4,6 +4,7 @@ import { Controller } from './Controller.js'
 import { Demo } from './Demo.js'
 import { Business } from './Business.js'
 import { InstagramLink } from './InstagramLink.js'
+import { PlanFeatures } from './PlanFeatures.js'
 import { Permissions } from './Permissions.js'
 import { InstagramAutomations } from './InstagramAutomations.js'
 import { ChannelAutomation } from './ChannelAutomation.js'
@@ -14,10 +15,10 @@ export class InstagramController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Admin\\InstagramController"
   static sig: Record<string, string[]> = {"show":[],"connect":["*request"],"callback":["*request"],"disconnect":[]}
 
-  async business(): Promise<any> {
-let $business: any; 
+  async business($held: any = false): Promise<any> {
+let $business: any; $held = R.t($held); 
 $business = (await Business.query().findOrFail((R.prop(R.call(F.auth(), "user", []), "business_id") ?? (await Demo.bid()))));
-F.abort_unless((await InstagramLink.available($business)), 404);
+F.abort_unless((R.t($held) ? (await InstagramLink.visible($business)) : (await InstagramLink.available($business))), 404);
 return $business;
   }
 
@@ -28,7 +29,7 @@ if (!R.t(this.mayManage())) {
 return R.call(R.call(F.redirect(), "route", ["admin.integrations.instagram"]), "withErrors", [R.m(["instagram", F.__("ربط إنستقرام لصاحب الحساب.")])]);
 }
 $r = (await InstagramLink.connect($business, R.call($request, "user", []), R.call($request, "query", ["state"]), R.call($request, "query", ["code"]), R.call($request, "query", ["error"])));
-return (R.t(R.at($r, "ok")) ? R.call(R.call(F.redirect(), "route", ["admin.integrations.instagram"]), "with", ["toast", R.m(["msg", R.at($r, "message")], ["type", "success"])]) : R.call(R.call(F.redirect(), "route", ["admin.integrations.instagram"]), "withErrors", [R.m(["instagram", R.at($r, "message")])]));
+return (R.t(R.at($r, "ok")) ? R.call(R.call(F.redirect(), "route", ["admin.integrations.instagram"]), "with", ["toast", R.m(["msg", R.at($r, "message")], ["type", (R.t(R.at($r, "complete")) ? "success" : "warning")])]) : R.call(R.call(F.redirect(), "route", ["admin.integrations.instagram"]), "withErrors", [R.m(["instagram", R.at($r, "message")])]));
   }
 
   async connect($request: any): Promise<any> {
@@ -41,8 +42,8 @@ return Inertia.location((await InstagramLink.authorizeUrl($business, R.call($req
   }
 
   async disconnect(): Promise<any> {
-let $business: any, $connection: any; 
-$business = (await this.business());
+let $business: any, $connection: any, $to: any; 
+$business = (await this.business(true));
 if (!R.t(this.mayManage())) {
 return R.call(F.back(), "withErrors", [R.m(["instagram", F.__("فصل إنستقرام لصاحب الحساب.")])]);
 }
@@ -50,7 +51,8 @@ $connection = (await InstagramLink.forBusiness(R.int(R.prop($business, "id"))));
 if (($connection != null)) {
 (await InstagramLink.disconnect($connection, R.call(F.auth(), "user", [])));
 }
-return R.call(F.back(), "with", ["toast", R.m(["msg", F.__("فُصل حساب إنستقرام — لا يصل منه شيء بعد الآن.")], ["type", "success"])]);
+$to = (((R.t((await InstagramLink.available($business))) && R.t((await InstagramLink.licensed($business))))) ? F.back() : (R.t((await PlanFeatures.allows($business, "integrations")))) ? R.call(F.redirect(), "route", ["admin.integrations.index"]) : R.call(F.redirect(), "route", ["admin.dashboard"]));
+return R.call($to, "with", ["toast", R.m(["msg", F.__("فُصل حساب إنستقرام — لا يصل منه شيء بعد الآن.")], ["type", "success"])]);
   }
 
   mayManage(): any {
@@ -59,9 +61,10 @@ return Permissions.isOwner(R.call(F.auth(), "user", []));
   }
 
   async show(): Promise<any> {
-let $business: any; 
-$business = (await this.business());
-return Inertia.render("Admin/Integrations/Instagram", R.m(["instagram", R.m(["link", InstagramLink.view((await InstagramLink.forBusiness(R.int(R.prop($business, "id")))))], ["may_manage", this.mayManage()], ["scopes", InstagramLink.SCOPES], ["automations", (R.t((await InstagramAutomations.available($business))) ? R.m(["published", (await R.call(R.call(R.call(ChannelAutomation.query().where("business_id", R.prop($business, "id")), "where", ["channel", ChannelAutomations.INSTAGRAM]), "where", ["status", ChannelAutomation.PUBLISHED]), "count", []))], ["total", (await R.call(R.call(ChannelAutomation.query().where("business_id", R.prop($business, "id")), "where", ["channel", ChannelAutomations.INSTAGRAM]), "count", []))]) : null)])]));
+let $business: any, $open: any; 
+$business = (await this.business(true));
+$open = (R.t((await InstagramLink.available($business))) && R.t((await InstagramLink.licensed($business))));
+return Inertia.render("Admin/Integrations/Instagram", R.m(["instagram", R.m(["link", InstagramLink.view((await InstagramLink.forBusiness(R.int(R.prop($business, "id")))))], ["may_manage", this.mayManage()], ["scopes", InstagramLink.SCOPES], ["can_link", $open], ["automations", ((R.t($open) && R.t((await InstagramAutomations.available($business)))) ? R.m(["published", (await R.call(R.call(R.call(ChannelAutomation.query().where("business_id", R.prop($business, "id")), "where", ["channel", ChannelAutomations.INSTAGRAM]), "where", ["status", ChannelAutomation.PUBLISHED]), "count", []))], ["total", (await R.call(R.call(ChannelAutomation.query().where("business_id", R.prop($business, "id")), "where", ["channel", ChannelAutomations.INSTAGRAM]), "count", []))]) : null)])]));
   }
 }
 R.register(InstagramController)

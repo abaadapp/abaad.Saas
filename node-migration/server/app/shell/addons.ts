@@ -11,6 +11,7 @@ import { modelNotFound } from '../settings/http.js'
 import * as P from '../settings/permissions.js'
 import { all, exists, first, idParam } from '../settings/rows.js'
 import { K } from '../t4/env.js'
+import { addonDoors } from './addon_doors.js'
 import { reading } from './pages.js'
 import { abort, type Handler, type Reply, type Web } from './web.js'
 
@@ -104,9 +105,7 @@ const activeRows = (bid: number) =>
 const offer = (w: Web, a: Row, held: Row[], open: Row[], trial: boolean, anyUnit: boolean) => ({
   ...merchantAddon(w, a),
   active: (anyUnit || !counted(a)) && held.some((e) => e.subscription_addon_id === a.id),
-  pending: open.some(
-    (o) => o.subscription_addon_id === a.id && o.kind === AddonOrders.KIND_NEW
-  ),
+  pending: open.some((o) => o.subscription_addon_id === a.id && o.kind === AddonOrders.KIND_NEW),
   requestable: !trial || Orders.quoteOnly(w.shop, a),
 })
 const modesOf = async (planId: unknown): Promise<Map<string, string>> => {
@@ -185,7 +184,7 @@ async function planPrices(plan: Row) {
   const [monthly, yearly] = [row ?? plan].flatMap((r) => [fl(r.monthly_price), fl(r.yearly_price)])
   return { monthly, semiannual: r3(monthly * 6), yearly }
 }
-async function forMerchant(w: Web) {
+async function forMerchant(w: Web, whatsapp_links: { label: string; url: string }[]) {
   const shop = w.shop!
   const { business: b, plan } = shop
   const trial = await onTrial(b)
@@ -197,6 +196,7 @@ async function forMerchant(w: Web) {
   const base = {
     policy: policyOf(shop),
     trial,
+    whatsapp_links,
     subscription: { status: filled(b.status) ? w.t(b.status) : null, live, ends_at: b.ends_at },
     orders: open.map(orderRow),
   }
@@ -240,14 +240,18 @@ async function forMerchant(w: Web) {
   }
 }
 
-export const index: Handler = async (w) => ({
-  page: 'Admin/Subscription/Addons',
-  props: {
-    ...(await forMerchant(w)),
-    currency: await displayCurrency(reading(w), w.session.get('display_currency')),
-    mayBuy: P.isOwner(w.user!),
-  },
-})
+export const index: Handler = async (w) => {
+  const { whatsapp_links, instagramUrl } = await addonDoors(w)
+  return {
+    page: 'Admin/Subscription/Addons',
+    props: {
+      ...(await forMerchant(w, whatsapp_links)),
+      currency: await displayCurrency(reading(w), w.session.get('display_currency')),
+      mayBuy: P.isOwner(w.user!),
+      instagramUrl,
+    },
+  }
+}
 const ownersOnly = (w: Web) => {
   if (!P.isOwner(w.user!)) abort(403, w.t('طلب الإضافات لصاحب النشاط وحده.'))
 }
@@ -286,7 +290,9 @@ const isReply = (x: unknown): x is Reply => typeof x === 'object' && x !== null 
 export const request: Handler = async (w) => {
   ownersOnly(w)
   const data = await w.request.validateSet(rules.request())
-  const addon = await first('select * from subscription_addons where code = $1 limit 1', [data.code])
+  const addon = await first('select * from subscription_addons where code = $1 limit 1', [
+    data.code,
+  ])
   if (!addon) return { back: true, errors: { code: w.t('هذه الإضافة غير موجودة.') } }
   await mayBuy(w, addon)
   const made = await ask(

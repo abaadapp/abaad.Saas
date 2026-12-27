@@ -4,7 +4,7 @@ import { AutomationsController } from './AutomationsController.js'
 import { ChannelAutomations } from './ChannelAutomations.js'
 import { WhatsAppCampaigns } from './WhatsAppCampaigns.js'
 import { WhatsAppBusinessApp } from './WhatsAppBusinessApp.js'
-import { R } from '../../runtime/index.js'
+import { R, F } from '../../runtime/index.js'
 
 export class WhatsAppAutomationsController extends AutomationsController {
   static fqcn = "App\\Http\\Controllers\\Admin\\WhatsAppAutomationsController"
@@ -17,7 +17,7 @@ return ChannelAutomations.WHATSAPP;
 
   async extra($business: any): Promise<any> {
 
-return R.m(["campaigns", (await WhatsAppCampaigns.available($business))], ["home", (await WhatsAppBusinessApp.home($business))]);
+return R.m(["campaigns", (await WhatsAppCampaigns.available($business))], ["home", (await WhatsAppBusinessApp.home($business, R.call(F.request(), "query", ["app"])))]);
   }
 
   async open($business: any): Promise<any> {

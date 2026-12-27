@@ -134,8 +134,13 @@ export function featureAllowed(s: Shop | null, key: string): boolean {
     key === CAT.POS || allowedBy(s?.plan ?? null, key) || (sold && s !== null && active(s, key))
   )
 }
-export const featureMap = (s: Shop | null): Record<string, boolean> =>
-  Object.fromEntries([...CAPABILITY_KEYS, CAT.POS].map((k) => [k, featureAllowed(s, k)]))
+/** PlanFeatures::map — وواتساب تفتحه إضافتُه أيضًا، كما يفتحه حارسُ المسارات */
+export const featureMap = (s: Shop | null): Record<string, boolean> => {
+  const out = Object.fromEntries(
+    [...CAPABILITY_KEYS, CAT.POS].map((k) => [k, featureAllowed(s, k)])
+  )
+  return { ...out, whatsapp: out.whatsapp || openedByAddon(s) }
+}
 export function featureRefusal(locale: string, s: Shop | null, key: string): string {
   const feature = trans(
     locale,
@@ -157,6 +162,27 @@ const integrationPurchased = (s: Shop): boolean =>
 export function servicePurchased(s: Shop): boolean {
   if (s.agreement?.strict_integrations) return integrationPurchased(s)
   return featureAllowed(s, 'whatsapp') || (isAddons(s) && has(s, CAT.OWN_NUMBER))
+}
+/** WhatsAppFeature::openedByAddon — إضافةُ واتساب مشتراةٌ على باقةٍ لا تسمّيه: لمن فُصلت له التكاملاتُ باتفاقه وحدَه */
+export const openedByAddon = (s: Shop | null): boolean =>
+  s !== null && Boolean(s.agreement?.strict_integrations) && servicePurchased(s)
+const INSTAGRAM = 'admin.integrations.instagram'
+/** CheckPlanFeature::HELD_INSTAGRAM — من بقي حسابُه مربوطًا يراه ويفصله */
+const HELD_INSTAGRAM = [INSTAGRAM, `${INSTAGRAM}.disconnect`]
+/** CheckPlanFeature::handle: أتُفتح للمتجر قدرةُ هذا المسار؟ — بباقته، أو بإضافة واتساب، أو بإضافة إنستقرام لمساراته وحدَها */
+export async function planOpens(
+  q: Queryable,
+  s: Shop | null,
+  key: string,
+  route: string
+): Promise<boolean> {
+  if (featureAllowed(s, key) || (key === 'whatsapp' && openedByAddon(s))) return true
+  if (s === null || !route.startsWith(INSTAGRAM)) return false
+  if (featureAllowed(s, 'integrations') || active(s, CAT.INSTAGRAM)) return true
+  if (!HELD_INSTAGRAM.includes(route)) return false
+  const held =
+    "select count(*)::int as n from instagram_connections where business_id = $1 and status <> 'revoked'"
+  return (await scalar(held, [Number(s.business.id)], q)) > 0
 }
 export const inboxAvailable = (s: Shop | null): boolean =>
   s !== null && s.business.whatsapp_enabled && servicePurchased(s)

@@ -2,29 +2,29 @@
 /* eslint-disable */
 import { InstagramEvent } from './InstagramEvent.js'
 import { InstagramLink } from './InstagramLink.js'
-import { ChannelAutomationsSwitch } from './ChannelAutomationsSwitch.js'
+import { InstagramAutomationsSwitch } from './InstagramAutomationsSwitch.js'
 import { ChannelAutomations } from './ChannelAutomations.js'
 import { InstagramMessenger } from './InstagramMessenger.js'
 import { ChannelAutomationRun } from './ChannelAutomationRun.js'
 import { Business } from './Business.js'
 import { ChannelAutomation } from './ChannelAutomation.js'
 import { Tenancy } from './Tenancy.js'
-import { PlanFeatures } from './PlanFeatures.js'
 import { AnswerInstagramEvent } from './AnswerInstagramEvent.js'
+import { InstagramWebhooks } from './InstagramWebhooks.js'
 import { InstagramConnection } from './InstagramConnection.js'
-import { R, F, Log } from '../../runtime/index.js'
+import { R, F, Log, Carbon, DB } from '../../runtime/index.js'
 
 export class InstagramAutomations {
   static fqcn = "App\\Support\\InstagramAutomations"
   static get COMMENT(): any { return R.once(this, 'COMMENT', () => "comment") }
   static get MESSAGE(): any { return R.once(this, 'MESSAGE', () => "message") }
   static get TAKEN(): any { return R.once(this, 'TAKEN', () => "taken") }
-  static get FAILED(): any { return R.once(this, 'FAILED', () => "failed") }
   static get WINDOW_HOURS(): any { return R.once(this, 'WINDOW_HOURS', () => 24) }
   static get SWEEP_LIMIT(): any { return R.once(this, 'SWEEP_LIMIT', () => 200) }
   static get MAX_ATTEMPTS(): any { return R.once(this, 'MAX_ATTEMPTS', () => 5) }
   static get ANSWERED(): any { return R.once(this, 'ANSWERED', () => R.l("comments", "messages", "messaging_postbacks")) }
   static get LATER(): any { return R.once(this, 'LATER', () => "later") }
+  static get FAILED(): any { return R.once(this, 'FAILED', () => "failed") }
   static get OFF(): any { return R.once(this, 'OFF', () => "off") }
   static get IGNORED(): any { return R.once(this, 'IGNORED', () => "ignored") }
   static get NO_MATCH(): any { return R.once(this, 'NO_MATCH', () => "no_match") }
@@ -47,19 +47,24 @@ R.fatal(err);
 {
 $e = err;
 F.report($e);
-return InstagramAutomations.FAILED;
+return (await InstagramAutomations.retryUnsent($event, $e));
 }
 }
+  }
+
+  static answers($field: any, $listening: any): any {
+$field = R.s($field); $listening = R.t($listening); 
+return (R.t($listening) && F.in_array($field, InstagramAutomations.ANSWERED, true));
   }
 
   static async available($business: any): Promise<any> {
 
-return (R.t((await InstagramLink.available($business))) && R.t((await ChannelAutomationsSwitch.allows(R.int(R.prop($business, "id"))))));
+return (R.t((await InstagramLink.available($business))) && R.t((await InstagramAutomationsSwitch.allows(R.int(R.prop($business, "id"))))));
   }
 
   static async blocked($business: any, $event: any, $from: any, $body: any): Promise<any> {
 $from = R.s($from); $body = R.s($body); 
-if (((R.prop($event, "received_at") != null) && R.t(R.call(R.prop($event, "received_at"), "lt", [R.call(F.now(), "subHours", [InstagramAutomations.WINDOW_HOURS])])))) {
+if (R.t(R.call(InstagramAutomations.happenedAt($event), "lt", [R.call(F.now(), "subHours", [InstagramAutomations.WINDOW_HOURS])], true))) {
 return InstagramAutomations.SKIP_WINDOW;
 }
 if ((F.trim($body) === "")) {
@@ -92,16 +97,30 @@ if (((R.t(R.at($sent, "ok")) && R.same(R.at($in, "trigger"), InstagramAutomation
 $public = (await InstagramMessenger.publicReply($connection, R.at($in, "comment"), $text));
 $reason = (R.t(R.at($public, "ok")) ? null : ("public_" + R.s(R.at($public, "code"))));
 }
-(await R.call(R.call($run, "forceFill", [R.m(["status", (R.t(R.at($sent, "ok")) ? ChannelAutomationRun.SENT : ChannelAutomationRun.FAILED)], ["reason", (($reason == null) ? null : F.mb_substr($reason, 0, 60))], ["message_id", R.at($sent, "message_id")])]), "save", []));
+(await R.call(R.call($run, "forceFill", [R.m(["status", (R.t(R.at($sent, "ok")) ? ChannelAutomationRun.SENT : ChannelAutomationRun.FAILED)], ["reason", (($reason == null) ? null : F.mb_substr($reason, 0, 60))])]), "save", []));
+(await R.call(R.call(ChannelAutomationRun.query().whereKey(R.prop($run, "id")), "where", ["recipient", R.at($in, "from")]), "update", [R.m(["message_id", R.at($sent, "message_id")])]));
 if (($reason != null)) {
 Log.warning("instagram.automation_failed", R.m(["business_id", R.prop($business, "id")], ["automation_id", R.prop($automation, "id")], ["code", $reason]));
 }
 return (R.t(R.at($sent, "ok")) ? InstagramAutomations.SENT : InstagramAutomations.FAILED);
   }
 
+  static happenedAt($event: any): any {
+let $raw: any, $seconds: any, $at: any; 
+$raw = (R.at(R.prop($event, "payload"), "timestamp") ?? (R.at(R.prop($event, "payload"), "time") ?? null));
+$seconds = (F.is_numeric($raw) ? R.int(((R.num($raw) > 100000000000) ? R.div(R.num($raw), 1000) : R.num($raw))) : 0);
+$at = ((R.cmp($seconds, 0) > 0) ? Carbon.createFromTimestamp($seconds) : null);
+return ((($at == null) || ((R.prop($event, "received_at") != null) && R.t(R.call($at, "gt", [R.prop($event, "received_at")])))) ? R.prop($event, "received_at") : $at);
+  }
+
   static async hourIsFull($businessId: any): Promise<any> {
 $businessId = R.int($businessId); 
 return (R.cmp((await R.call(R.call(R.call(R.call(R.call(ChannelAutomationRun.query().where("business_id", $businessId), "where", ["channel", ChannelAutomations.INSTAGRAM]), "where", ["source_key", "like", "ig:c:%"]), "whereIn", ["status", R.l(ChannelAutomations.SENDING, ChannelAutomationRun.SENT, ChannelAutomationRun.FAILED)]), "where", ["created_at", ">", R.call(F.now(), "subHour", [])]), "count", [])), InstagramAutomations.PRIVATE_REPLIES_PER_HOUR) >= 0);
+  }
+
+  static isBeforeLink($event: any, $connection: any): any {
+
+return (((R.prop($connection, "connected_at") != null) && R.t(R.call(R.prop($event, "received_at"), "gte", [R.prop($connection, "connected_at")], true))) && R.t(R.call(InstagramAutomations.happenedAt($event), "lt", [R.call(R.call(R.prop($connection, "connected_at"), "copy", []), "subMinute", [])], true)));
   }
 
   static isSelf($c: any, $from: any, $username: any): any {
@@ -137,7 +156,7 @@ return !R.t(R.call($runs, "contains", [(($r: any): any => (((R.prop($r, "created
 
   static async open($business: any): Promise<any> {
 
-return (((R.t((await InstagramAutomations.available($business))) && !F.in_array(R.s(R.prop($business, "status")), R.l("معطل", "معطّل", Business.AWAITING_PAYMENT), true)) && !R.t((await Tenancy.locked($business)))) && R.t((await PlanFeatures.allows($business, "integrations"))));
+return (((R.t((await InstagramAutomations.available($business))) && !F.in_array(R.s(R.prop($business, "status")), R.l("معطل", "معطّل", Business.AWAITING_PAYMENT), true)) && !R.t((await Tenancy.locked($business)))) && R.t((await InstagramLink.licensed($business))));
   }
 
   static publicText($automation: any, $in: any): any {
@@ -150,13 +169,17 @@ $text = ChannelAutomations.renderPublic(R.at($replies, (R.int(F.crc32(R.s(R.at($
 return (($text === "") ? null : $text);
   }
 
-  static async queue($event: any, $listening: any): Promise<any> {
-$listening = R.t($listening); 
-if ((!R.t($listening) || !F.in_array((await R.prop($event, "field")), InstagramAutomations.ANSWERED, true))) {
-(await R.call(R.call($event, "forceFill", [R.m(["processed_at", F.now()])]), "save", []));
-return null;
-}
+  static async queue($event: any): Promise<any> {
+let $e: any; 
+try {
 (await R.dispatch(new AnswerInstagramEvent(R.int(R.prop($event, "id"))), [["onQueue", ["default"]], ["afterCommit", []]]));
+} catch (err: any) {
+R.fatal(err);
+{
+$e = err;
+F.report($e);
+}
+}
   }
 
   static async read($event: any, $connection: any): Promise<any> {
@@ -185,6 +208,28 @@ if (($text === "")) {
 return null;
 }
 return R.m(["trigger", InstagramAutomations.MESSAGE], ["text", $text], ["from", F.mb_substr($from, 0, 64)], ["name", null], ["key", F.mb_substr(("ig:m:" + R.s((($mid !== "") ? $mid : R.prop($event, "event_key")))), 0, 191)], ["comment", null], ["posts", R.l()]);
+  }
+
+  static async retryUnsent($event: any, $e: any): Promise<any> {
+let $connection: any, $key: any, $again: any; 
+try {
+if (!R.t(InstagramWebhooks.passing($e))) {
+return InstagramAutomations.FAILED;
+}
+$connection = (await InstagramConnection.query().find(R.prop($event, "instagram_connection_id")));
+$key = (($connection == null) ? null : (R.at((await InstagramAutomations.read($event, $connection)), "key") ?? null));
+if ((($key == null) || R.t((await R.call(R.call(ChannelAutomationRun.query().where("business_id", R.prop($event, "business_id")), "where", ["source_key", $key]), "exists", []))))) {
+return InstagramAutomations.FAILED;
+}
+return (await InstagramAutomations.defer($event, true));
+} catch (err: any) {
+R.fatal(err);
+{
+$again = err;
+F.report($again);
+return InstagramAutomations.FAILED;
+}
+}
   }
 
   static async sweep(): Promise<any> {
@@ -218,8 +263,11 @@ if (((($connection == null) || !R.t(R.call($connection, "usable", []))) || !R.t(
 return InstagramAutomations.OFF;
 }
 $in = (await InstagramAutomations.read($event, $connection));
-if (($in == null)) {
+if ((($in == null) || R.t(InstagramAutomations.isBeforeLink($event, $connection)))) {
 return InstagramAutomations.IGNORED;
+}
+if (R.t((await InstagramLink.answeredBefore(R.int(R.prop($business, "id")), R.at($in, "key"))))) {
+return InstagramAutomations.TAKEN;
 }
 $automation = (await ChannelAutomations.pick(R.int(R.prop($business, "id")), ChannelAutomations.INSTAGRAM, R.at($in, "text"), R.at($in, "trigger"), R.at($in, "posts")));
 if (($automation == null)) {
@@ -230,14 +278,17 @@ return (await InstagramAutomations.defer($event, false));
 }
 $lang = InstagramAutomations.languageOf(R.at($in, "text"), $automation);
 $body = (await ChannelAutomations.render($automation, $business, $lang, undefined, undefined, R.m(["name", R.s(R.at($in, "name"))], ["last_order", ""])));
-$reason = (await InstagramAutomations.blocked($business, $event, R.at($in, "from"), $body));
-$run = (($reason == null) ? (await ChannelAutomations.reserve($business, $automation, ChannelAutomations.INSTAGRAM, R.at($in, "key"), R.at($in, "from"))) : null);
-if ((($reason == null) && ($run == null))) {
-$reason = ChannelAutomations.SKIP_COOLDOWN;
+$reason = ((await InstagramAutomations.blocked($business, $event, R.at($in, "from"), $body)) ?? (R.t((await InstagramLink.repliedBefore($automation, R.at($in, "from")))) ? ChannelAutomations.SKIP_COOLDOWN : null));
+$run = (await DB.transaction((async () => { let $run: any; if (!R.t((await InstagramLink.still($connection)))) {
+return InstagramAutomations.OFF;
 }
-if (($reason != null)) {
-(await ChannelAutomations.skipped($business, $automation, ChannelAutomations.INSTAGRAM, R.at($in, "key"), R.at($in, "from"), $reason));
-return InstagramAutomations.SKIPPED;
+$run = (($reason == null) ? (await ChannelAutomations.reserve($business, $automation, ChannelAutomations.INSTAGRAM, R.at($in, "key"), R.at($in, "from"))) : null);
+if (($run == null)) {
+(await ChannelAutomations.skipped($business, $automation, ChannelAutomations.INSTAGRAM, R.at($in, "key"), R.at($in, "from"), ($reason ?? ChannelAutomations.SKIP_COOLDOWN)));
+}
+return ($run ?? InstagramAutomations.SKIPPED); })));
+if (!R.isA($run, "App\\Models\\ChannelAutomationRun")) {
+return $run;
 }
 return (await InstagramAutomations.deliver($business, $connection, $automation, $event, $run, $in, $body));
   }

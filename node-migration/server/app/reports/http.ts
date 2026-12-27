@@ -6,7 +6,7 @@ import { expectsJson, guard, localeFor, renderShell } from '../controllers/t4_co
 import { resolveLaravelAuth, type LaravelUser, type Resolved } from '../t4/session.js'
 import { NotPorted } from '../t3/sale.js'
 import {
-  featureAllowed,
+  planOpens,
   featureMap,
   featureRefusal,
   flagsOf,
@@ -228,7 +228,7 @@ export async function open(
 }
 /** PlanFeatures::enforce — والرفضُ يسمّي الميزة والباقة، أو الاشتراكَ لمن اشترى بالإضافات */
 export async function enforce(e: Entered, key: string): Promise<void> {
-  if (!featureAllowed(e.shop, key)) throw new Abort(403, featureRefusal(e.c.locale, e.shop, key))
+  if (!(await planOpens(db, e.shop, key, ''))) throw new Abort(403, featureRefusal(e.c.locale, e.shop, key))
 }
 
 export async function page(

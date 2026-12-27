@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import pg from 'pg'
 
 import { existsSync } from 'node:fs'
+import { markGone } from './db_gone.js'
 import { holdWrites, readOnlyOptions } from './read_only.js'
 import { fromServer } from './server_env.js'
 /**
@@ -73,3 +74,4 @@ export const db = new pg.Pool({
   max: Number(process.env.ABAAD_DB_POOL ?? 4),
 })
 holdWrites(db)
+markGone(db)

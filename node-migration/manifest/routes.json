@@ -1,6 +1,6 @@
 {
     "generated_from": "laravel-ref (git archive HEAD + laravel-patches)",
-    "count": 1018,
+    "count": 1019,
     "routes": [
         {
             "key": "GET /",
@@ -128,7 +128,7 @@
                 "auth"
             ],
             "action": "Closure",
-            "source": "routes/web.php:3066",
+            "source": "routes/web.php:3072",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -470,7 +470,7 @@
                 "throttle:10,1"
             ],
             "action": "App\\Http\\Controllers\\Admin\\BusinessArchiveController@store",
-            "source": "app/Http/Controllers/Admin/BusinessArchiveController.php:155",
+            "source": "app/Http/Controllers/Admin/BusinessArchiveController.php:156",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -515,7 +515,7 @@
                 "may:business.export"
             ],
             "action": "App\\Http\\Controllers\\Admin\\BusinessArchiveController@download",
-            "source": "app/Http/Controllers/Admin/BusinessArchiveController.php:215",
+            "source": "app/Http/Controllers/Admin/BusinessArchiveController.php:216",
             "parameters": [
                 {
                     "name": "archive",
@@ -835,7 +835,7 @@
                 "may:bank.reconcile"
             ],
             "action": "App\\Http\\Controllers\\Admin\\BankStatementController@clear",
-            "source": "app/Http/Controllers/Admin/BankStatementController.php:217",
+            "source": "app/Http/Controllers/Admin/BankStatementController.php:222",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -880,7 +880,7 @@
                 "may:bank.reconcile"
             ],
             "action": "App\\Http\\Controllers\\Admin\\BankStatementController@import",
-            "source": "app/Http/Controllers/Admin/BankStatementController.php:70",
+            "source": "app/Http/Controllers/Admin/BankStatementController.php:71",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -925,7 +925,7 @@
                 "may:bank.reconcile"
             ],
             "action": "App\\Http\\Controllers\\Admin\\BankStatementController@rematch",
-            "source": "app/Http/Controllers/Admin/BankStatementController.php:209",
+            "source": "app/Http/Controllers/Admin/BankStatementController.php:214",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -1218,7 +1218,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\TrashController@restore",
-            "source": "app/Http/Controllers/Admin/TrashController.php:331",
+            "source": "app/Http/Controllers/Admin/TrashController.php:334",
             "parameters": [
                 {
                     "name": "id",
@@ -1725,7 +1725,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@index",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:155",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:156",
             "parameters": [],
             "inertia_components": [
                 "Admin/CustomerInvoices/Index"
@@ -1770,7 +1770,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@store",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1447",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1448",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -1813,7 +1813,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@branding",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1323",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1324",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -1856,7 +1856,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\FinancialCorrectionController@index",
-            "source": "app/Http/Controllers/Admin/FinancialCorrectionController.php:36",
+            "source": "app/Http/Controllers/Admin/FinancialCorrectionController.php:37",
             "parameters": [],
             "inertia_components": [
                 "Admin/CustomerInvoices/Corrections"
@@ -1903,7 +1903,7 @@
                 "throttle:30,1,financial-correction"
             ],
             "action": "App\\Http\\Controllers\\Admin\\FinancialCorrectionController@approve",
-            "source": "app/Http/Controllers/Admin/FinancialCorrectionController.php:56",
+            "source": "app/Http/Controllers/Admin/FinancialCorrectionController.php:57",
             "parameters": [
                 {
                     "name": "correction",
@@ -1959,7 +1959,7 @@
                 "throttle:30,1,financial-correction"
             ],
             "action": "App\\Http\\Controllers\\Admin\\FinancialCorrectionController@reject",
-            "source": "app/Http/Controllers/Admin/FinancialCorrectionController.php:67",
+            "source": "app/Http/Controllers/Admin/FinancialCorrectionController.php:68",
             "parameters": [
                 {
                     "name": "correction",
@@ -2015,7 +2015,7 @@
                 "throttle:30,1,financial-correction"
             ],
             "action": "App\\Http\\Controllers\\Admin\\FinancialCorrectionController@withdraw",
-            "source": "app/Http/Controllers/Admin/FinancialCorrectionController.php:79",
+            "source": "app/Http/Controllers/Admin/FinancialCorrectionController.php:80",
             "parameters": [
                 {
                     "name": "correction",
@@ -2069,7 +2069,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@create",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:782",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:783",
             "parameters": [],
             "inertia_components": [
                 "Admin/CustomerInvoices/Create"
@@ -2114,7 +2114,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@creditNoteShow",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:617",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:618",
             "parameters": [
                 {
                     "name": "note",
@@ -2170,7 +2170,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@creditNoteOrder",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2494",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2495",
             "parameters": [
                 {
                     "name": "note",
@@ -2278,7 +2278,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@storeCustomer",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1423",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1424",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -2321,7 +2321,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@debitNoteShow",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:656",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:657",
             "parameters": [
                 {
                     "name": "note",
@@ -2431,7 +2431,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@defaultCustomer",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1387",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1388",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -2519,7 +2519,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@preview",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1027",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1028",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -2781,7 +2781,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@show",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:333",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:334",
             "parameters": [
                 {
                     "name": "id",
@@ -2839,7 +2839,7 @@
                 "throttle:30,1,customer-invoice-edit"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@update",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2353",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2354",
             "parameters": [
                 {
                     "name": "id",
@@ -2893,7 +2893,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@attach",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1898",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1899",
             "parameters": [
                 {
                     "name": "id",
@@ -2947,7 +2947,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@detach",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1922",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1923",
             "parameters": [
                 {
                     "name": "id",
@@ -3011,7 +3011,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\FinancialAttachmentController@customerInvoice",
-            "source": "app/Http/Controllers/Admin/FinancialAttachmentController.php:117",
+            "source": "app/Http/Controllers/Admin/FinancialAttachmentController.php:118",
             "parameters": [
                 {
                     "name": "id",
@@ -3077,7 +3077,7 @@
                 "may:boutique.invoiceMoney"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@boutiquePieces",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2413",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2414",
             "parameters": [
                 {
                     "name": "id",
@@ -3131,7 +3131,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@cancel",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1951",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1952",
             "parameters": [
                 {
                     "name": "id",
@@ -3185,7 +3185,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@creditNote",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1992",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1993",
             "parameters": [
                 {
                     "name": "id",
@@ -3239,7 +3239,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@edit",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2178",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2179",
             "parameters": [
                 {
                     "name": "id",
@@ -3295,7 +3295,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@editPreview",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2314",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2315",
             "parameters": [
                 {
                     "name": "id",
@@ -3349,7 +3349,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@issue",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1935",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:1936",
             "parameters": [
                 {
                     "name": "id",
@@ -3403,7 +3403,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\PaymentRequestController@forInvoice",
-            "source": "app/Http/Controllers/Admin/PaymentRequestController.php:51",
+            "source": "app/Http/Controllers/Admin/PaymentRequestController.php:52",
             "parameters": [
                 {
                     "name": "id",
@@ -3511,7 +3511,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@removePreparation",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2911",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2912",
             "parameters": [
                 {
                     "name": "id",
@@ -3565,7 +3565,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@savePreparation",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2877",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2878",
             "parameters": [
                 {
                     "name": "id",
@@ -3619,7 +3619,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@activatePreparation",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2928",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2929",
             "parameters": [
                 {
                     "name": "id",
@@ -3673,7 +3673,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@remind",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2750",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2751",
             "parameters": [
                 {
                     "name": "id",
@@ -3729,7 +3729,7 @@
                 "throttle:30,1,customer-invoice-edit"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@replace",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2445",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2446",
             "parameters": [
                 {
                     "name": "id",
@@ -3785,7 +3785,7 @@
                 "throttle:20,1,customer-invoice-whatsapp"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@sendWhatsApp",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2800",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2801",
             "parameters": [
                 {
                     "name": "id",
@@ -3839,7 +3839,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\DeliveryNoteController@store",
-            "source": "app/Http/Controllers/Admin/DeliveryNoteController.php:66",
+            "source": "app/Http/Controllers/Admin/DeliveryNoteController.php:67",
             "parameters": [
                 {
                     "name": "invoice",
@@ -3893,7 +3893,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@pay",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2595",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2596",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -3936,7 +3936,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@paymentShow",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:696",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:697",
             "parameters": [
                 {
                     "name": "id",
@@ -3992,7 +3992,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@cancelPayment",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2852",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2853",
             "parameters": [
                 {
                     "name": "id",
@@ -4317,7 +4317,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerImportExportController@cancel",
-            "source": "app/Http/Controllers/Admin/CustomerImportExportController.php:463",
+            "source": "app/Http/Controllers/Admin/CustomerImportExportController.php:465",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -4360,7 +4360,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerImportExportController@confirm",
-            "source": "app/Http/Controllers/Admin/CustomerImportExportController.php:386",
+            "source": "app/Http/Controllers/Admin/CustomerImportExportController.php:388",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -4403,7 +4403,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerImportExportController@preview",
-            "source": "app/Http/Controllers/Admin/CustomerImportExportController.php:349",
+            "source": "app/Http/Controllers/Admin/CustomerImportExportController.php:351",
             "parameters": [],
             "inertia_components": [
                 "Admin/Customers/ImportPreview"
@@ -5042,7 +5042,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\PaymentRequestController@forCustomer",
-            "source": "app/Http/Controllers/Admin/PaymentRequestController.php:90",
+            "source": "app/Http/Controllers/Admin/PaymentRequestController.php:91",
             "parameters": [
                 {
                     "name": "id",
@@ -5262,7 +5262,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\TrashController@purge",
-            "source": "app/Http/Controllers/Admin/TrashController.php:433",
+            "source": "app/Http/Controllers/Admin/TrashController.php:436",
             "parameters": [
                 {
                     "name": "id",
@@ -5316,7 +5316,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\TrashController@restore",
-            "source": "app/Http/Controllers/Admin/TrashController.php:331",
+            "source": "app/Http/Controllers/Admin/TrashController.php:334",
             "parameters": [
                 {
                     "name": "id",
@@ -5555,7 +5555,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\DeliveryNoteController@index",
-            "source": "app/Http/Controllers/Admin/DeliveryNoteController.php:36",
+            "source": "app/Http/Controllers/Admin/DeliveryNoteController.php:37",
             "parameters": [],
             "inertia_components": [
                 "Admin/DeliveryNotes/Index"
@@ -5600,7 +5600,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\DeliveryNoteController@cancel",
-            "source": "app/Http/Controllers/Admin/DeliveryNoteController.php:89",
+            "source": "app/Http/Controllers/Admin/DeliveryNoteController.php:90",
             "parameters": [
                 {
                     "name": "id",
@@ -5654,7 +5654,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\DeliveryNoteController@pdf",
-            "source": "app/Http/Controllers/Admin/DeliveryNoteController.php:96",
+            "source": "app/Http/Controllers/Admin/DeliveryNoteController.php:97",
             "parameters": [
                 {
                     "name": "id",
@@ -6142,7 +6142,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\EmployeeController@store",
-            "source": "app/Http/Controllers/Admin/EmployeeController.php:31",
+            "source": "app/Http/Controllers/Admin/EmployeeController.php:33",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -6230,7 +6230,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\EmployeeController@inboxAccess",
-            "source": "app/Http/Controllers/Admin/EmployeeController.php:1175",
+            "source": "app/Http/Controllers/Admin/EmployeeController.php:1180",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -6329,7 +6329,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\EmployeeController@update",
-            "source": "app/Http/Controllers/Admin/EmployeeController.php:628",
+            "source": "app/Http/Controllers/Admin/EmployeeController.php:629",
             "parameters": [
                 {
                     "name": "id",
@@ -6383,7 +6383,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\EmployeeController@edit",
-            "source": "app/Http/Controllers/Admin/EmployeeController.php:551",
+            "source": "app/Http/Controllers/Admin/EmployeeController.php:552",
             "parameters": [
                 {
                     "name": "id",
@@ -6439,7 +6439,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\EmployeeController@resetPassword",
-            "source": "app/Http/Controllers/Admin/EmployeeController.php:1291",
+            "source": "app/Http/Controllers/Admin/EmployeeController.php:1332",
             "parameters": [
                 {
                     "name": "id",
@@ -6493,7 +6493,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\EmployeeController@toggleStatus",
-            "source": "app/Http/Controllers/Admin/EmployeeController.php:1243",
+            "source": "app/Http/Controllers/Admin/EmployeeController.php:1282",
             "parameters": [
                 {
                     "name": "id",
@@ -6698,7 +6698,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ExpenseController@index",
-            "source": "app/Http/Controllers/Admin/ExpenseController.php:60",
+            "source": "app/Http/Controllers/Admin/ExpenseController.php:61",
             "parameters": [],
             "inertia_components": [
                 "Admin/Expenses/Index"
@@ -6743,7 +6743,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ExpenseController@store",
-            "source": "app/Http/Controllers/Admin/ExpenseController.php:223",
+            "source": "app/Http/Controllers/Admin/ExpenseController.php:224",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -6874,7 +6874,7 @@
                 "may:expense.delete"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ExpenseController@destroy",
-            "source": "app/Http/Controllers/Admin/ExpenseController.php:795",
+            "source": "app/Http/Controllers/Admin/ExpenseController.php:796",
             "parameters": [
                 {
                     "name": "id",
@@ -6928,7 +6928,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\FinancialAttachmentController@expense",
-            "source": "app/Http/Controllers/Admin/FinancialAttachmentController.php:68",
+            "source": "app/Http/Controllers/Admin/FinancialAttachmentController.php:69",
             "parameters": [
                 {
                     "name": "id",
@@ -6982,7 +6982,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ExpenseController@markPaid",
-            "source": "app/Http/Controllers/Admin/ExpenseController.php:685",
+            "source": "app/Http/Controllers/Admin/ExpenseController.php:686",
             "parameters": [
                 {
                     "name": "id",
@@ -7038,7 +7038,7 @@
                 "may:expense.delete"
             ],
             "action": "App\\Http\\Controllers\\Admin\\TrashController@purge",
-            "source": "app/Http/Controllers/Admin/TrashController.php:433",
+            "source": "app/Http/Controllers/Admin/TrashController.php:436",
             "parameters": [
                 {
                     "name": "id",
@@ -7094,7 +7094,7 @@
                 "may:expense.delete"
             ],
             "action": "App\\Http\\Controllers\\Admin\\TrashController@restore",
-            "source": "app/Http/Controllers/Admin/TrashController.php:331",
+            "source": "app/Http/Controllers/Admin/TrashController.php:334",
             "parameters": [
                 {
                     "name": "id",
@@ -7148,7 +7148,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ExpenseController@updateScope",
-            "source": "app/Http/Controllers/Admin/ExpenseController.php:609",
+            "source": "app/Http/Controllers/Admin/ExpenseController.php:610",
             "parameters": [
                 {
                     "name": "id",
@@ -7591,7 +7591,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\FixedAssetController@index",
-            "source": "app/Http/Controllers/Admin/Finance/FixedAssetController.php:35",
+            "source": "app/Http/Controllers/Admin/Finance/FixedAssetController.php:36",
             "parameters": [],
             "inertia_components": [
                 "Admin/Finance/Assets"
@@ -7636,7 +7636,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\FixedAssetController@store",
-            "source": "app/Http/Controllers/Admin/Finance/FixedAssetController.php:100",
+            "source": "app/Http/Controllers/Admin/Finance/FixedAssetController.php:101",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -7679,7 +7679,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\FixedAssetController@hideCategory",
-            "source": "app/Http/Controllers/Admin/Finance/FixedAssetController.php:87",
+            "source": "app/Http/Controllers/Admin/Finance/FixedAssetController.php:88",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -7722,7 +7722,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\FixedAssetController@depreciate",
-            "source": "app/Http/Controllers/Admin/Finance/FixedAssetController.php:173",
+            "source": "app/Http/Controllers/Admin/Finance/FixedAssetController.php:174",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -7765,7 +7765,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\FixedAssetController@destroy",
-            "source": "app/Http/Controllers/Admin/Finance/FixedAssetController.php:394",
+            "source": "app/Http/Controllers/Admin/Finance/FixedAssetController.php:395",
             "parameters": [
                 {
                     "name": "id",
@@ -7819,7 +7819,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\FixedAssetController@dispose",
-            "source": "app/Http/Controllers/Admin/Finance/FixedAssetController.php:306",
+            "source": "app/Http/Controllers/Admin/Finance/FixedAssetController.php:307",
             "parameters": [
                 {
                     "name": "id",
@@ -8373,7 +8373,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ChequeController@index",
-            "source": "app/Http/Controllers/Admin/ChequeController.php:39",
+            "source": "app/Http/Controllers/Admin/ChequeController.php:40",
             "parameters": [],
             "inertia_components": [
                 "Admin/Finance/Cheques"
@@ -8418,7 +8418,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ChequeController@bounce",
-            "source": "app/Http/Controllers/Admin/ChequeController.php:143",
+            "source": "app/Http/Controllers/Admin/ChequeController.php:144",
             "parameters": [
                 {
                     "name": "id",
@@ -8472,7 +8472,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ChequeController@clear",
-            "source": "app/Http/Controllers/Admin/ChequeController.php:100",
+            "source": "app/Http/Controllers/Admin/ChequeController.php:101",
             "parameters": [
                 {
                     "name": "id",
@@ -8571,7 +8571,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\JournalController@index",
-            "source": "app/Http/Controllers/Admin/Finance/JournalController.php:50",
+            "source": "app/Http/Controllers/Admin/Finance/JournalController.php:51",
             "parameters": [],
             "inertia_components": [
                 "Admin/Finance/Journal"
@@ -8616,7 +8616,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\JournalController@store",
-            "source": "app/Http/Controllers/Admin/Finance/JournalController.php:127",
+            "source": "app/Http/Controllers/Admin/Finance/JournalController.php:128",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -8661,7 +8661,7 @@
                 "may:journal.reverse"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\JournalController@reverse",
-            "source": "app/Http/Controllers/Admin/Finance/JournalController.php:199",
+            "source": "app/Http/Controllers/Admin/Finance/JournalController.php:200",
             "parameters": [
                 {
                     "name": "id",
@@ -8715,7 +8715,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@index",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:53",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:54",
             "parameters": [],
             "inertia_components": [
                 "Admin/Finance/PaymentLinks"
@@ -8760,7 +8760,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@store",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:132",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:133",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -8803,7 +8803,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@invoices",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:112",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:113",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -8846,7 +8846,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@cancel",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:197",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:198",
             "parameters": [
                 {
                     "name": "id",
@@ -8902,7 +8902,7 @@
                 "may:paymob.settle"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@unattributeSettlementItem",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:411",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:412",
             "parameters": [
                 {
                     "name": "id",
@@ -8958,7 +8958,7 @@
                 "may:paymob.settle"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@settle",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:218",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:219",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -9001,7 +9001,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@payoutCandidates",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:104",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:105",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -9046,7 +9046,7 @@
                 "may:paymob.settle"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@openSettlementDraft",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:276",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:277",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -9091,7 +9091,7 @@
                 "may:paymob.settle"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@attributeSettlement",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:386",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:387",
             "parameters": [
                 {
                     "name": "id",
@@ -9147,7 +9147,7 @@
                 "may:paymob.settle"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@cancelSettlement",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:425",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:426",
             "parameters": [
                 {
                     "name": "id",
@@ -9203,7 +9203,7 @@
                 "may:paymob.settle"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@dropUnsureFromSettlementDraft",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:322",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:323",
             "parameters": [
                 {
                     "name": "id",
@@ -9259,7 +9259,7 @@
                 "may:paymob.settle"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@addToSettlementDraft",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:297",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:298",
             "parameters": [
                 {
                     "name": "id",
@@ -9315,7 +9315,7 @@
                 "may:paymob.settle"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@removeFromSettlementDraft",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:314",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:315",
             "parameters": [
                 {
                     "name": "id",
@@ -9371,7 +9371,7 @@
                 "may:paymob.settle"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@postSettlementDraft",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:335",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:336",
             "parameters": [
                 {
                     "name": "id",
@@ -9427,7 +9427,7 @@
                 "may:paymob.settle"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@retrySettlement",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:252",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:253",
             "parameters": [
                 {
                     "name": "id",
@@ -9483,7 +9483,7 @@
                 "may:paymob.settle"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@addWaitingToSettlementDraft",
-            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:305",
+            "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:306",
             "parameters": [
                 {
                     "name": "id",
@@ -9580,7 +9580,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ReceivablesController@index",
-            "source": "app/Http/Controllers/Admin/ReceivablesController.php:31",
+            "source": "app/Http/Controllers/Admin/ReceivablesController.php:32",
             "parameters": [],
             "inertia_components": [
                 "Admin/Finance/Receivables"
@@ -9625,7 +9625,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ReceivablesController@bill",
-            "source": "app/Http/Controllers/Admin/ReceivablesController.php:112",
+            "source": "app/Http/Controllers/Admin/ReceivablesController.php:116",
             "parameters": [
                 {
                     "name": "customer",
@@ -9679,7 +9679,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ReceivablesController@credit",
-            "source": "app/Http/Controllers/Admin/ReceivablesController.php:167",
+            "source": "app/Http/Controllers/Admin/ReceivablesController.php:171",
             "parameters": [
                 {
                     "name": "customer",
@@ -9733,7 +9733,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ReceivablesController@statement",
-            "source": "app/Http/Controllers/Admin/ReceivablesController.php:54",
+            "source": "app/Http/Controllers/Admin/ReceivablesController.php:58",
             "parameters": [
                 {
                     "name": "customer",
@@ -9944,7 +9944,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\FinanceController@index",
-            "source": "app/Http/Controllers/Admin/FinanceController.php:85",
+            "source": "app/Http/Controllers/Admin/FinanceController.php:86",
             "parameters": [],
             "inertia_components": [
                 "Admin/Finance/Transactions"
@@ -9989,7 +9989,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\FinanceController@store",
-            "source": "app/Http/Controllers/Admin/FinanceController.php:127",
+            "source": "app/Http/Controllers/Admin/FinanceController.php:128",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -10032,7 +10032,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\FinanceController@paper",
-            "source": "app/Http/Controllers/Admin/FinanceController.php:62",
+            "source": "app/Http/Controllers/Admin/FinanceController.php:63",
             "parameters": [
                 {
                     "name": "id",
@@ -10481,7 +10481,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@index",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:48",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:49",
             "parameters": [],
             "inertia_components": [
                 "Admin/Integrations/Index"
@@ -10526,7 +10526,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@connect",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:67",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:68",
             "parameters": [
                 {
                     "name": "tool",
@@ -10580,7 +10580,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@google",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:93",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:96",
             "parameters": [],
             "inertia_components": [
                 "Admin/Integrations/Google"
@@ -10625,7 +10625,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@saveGoogle",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:336",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:339",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -11112,7 +11112,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@unlinkBranch",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:192",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:195",
             "parameters": [
                 {
                     "name": "branch",
@@ -11166,7 +11166,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@linkBranch",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:174",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:177",
             "parameters": [
                 {
                     "name": "branch",
@@ -11220,7 +11220,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@refreshBranch",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:200",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:203",
             "parameters": [
                 {
                     "name": "branch",
@@ -11274,7 +11274,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@setGoogleEnabled",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:266",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:269",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -11317,7 +11317,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@forgetGoogleKey",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:300",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:303",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -11360,7 +11360,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@saveGoogleKey",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:241",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:244",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -11405,7 +11405,7 @@
                 "throttle:20,1,google-key-test"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@testGoogleKey",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:286",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:289",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -11448,7 +11448,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@refreshGoogle",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:314",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:317",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -11493,7 +11493,7 @@
                 "throttle:20,1"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@searchPlaces",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:149",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:152",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -11536,7 +11536,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\InstagramController@show",
-            "source": "app/Http/Controllers/Admin/InstagramController.php:27",
+            "source": "app/Http/Controllers/Admin/InstagramController.php:29",
             "parameters": [],
             "inertia_components": [
                 "Admin/Integrations/Instagram"
@@ -11882,7 +11882,7 @@
                 "throttle:10,1,instagram-link"
             ],
             "action": "App\\Http\\Controllers\\Admin\\InstagramController@callback",
-            "source": "app/Http/Controllers/Admin/InstagramController.php:58",
+            "source": "app/Http/Controllers/Admin/InstagramController.php:63",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -11927,7 +11927,7 @@
                 "throttle:10,1,instagram-link"
             ],
             "action": "App\\Http\\Controllers\\Admin\\InstagramController@connect",
-            "source": "app/Http/Controllers/Admin/InstagramController.php:46",
+            "source": "app/Http/Controllers/Admin/InstagramController.php:51",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -11970,7 +11970,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\InstagramController@disconnect",
-            "source": "app/Http/Controllers/Admin/InstagramController.php:73",
+            "source": "app/Http/Controllers/Admin/InstagramController.php:79",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -12013,7 +12013,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@paymob",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:395",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:398",
             "parameters": [],
             "inertia_components": [
                 "Admin/Integrations/Paymob"
@@ -12058,7 +12058,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@savePaymob",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:403",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:406",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -12101,7 +12101,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\IntegrationsController@whatsapp",
-            "source": "app/Http/Controllers/Admin/IntegrationsController.php:366",
+            "source": "app/Http/Controllers/Admin/IntegrationsController.php:369",
             "parameters": [],
             "inertia_components": [
                 "Admin/Integrations/Whatsapp"
@@ -12578,7 +12578,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppController@disconnect",
-            "source": "app/Http/Controllers/Admin/WhatsAppController.php:508",
+            "source": "app/Http/Controllers/Admin/WhatsAppController.php:513",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -12621,7 +12621,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppController@connect",
-            "source": "app/Http/Controllers/Admin/WhatsAppController.php:361",
+            "source": "app/Http/Controllers/Admin/WhatsAppController.php:365",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -12752,7 +12752,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppController@mode",
-            "source": "app/Http/Controllers/Admin/WhatsAppController.php:262",
+            "source": "app/Http/Controllers/Admin/WhatsAppController.php:266",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -12795,7 +12795,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppController@numbers",
-            "source": "app/Http/Controllers/Admin/WhatsAppController.php:553",
+            "source": "app/Http/Controllers/Admin/WhatsAppController.php:558",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -12840,7 +12840,7 @@
                 "throttle:5,60"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppController@requestPack",
-            "source": "app/Http/Controllers/Admin/WhatsAppController.php:331",
+            "source": "app/Http/Controllers/Admin/WhatsAppController.php:335",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -13018,7 +13018,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Inventory\\StockAdjustmentController@index",
-            "source": "app/Http/Controllers/Admin/Inventory/StockAdjustmentController.php:53",
+            "source": "app/Http/Controllers/Admin/Inventory/StockAdjustmentController.php:54",
             "parameters": [],
             "inertia_components": [
                 "Admin/Inventory/Adjustments"
@@ -13065,7 +13065,7 @@
                 "may:stock.adjust"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Inventory\\StockAdjustmentController@store",
-            "source": "app/Http/Controllers/Admin/Inventory/StockAdjustmentController.php:147",
+            "source": "app/Http/Controllers/Admin/Inventory/StockAdjustmentController.php:148",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -13351,7 +13351,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\FinancialAttachmentController@receipt",
-            "source": "app/Http/Controllers/Admin/FinancialAttachmentController.php:53",
+            "source": "app/Http/Controllers/Admin/FinancialAttachmentController.php:54",
             "parameters": [
                 {
                     "name": "id",
@@ -15057,7 +15057,7 @@
                 "plan"
             ],
             "action": "Closure",
-            "source": "routes/web.php:1550",
+            "source": "routes/web.php:1556",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -15788,7 +15788,7 @@
                 "plan"
             ],
             "action": "Closure",
-            "source": "routes/web.php:1558",
+            "source": "routes/web.php:1564",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -16450,7 +16450,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppController@log",
-            "source": "app/Http/Controllers/Admin/WhatsAppController.php:201",
+            "source": "app/Http/Controllers/Admin/WhatsAppController.php:204",
             "parameters": [],
             "inertia_components": [
                 "Admin/Marketing/WhatsappLog"
@@ -16839,7 +16839,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\OrderController@index",
-            "source": "app/Http/Controllers/Admin/OrderController.php:24",
+            "source": "app/Http/Controllers/Admin/OrderController.php:25",
             "parameters": [],
             "inertia_components": [
                 "Admin/Orders/Index"
@@ -16884,7 +16884,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\OrderController@collection",
-            "source": "app/Http/Controllers/Admin/OrderController.php:115",
+            "source": "app/Http/Controllers/Admin/OrderController.php:116",
             "parameters": [
                 {
                     "name": "id",
@@ -17026,7 +17026,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\OrderAttachmentController@giftCard",
-            "source": "app/Http/Controllers/Admin/OrderAttachmentController.php:40",
+            "source": "app/Http/Controllers/Admin/OrderAttachmentController.php:41",
             "parameters": [
                 {
                     "name": "id",
@@ -17080,7 +17080,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\OrderController@destroy",
-            "source": "app/Http/Controllers/Admin/OrderController.php:199",
+            "source": "app/Http/Controllers/Admin/OrderController.php:200",
             "parameters": [
                 {
                     "name": "number",
@@ -17190,7 +17190,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@collect",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:349",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:350",
             "parameters": [
                 {
                     "name": "number",
@@ -17460,7 +17460,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CollectOnDeliveryController@store",
-            "source": "app/Http/Controllers/Admin/CollectOnDeliveryController.php:30",
+            "source": "app/Http/Controllers/Admin/CollectOnDeliveryController.php:31",
             "parameters": [
                 {
                     "name": "number",
@@ -17730,7 +17730,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@store",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:281",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:282",
             "parameters": [
                 {
                     "name": "number",
@@ -17784,7 +17784,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@update",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:84",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:85",
             "parameters": [
                 {
                     "name": "number",
@@ -17848,7 +17848,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@addon",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:132",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:133",
             "parameters": [
                 {
                     "name": "number",
@@ -17922,7 +17922,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@note",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:324",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:325",
             "parameters": [
                 {
                     "name": "number",
@@ -17986,7 +17986,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@replace",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:302",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:303",
             "parameters": [
                 {
                     "name": "number",
@@ -18050,7 +18050,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@payment",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:172",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:173",
             "parameters": [
                 {
                     "name": "number",
@@ -18536,7 +18536,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\PayrollRunController@index",
-            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:69",
+            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:70",
             "parameters": [],
             "inertia_components": [
                 "Admin/Payroll/Index"
@@ -18581,7 +18581,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\PayrollRunController@store",
-            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:116",
+            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:117",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -18624,7 +18624,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\EmployeeAdvanceController@index",
-            "source": "app/Http/Controllers/Admin/Payroll/EmployeeAdvanceController.php:34",
+            "source": "app/Http/Controllers/Admin/Payroll/EmployeeAdvanceController.php:35",
             "parameters": [],
             "inertia_components": [
                 "Admin/Payroll/Advances"
@@ -18669,7 +18669,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\EmployeeAdvanceController@store",
-            "source": "app/Http/Controllers/Admin/Payroll/EmployeeAdvanceController.php:76",
+            "source": "app/Http/Controllers/Admin/Payroll/EmployeeAdvanceController.php:77",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -18712,7 +18712,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\EndOfServiceController@index",
-            "source": "app/Http/Controllers/Admin/Payroll/EndOfServiceController.php:35",
+            "source": "app/Http/Controllers/Admin/Payroll/EndOfServiceController.php:36",
             "parameters": [],
             "inertia_components": [
                 "Admin/Payroll/EndOfService"
@@ -18757,7 +18757,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\EndOfServiceController@settle",
-            "source": "app/Http/Controllers/Admin/Payroll/EndOfServiceController.php:62",
+            "source": "app/Http/Controllers/Admin/Payroll/EndOfServiceController.php:63",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -18800,7 +18800,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\PayrollRunController@destroyLine",
-            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:377",
+            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:395",
             "parameters": [
                 {
                     "name": "id",
@@ -18854,7 +18854,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\PayrollRunController@updateLine",
-            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:149",
+            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:150",
             "parameters": [
                 {
                     "name": "id",
@@ -18908,7 +18908,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\PayrollPaymentController@index",
-            "source": "app/Http/Controllers/Admin/Payroll/PayrollPaymentController.php:41",
+            "source": "app/Http/Controllers/Admin/Payroll/PayrollPaymentController.php:42",
             "parameters": [],
             "inertia_components": [
                 "Admin/Payroll/Payments"
@@ -18953,7 +18953,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\SocialProtectionRateController@index",
-            "source": "app/Http/Controllers/Admin/Payroll/SocialProtectionRateController.php:35",
+            "source": "app/Http/Controllers/Admin/Payroll/SocialProtectionRateController.php:36",
             "parameters": [],
             "inertia_components": [
                 "Admin/Payroll/SocialProtection"
@@ -18998,7 +18998,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\SocialProtectionRateController@store",
-            "source": "app/Http/Controllers/Admin/Payroll/SocialProtectionRateController.php:70",
+            "source": "app/Http/Controllers/Admin/Payroll/SocialProtectionRateController.php:71",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -19041,7 +19041,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\SocialProtectionRateController@destroy",
-            "source": "app/Http/Controllers/Admin/Payroll/SocialProtectionRateController.php:97",
+            "source": "app/Http/Controllers/Admin/Payroll/SocialProtectionRateController.php:98",
             "parameters": [
                 {
                     "name": "id",
@@ -19095,7 +19095,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\SocialProtectionRateController@update",
-            "source": "app/Http/Controllers/Admin/Payroll/SocialProtectionRateController.php:83",
+            "source": "app/Http/Controllers/Admin/Payroll/SocialProtectionRateController.php:84",
             "parameters": [
                 {
                     "name": "id",
@@ -19149,7 +19149,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\PayrollRunController@destroy",
-            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:685",
+            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:723",
             "parameters": [
                 {
                     "name": "id",
@@ -19203,7 +19203,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\PayrollRunController@approve",
-            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:402",
+            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:435",
             "parameters": [
                 {
                     "name": "id",
@@ -19257,7 +19257,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\PayrollRunController@addLine",
-            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:323",
+            "source": "app/Http/Controllers/Admin/Payroll/PayrollRunController.php:326",
             "parameters": [
                 {
                     "name": "id",
@@ -19311,7 +19311,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Payroll\\PayrollPaymentController@pay",
-            "source": "app/Http/Controllers/Admin/Payroll/PayrollPaymentController.php:80",
+            "source": "app/Http/Controllers/Admin/Payroll/PayrollPaymentController.php:81",
             "parameters": [
                 {
                     "name": "id",
@@ -19844,7 +19844,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\OrderAttachmentController@giftCard",
-            "source": "app/Http/Controllers/Admin/OrderAttachmentController.php:40",
+            "source": "app/Http/Controllers/Admin/OrderAttachmentController.php:41",
             "parameters": [
                 {
                     "name": "id",
@@ -22431,7 +22431,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ProductImportExportController@cancel",
-            "source": "app/Http/Controllers/Admin/ProductImportExportController.php:789",
+            "source": "app/Http/Controllers/Admin/ProductImportExportController.php:791",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -22474,7 +22474,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ProductImportExportController@confirm",
-            "source": "app/Http/Controllers/Admin/ProductImportExportController.php:355",
+            "source": "app/Http/Controllers/Admin/ProductImportExportController.php:357",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -22517,7 +22517,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ProductImportExportController@preview",
-            "source": "app/Http/Controllers/Admin/ProductImportExportController.php:284",
+            "source": "app/Http/Controllers/Admin/ProductImportExportController.php:286",
             "parameters": [],
             "inertia_components": [
                 "Admin/Products/ImportPreview"
@@ -22562,7 +22562,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ProductImportExportController@remap",
-            "source": "app/Http/Controllers/Admin/ProductImportExportController.php:247",
+            "source": "app/Http/Controllers/Admin/ProductImportExportController.php:249",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -22605,7 +22605,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ProductImportExportController@undo",
-            "source": "app/Http/Controllers/Admin/ProductImportExportController.php:600",
+            "source": "app/Http/Controllers/Admin/ProductImportExportController.php:602",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -24396,7 +24396,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\TrashController@purge",
-            "source": "app/Http/Controllers/Admin/TrashController.php:433",
+            "source": "app/Http/Controllers/Admin/TrashController.php:436",
             "parameters": [
                 {
                     "name": "id",
@@ -24686,7 +24686,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\TrashController@restore",
-            "source": "app/Http/Controllers/Admin/TrashController.php:331",
+            "source": "app/Http/Controllers/Admin/TrashController.php:334",
             "parameters": [
                 {
                     "name": "id",
@@ -25030,7 +25030,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ProjectController@index",
-            "source": "app/Http/Controllers/Admin/ProjectController.php:36",
+            "source": "app/Http/Controllers/Admin/ProjectController.php:37",
             "parameters": [],
             "inertia_components": [
                 "Admin/Projects/Index"
@@ -25075,7 +25075,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ProjectController@store",
-            "source": "app/Http/Controllers/Admin/ProjectController.php:96",
+            "source": "app/Http/Controllers/Admin/ProjectController.php:97",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -25118,7 +25118,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ProjectController@destroy",
-            "source": "app/Http/Controllers/Admin/ProjectController.php:120",
+            "source": "app/Http/Controllers/Admin/ProjectController.php:121",
             "parameters": [
                 {
                     "name": "id",
@@ -25172,7 +25172,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ProjectController@show",
-            "source": "app/Http/Controllers/Admin/ProjectController.php:131",
+            "source": "app/Http/Controllers/Admin/ProjectController.php:132",
             "parameters": [
                 {
                     "name": "id",
@@ -25228,7 +25228,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ProjectController@update",
-            "source": "app/Http/Controllers/Admin/ProjectController.php:109",
+            "source": "app/Http/Controllers/Admin/ProjectController.php:110",
             "parameters": [
                 {
                     "name": "id",
@@ -25282,7 +25282,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\ProjectController@attachInvoice",
-            "source": "app/Http/Controllers/Admin/ProjectController.php:176",
+            "source": "app/Http/Controllers/Admin/ProjectController.php:177",
             "parameters": [
                 {
                     "name": "id",
@@ -25512,7 +25512,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@index",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:70",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:71",
             "parameters": [],
             "inertia_components": [
                 "Admin/Purchases/Invoices"
@@ -25557,7 +25557,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@store",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:387",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:388",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -25600,7 +25600,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@storeStock",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:522",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:523",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -25643,7 +25643,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@destroy",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:974",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:985",
             "parameters": [
                 {
                     "name": "id",
@@ -25697,7 +25697,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@show",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:260",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:261",
             "parameters": [
                 {
                     "name": "id",
@@ -25753,7 +25753,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@approve",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:605",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:606",
             "parameters": [
                 {
                     "name": "id",
@@ -25807,7 +25807,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\FinancialAttachmentController@supplierInvoice",
-            "source": "app/Http/Controllers/Admin/FinancialAttachmentController.php:129",
+            "source": "app/Http/Controllers/Admin/FinancialAttachmentController.php:130",
             "parameters": [
                 {
                     "name": "id",
@@ -25861,7 +25861,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@cancel",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:690",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:691",
             "parameters": [
                 {
                     "name": "id",
@@ -25915,7 +25915,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@pay",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:746",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:747",
             "parameters": [
                 {
                     "name": "id",
@@ -25969,7 +25969,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@reversePayment",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:919",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:930",
             "parameters": [
                 {
                     "name": "id",
@@ -26087,7 +26087,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@reject",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:668",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:669",
             "parameters": [
                 {
                     "name": "id",
@@ -26272,7 +26272,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierSettlementController@index",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:38",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:39",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -26315,7 +26315,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierSettlementController@show",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:55",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:56",
             "parameters": [
                 {
                     "name": "id",
@@ -26369,7 +26369,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierSettlementController@approve",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:68",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:69",
             "parameters": [
                 {
                     "name": "id",
@@ -26423,7 +26423,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierSettlementController@pay",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:86",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:87",
             "parameters": [
                 {
                     "name": "id",
@@ -26477,7 +26477,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierSettlementController@reverse",
-            "source": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:123",
+            "source": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:124",
             "parameters": [
                 {
                     "name": "id",
@@ -26696,7 +26696,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\FinancialAttachmentController@purchaseOrder",
-            "source": "app/Http/Controllers/Admin/FinancialAttachmentController.php:84",
+            "source": "app/Http/Controllers/Admin/FinancialAttachmentController.php:85",
             "parameters": [
                 {
                     "name": "id",
@@ -26858,7 +26858,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\FinancialAttachmentController@purchaseReceipt",
-            "source": "app/Http/Controllers/Admin/FinancialAttachmentController.php:102",
+            "source": "app/Http/Controllers/Admin/FinancialAttachmentController.php:103",
             "parameters": [
                 {
                     "name": "id",
@@ -26966,7 +26966,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\QuotationController@index",
-            "source": "app/Http/Controllers/Admin/QuotationController.php:45",
+            "source": "app/Http/Controllers/Admin/QuotationController.php:46",
             "parameters": [],
             "inertia_components": [
                 "Admin/Quotations/Index"
@@ -27011,7 +27011,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\QuotationController@store",
-            "source": "app/Http/Controllers/Admin/QuotationController.php:205",
+            "source": "app/Http/Controllers/Admin/QuotationController.php:206",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -27054,7 +27054,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\QuotationController@create",
-            "source": "app/Http/Controllers/Admin/QuotationController.php:114",
+            "source": "app/Http/Controllers/Admin/QuotationController.php:115",
             "parameters": [],
             "inertia_components": [
                 "Admin/Quotations/Form"
@@ -27099,7 +27099,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\QuotationController@destroy",
-            "source": "app/Http/Controllers/Admin/QuotationController.php:301",
+            "source": "app/Http/Controllers/Admin/QuotationController.php:302",
             "parameters": [
                 {
                     "name": "id",
@@ -27153,7 +27153,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\QuotationController@show",
-            "source": "app/Http/Controllers/Admin/QuotationController.php:238",
+            "source": "app/Http/Controllers/Admin/QuotationController.php:239",
             "parameters": [
                 {
                     "name": "id",
@@ -27209,7 +27209,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\QuotationController@update",
-            "source": "app/Http/Controllers/Admin/QuotationController.php:221",
+            "source": "app/Http/Controllers/Admin/QuotationController.php:222",
             "parameters": [
                 {
                     "name": "id",
@@ -27263,7 +27263,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\QuotationController@convert",
-            "source": "app/Http/Controllers/Admin/QuotationController.php:288",
+            "source": "app/Http/Controllers/Admin/QuotationController.php:289",
             "parameters": [
                 {
                     "name": "id",
@@ -27317,7 +27317,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\QuotationController@edit",
-            "source": "app/Http/Controllers/Admin/QuotationController.php:126",
+            "source": "app/Http/Controllers/Admin/QuotationController.php:127",
             "parameters": [
                 {
                     "name": "id",
@@ -27373,7 +27373,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\QuotationController@pdf",
-            "source": "app/Http/Controllers/Admin/QuotationController.php:312",
+            "source": "app/Http/Controllers/Admin/QuotationController.php:313",
             "parameters": [
                 {
                     "name": "id",
@@ -27427,7 +27427,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\QuotationController@status",
-            "source": "app/Http/Controllers/Admin/QuotationController.php:273",
+            "source": "app/Http/Controllers/Admin/QuotationController.php:274",
             "parameters": [
                 {
                     "name": "id",
@@ -29951,7 +29951,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\SubscriptionAddonController@index",
-            "source": "app/Http/Controllers/Admin/SubscriptionAddonController.php:49",
+            "source": "app/Http/Controllers/Admin/SubscriptionAddonController.php:51",
             "parameters": [],
             "inertia_components": [
                 "Admin/Subscription/Addons"
@@ -29998,7 +29998,7 @@
                 "throttle:10,1"
             ],
             "action": "App\\Http\\Controllers\\Admin\\SubscriptionAddonController@request",
-            "source": "app/Http/Controllers/Admin/SubscriptionAddonController.php:59",
+            "source": "app/Http/Controllers/Admin/SubscriptionAddonController.php:76",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -30041,7 +30041,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\SubscriptionAddonController@renews",
-            "source": "app/Http/Controllers/Admin/SubscriptionAddonController.php:94",
+            "source": "app/Http/Controllers/Admin/SubscriptionAddonController.php:111",
             "parameters": [
                 {
                     "name": "id",
@@ -30312,7 +30312,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\SupplierExportController@cancel",
-            "source": "app/Http/Controllers/Admin/SupplierExportController.php:332",
+            "source": "app/Http/Controllers/Admin/SupplierExportController.php:334",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -30355,7 +30355,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\SupplierExportController@confirm",
-            "source": "app/Http/Controllers/Admin/SupplierExportController.php:273",
+            "source": "app/Http/Controllers/Admin/SupplierExportController.php:275",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -30398,7 +30398,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\SupplierExportController@preview",
-            "source": "app/Http/Controllers/Admin/SupplierExportController.php:238",
+            "source": "app/Http/Controllers/Admin/SupplierExportController.php:240",
             "parameters": [],
             "inertia_components": [
                 "Admin/Suppliers/ImportPreview"
@@ -32720,7 +32720,7 @@
                 "may:whatsapp.inbox.view"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@index",
-            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:46",
+            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:48",
             "parameters": [],
             "inertia_components": [
                 "Admin/WhatsAppInbox/Index"
@@ -32767,7 +32767,7 @@
                 "may:whatsapp.inbox.view"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@attachment",
-            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:296",
+            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:305",
             "parameters": [
                 {
                     "name": "attachment",
@@ -32823,7 +32823,7 @@
                 "may:whatsapp.inbox.view"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@open",
-            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:182",
+            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:191",
             "parameters": [
                 {
                     "name": "message",
@@ -32881,7 +32881,7 @@
                 "throttle:60,1,whatsapp-inbox-poll"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@poll",
-            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:111",
+            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:120",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -32930,7 +32930,7 @@
                 "throttle:10,1,whatsapp-inbox-follow-up"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@followUp",
-            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:197",
+            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:206",
             "parameters": [
                 {
                     "name": "chat",
@@ -32986,7 +32986,7 @@
                 "may:whatsapp.inbox.view"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@older",
-            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:123",
+            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:132",
             "parameters": [
                 {
                     "name": "chat",
@@ -33044,7 +33044,7 @@
                 "may:whatsapp.inbox.reply"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@closeOrder",
-            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:239",
+            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:248",
             "parameters": [
                 {
                     "name": "chat",
@@ -33104,7 +33104,7 @@
                 "throttle:10,1,whatsapp-order-resend"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@resendOrderLink",
-            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:256",
+            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:265",
             "parameters": [
                 {
                     "name": "chat",
@@ -33164,7 +33164,7 @@
                 "throttle:10,1,whatsapp-order-resend"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@resendOrderPaid",
-            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:272",
+            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:281",
             "parameters": [
                 {
                     "name": "chat",
@@ -33222,7 +33222,7 @@
                 "may:whatsapp.inbox.reply"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@takeOverOrder",
-            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:223",
+            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:232",
             "parameters": [
                 {
                     "name": "chat",
@@ -33282,7 +33282,7 @@
                 "throttle:30,1,whatsapp-inbox-reply"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@reply",
-            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:140",
+            "source": "app/Http/Controllers/Admin/WhatsAppInboxController.php:149",
             "parameters": [
                 {
                     "name": "chat",
@@ -33653,7 +33653,7 @@
                 "web"
             ],
             "action": "App\\Http\\Controllers\\Auth\\PasswordResetController@request",
-            "source": "app/Http/Controllers/Auth/PasswordResetController.php:30",
+            "source": "app/Http/Controllers/Auth/PasswordResetController.php:31",
             "parameters": [],
             "inertia_components": [
                 "Auth/ForgotPassword"
@@ -33684,13 +33684,13 @@
                 "web"
             ],
             "action": "App\\Http\\Controllers\\Auth\\PasswordResetController@send",
-            "source": "app/Http/Controllers/Auth/PasswordResetController.php:63",
+            "source": "app/Http/Controllers/Auth/PasswordResetController.php:64",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
             "inline_validation": true,
             "flags": {
-                "writes_db": true,
+                "writes_db": false,
                 "dispatches_job": false,
                 "calls_http": false,
                 "touches_storage": false,
@@ -33868,7 +33868,7 @@
                 "throttle:30,1,instagram-meta"
             ],
             "action": "App\\Http\\Controllers\\Instagram\\WebhookController@status",
-            "source": "app/Http/Controllers/Instagram/WebhookController.php:83",
+            "source": "app/Http/Controllers/Instagram/WebhookController.php:88",
             "parameters": [
                 {
                     "name": "code",
@@ -34734,7 +34734,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\PosController@checkout",
-            "source": "app/Http/Controllers/Pos/PosController.php:364",
+            "source": "app/Http/Controllers/Pos/PosController.php:365",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -34777,7 +34777,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\PosController@applyCoupon",
-            "source": "app/Http/Controllers/Pos/PosController.php:305",
+            "source": "app/Http/Controllers/Pos/PosController.php:306",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -34919,7 +34919,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\PosController@storeCustomer",
-            "source": "app/Http/Controllers/Pos/PosController.php:1456",
+            "source": "app/Http/Controllers/Pos/PosController.php:1457",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -34962,7 +34962,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\PosController@hold",
-            "source": "app/Http/Controllers/Pos/PosController.php:1169",
+            "source": "app/Http/Controllers/Pos/PosController.php:1170",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -35136,7 +35136,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\MovementController@store",
-            "source": "app/Http/Controllers/Pos/MovementController.php:43",
+            "source": "app/Http/Controllers/Pos/MovementController.php:44",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -35179,7 +35179,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\PosController@storeOccasion",
-            "source": "app/Http/Controllers/Pos/PosController.php:1436",
+            "source": "app/Http/Controllers/Pos/PosController.php:1437",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -35267,7 +35267,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\PosController@discard",
-            "source": "app/Http/Controllers/Pos/PosController.php:1419",
+            "source": "app/Http/Controllers/Pos/PosController.php:1420",
             "parameters": [
                 {
                     "name": "id",
@@ -35321,7 +35321,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\PosController@resume",
-            "source": "app/Http/Controllers/Pos/PosController.php:1358",
+            "source": "app/Http/Controllers/Pos/PosController.php:1359",
             "parameters": [
                 {
                     "name": "id",
@@ -35431,7 +35431,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@collect",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:349",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:350",
             "parameters": [
                 {
                     "name": "number",
@@ -35485,7 +35485,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@store",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:281",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:282",
             "parameters": [
                 {
                     "name": "number",
@@ -35539,7 +35539,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@update",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:84",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:85",
             "parameters": [
                 {
                     "name": "number",
@@ -35603,7 +35603,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@addon",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:132",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:133",
             "parameters": [
                 {
                     "name": "number",
@@ -35677,7 +35677,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@note",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:324",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:325",
             "parameters": [
                 {
                     "name": "number",
@@ -35741,7 +35741,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@replace",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:302",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:303",
             "parameters": [
                 {
                     "name": "number",
@@ -35805,7 +35805,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\OrderEditController@payment",
-            "source": "app/Http/Controllers/Pos/OrderEditController.php:172",
+            "source": "app/Http/Controllers/Pos/OrderEditController.php:173",
             "parameters": [
                 {
                     "name": "number",
@@ -35861,7 +35861,7 @@
                 "throttle:60,1,pos-outbox-status"
             ],
             "action": "App\\Http\\Controllers\\Pos\\PosController@outboxStatus",
-            "source": "app/Http/Controllers/Pos/PosController.php:1887",
+            "source": "app/Http/Controllers/Pos/PosController.php:1888",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -36197,7 +36197,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\PosController@receiptPaper",
-            "source": "app/Http/Controllers/Pos/PosController.php:266",
+            "source": "app/Http/Controllers/Pos/PosController.php:267",
             "parameters": [
                 {
                     "name": "number",
@@ -36350,7 +36350,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\PosController@searchReceipts",
-            "source": "app/Http/Controllers/Pos/PosController.php:215",
+            "source": "app/Http/Controllers/Pos/PosController.php:216",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -36393,7 +36393,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\PosController@showReceipt",
-            "source": "app/Http/Controllers/Pos/PosController.php:235",
+            "source": "app/Http/Controllers/Pos/PosController.php:236",
             "parameters": [
                 {
                     "name": "number",
@@ -36581,7 +36581,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\PosController@stockFeed",
-            "source": "app/Http/Controllers/Pos/PosController.php:140",
+            "source": "app/Http/Controllers/Pos/PosController.php:141",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -36624,7 +36624,7 @@
                 "pos.branch"
             ],
             "action": "App\\Http\\Controllers\\Pos\\PosController@stockFeed",
-            "source": "app/Http/Controllers/Pos/PosController.php:140",
+            "source": "app/Http/Controllers/Pos/PosController.php:141",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -36794,11 +36794,13 @@
             "domain": null,
             "middleware": [
                 "web",
-                "auth"
+                "auth",
+                "tenant:hard"
             ],
             "middleware_resolved": [
                 "web",
-                "auth"
+                "auth",
+                "tenant:hard"
             ],
             "action": "App\\Http\\Controllers\\ProfileController@edit",
             "source": "app/Http/Controllers/ProfileController.php:11",
@@ -36827,11 +36829,13 @@
             "domain": null,
             "middleware": [
                 "web",
-                "auth"
+                "auth",
+                "tenant:hard"
             ],
             "middleware_resolved": [
                 "web",
-                "auth"
+                "auth",
+                "tenant:hard"
             ],
             "action": "App\\Http\\Controllers\\ProfileController@update",
             "source": "app/Http/Controllers/ProfileController.php:36",
@@ -37115,7 +37119,7 @@
                 "web"
             ],
             "action": "App\\Http\\Controllers\\Auth\\AccountRecoveryController@store",
-            "source": "app/Http/Controllers/Auth/AccountRecoveryController.php:285",
+            "source": "app/Http/Controllers/Auth/AccountRecoveryController.php:293",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -37144,7 +37148,7 @@
                 "web"
             ],
             "action": "App\\Http\\Controllers\\Auth\\AccountRecoveryController@password",
-            "source": "app/Http/Controllers/Auth/AccountRecoveryController.php:261",
+            "source": "app/Http/Controllers/Auth/AccountRecoveryController.php:269",
             "parameters": [
                 {
                     "name": "challenge",
@@ -37186,7 +37190,7 @@
                 "web"
             ],
             "action": "App\\Http\\Controllers\\Auth\\AccountRecoveryController@resend",
-            "source": "app/Http/Controllers/Auth/AccountRecoveryController.php:215",
+            "source": "app/Http/Controllers/Auth/AccountRecoveryController.php:221",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -37197,7 +37201,7 @@
                 "calls_http": false,
                 "touches_storage": false,
                 "renders_pdf": false,
-                "sends_mail": true
+                "sends_mail": false
             },
             "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
             "ref_patch": false
@@ -37215,18 +37219,18 @@
                 "web"
             ],
             "action": "App\\Http\\Controllers\\Auth\\AccountRecoveryController@start",
-            "source": "app/Http/Controllers/Auth/AccountRecoveryController.php:76",
+            "source": "app/Http/Controllers/Auth/AccountRecoveryController.php:77",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
             "inline_validation": true,
             "flags": {
-                "writes_db": true,
+                "writes_db": false,
                 "dispatches_job": false,
                 "calls_http": false,
                 "touches_storage": false,
                 "renders_pdf": false,
-                "sends_mail": true
+                "sends_mail": false
             },
             "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
             "ref_patch": false
@@ -37244,7 +37248,7 @@
                 "web"
             ],
             "action": "App\\Http\\Controllers\\Auth\\AccountRecoveryController@check",
-            "source": "app/Http/Controllers/Auth/AccountRecoveryController.php:155",
+            "source": "app/Http/Controllers/Auth/AccountRecoveryController.php:165",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -37273,7 +37277,7 @@
                 "web"
             ],
             "action": "App\\Http\\Controllers\\Auth\\AccountRecoveryController@verify",
-            "source": "app/Http/Controllers/Auth/AccountRecoveryController.php:132",
+            "source": "app/Http/Controllers/Auth/AccountRecoveryController.php:147",
             "parameters": [
                 {
                     "name": "challenge",
@@ -37379,7 +37383,7 @@
                 "web"
             ],
             "action": "App\\Http\\Controllers\\Auth\\PasswordResetController@store",
-            "source": "app/Http/Controllers/Auth/PasswordResetController.php:130",
+            "source": "app/Http/Controllers/Auth/PasswordResetController.php:137",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -37408,7 +37412,7 @@
                 "web"
             ],
             "action": "App\\Http\\Controllers\\Auth\\PasswordResetController@reset",
-            "source": "app/Http/Controllers/Auth/PasswordResetController.php:120",
+            "source": "app/Http/Controllers/Auth/PasswordResetController.php:127",
             "parameters": [
                 {
                     "name": "token",
@@ -37810,7 +37814,7 @@
                 "tenant"
             ],
             "action": "Closure",
-            "source": "routes/web.php:3054",
+            "source": "routes/web.php:3060",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -37841,7 +37845,7 @@
                 "throttle:60,1,sign-page"
             ],
             "action": "App\\Http\\Controllers\\ContractSigningController@show",
-            "source": "app/Http/Controllers/ContractSigningController.php:35",
+            "source": "app/Http/Controllers/ContractSigningController.php:36",
             "parameters": [
                 {
                     "name": "token",
@@ -37883,7 +37887,7 @@
                 "throttle:10,1,sign-submit"
             ],
             "action": "App\\Http\\Controllers\\ContractSigningController@sign",
-            "source": "app/Http/Controllers/ContractSigningController.php:81",
+            "source": "app/Http/Controllers/ContractSigningController.php:82",
             "parameters": [
                 {
                     "name": "token",
@@ -37925,7 +37929,7 @@
                 "throttle:30,1,sign-paper"
             ],
             "action": "App\\Http\\Controllers\\ContractSigningController@pdf",
-            "source": "app/Http/Controllers/ContractSigningController.php:139",
+            "source": "app/Http/Controllers/ContractSigningController.php:140",
             "parameters": [
                 {
                     "name": "token",
@@ -38505,7 +38509,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\ChannelAutomationsController@switch",
-            "source": "app/Http/Controllers/SuperAdmin/ChannelAutomationsController.php:16",
+            "source": "app/Http/Controllers/SuperAdmin/ChannelAutomationsController.php:17",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -38678,7 +38682,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@index",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:21",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:22",
             "parameters": [],
             "inertia_components": [
                 "Platform/Businesses/Index"
@@ -38715,7 +38719,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@store",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:81",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:82",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -38750,7 +38754,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@businessesCreate",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:171",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:172",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -38820,7 +38824,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@businessesPurges",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:329",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:330",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -38855,7 +38859,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@purgeDownload",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:510",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:511",
             "parameters": [
                 {
                     "name": "runId",
@@ -39439,7 +39443,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@destroy",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:363",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:364",
             "parameters": [
                 {
                     "name": "id",
@@ -39485,7 +39489,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@businessesShow",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:188",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:189",
             "parameters": [
                 {
                     "name": "id",
@@ -39531,7 +39535,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@update",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:236",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:237",
             "parameters": [
                 {
                     "name": "id",
@@ -39577,7 +39581,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@account",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:587",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:589",
             "parameters": [
                 {
                     "name": "id",
@@ -39623,7 +39627,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@activate",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:552",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:553",
             "parameters": [
                 {
                     "name": "id",
@@ -39947,7 +39951,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@businessesEdit",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:374",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:375",
             "parameters": [
                 {
                     "name": "id",
@@ -40039,7 +40043,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@purge",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:395",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:396",
             "parameters": [
                 {
                     "name": "id",
@@ -40085,7 +40089,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@purgeStatus",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:473",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:474",
             "parameters": [
                 {
                     "name": "id",
@@ -40407,7 +40411,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\WhatsAppController@confirmBilling",
-            "source": "app/Http/Controllers/SuperAdmin/WhatsAppController.php:526",
+            "source": "app/Http/Controllers/SuperAdmin/WhatsAppController.php:524",
             "parameters": [
                 {
                     "name": "id",
@@ -40645,7 +40649,7 @@
                 "throttle:20,1,whatsapp-link-check"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\WhatsAppController@checkBusinessLink",
-            "source": "app/Http/Controllers/SuperAdmin/WhatsAppController.php:498",
+            "source": "app/Http/Controllers/SuperAdmin/WhatsAppController.php:496",
             "parameters": [
                 {
                     "name": "id",
@@ -42485,7 +42489,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@dashboard",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:135",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:136",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -42555,7 +42559,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\DemoController@index",
-            "source": "app/Http/Controllers/SuperAdmin/DemoController.php:27",
+            "source": "app/Http/Controllers/SuperAdmin/DemoController.php:28",
             "parameters": [],
             "inertia_components": [
                 "Platform/Demo/Index"
@@ -42592,7 +42596,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\DemoController@store",
-            "source": "app/Http/Controllers/SuperAdmin/DemoController.php:64",
+            "source": "app/Http/Controllers/SuperAdmin/DemoController.php:65",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -42627,7 +42631,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\DemoController@destroy",
-            "source": "app/Http/Controllers/SuperAdmin/DemoController.php:96",
+            "source": "app/Http/Controllers/SuperAdmin/DemoController.php:97",
             "parameters": [
                 {
                     "name": "id",
@@ -42673,7 +42677,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\DemoController@reseed",
-            "source": "app/Http/Controllers/SuperAdmin/DemoController.php:81",
+            "source": "app/Http/Controllers/SuperAdmin/DemoController.php:82",
             "parameters": [
                 {
                     "name": "id",
@@ -42719,7 +42723,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\DocumentController@index",
-            "source": "app/Http/Controllers/SuperAdmin/DocumentController.php:33",
+            "source": "app/Http/Controllers/SuperAdmin/DocumentController.php:34",
             "parameters": [],
             "inertia_components": [
                 "Platform/Documents/Index"
@@ -42756,7 +42760,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\DocumentController@store",
-            "source": "app/Http/Controllers/SuperAdmin/DocumentController.php:129",
+            "source": "app/Http/Controllers/SuperAdmin/DocumentController.php:130",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -43001,7 +43005,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\DocumentController@show",
-            "source": "app/Http/Controllers/SuperAdmin/DocumentController.php:173",
+            "source": "app/Http/Controllers/SuperAdmin/DocumentController.php:174",
             "parameters": [
                 {
                     "name": "id",
@@ -43049,7 +43053,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\DocumentController@cancel",
-            "source": "app/Http/Controllers/SuperAdmin/DocumentController.php:246",
+            "source": "app/Http/Controllers/SuperAdmin/DocumentController.php:247",
             "parameters": [
                 {
                     "name": "id",
@@ -43095,7 +43099,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\DocumentController@pdf",
-            "source": "app/Http/Controllers/SuperAdmin/DocumentController.php:268",
+            "source": "app/Http/Controllers/SuperAdmin/DocumentController.php:269",
             "parameters": [
                 {
                     "name": "id",
@@ -43141,7 +43145,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\DocumentController@shared",
-            "source": "app/Http/Controllers/SuperAdmin/DocumentController.php:238",
+            "source": "app/Http/Controllers/SuperAdmin/DocumentController.php:239",
             "parameters": [
                 {
                     "name": "id",
@@ -43257,7 +43261,7 @@
                 "tenant"
             ],
             "action": "Closure",
-            "source": "routes/web.php:578",
+            "source": "routes/web.php:582",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -43292,7 +43296,7 @@
                 "tenant"
             ],
             "action": "Closure",
-            "source": "routes/web.php:579",
+            "source": "routes/web.php:583",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -43327,7 +43331,7 @@
                 "tenant"
             ],
             "action": "Closure",
-            "source": "routes/web.php:580",
+            "source": "routes/web.php:584",
             "parameters": [
                 {
                     "name": "id",
@@ -43373,7 +43377,7 @@
                 "tenant"
             ],
             "action": "Closure",
-            "source": "routes/web.php:581",
+            "source": "routes/web.php:585",
             "parameters": [
                 {
                     "name": "id",
@@ -43391,6 +43395,41 @@
             "inline_validation": false,
             "flags": {
                 "writes_db": false,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /super-admin/instagram/automations",
+            "method": "POST",
+            "uri": "/super-admin/instagram/automations",
+            "name": "super-admin.instagram.automations",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\ChannelAutomationsController@instagram",
+            "source": "app/Http/Controllers/SuperAdmin/ChannelAutomationsController.php:40",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
                 "dispatches_job": false,
                 "calls_http": false,
                 "touches_storage": false,
@@ -44423,7 +44462,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@reports",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:581",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:582",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -44458,7 +44497,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@reportsFeed",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:594",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:595",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -44898,7 +44937,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@settings",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:651",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:652",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -45997,7 +46036,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@subscriptionsIndex",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:418",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:419",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -46231,7 +46270,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@invoices",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:481",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:482",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -46336,7 +46375,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@plans",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:437",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:438",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -46581,7 +46620,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@usersShow",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:513",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:514",
             "parameters": [
                 {
                     "name": "id",
@@ -46848,7 +46887,7 @@
                 "throttle:10,1,whatsapp-app-webhook-check"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\WhatsAppController@checkAppWebhook",
-            "source": "app/Http/Controllers/SuperAdmin/WhatsAppController.php:589",
+            "source": "app/Http/Controllers/SuperAdmin/WhatsAppController.php:587",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -47261,7 +47300,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\WhatsAppController@cancelPack",
-            "source": "app/Http/Controllers/SuperAdmin/WhatsAppController.php:477",
+            "source": "app/Http/Controllers/SuperAdmin/WhatsAppController.php:475",
             "parameters": [
                 {
                     "name": "id",
@@ -47619,7 +47658,7 @@
                 "throttle:30,1,instagram-meta"
             ],
             "action": "App\\Http\\Controllers\\Instagram\\WebhookController@deauthorize",
-            "source": "app/Http/Controllers/Instagram/WebhookController.php:51",
+            "source": "app/Http/Controllers/Instagram/WebhookController.php:56",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -47650,7 +47689,7 @@
                 "throttle:30,1,instagram-meta"
             ],
             "action": "App\\Http\\Controllers\\Instagram\\WebhookController@deletion",
-            "source": "app/Http/Controllers/Instagram/WebhookController.php:64",
+            "source": "app/Http/Controllers/Instagram/WebhookController.php:69",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -47681,7 +47720,7 @@
                 "throttle:120,1"
             ],
             "action": "App\\Http\\Controllers\\Store\\PaymobController@callback",
-            "source": "app/Http/Controllers/Store/PaymobController.php:38",
+            "source": "app/Http/Controllers/Store/PaymobController.php:39",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,

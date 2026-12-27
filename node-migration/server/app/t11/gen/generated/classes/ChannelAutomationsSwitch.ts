@@ -13,6 +13,7 @@ export class ChannelAutomationsSwitch {
   static get PILOT_MAX(): any { return R.once(this, 'PILOT_MAX', () => 50) }
   static get KEY(): any { return R.once(this, 'KEY', () => "channel_automations") }
   static get PILOT_KEY(): any { return R.once(this, 'PILOT_KEY', () => "channel_automations_pilot") }
+  static get NAME(): any { return R.once(this, 'NAME', () => "أتمتة القنوات") }
 
   static async allows($businessId: any): Promise<any> {
 let _t1: any; if ($businessId != null) $businessId = R.int($businessId); 
@@ -89,13 +90,18 @@ return (await DB.transaction((async () => { let $modeRow: any, $pilotRow: any, $
 $pilotRow = (await ChannelAutomationsSwitch.lockedRow(ChannelAutomationsSwitch.PILOT_KEY));
 $was = R.m(["mode", (await ChannelAutomationsSwitch.mode())], ["pilot", (await ChannelAutomationsSwitch.pilot())]);
 $now = R.m(["mode", $mode], ["pilot", $ids]);
-if (R.same($was, $now)) {
+if ((R.same($was, $now) && R.t(ChannelAutomationsSwitch.settled()))) {
 return R.m(["ok", true], ["changed", false], ["message", null]);
 }
 $row = (await ChannelAutomationsSwitch.write($modeRow, ChannelAutomationsSwitch.KEY, $mode));
 (await ChannelAutomationsSwitch.write($pilotRow, ChannelAutomationsSwitch.PILOT_KEY, F.implode(",", $ids)));
-(await Activity.log("settings", (((("أتمتة القنوات: " + R.s(ChannelAutomationsSwitch.label(R.at($was, "mode")))) + " ← ") + R.s(ChannelAutomationsSwitch.label($mode))) + R.s((!R.same($ids, R.l()) ? (" · متاجر التجربة: " + F.implode("، ", $ids)) : ""))), R.m(["subject_type", "App\\Models\\Setting"], ["subject_id", R.prop($row, "id")])));
+(await Activity.log("settings", (((((R.s(ChannelAutomationsSwitch.NAME) + ": ") + R.s(ChannelAutomationsSwitch.label(R.at($was, "mode")))) + " ← ") + R.s(ChannelAutomationsSwitch.label($mode))) + R.s((!R.same($ids, R.l()) ? (" · متاجر التجربة: " + F.implode("، ", $ids)) : ""))), R.m(["subject_type", "App\\Models\\Setting"], ["subject_id", R.prop($row, "id")])));
 return R.m(["ok", true], ["changed", true], ["message", null]); })));
+  }
+
+  static settled(): any {
+
+return true;
   }
 
   static async state(): Promise<any> {

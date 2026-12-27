@@ -72,7 +72,10 @@ export class CustomerInvoice extends R.Model {
   }
 
   async creditedTotal(): Promise<any> {
-    return F.round(R.num(await R.call(R.call(this, 'creditNotes', []), 'sum', ['amount'])), 3)
+    return (
+      R.at(R.prop(this, 'amounts'), 'credited') ??
+      F.round(R.num(await R.call(R.call(this, 'creditNotes', []), 'sum', ['amount'])), 3)
+    )
   }
 
   customer(): any {
@@ -101,7 +104,10 @@ export class CustomerInvoice extends R.Model {
   }
 
   async debitedTotal(): Promise<any> {
-    return F.round(R.num(await R.call(R.call(this, 'debitNotes', []), 'sum', ['amount'])), 3)
+    return (
+      R.at(R.prop(this, 'amounts'), 'debited') ??
+      F.round(R.num(await R.call(R.call(this, 'debitNotes', []), 'sum', ['amount'])), 3)
+    )
   }
 
   deliveryNotes(): any {
@@ -165,6 +171,9 @@ export class CustomerInvoice extends R.Model {
   }
 
   async paidTotal(): Promise<any> {
+    if (R.prop(this, 'amounts') != null) {
+      return R.at(R.prop(this, 'amounts'), 'paid')
+    }
     return F.round(
       R.num(
         await R.call(
@@ -228,6 +237,11 @@ export class CustomerInvoice extends R.Model {
 
   project(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\Project'])
+  }
+
+  refresh(): any {
+    R.setProp(this, 'amounts', null)
+    return super.refresh()
   }
 
   revisions(): any {

@@ -28,7 +28,7 @@ import { platformNews } from './platform_bell.js'
 import { rawRows } from './tenant_tables.js'
 import { httpQuery } from './urls.js'
 import type { Web } from './web.js'
-import { linkedByLink, senderNews, type SenderNews } from './whatsapp_news.js'
+import { linkedByLink, senderNews, type Home, type SenderNews } from './whatsapp_news.js'
 
 type Row = Record<string, any>
 export type Item = {
@@ -189,23 +189,24 @@ class Bell {
     }
   }
   /** خبرٌ عن رقم المتجر: لمن يفتح «التكاملات» */
-  private number(key: string, text: string, r: Row, time: string | null, color: string) {
+  private number(key: string, text: string, r: Row, time: string | null, color: string, home: Home) {
     this.add(key, {
       text: this.t(text, r),
       time,
       section: 'integrations',
       icon: 'message-circle',
       color,
-      url: route('admin.integrations.whatsapp'),
+      // ‎WhatsAppBusinessApp::urlFor‎: خبرٌ عن رقم تطبيق الأعمال يفتح صفحتَه
+      url: route(home === 'business' ? 'admin.integrations.whatsapp.business' : 'admin.integrations.whatsapp'),
     })
   }
   private async whatsapp() {
     const report = (e: unknown) => this.w.http.logger.error({ err: e }, 'WhatsAppSender::bell')
     this.sender = await senderNews(this.limit, this.w.bid, ['merchant'], this.w.locale, report)
     for (const b of this.sender.broken)
-      this.number(`wa-sender-down-${b.id}`, 'رسائل واتساب متجرك لا تخرج: :why', b, b.since ?? this.t('الآن'), 'danger')
+      this.number(`wa-sender-down-${b.id}`, 'رسائل واتساب متجرك لا تخرج: :why', b, b.since ?? this.t('الآن'), 'danger', b.home)
     for (const r of this.sender.waiting)
-      this.number(`wa-sender-wait-${r.id}`, 'رقمك مربوط ولم يصر رقم إرسال متجرك بعد: :why', r, r.at, 'warning')
+      this.number(`wa-sender-wait-${r.id}`, 'رقمك مربوط ولم يصر رقم إرسال متجرك بعد: :why', r, r.at, 'warning', r.home)
     // وعلّةُ الرقم المعروضةُ تُغني: سببُ ما لم يصل واحد
     if (this.sender.broken.length) return
     const d = await this.delivery()
@@ -231,10 +232,10 @@ class Bell {
   /** وما هو خبرٌ لا علّة: اعتُمد رقمُه، أو رُبط من رابطٍ أُرسل إليه */
   private async numberNews() {
     for (const r of this.sender!.adopted)
-      this.number(`wa-sender-on-${r.id}`, 'رسائل متجرك تخرج الآن من رقمك :phone', { phone: r.phone || '—' }, r.at, 'success')
-    for (const l of await linkedByLink(this.limit, this.w.bid)) {
+      this.number(`wa-sender-on-${r.id}`, 'رسائل متجرك تخرج الآن من رقمك :phone', { phone: r.phone || '—' }, r.at, 'success', r.home)
+    for (const l of await linkedByLink(this.limit, this.w.bid, this.w.locale)) {
       const text = 'رُبط رقم واتساب :phone بمتجرك من رابطٍ أرسله فريق أبعاد — إن لم يكن منك فافصله وراسلنا'
-      this.number(`wa-client-link-${l.id}`, text, { phone: l.connected_phone || '—' }, l.at, 'info')
+      this.number(`wa-client-link-${l.id}`, text, { phone: l.connected_phone || '—' }, l.at, 'info', l.home)
     }
   }
   /** TillHealth::bellItems — صفٌّ لكلّ صندوقٍ ثبت خللُه (الحكمُ عند C4) */

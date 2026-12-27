@@ -2,13 +2,14 @@
 /* eslint-disable */
 import { InstagramLink } from './InstagramLink.js'
 import { WhatsAppBusinessApp } from './WhatsAppBusinessApp.js'
+import { Agreement } from './Agreement.js'
+import { WhatsAppFeature } from './WhatsAppFeature.js'
 import { PlanFeatures } from './PlanFeatures.js'
 import { GoogleReviews } from './GoogleReviews.js'
 import { MarketingSettings } from './MarketingSettings.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
 import { PaymobSettings } from './PaymobSettings.js'
-import { WhatsAppFeature } from './WhatsAppFeature.js'
 import { R, F } from '../../runtime/index.js'
 
 export class Integrations {
@@ -28,10 +29,10 @@ return ((R.at(R.at(Integrations.CATALOG, $key), "route") ?? null) != null);
 
   static async cards($business: any): Promise<any> {
 let $keys: any; 
-$keys = F.array_values((await F.array_filter(Integrations.ALL, (async ($k: any) => { let _t1c1: any; $k = R.s($k); return (_t1c1 = $k, (R.same(_t1c1, Integrations.INSTAGRAM)) ? (await InstagramLink.available($business)) : (R.same(_t1c1, Integrations.WHATSAPP_BUSINESS)) ? (await WhatsAppBusinessApp.visible($business)) : (R.same(_t1c1, Integrations.WHATSAPP)) ? (await Integrations.hasOwnApiNumber($business)) : true) }))));
+$keys = F.array_values((await F.array_filter(Integrations.ALL, (async ($k: any) => { let _t1c1: any; $k = R.s($k); return (_t1c1 = $k, (R.same(_t1c1, Integrations.INSTAGRAM)) ? (await InstagramLink.visible($business)) : (R.same(_t1c1, Integrations.WHATSAPP_BUSINESS)) ? (await WhatsAppBusinessApp.visible($business)) : (R.same(_t1c1, Integrations.WHATSAPP)) ? (R.t((await Integrations.hasOwnApiNumber($business))) || (R.t((await Agreement.strictIntegrations($business))) && R.t((await WhatsAppFeature.apiPurchased($business))))) : true) }))));
 return (await F.array_map((async ($key: any) => { let $tool: any, $feature: any; $key = R.s($key); $tool = R.at(Integrations.CATALOG, $key);
 $feature = R.at($tool, "feature");
-return R.m(["key", $key], ["name", F.__(R.at($tool, "name"))], ["site", R.at($tool, "site")], ["line", F.__(R.at($tool, "line"))], ["category", F.__(R.at($tool, "category"))], ["tint", R.at($tool, "tint")], ["route", R.at($tool, "route")], ["built", Integrations.built($key)], ["licensed", (($feature == null) || R.t((await PlanFeatures.allows($business, $feature))))], ["status", (await Integrations.status($key, $business))]); }), $keys));
+return R.m(["key", $key], ["name", F.__(R.at($tool, "name"))], ["site", R.at($tool, "site")], ["line", F.__(R.at($tool, "line"))], ["category", F.__(R.at($tool, "category"))], ["tint", R.at($tool, "tint")], ["route", R.at($tool, "route")], ["built", Integrations.built($key)], ["licensed", (($feature == null) || R.t((($feature === "whatsapp") ? (await WhatsAppFeature.opens($business)) : (await PlanFeatures.allows($business, $feature)))))], ["status", (await Integrations.status($key, $business))]); }), $keys));
   }
 
   static async googleStatus($business: any): Promise<any> {
@@ -71,8 +72,13 @@ return Integrations.state((((await WhatsAppConnections.resolveConnection($busine
   }
 
   static async whatsappStatus($business: any): Promise<any> {
-let $readiness: any; 
+let $readiness: any, $app: any, $api: any; 
 $readiness = (await WhatsAppFeature.readiness($business));
+$app = (await WhatsAppBusinessApp.line($business));
+if (((($app != null) && !R.same(R.prop($app, "status"), WhatsAppConnection.INACTIVE)) && R.t((await Integrations.hasOwnApiNumber($business))))) {
+$api = (await WhatsAppConnections.forBusinessKind(R.int(R.prop($business, "id")), WhatsAppConnection.KIND_API));
+return Integrations.state(((R.t(R.at($readiness, "ready")) && ((await WhatsAppConnections.resolveConnection($business, $api)) != null)) ? "ready" : "partial"));
+}
 if (R.t(R.at($readiness, "ready"))) {
 return Integrations.state("ready");
 }

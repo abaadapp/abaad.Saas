@@ -17,7 +17,7 @@ import { trans } from '../core/validation/translator.js'
 import { registeredFromManifest } from '../manifest/registered.js'
 import { localeFor, resume } from '../controllers/t4_controller.js'
 import { limitChars, NOW, randomToken, stampLive } from '../settings/activity.js'
-import { featureAllowed, featureMap, featureRefusal, loadShop, type Queryable, type Shop } from '../settings/business.js'
+import { planOpens, featureMap, featureRefusal, loadShop, type Queryable, type Shop } from '../settings/business.js'
 import { C } from '../settings/constants.js'
 import { Abort, authProps, refusal, routeUrl, sendError, userOf } from '../settings/http.js'
 import { checkPassword, hashPassword } from '../settings/password.js'
@@ -450,7 +450,7 @@ const exportTenant: Gate = async (w, next) => {
 }
 const plan: Gate = async (w, next) => {
   const key = (S.PLAN_ROUTES as Record<string, string>)[w.route]
-  if (key && !featureAllowed(w.shop, key)) abort(403, featureRefusal(w.locale, w.shop, key))
+  if (key && !(await planOpens(db, w.shop, key, w.route))) abort(403, featureRefusal(w.locale, w.shop, key))
   return next()
 }
 const GATES: Record<string, Gate> = {

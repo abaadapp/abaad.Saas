@@ -8,7 +8,7 @@ import { env } from '../console/ctx.js'
 import { PhpFloat, serialize, unserialize } from '../console/php_serialize.js'
 import { formatTime, systemNow } from '../core/validation/timelib.js'
 import { NOW, logActivity } from '../settings/activity.js'
-import { featureAllowed, featureRefusal, type Queryable } from '../settings/business.js'
+import { featureRefusal, planOpens, type Queryable } from '../settings/business.js'
 import { Abort, type Ctx, type Handler } from '../settings/http.js'
 import { httpBuildQuery } from '../settings/php.js'
 import { transaction } from '../settings/rows.js'
@@ -125,7 +125,7 @@ const actionOf = (route: string) => registeredFromManifest().find((r) => r.name 
 /** وسيطا `plan` ثمّ `may` بعد الصلاحيات وقبل المتحكّم */
 export const planned = (handler: Handler): Handler => async (c, request) => {
   const key = featureFor(c.http.route!.name!)
-  if (key !== null && !featureAllowed(c.shop, key)) throw new Abort(403, featureRefusal(c.locale, c.shop, key))
+  if (key !== null && !(await planOpens(db, c.shop, key, c.http.route!.name!))) throw new Abort(403, featureRefusal(c.locale, c.shop, key))
   const action = actionOf(c.http.route!.name!)
   if (action !== undefined && !may(c.user, action)) throw new Abort(403, c.t('ليس لديك صلاحية لهذا الإجراء.'))
   return observed(() => handler(c, request), (tables) => { if (tables.size) c.wrote = true })

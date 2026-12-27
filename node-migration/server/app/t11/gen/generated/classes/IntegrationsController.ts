@@ -2,6 +2,7 @@
 /* eslint-disable */
 import { Controller } from './Controller.js'
 import { Demo } from './Demo.js'
+import { WhatsAppFeature } from './WhatsAppFeature.js'
 import { PlanFeatures } from './PlanFeatures.js'
 import { MarketingSettings } from './MarketingSettings.js'
 import { Activity } from './Activity.js'
@@ -25,7 +26,9 @@ return (R.prop(R.call(F.auth(), "user", []), "business_id") ?? (await Demo.bid()
 let $tool: any, _t1: any, _t2: any, $key: any, $back: any, $feature: any; 
 $tool = R.call($request, "route", ["tool"]);
 (_t1 = (_t2 = $tool, (_t2 === "whatsapp") ? R.l("wa_setup_started", "admin.integrations.whatsapp", "whatsapp") : (_t2 === "google") ? R.l("google_setup_started", "admin.integrations.google", "integrations") : F.abort(404)), $key = R.at(_t1, 0), $back = R.at(_t1, 1), $feature = R.at(_t1, 2), _t1);
+if (!(($feature === "whatsapp") && R.t((await WhatsAppFeature.openedByAddon((await R.prop(R.call($request, "user", []), "business"))))))) {
 (await PlanFeatures.enforce((await R.prop(R.call($request, "user", []), "business")), $feature));
+}
 (await MarketingSettings.save((await this.bid()), "connect", R.m([$key, "1"])));
 (await Activity.log("updated", ("بدأ ربط " + R.s($tool))));
 return R.call(F.redirect(), "route", [$back]);

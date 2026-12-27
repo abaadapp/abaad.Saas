@@ -4,6 +4,7 @@ import { Catalog } from './Catalog.js'
 import { Agreement } from './Agreement.js'
 import { Entitlements } from './Entitlements.js'
 import { PricingPolicy } from './PricingPolicy.js'
+import { WhatsAppFeature } from './WhatsAppFeature.js'
 import { R, F } from '../../runtime/index.js'
 
 export class PlanFeatures {
@@ -54,6 +55,7 @@ $key = v1;
 $out = R.put($out, [$key], R.cp((await PlanFeatures.allows($business, $key))));
 }
 $out = R.put($out, [Catalog.POS], R.cp((await PlanFeatures.allows($business, Catalog.POS))));
+$out = R.put($out, ["whatsapp"], R.cp((R.t(R.at($out, "whatsapp")) || R.t((await WhatsAppFeature.openedByAddon($business))))));
 return $out;
   }
 

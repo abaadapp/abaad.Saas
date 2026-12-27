@@ -8,7 +8,7 @@ The joint run is finished: 47 steps, 37 the first time, 10 in a full rerun, and 
 
 ## After the joint run
 
-The guest's destination after signing in (`c13guest`), and `X-Forwarded-Host` no longer trusted (`c13safety`): `READINESS-REPORT.md` §2. The owner ran checks 1 to 4 of `docs/PRODUCTION-CHECKS.md`; 5 to 8 and a reading at the busy hour are left.
+The guest's destination after signing in (`c13guest`), and `X-Forwarded-Host` no longer trusted (`c13safety`): `READINESS-REPORT.md` §2. The owner ran checks 1 to 6 of `docs/PRODUCTION-CHECKS.md` (closed policies: 0 everywhere); 7, 8 and a reading at the busy hour are left.
 
 ## Package
 

@@ -15,6 +15,7 @@ check() {
   D=$(df -m --output=avail "$O" | tail -1 | tr -d ' '); [ "$D" -ge 1500 ]; say $? "disk free: $D MB"
   ! (exec 3<>/dev/tcp/127.0.0.1/${PORT:-3333}) 2>/dev/null; say $? "port ${PORT:-3333} is free"
   L="$(ldd "$O/chromium/chrome-headless-shell" 2>/dev/null | awk '/not found/{print $1}' | tr '\n' ' ')"; [ -z "$L" ]; say $? "libraries of the PDF browser${L:+, missing: $L}"
+  [ -n "$L" ] && echo "      apt-get install --no-install-recommends libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libgbm1 libnspr4 libnss3 libxcomposite1 libxdamage1 libxfixes3 libxkbcommon0 libxrandr2"
   if [ -z "$S" ]; then [ -n "$(find /var/log/abaad-backup.status -mmin -1560 2>/dev/null)" ] && grep -q '^OK' /var/log/abaad-backup.status; say $? "a good backup in the last 26 hours"; fi
   return $bad
 }

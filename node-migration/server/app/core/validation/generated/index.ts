@@ -1013,6 +1013,10 @@ export const SITES: Record<string, [() => Promise<any>, string]> = {
     () => import('./super_admin_channel_automations_controller.js'),
     'switchRules',
   ],
+  'SuperAdmin\\ChannelAutomationsController@instagram#1': [
+    () => import('./super_admin_channel_automations_controller.js'),
+    'instagram',
+  ],
   'SuperAdmin\\ConversationController@reply#1': [
     () => import('./super_admin_conversation_controller.js'),
     'reply',

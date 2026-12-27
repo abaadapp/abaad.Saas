@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\WhatsAppInboxController@reply#1 — app/Http/Controllers/Admin/WhatsAppInboxController.php:146
+/** Admin\WhatsAppInboxController@reply#1 — app/Http/Controllers/Admin/WhatsAppInboxController.php:155
  * في المصدر: WhatsAppMedia::rules */
 export const reply = (): RuleSet => ({
   rules: {
@@ -12,14 +12,14 @@ export const reply = (): RuleSet => ({
   },
 })
 
-/** Admin\WhatsAppInboxController@followUp#1 — app/Http/Controllers/Admin/WhatsAppInboxController.php:209 */
+/** Admin\WhatsAppInboxController@followUp#1 — app/Http/Controllers/Admin/WhatsAppInboxController.php:218 */
 export const followUp = (): RuleSet => ({
   rules: {
     cost_acknowledged: ['accepted'],
   },
 })
 
-/** Admin\WhatsAppInboxController@resendOrderLink#1 — app/Http/Controllers/Admin/WhatsAppInboxController.php:262 */
+/** Admin\WhatsAppInboxController@resendOrderLink#1 — app/Http/Controllers/Admin/WhatsAppInboxController.php:271 */
 export const resendOrderLink = (): RuleSet => ({
   rules: {
     replace_uncertain: ['nullable', 'boolean'],

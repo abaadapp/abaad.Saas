@@ -89,7 +89,7 @@
 | `google:sync-reviews` | --business= | 98 | نعم | external | google_* ← مراجعات، إشعارات | Google API | — |
 | `images:optimize` | --apply، --limit=، --business=، --sample=، --retry-failed، --swap، --rollback=، --recover، --retire-plan، --path=، --backlog، --halt، --resume | 990 | نعم | server-ops | صور المنتجات على القرص ← نسخٌ أصغر | القرص وأدوات الصور وحملُ الخادم | — |
 | `instagram:answer-pending` | — | 26 | نعم | whatsapp-instagram | instagram_events | Meta Graph | — |
-| `instagram:refresh-tokens` | — | 29 | نعم | whatsapp-instagram | instagram_connections | Meta Graph | — |
+| `instagram:refresh-tokens` | — | 31 | نعم | whatsapp-instagram | instagram_connections | Meta Graph | — |
 | `inventory:repair-balance` | --business=، --dry-run | 125 | — | manual | products، branch_stocks ← branch_stocks، inventory_movements | — | مخزون |
 | `invoices:remind` | --business= | 70 | نعم | whatsapp-instagram | customer_invoices ← whatsapp_messages، jobs | طابور واتساب | تذكيرُ سداد لزبائن التاجر |
 | `payment-links:expire` | — | 27 | نعم | pure-db | customer_payment_links | — | حالةُ رابط دفعٍ فقط؛ لا مال |
@@ -120,7 +120,7 @@
 
 | المهمّة | المعاملات | محاولات | backoff | مهلة | فريدة (ث) | مشفّرة | بعد التثبيت | failed() | التصنيف | ما تفعله | تُدفع من |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `AnswerInstagramEvent` | int $eventId | 1 | — | 60 | — | — | — | — | whatsapp-instagram | يردّ على تعليق أو رسالة إنستقرام | app/Support/InstagramAutomations.php:105 |
+| `AnswerInstagramEvent` | int $eventId | 1 | — | 60 | — | — | — | — | whatsapp-instagram | يردّ على تعليق أو رسالة إنستقرام | app/Support/InstagramAutomations.php:103 |
 | `BuildBusinessArchive` | int $archiveId | 2 | 120 | 3600 | 3900 | — | نعم | نعم | external | يبني ملفّ أرشيف المتجر (12 ورقة إكسل وفواتير PDF) على قرص الأرشيف، ويحدّث business_archives | app/Support/Archive/Archives.php:100، app/Support/Archive/Archives.php:140 |
 | `IssueWhatsAppOrderPayment` | int $sessionId | 1 | — | — | — | — | نعم | — | whatsapp-instagram | ينشئ فاتورةً ورابط دفع بعد موافقة الزبون في واتساب | app/Support/WhatsAppOrders.php:287 |
 | `PurgeBusiness` | int $runId | 1 | — | 3600 | 3900 | — | نعم | نعم | server-ops | يمحو شركةً نهائيًّا بعد أرشفتها مشفَّرةً في تخزينٍ مستقلّ — BUSINESS_PURGE_ENABLED | app/Http/Controllers/SuperAdmin/BusinessController.php:460 |

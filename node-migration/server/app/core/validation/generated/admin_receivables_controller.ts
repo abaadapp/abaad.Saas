@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\ReceivablesController@bill#1 — app/Http/Controllers/Admin/ReceivablesController.php:124 */
+/** Admin\ReceivablesController@bill#1 — app/Http/Controllers/Admin/ReceivablesController.php:127 */
 export const bill = (): RuleSet => ({
   rules: {
     'order_ids': ['required', 'array', 'min:1'],
@@ -16,7 +16,7 @@ export const bill = (): RuleSet => ({
   },
 })
 
-/** Admin\ReceivablesController@credit#1 — app/Http/Controllers/Admin/ReceivablesController.php:172 */
+/** Admin\ReceivablesController@credit#1 — app/Http/Controllers/Admin/ReceivablesController.php:175 */
 export const credit = (): RuleSet => ({
   rules: {
     allow_credit_sales: ['required', 'boolean'],

@@ -1,6 +1,6 @@
 {
     "generated_by": "c1/inventory.php",
-    "laravel_commit": "1c7dc4142b73d31d0a41936225981ce029fd004b",
+    "laravel_commit": "82b9c3bff1889eb5726488928b1487afbe49db40",
     "sites": [
         {
             "id": "Admin\\AccountingPolicyController@update#1",
@@ -8160,7 +8160,7 @@
         },
         {
             "id": "Admin\\EmployeeController@store#1",
-            "at": "app/Http/Controllers/Admin/EmployeeController.php:34",
+            "at": "app/Http/Controllers/Admin/EmployeeController.php:35",
             "in": "App\\Http\\Controllers\\Admin\\EmployeeController@store",
             "kind": "request",
             "source": "[\n            'name' => ['required', 'string', 'max:255'],\n            /*\n             * اسمُ الدخول وحده يُكتب، والنطاق يُلحق على الخادم.\n             *\n             * والبريد إلزاميّ: هو الباب الوحيد. كان اختياريًّا لأن الكاشير\n             * يدخل بأربعة أرقام؛ ولمّا رُفع الدخول بالرمز صار الحسابُ بلا\n             * بريدٍ حسابًا بلا باب — يُحفظ بنجاح ثمّ يقف صاحبه أمام الشاشة\n             * ولا يجد ما يدخل به.\n             *\n             * وكان يُكتب كاملًا بيد المدير، فتخرج عناوين على أشكال: `.com`\n             * مكان `.om`، ومسافةٌ في الآخر، وحرفٌ عربيّ سقط من لوحةٍ لم\n             * تُبدَّل. ثمّ لا يدخل الموظف ولا يعرف أحدٌ لماذا.\n             *\n             * وتفرّده على مستوى المنصة يبقى: هو معرّف الدخول لا بيان اتصال.\n             */\n            'login_username' => array_merge(['required'], MerchantAccount::usernameRules()),\n            'phone' => ['nullable', 'string', 'max:50'],\n            'job_title' => ['required', 'string', 'max:100'],\n            'branch' => ['nullable', 'string', 'max:100'],\n            /*\n             * فروع العمل: قائمة معرّفات، والفارغة تعني «كل فروع المتجر».\n             *\n             * كان `branch` نصًّا حرًّا لا يُقارن بشيء ولا يُفحص عند الدخول —\n             * فكاشير الخوير يدخل على جهاز السيب ويبيع. وهذه القائمة هي مصدر\n             * الإذن الآن (انظر User::worksAt).\n             */\n            'branches' => ['nullable', 'array'],\n            'branches.*' => ['integer'],\n            /*\n             * ═══ وقفلُ الموظّف قفلُ صاحب المتجر نفسُه ═══\n             *\n             * كانت `min:4`: أربعةُ أحرفٍ بلا شرطٍ على حسابٍ يفتح نقطة البيع،\n             * ويبيع باسم المتجر، ويقرأ أسماء الزبائن وأرقامهم — ويُصحّح\n             * فاتورةً صدرت إن مُنح ذلك.\n             *\n             * وبابُ الدخول واحدٌ للجميع على الإنترنت العامّ: الموظّفُ يدخل من\n             * صفحة الدخول نفسِها التي يدخل منها صاحبُ المتجر، لا من لوحة\n             * أرقامٍ على الجهاز. وأربعةٌ بلا شرطٍ تعني `1234` و`0000` وسنةَ\n             * ميلاد — وهي أوّلُ ما يُجرَّب.\n             *\n             * ولا تشتري راحةً تُذكر: كلمةُ المرور تُكتب **مرّةً في الوردية**\n             * لا مرّةً في كلّ بيعة — ومبدّلُ الكاشير في نقطة البيع لا يسألها\n             * أصلًا (`PosCashier`: لافتةٌ لا بوّابة).\n             *\n             * ومن لا يريد أن يخترعها يتركها فارغةً فتُولَّد عشرةَ أحرفٍ\n             * وتُعرض مرّةً (`MerchantAccount::temporaryPassword`) — وهي أقوى\n             * ممّا يكتبه أحدٌ بيده.\n             *\n             * وما كُتب من كلماتٍ قديمة لا يُمسّ: الشرطُ على ما يُكتب بعده.\n             */\n            'password' => ['nullable', 'string', 'min:8', 'max:72',\n                'regex:/[A-Za-z]/', 'regex:/[0-9]/'],\n            /*\n             * الراتب وبدلاته — مصدرُ مسيرة الشهر.\n             *\n             * بلا حقلٍ يُدخلان منه كانت المسيرة تُفتح على أصفار: يفتحها\n             * التاجر فيجد كلّ موظّفيه بلا راتب ولا يعرف من أين يُدخلها.\n             */\n            'basic_salary' => ['nullable', 'numeric', 'min:0'],\n            'allowances' => ['nullable', 'numeric', 'min:0'],\n            // تاريخا التعيين والمغادرة: منهما تُحسب حصّةُ الشهر الجزئيّ حين يُفعَّل `payroll_proration`\n            'hired_on' => ['nullable', 'date'],\n            'left_on' => array_filter(['nullable', 'date', $request->filled('hired_on') ? 'after_or_equal:hired_on' : null]),\n            // مشمولٌ بمكافأة م61 (غير المنتفعين بالحماية الاجتماعية) ومشمولٌ بالحماية الاجتماعية — الافتراض: لا (ولا يُكتبان إلا لمن يقرأ الرواتب)\n            'covered_by_art61' => ['sometimes', 'boolean'],\n            'social_protection_covered' => ['sometimes', 'boolean'],\n            /*\n             * الصلاحيات إلزامية: قسمٌ واحد على الأقل. موظفٌ بلا صلاحية حسابٌ\n             * يدخل ولا يجد شيئًا — يُحفظ بنجاح ثمّ يُكتشف عطله عند أوّل دخول.\n             *\n             * ═══ و«حين تُخصَّص» لا «حين يُرسل العلم» ═══\n             *\n             * كانت `required_with` — وهي تعمل على **حضور** الحقل لا على قيمته.\n             * والنموذج يرسل `manual_permissions` في كلّ حفظة، فاختيارُ «اتبع\n             * صلاحيات الوظيفة» (`0`) كان يُردّ بـ«حدّد صلاحيات الموظف» — وهو\n             * لم يُطلَب منه أن يحدّد شيئًا.\n             *\n             * وثمنُه أنّ الرجوعَ عن التخصيص لم يكن يقع أصلًا: المتحكّم يعالج\n             * `null` بعنايةٍ — «اتبع الدور»، تتغيّر صلاحياته مع وظيفته — وبابُه\n             * مسدود. فمن خُصّصت صلاحياتُه مرّةً بقي عليها أبدًا.\n             *\n             * و`min:1` رُفعت لأنّها تكرارٌ: `required` تردّ المصفوفة الفارغة\n             * أصلًا. وببقائها كانت تردّ `[]` حتى حين لا تخصيص — أي تردّ الحال\n             * نفسَها من بابٍ ثانٍ.\n             *\n             * ═══ و«المقبولة» لا «تساوي ١»: العلمُ يصل منطقيًّا لا نصًّا ═══\n             *\n             * `required_if:…,1` تقارن قيمةَ العلم بالنصّ `'1'` — و`in_array`\n             * تقارن المنطقيَّ مقارنةً صارمة. وInertia ترسل جسمًا JSON، فيصل\n             * `true` منطقيًّا لا `'1'` — فالشرطُ لا يتحقّق أبدًا والقاعدةُ\n             * **ميّتةٌ من الشاشة**: قائمةٌ فارغةٌ تمرّ فيُحفظ موظّفٌ لا يفتح\n             * شيئًا. ولم يكشفها اختبارٌ لأنّ اختباراتنا تُرسل القائمةَ مملوءةً\n             * دائمًا — ومن أرسل `true` منها سلك الطريقَ الميّتَ نفسَه.\n             *\n             * و`required_if_accepted` تقرأ `true` و`'1'` و`'on'` و`'yes'` —\n             * وهي القراءةُ نفسُها التي يقرأ بها `$request->boolean()` أدناه،\n             * فلا يفترق الشرطُ عمّا يُكتب في الصفّ.\n             */\n            'permissions' => ['required_if_accepted:manual_permissions', 'array'],\n            // والأفعالُ تُمنح من القائمة نفسها — انظر Permissions::ACTIONS\n            'permissions.*' => ['string', Rule::in([...Permissions::sections(), ...Permissions::actions()])],\n        ], [\n            'permissions.required_if_accepted' => __('حدّد صلاحيات الموظف — قسمٌ واحد على الأقل.'),\n            'login_username.required' => __('اسم المستخدم مطلوب — وبه يدخل الموظف إلى النظام.'),\n            'password.regex' => __('كلمة المرور تحتاج حرفًا ورقمًا على الأقل.'),\n            'password.min' => __('كلمة المرور ثمانية أحرف على الأقل.'),\n        ] + MerchantAccount::messages()",
@@ -10757,7 +10757,7 @@
         },
         {
             "id": "Admin\\IntegrationsController@searchPlaces#1",
-            "at": "app/Http/Controllers/Admin/IntegrationsController.php:151",
+            "at": "app/Http/Controllers/Admin/IntegrationsController.php:154",
             "in": "App\\Http\\Controllers\\Admin\\IntegrationsController@searchPlaces",
             "kind": "request",
             "source": "[\n            'q' => ['required', 'string', 'max:120'],\n        ]",
@@ -10779,7 +10779,7 @@
         },
         {
             "id": "Admin\\IntegrationsController@linkBranch#1",
-            "at": "app/Http/Controllers/Admin/IntegrationsController.php:176",
+            "at": "app/Http/Controllers/Admin/IntegrationsController.php:179",
             "in": "App\\Http\\Controllers\\Admin\\IntegrationsController@linkBranch",
             "kind": "request",
             "source": "[\n            'place_id' => ['required', 'string', 'max:255'],\n        ]",
@@ -10801,7 +10801,7 @@
         },
         {
             "id": "Admin\\IntegrationsController@saveGoogleKey#1",
-            "at": "app/Http/Controllers/Admin/IntegrationsController.php:243",
+            "at": "app/Http/Controllers/Admin/IntegrationsController.php:246",
             "in": "App\\Http\\Controllers\\Admin\\IntegrationsController@saveGoogleKey",
             "kind": "request",
             "source": "[\n            'google_api_key' => ['nullable', 'string', 'max:255'],\n        ]",
@@ -10823,7 +10823,7 @@
         },
         {
             "id": "Admin\\IntegrationsController@setGoogleEnabled#1",
-            "at": "app/Http/Controllers/Admin/IntegrationsController.php:268",
+            "at": "app/Http/Controllers/Admin/IntegrationsController.php:271",
             "in": "App\\Http\\Controllers\\Admin\\IntegrationsController@setGoogleEnabled",
             "kind": "request",
             "source": "['enabled' => ['required', 'boolean']]",
@@ -10844,7 +10844,7 @@
         },
         {
             "id": "Admin\\IntegrationsController@testGoogleKey#1",
-            "at": "app/Http/Controllers/Admin/IntegrationsController.php:288",
+            "at": "app/Http/Controllers/Admin/IntegrationsController.php:291",
             "in": "App\\Http\\Controllers\\Admin\\IntegrationsController@testGoogleKey",
             "kind": "request",
             "source": "[\n            'google_api_key' => ['nullable', 'string', 'max:255'],\n        ]",
@@ -10866,7 +10866,7 @@
         },
         {
             "id": "Admin\\IntegrationsController@saveGoogle#1",
-            "at": "app/Http/Controllers/Admin/IntegrationsController.php:338",
+            "at": "app/Http/Controllers/Admin/IntegrationsController.php:341",
             "in": "App\\Http\\Controllers\\Admin\\IntegrationsController@saveGoogle",
             "kind": "request",
             "source": "[\n            'google_review_on_receipt' => ['nullable', 'boolean'],\n            'google_show_on_site' => ['nullable', 'boolean'],\n        ]",
@@ -18535,7 +18535,7 @@
         },
         {
             "id": "Admin\\ReceivablesController@bill#1",
-            "at": "app/Http/Controllers/Admin/ReceivablesController.php:124",
+            "at": "app/Http/Controllers/Admin/ReceivablesController.php:127",
             "in": "App\\Http\\Controllers\\Admin\\ReceivablesController@bill",
             "kind": "request",
             "source": "[\n            'order_ids' => ['required', 'array', 'min:1'],\n            'order_ids.*' => ['integer'],\n            'due_at' => ['nullable', 'date'],\n            'po_number' => ['nullable', 'string', 'max:60'],\n            'notes' => ['nullable', 'string', 'max:2000'],\n        ], [], ['order_ids' => __('الطلبات')]",
@@ -18600,7 +18600,7 @@
         },
         {
             "id": "Admin\\ReceivablesController@credit#1",
-            "at": "app/Http/Controllers/Admin/ReceivablesController.php:172",
+            "at": "app/Http/Controllers/Admin/ReceivablesController.php:175",
             "in": "App\\Http\\Controllers\\Admin\\ReceivablesController@credit",
             "kind": "request",
             "source": "[\n            'allow_credit_sales' => ['required', 'boolean'],\n            'monthly_billing' => ['sometimes', 'boolean'],\n            'credit_limit' => ['nullable', 'numeric', 'min:0'],\n            'payment_terms_days' => ['nullable', 'integer', 'min:0', 'max:365'],\n        ], [], [\n            'credit_limit' => __('حد الائتمان'),\n            'payment_terms_days' => __('مدة السداد'),\n        ]",
@@ -19852,7 +19852,7 @@
         },
         {
             "id": "Admin\\SubscriptionAddonController@request#1",
-            "at": "app/Http/Controllers/Admin/SubscriptionAddonController.php:62",
+            "at": "app/Http/Controllers/Admin/SubscriptionAddonController.php:79",
             "in": "App\\Http\\Controllers\\Admin\\SubscriptionAddonController@request",
             "kind": "request",
             "source": "[\n            'code' => ['required', 'string', 'max:40'],\n            'cycle' => ['required', Rule::in(Catalog::CYCLES)],\n            'quantity' => ['nullable', 'integer', 'min:1', 'max:'.Catalog::MAX_QUANTITY],\n        ]",
@@ -19890,7 +19890,7 @@
         },
         {
             "id": "Admin\\SubscriptionAddonController@renews#1",
-            "at": "app/Http/Controllers/Admin/SubscriptionAddonController.php:97",
+            "at": "app/Http/Controllers/Admin/SubscriptionAddonController.php:114",
             "in": "App\\Http\\Controllers\\Admin\\SubscriptionAddonController@renews",
             "kind": "request",
             "source": "['renews' => ['required', 'boolean']]",
@@ -22512,7 +22512,7 @@
         },
         {
             "id": "Admin\\WhatsAppController@mode#1",
-            "at": "app/Http/Controllers/Admin/WhatsAppController.php:266",
+            "at": "app/Http/Controllers/Admin/WhatsAppController.php:270",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppController@mode",
             "kind": "request",
             "source": "[\n            'mode' => ['required', Rule::in(WhatsAppMode::ALL)],\n        ]",
@@ -22533,7 +22533,7 @@
         },
         {
             "id": "Admin\\WhatsAppController@connect#1",
-            "at": "app/Http/Controllers/Admin/WhatsAppController.php:381",
+            "at": "app/Http/Controllers/Admin/WhatsAppController.php:385",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppController@connect",
             "kind": "request",
             "source": "[\n                'app_id' => ['required', 'string', 'regex:/^[0-9]{5,25}$/'],\n                'app_secret' => ['nullable', 'string', 'min:16', 'max:200'],\n                'waba_id' => ['required', 'string', 'regex:/^[0-9]{5,25}$/'],\n                'phone_number_id' => ['required', 'string', 'regex:/^[0-9]{5,25}$/'],\n                'access_token' => ['nullable', 'string', 'min:20', 'max:1000'],\n                // والتاجرُ يُقرّ أنّ رسوم ميتا ووسيلةَ دفعها عليه — لا على أبعاد\n                'billing_ack' => ['accepted'],\n            ]",
@@ -22595,7 +22595,7 @@
         },
         {
             "id": "Admin\\WhatsAppController@connect#2",
-            "at": "app/Http/Controllers/Admin/WhatsAppController.php:400",
+            "at": "app/Http/Controllers/Admin/WhatsAppController.php:404",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppController@connect",
             "kind": "request",
             "source": "[\n            'phone_number_id' => ['required', 'string', 'max:100'],\n            'waba_id' => ['nullable', 'string', 'max:100'],\n            'display_phone_number' => ['nullable', 'string', 'max:32'],\n            'access_token' => ['required', 'string', 'min:20', 'max:1000'],\n        ]",
@@ -22642,7 +22642,7 @@
         },
         {
             "id": "Admin\\WhatsAppController@numbers#1",
-            "at": "app/Http/Controllers/Admin/WhatsAppController.php:557",
+            "at": "app/Http/Controllers/Admin/WhatsAppController.php:562",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppController@numbers",
             "kind": "request",
             "source": "[\n            'notifications' => ['nullable', Rule::in(WhatsAppNumberChoice::KINDS)],\n            'campaigns' => ['nullable', Rule::in(WhatsAppNumberChoice::KINDS)],\n        ]",
@@ -22670,7 +22670,7 @@
         },
         {
             "id": "Admin\\WhatsAppInboxController@reply#1",
-            "at": "app/Http/Controllers/Admin/WhatsAppInboxController.php:146",
+            "at": "app/Http/Controllers/Admin/WhatsAppInboxController.php:155",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@reply",
             "kind": "request",
             "source": "[\n            'body' => ['nullable', 'string', 'max:'.WhatsAppInbox::MAX_BODY],\n            // مفتاحُ هذا الردّ من المربّع — الضغطةُ الثانية تحمله فلا يخرج ثانيةً\n            'client_key' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],\n            ...WhatsAppMedia::rules('files'),\n        ]",
@@ -22717,7 +22717,7 @@
         },
         {
             "id": "Admin\\WhatsAppInboxController@followUp#1",
-            "at": "app/Http/Controllers/Admin/WhatsAppInboxController.php:209",
+            "at": "app/Http/Controllers/Admin/WhatsAppInboxController.php:218",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@followUp",
             "kind": "request",
             "source": "['cost_acknowledged' => ['accepted']]",
@@ -22737,7 +22737,7 @@
         },
         {
             "id": "Admin\\WhatsAppInboxController@resendOrderLink#1",
-            "at": "app/Http/Controllers/Admin/WhatsAppInboxController.php:262",
+            "at": "app/Http/Controllers/Admin/WhatsAppInboxController.php:271",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppInboxController@resendOrderLink",
             "kind": "request",
             "source": "['replace_uncertain' => ['nullable', 'boolean']], [], ['replace_uncertain' => __('طلب رابط جديد')]",
@@ -27693,10 +27693,62 @@
         },
         {
             "id": "SuperAdmin\\ChannelAutomationsController@switch#1",
-            "at": "app/Http/Controllers/SuperAdmin/ChannelAutomationsController.php:18",
+            "at": "app/Http/Controllers/SuperAdmin/ChannelAutomationsController.php:19",
             "in": "App\\Http\\Controllers\\SuperAdmin\\ChannelAutomationsController@switch",
             "kind": "request",
             "source": "[\n            'mode' => ['required', 'string', Rule::in(ChannelAutomationsSwitch::MODES)],\n            'pilot' => ['nullable', 'string', 'max:600'],\n        ], [], ['mode' => __('حال الأتمتة'), 'pilot' => __('متاجر التجربة')]",
+            "sets": [
+                {
+                    "context": "default",
+                    "rules": [
+                        [
+                            "mode",
+                            [
+                                "required",
+                                "string",
+                                "in:\"off\",\"pilot\",\"all\""
+                            ]
+                        ],
+                        [
+                            "pilot",
+                            [
+                                "nullable",
+                                "string",
+                                "max:600"
+                            ]
+                        ]
+                    ],
+                    "attributes": {
+                        "ar": [
+                            [
+                                "mode",
+                                "حال الأتمتة"
+                            ],
+                            [
+                                "pilot",
+                                "متاجر التجربة"
+                            ]
+                        ],
+                        "en": [
+                            [
+                                "mode",
+                                "Automation state"
+                            ],
+                            [
+                                "pilot",
+                                "Pilot shops"
+                            ]
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "SuperAdmin\\ChannelAutomationsController@instagram#1",
+            "at": "app/Http/Controllers/SuperAdmin/ChannelAutomationsController.php:42",
+            "in": "App\\Http\\Controllers\\SuperAdmin\\ChannelAutomationsController@instagram",
+            "kind": "request",
+            "source": "[\n            'mode' => ['required', 'string', Rule::in(InstagramAutomationsSwitch::MODES)],\n            'pilot' => ['nullable', 'string', 'max:600'],\n        ], [], ['mode' => __('حال الأتمتة'), 'pilot' => __('متاجر التجربة')]",
             "sets": [
                 {
                     "context": "default",
@@ -32707,7 +32759,7 @@
         },
         {
             "id": "SuperAdmin\\WhatsAppController@confirmBilling#1",
-            "at": "app/Http/Controllers/SuperAdmin/WhatsAppController.php:539",
+            "at": "app/Http/Controllers/SuperAdmin/WhatsAppController.php:537",
             "in": "App\\Http\\Controllers\\SuperAdmin\\WhatsAppController@confirmBilling",
             "kind": "request",
             "source": "[\n                'evidence_kind' => ['required', Rule::in(array_keys(WhatsAppBillingLock::EVIDENCE))],\n                'evidence_reference' => ['required', 'string', 'min:3', 'max:120'],\n                'evidence_waba_id' => ['required', 'string', 'max:40'],\n                'evidence_checked' => ['accepted'],\n                // ‏‏ومالكُ الحساب عند Meta نشاطُ التاجر — لا أبعاد ولا شريك\n                'evidence_owner' => ['accepted'],\n                'evidence_card' => ['accepted'],\n            ], [\n                'evidence_checked.accepted' => __('أقرّ أنك رأيت معرّف هذا الحساب في الدليل.'),\n                'evidence_owner.accepted' => __('أقرّ أن مالك الحساب نشاط التاجر.'),\n                'evidence_card.accepted' => __('أقرّ أن وسيلة الدفع للتاجر لا لأبعاد ولا لشريك.'),\n            ], ['evidence_kind' => __('نوع الدليل'), 'evidence_reference' => __('مرجع الدليل'), 'evidence_waba_id' => __('معرّف الحساب')]",
@@ -32823,7 +32875,7 @@
         },
         {
             "id": "SuperAdmin\\WhatsAppController@confirmBilling#2",
-            "at": "app/Http/Controllers/SuperAdmin/WhatsAppController.php:560",
+            "at": "app/Http/Controllers/SuperAdmin/WhatsAppController.php:558",
             "in": "App\\Http\\Controllers\\SuperAdmin\\WhatsAppController@confirmBilling",
             "kind": "request",
             "source": "[\n            'evidence_kind' => ['required', Rule::in(array_keys(WhatsAppOwnApp::EVIDENCE))],\n            'evidence_reference' => ['required', 'string', 'min:3', 'max:120'],\n            'evidence_checked' => ['accepted'],\n            // ومعرّفُ الحساب كما في صفحة ميتا — يُطابَق بالمربوط لا باسم النشاط\n            'evidence_waba_id' => ['required', 'string', 'max:40'],\n        ]",
@@ -37484,14 +37536,14 @@
         }
     ],
     "rule_counts": {
-        "nullable": 1321,
-        "max": 1065,
-        "string": 866,
-        "required": 633,
+        "nullable": 1322,
+        "max": 1066,
+        "string": 868,
+        "required": 634,
         "min": 369,
         "integer": 327,
         "boolean": 255,
-        "in": 243,
+        "in": 244,
         "numeric": 185,
         "sometimes": 165,
         "array": 140,

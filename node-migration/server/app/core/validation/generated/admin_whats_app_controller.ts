@@ -1,14 +1,14 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\WhatsAppController@mode#1 — app/Http/Controllers/Admin/WhatsAppController.php:266 */
+/** Admin\WhatsAppController@mode#1 — app/Http/Controllers/Admin/WhatsAppController.php:270 */
 export const mode = (): RuleSet => ({
   rules: {
     mode: ['required', 'in:"abaad_shared","business_own"'],
   },
 })
 
-/** Admin\WhatsAppController@connect#1 — app/Http/Controllers/Admin/WhatsAppController.php:381 */
+/** Admin\WhatsAppController@connect#1 — app/Http/Controllers/Admin/WhatsAppController.php:385 */
 export const connect = (): RuleSet => ({
   rules: {
     app_id: ['required', 'string', 'regex:/^[0-9]{5,25}$/'],
@@ -20,7 +20,7 @@ export const connect = (): RuleSet => ({
   },
 })
 
-/** Admin\WhatsAppController@connect#2 — app/Http/Controllers/Admin/WhatsAppController.php:400 */
+/** Admin\WhatsAppController@connect#2 — app/Http/Controllers/Admin/WhatsAppController.php:404 */
 export const connect2 = (): RuleSet => ({
   rules: {
     phone_number_id: ['required', 'string', 'max:100'],
@@ -30,7 +30,7 @@ export const connect2 = (): RuleSet => ({
   },
 })
 
-/** Admin\WhatsAppController@numbers#1 — app/Http/Controllers/Admin/WhatsAppController.php:557 */
+/** Admin\WhatsAppController@numbers#1 — app/Http/Controllers/Admin/WhatsAppController.php:562 */
 export const numbers = (): RuleSet => ({
   rules: {
     notifications: ['nullable', 'in:"api","business_app"'],

@@ -240,7 +240,7 @@
 | CustomerPayments | 663 | 4 |
 | DocumentRenderer | 646 | 4 |
 | PaymobRefunds | 242 | 4 |
-| PlanFeatures | 325 | 4 |
+| PlanFeatures | 328 | 4 |
 | PublicDocument | 114 | 4 |
 | SaleLines | 937 | 4 |
 | Theme | 201 | 4 |
@@ -258,7 +258,7 @@
 | QuickLink | 162 | 3 |
 | WhatsAppConnections | 234 | 3 |
 | WhatsAppEvent | 275 | 3 |
-| WhatsAppFeature | 468 | 3 |
+| WhatsAppFeature | 486 | 3 |
 | WhatsAppTemplates | 618 | 3 |
 | Agreement | 245 | 2 |
 | BilledOrderCancel | 228 | 2 |
@@ -307,7 +307,7 @@
 | WebsiteSoldOut | 102 | 1 |
 | WhatsAppBillingLock | 980 | 1 |
 | WhatsAppBillingTrials | 471 | 1 |
-| WhatsAppInbox | 1323 | 1 |
+| WhatsAppInbox | 1330 | 1 |
 | WhatsAppNumberChoice | 74 | 1 |
 | WhatsAppOrderCheckout | 497 | 1 |
 | WhatsAppOrderReplies | 194 | 1 |

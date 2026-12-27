@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\EmployeeController@store#1 — app/Http/Controllers/Admin/EmployeeController.php:34
+/** Admin\EmployeeController@store#1 — app/Http/Controllers/Admin/EmployeeController.php:35
  * في المصدر: MerchantAccount::usernameRules، $request->filled، $request->boolean، Permissions::sections، Permissions::actions، MerchantAccount::messages */
 export const store = (p: { context: 'no-hire-date' | 'hire-date' }): RuleSet => {
   switch (p.context) {

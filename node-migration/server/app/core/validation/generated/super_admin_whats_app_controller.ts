@@ -47,7 +47,7 @@ export const updateBusiness = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\WhatsAppController@confirmBilling#1 — app/Http/Controllers/SuperAdmin/WhatsAppController.php:539 */
+/** SuperAdmin\WhatsAppController@confirmBilling#1 — app/Http/Controllers/SuperAdmin/WhatsAppController.php:537 */
 export const confirmBilling = (): RuleSet => ({
   rules: {
     evidence_kind: ['required', 'in:"meta_invoice","payment_settings","meta_charge"'],
@@ -84,7 +84,7 @@ export const confirmBilling = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\WhatsAppController@confirmBilling#2 — app/Http/Controllers/SuperAdmin/WhatsAppController.php:560 */
+/** SuperAdmin\WhatsAppController@confirmBilling#2 — app/Http/Controllers/SuperAdmin/WhatsAppController.php:558 */
 export const confirmBilling2 = (): RuleSet => ({
   rules: {
     evidence_kind: ['required', 'in:"meta_invoice","payment_settings"'],

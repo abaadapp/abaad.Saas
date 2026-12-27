@@ -1123,7 +1123,7 @@
         "instagram:refresh-tokens": {
             "class": "App\\Console\\Commands\\RefreshInstagramTokens",
             "file": "app/Console/Commands/RefreshInstagramTokens.php",
-            "lines": 29,
+            "lines": 31,
             "scheduled": true,
             "arguments": [],
             "options": [],
@@ -1680,7 +1680,7 @@
             ],
             "touches": [],
             "dispatched_from": [
-                "app/Support/InstagramAutomations.php:105"
+                "app/Support/InstagramAutomations.php:103"
             ],
             "class_c3": "whatsapp-instagram",
             "data": "يردّ على تعليق أو رسالة إنستقرام"

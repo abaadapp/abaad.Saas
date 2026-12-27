@@ -892,7 +892,12 @@ export const K: Record<string, any> = {
         "OPEN_EXPORTS": [
             "vat"
         ],
-        "POS_PREFIX": "pos."
+        "POS_PREFIX": "pos.",
+        "HELD_INSTAGRAM": [
+            "admin.integrations.instagram",
+            "admin.integrations.instagram.disconnect"
+        ],
+        "INSTAGRAM_PREFIX": "admin.integrations.instagram"
     },
     "CardIdentity": {
         "FIELD": "card_identity_ack",

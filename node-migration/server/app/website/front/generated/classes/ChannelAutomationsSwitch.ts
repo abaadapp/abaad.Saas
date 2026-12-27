@@ -17,7 +17,7 @@ let _t1: any; if ($businessId != null) $businessId = R.int($businessId);
 if ((($businessId == null) || (R.cmp($businessId, 0) <= 0))) {
 return false;
 }
-return (_t1 = (await ChannelAutomationsSwitch.mode()), (R.same(_t1, ChannelAutomationsSwitch.ALL)) ? true : (R.same(_t1, ChannelAutomationsSwitch.PILOT)) ? F.in_array($businessId, (await ChannelAutomationsSwitch.pilot()), true) : false);
+return (_t1 = (await this.mode()), (R.same(_t1, ChannelAutomationsSwitch.ALL)) ? true : (R.same(_t1, ChannelAutomationsSwitch.PILOT)) ? F.in_array($businessId, (await this.pilot()), true) : false);
   }
 
   static ids($value: any): any {
@@ -29,7 +29,7 @@ return F.array_values(F.array_unique(F.array_filter(F.array_map("intval", $parts
   static async mode(): Promise<any> {
 let $value: any, $e: any; 
 try {
-$value = R.prop((await ChannelAutomationsSwitch.row(ChannelAutomationsSwitch.KEY)), "value");
+$value = R.prop((await ChannelAutomationsSwitch.row(this.KEY)), "value");
 } catch (err: any) {
 R.fatal(err);
 {
@@ -44,7 +44,7 @@ return (F.in_array($value, ChannelAutomationsSwitch.MODES, true) ? $value : Chan
   static async pilot(): Promise<any> {
 let $value: any, $e: any; 
 try {
-$value = R.s(R.prop((await ChannelAutomationsSwitch.row(ChannelAutomationsSwitch.PILOT_KEY)), "value"));
+$value = R.s(R.prop((await ChannelAutomationsSwitch.row(this.PILOT_KEY)), "value"));
 } catch (err: any) {
 R.fatal(err);
 {

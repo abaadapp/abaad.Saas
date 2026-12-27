@@ -10,12 +10,12 @@ export class InstagramAutomationsSwitch extends ChannelAutomationsSwitch {
 
   static async mode(): Promise<any> {
 
-return (R.t((await InstagramAutomationsSwitch.separate())) ? super.mode() : (await ChannelAutomationsSwitch.mode()));
+return (R.t((await InstagramAutomationsSwitch.separate())) ? (await super.mode()) : (await ChannelAutomationsSwitch.mode()));
   }
 
   static async pilot(): Promise<any> {
 
-return (R.t((await InstagramAutomationsSwitch.separate())) ? super.pilot() : (await ChannelAutomationsSwitch.pilot()));
+return (R.t((await InstagramAutomationsSwitch.separate())) ? (await super.pilot()) : (await ChannelAutomationsSwitch.pilot()));
   }
 
   static async separate(): Promise<any> {
@@ -46,7 +46,7 @@ return $r; })));
 
   static async state(): Promise<any> {
 
-return R.add(super.state(), R.m(["follows", !R.t((await InstagramAutomationsSwitch.separate()))]));
+return R.add((await super.state()), R.m(["follows", !R.t((await InstagramAutomationsSwitch.separate()))]));
   }
 }
 R.register(InstagramAutomationsSwitch)

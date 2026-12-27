@@ -48,6 +48,7 @@ final class Emitter
     public function cls(Node\Name|string $n): string
     {
         $name = $n instanceof Node\Name ? $n->toString() : $n;
+        if (strtolower($name) === 'static' && $this->p->extended($this->class)) { return 'this'; } // صنفٌ له فرع: ‎static::‎ الفرعُ المنادى لا هذا
         if (in_array(strtolower($name), ['self', 'static'], true)) { return $this->local($this->class); }
         if (strtolower($name) === 'parent') { return $this->local($this->parentClass ?? $this->fail('parent?')); }
         return $this->local($name);
@@ -442,13 +443,14 @@ final class Emitter
         if (! $e->name instanceof Node\Identifier) { return $this->await($this->cls($e->class).'['.$this->e($e->name).']('.$this->args($e->args).')'); }
         $c = $this->fqcn($e->class); $m = $e->name->toString(); $this->relNames($m, $e->args);
         $async = false;
-        if (strtolower($e->class->toString()) === 'parent') { return "super.$m(".$this->args($e->args, null, $async).')'; }
+        if (strtolower($e->class->toString()) === 'parent') { $x = "super.$m(".$this->args($e->args, null, $async).')'; return $this->p->extended($c) && ($async || $this->p->asyncStatic($c, $m)) ? $this->await($x) : $x; }
         $kind = $this->p->useStatic($c, $m, $this->where.':'.$e->getStartLine());
         if (isset($e->args[0]) && $e->args[0] instanceof Node\VariadicPlaceholder) { return '((...a: any[]) => '.$this->cls($e->class).".$m(...a))"; }
         $args = $this->args($e->args, $this->p->methodSig($c, $m), $async);
         if ($kind === 'query') { $x = $this->cls($e->class).".query().$m($args)"; $this->p->useName($m); if (! method_exists($c, 'scope'.ucfirst($m)) ) {} else { $x = 'R.call('.$this->cls($e->class).'.query(), '.self::js($m).", [$args])"; } return $async || $this->p->asyncMethod($m) ? $this->await($x) : $x; }
         if ($kind === 'instance') { $x = "this.$m($args)"; return $async || $this->p->asyncMethod($m) ? $this->await($x) : $x; } // دالّةُ كائنٍ تُنادى بصيغة ‎self::‎ من كائنها
         $x = $this->cls($e->class).".$m($args)";
+        if (str_starts_with($x, 'this.')) { return $this->await($x); } // الفرعُ قد ينتظر حيث لا ينتظر أصلُه
         return $async || $this->p->asyncStatic($c, $m) ? $this->await($x) : $x;
     }
 

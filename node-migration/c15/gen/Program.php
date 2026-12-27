@@ -45,6 +45,20 @@ final class Program
     public function native(string $c): ?string { return $this->cfg['natives'][$c] ?? null; }
     private static function ours(string $c): bool { return str_starts_with($c, 'App\\'); }
     public function isApp(string $c): bool { return self::ours($c) && ! $this->native($c); }
+    /** أللصنف (غيرِ النماذج) فرعٌ في app/ ينادي دوالَّه الساكنة باسمه؟ — فتبقى ‎static::‎ و‎parent::‎ عنده كما في PHP */
+    private ?array $parents = null;
+    public function extended(?string $c): bool
+    {
+        if ($this->parents === null) {
+            $this->parents = [];
+            foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS)) as $f) {
+                if ($f->getExtension() !== 'php' || ! preg_match('/^(?:final |abstract )*class \w+ extends \w+/m', $code = file_get_contents($f->getPathname()))) { continue; }
+                $c1 = 'App\\'.strtr(substr($f->getPathname(), strlen(app_path()) + 1, -4), '/', '\\');
+                if (class_exists($c1) && ($p = get_parent_class($c1)) && self::ours($p)) { $this->parents[$p] = true; }
+            }
+        }
+        return $c !== null && isset($this->parents[$c]) && ! $this->isModel($c) && ! (new ReflectionClass($c))->isAbstract();
+    }
     public function isModel(string $c): bool { return is_subclass_of($c, Illuminate\Database\Eloquent\Model::class); }
 
     public function parse(string $code): array

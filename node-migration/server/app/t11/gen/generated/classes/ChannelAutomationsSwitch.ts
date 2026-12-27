@@ -20,7 +20,7 @@ let _t1: any; if ($businessId != null) $businessId = R.int($businessId);
 if ((($businessId == null) || (R.cmp($businessId, 0) <= 0))) {
 return false;
 }
-return (_t1 = (await ChannelAutomationsSwitch.mode()), (R.same(_t1, ChannelAutomationsSwitch.ALL)) ? true : (R.same(_t1, ChannelAutomationsSwitch.PILOT)) ? F.in_array($businessId, (await ChannelAutomationsSwitch.pilot()), true) : false);
+return (_t1 = (await this.mode()), (R.same(_t1, ChannelAutomationsSwitch.ALL)) ? true : (R.same(_t1, ChannelAutomationsSwitch.PILOT)) ? F.in_array($businessId, (await this.pilot()), true) : false);
   }
 
   static ids($value: any): any {
@@ -42,7 +42,7 @@ return (await R.call(R.call(R.call(R.call(Setting.query().whereNull("business_id
   static async mode(): Promise<any> {
 let $value: any, $e: any; 
 try {
-$value = R.prop((await ChannelAutomationsSwitch.row(ChannelAutomationsSwitch.KEY)), "value");
+$value = R.prop((await ChannelAutomationsSwitch.row(this.KEY)), "value");
 } catch (err: any) {
 R.fatal(err);
 {
@@ -57,7 +57,7 @@ return (F.in_array($value, ChannelAutomationsSwitch.MODES, true) ? $value : Chan
   static async pilot(): Promise<any> {
 let $value: any, $e: any; 
 try {
-$value = R.s(R.prop((await ChannelAutomationsSwitch.row(ChannelAutomationsSwitch.PILOT_KEY)), "value"));
+$value = R.s(R.prop((await ChannelAutomationsSwitch.row(this.PILOT_KEY)), "value"));
 } catch (err: any) {
 R.fatal(err);
 {
@@ -86,16 +86,16 @@ return R.m(["ok", false], ["changed", false], ["message", F.__("متاجر ال�
 if ((R.same($mode, ChannelAutomationsSwitch.PILOT) && R.same($ids, R.l()))) {
 return R.m(["ok", false], ["changed", false], ["message", F.__("اكتب رقم متجر واحد على الأقل للتجربة.")]);
 }
-return (await DB.transaction((async () => { let $modeRow: any, $pilotRow: any, $was: any, $now: any, $row: any; $modeRow = (await ChannelAutomationsSwitch.lockedRow(ChannelAutomationsSwitch.KEY));
-$pilotRow = (await ChannelAutomationsSwitch.lockedRow(ChannelAutomationsSwitch.PILOT_KEY));
-$was = R.m(["mode", (await ChannelAutomationsSwitch.mode())], ["pilot", (await ChannelAutomationsSwitch.pilot())]);
+return (await DB.transaction((async () => { let $modeRow: any, $pilotRow: any, $was: any, $now: any, $row: any; $modeRow = (await ChannelAutomationsSwitch.lockedRow(this.KEY));
+$pilotRow = (await ChannelAutomationsSwitch.lockedRow(this.PILOT_KEY));
+$was = R.m(["mode", (await this.mode())], ["pilot", (await this.pilot())]);
 $now = R.m(["mode", $mode], ["pilot", $ids]);
-if ((R.same($was, $now) && R.t(ChannelAutomationsSwitch.settled()))) {
+if ((R.same($was, $now) && R.t((await this.settled())))) {
 return R.m(["ok", true], ["changed", false], ["message", null]);
 }
-$row = (await ChannelAutomationsSwitch.write($modeRow, ChannelAutomationsSwitch.KEY, $mode));
-(await ChannelAutomationsSwitch.write($pilotRow, ChannelAutomationsSwitch.PILOT_KEY, F.implode(",", $ids)));
-(await Activity.log("settings", (((((R.s(ChannelAutomationsSwitch.NAME) + ": ") + R.s(ChannelAutomationsSwitch.label(R.at($was, "mode")))) + " ← ") + R.s(ChannelAutomationsSwitch.label($mode))) + R.s((!R.same($ids, R.l()) ? (" · متاجر التجربة: " + F.implode("، ", $ids)) : ""))), R.m(["subject_type", "App\\Models\\Setting"], ["subject_id", R.prop($row, "id")])));
+$row = (await ChannelAutomationsSwitch.write($modeRow, this.KEY, $mode));
+(await ChannelAutomationsSwitch.write($pilotRow, this.PILOT_KEY, F.implode(",", $ids)));
+(await Activity.log("settings", (((((R.s(this.NAME) + ": ") + R.s(ChannelAutomationsSwitch.label(R.at($was, "mode")))) + " ← ") + R.s(ChannelAutomationsSwitch.label($mode))) + R.s((!R.same($ids, R.l()) ? (" · متاجر التجربة: " + F.implode("، ", $ids)) : ""))), R.m(["subject_type", "App\\Models\\Setting"], ["subject_id", R.prop($row, "id")])));
 return R.m(["ok", true], ["changed", true], ["message", null]); })));
   }
 
@@ -106,7 +106,7 @@ return true;
 
   static async state(): Promise<any> {
 
-return R.m(["mode", (await ChannelAutomationsSwitch.mode())], ["pilot", (await ChannelAutomationsSwitch.pilot())], ["modes", ChannelAutomationsSwitch.MODES], ["pilot_max", ChannelAutomationsSwitch.PILOT_MAX]);
+return R.m(["mode", (await this.mode())], ["pilot", (await this.pilot())], ["modes", ChannelAutomationsSwitch.MODES], ["pilot_max", ChannelAutomationsSwitch.PILOT_MAX]);
   }
 
   static async write($row: any, $key: any, $value: any): Promise<any> {

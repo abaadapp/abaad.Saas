@@ -264,18 +264,27 @@ class InstagramLink
         return __('حساب إنستقرام هذا مربوط بمتجر آخر في أبعاد — افصله من هناك أولًا.');
     }
 
-    /** ‏‏رمزٌ رفضته Meta — الوصلةُ «أعد الربط» بسببها، ولا يُرسل منها شيءٌ بعده */
+    /**
+     * ‏‏رمزٌ رفضته Meta — الوصلةُ «أعد الربط» بسببها، ولا يُرسل منها شيءٌ بعده.
+     *
+     * والرفضُ يخصّ الرمزَ الذي أُرسل به لا الصفّ: قد يصل بعد أن فُصل الحسابُ، أو أُعيد ربطُه برمزٍ جديد، أو بُدّل
+     * بحسابٍ آخر — فلا يُوقف ربطًا سليمًا، ولا يُعيد المفصولَ «يطلب الربط» فيحجزه عن غيره. ويُسأل تحت قفل الصفّ.
+     */
     public static function needsRelink(InstagramConnection $connection, string $error): void
     {
-        // ‏‏ورفضٌ وصل بعد أن فُصل الحسابُ لا يُعيده «مربوطًا يطلب الربط» — فيحجزه عن غيره
-        if (InstagramConnection::whereKey($connection->id)->where('status', InstagramConnection::REVOKED)->exists()) {
-            return;
-        }
+        DB::transaction(function () use ($connection, $error) {
+            $row = InstagramConnection::whereKey($connection->id)->lockForUpdate()->first();
 
-        $connection->forceFill([
-            'status' => InstagramConnection::NEEDS_RELINK,
-            'last_error' => mb_substr(__('انتهى إذن إنستقرام — أعد ربط الحساب.').' ('.$error.')', 0, 255),
-        ])->save();
+            if ($row === null || $row->status === InstagramConnection::REVOKED || (string) $row->ig_user_id !== (string) $connection->ig_user_id
+                || ! hash_equals((string) $row->access_token, (string) $connection->access_token)) {
+                return;
+            }
+
+            $row->forceFill([
+                'status' => InstagramConnection::NEEDS_RELINK,
+                'last_error' => mb_substr(__('انتهى إذن إنستقرام — أعد ربط الحساب.').' ('.$error.')', 0, 255),
+            ])->save();
+        });
     }
 
     /**
@@ -340,7 +349,7 @@ class InstagramLink
         return ChannelAutomationRun::where('channel', ChannelAutomations::INSTAGRAM)
             ->when($businessId !== null, fn ($q) => $q->where('business_id', $businessId))
             ->when($before !== null, fn ($q) => $q->where('created_at', '<', $before))
-            ->where('recipient', '!=', self::FORGOTTEN)
+            ->where(fn ($q) => $q->where('recipient', '!=', self::FORGOTTEN)->orWhereNotNull('message_id'))
             ->update([
                 'recipient' => self::FORGOTTEN,
                 'message_id' => null,

@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { MessageCircle, MessagesSquare, SlidersHorizontal } from 'lucide-react';
 import { WhatsAppBusinessMark } from '@/Components/BrandMarks';
+import { whatsappSettingsRoute } from '@/Components/ChannelTabs';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import Gate from '@/Components/Gate';
@@ -49,6 +50,8 @@ export interface Row {
 
 interface Props {
     readiness: Readiness;
+    /** تطبيقُ واتساب الذي يربط به المتجر — `WhatsAppBusinessApp::home` */
+    home?: 'api' | 'business';
     /** في الدفتر صادرٌ قديم — فلا يُخفى خلف «اربط أوّلًا» إن انقطع الربط */
     hasHistory: boolean;
     rows: Row[];
@@ -98,7 +101,7 @@ const TONE: Record<string, string> = {
  * شيئًا أسوأ من غياب الزرّ.
  */
 export default function WhatsappLog() {
-    const { readiness, hasHistory, rows, pagination, summary, summaryDays, buckets, sources, kinds, params } =
+    const { readiness, home, hasHistory, rows, pagination, summary, summaryDays, buckets, sources, kinds, params } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
@@ -118,7 +121,7 @@ export default function WhatsappLog() {
                     description="لا دفترَ قبل أوّل رسالة — والربط أوّلًا."
                     action={
                         <Button asChild size="lg">
-                            <Link href={route('admin.integrations.whatsapp')}>{t('اذهب إلى ربط واتساب')}</Link>
+                            <Link href={route(whatsappSettingsRoute(home))}>{t('اذهب إلى ربط واتساب')}</Link>
                         </Button>
                     }
                 />

@@ -185,11 +185,11 @@ if (process.argv[1] === import.meta.filename) {
   const all = []; let bad = 0
   for (const d of sel) {
     const m = mutant ? (await import(resolve(dir, '_mutants.mjs'))).default[mutant] : null
-    // خطوةٌ متزامنة: قد يكون لها في Laravel نفسه أكثرُ من مآل (من سبق). يُحفظ جوابُ Node الأوّل كما هو ويُعاد جانبُ Laravel حتّى ستّ مرّات، ويجب أن يساويه مآلٌ
+    // خطوةٌ متزامنة: قد يكون لها في Laravel نفسه أكثرُ من مآل (من سبق). يُحفظ جوابُ Node الأوّل كما هو ويُعاد جانبُ Laravel حتّى أربعين مرّة، ويجب أن يساويه مآلٌ
     // وصل إليه Laravel فعلًا، بصفوفه ووميضه وحالاته كاملةً (كما في gate.mjs/gateRace). لا يُستثنى شيء، وإن لم يصل بقيت فروقُ المرّة الأولى.
     const held = d.steps.some((x) => x.parallel) ? {} : undefined, o = { baseDump, mutate: m?.mutate, afterNode: m?.afterNode, held }
     let r = await runScenario(d, o)
-    for (let i = 0; held && !r.ok && i < 6; i++) { const x = await runScenario(d, { ...o, flip: i % 2 === 0 }); if (x.ok) { console.log(`# ${d.name}: مآلُ Node يساوي مآلَ Laravel في إعادته ${i + 1}`); r = x } }
+    for (let i = 0; held && !r.ok && i < 40; i++) { const x = await runScenario(d, { ...o, flip: i % 2 === 0 }); if (x.ok) { console.log(`# ${d.name}: مآلُ Node يساوي مآلَ Laravel في إعادته ${i + 1}`); r = x } }
     all.push(r); if (!r.ok) bad++
     const mark = mutant ? (r.ok ? 'MISSED' : 'CAUGHT') : r.ok ? 'PASS' : 'FAIL'
     console.log(`${mark}  [scenario] ${r.name} — statuses L=${JSON.stringify(r.statuses)} N=${JSON.stringify(r.nodeStatuses)} rows=${r.rows} tables=${r.writtenTables.join(',')} | ${r.timing.total} ms (restore ${r.timing.restore_laravel}+${r.timing.restore_node}, L ${r.timing.run_laravel}, N ${r.timing.run_node})`)

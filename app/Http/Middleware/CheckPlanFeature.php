@@ -193,6 +193,11 @@ class CheckPlanFeature
         $key = self::featureFor($name);
         $business = $request->user()?->business;
 
+        // إضافةُ واتساب مشتراةٌ على باقةٍ لا تسمّيه — وما بعدها من صلاحيةٍ ونوعِ ربطٍ يُسأل في موضعه
+        if ($key === 'whatsapp' && WhatsAppFeature::openedByAddon($business)) {
+            return $next($request);
+        }
+
         if (str_starts_with($name, self::POS_PREFIX)) {
             /*
              * كلُّ بابٍ من نقطة البيع بحسب الاستحقاق — ولا يُفتح بلا متجرٍ يُسأل عنه.
@@ -201,9 +206,6 @@ class CheckPlanFeature
              */
             abort_if($business === null, 403, __('حسابك غير مرتبط بأي متجر.'));
             $key === null ? PlanFeatures::enforcePosRecords($business) : PlanFeatures::enforce($business, $key);
-        } elseif ($key === 'whatsapp' && WhatsAppFeature::openedByAddon($business)) {
-            // إضافةُ واتساب مشتراةٌ على باقةٍ لا تسمّيه — وما بعدها من صلاحيةٍ ونوعِ ربطٍ يُسأل في موضعه
-            return $next($request);
         } elseif ($key !== null && ! self::isOpenExport($name, $route?->parameter('report'))) {
             PlanFeatures::enforce($business, $key);
         }

@@ -38,7 +38,7 @@ export async function createBaseline() {
 const STAMP = `select string_agg(c.key, ',' order by c.key) as s from cache c left join fnd_base.cache b on b.key = c.key where c.key like '%live-stamp%' and b.value is distinct from c.value`
 const { runScenario: run } = await patched('scenario.mjs', [
   // `replay`: جوابُ Laravel محفوظٌ من تشغيلٍ سابق — لطفرات Node وحدها (c7/mutate.mjs)
-  ['{ mutate, afterNode, baseDump, kept } = {}', '{ mutate, afterNode, baseDump, kept, record, replay, jarFor } = {}'],
+  ['{ mutate, afterNode, baseDump, kept, held, flip } = {}', '{ mutate, afterNode, baseDump, kept, held, flip, record, replay, jarFor } = {}'],
   ['const jar = await jarOf(def.actor)', 'const jar = await jarFor(def.actor)'],
   ["for (const side of ['laravel', 'node']) {", "for (const side of replay ? ['node'] : ['laravel', 'node']) {"],
   // ختمُ LiveStamp (جدول cache مستثنى من فرق القاعدة)، و`invariant`: تزامنٌ قسمتُه غير حتميّة تُقارَن خاصّيّتُه النهائيّة لا صفوفُه

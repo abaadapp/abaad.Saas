@@ -129,7 +129,13 @@ const VOLATILE = /^(id|.*_id|number|reference|request_key|request_fingerprint|de
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها وأرقامها */
 const loose = (rows) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c))))).sort()]))]))
 const sorted = (o) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1))
-export const run = again(async (def) => compare(def, await side(L, def), await side(N, def)))
+// طلباتٌ معًا: من سبق يتبدّل في Laravel نفسه (رقما سجلّي النشاط). يُحفظ جوابُ Node ويُسأل Laravel ثانيةً حتّى يبلغ المآلَ نفسَه كاملًا، ولا يُستثنى شيء (كما في auto/scenario.mjs)
+export const run = again(async (def) => {
+  const l = await side(L, def), n = await side(N, def), first = await compare(def, l, n)
+  if (first.ok || !def.steps.some((s) => s.parallel)) return first
+  for (let i = 0; i < 20; i++) { const r = await compare(def, await side(L, def), n); if (r.ok) { console.log(`# ${def.name}: مآلُ Node يساوي مآلَ Laravel في إعادته ${i + 1}`); return r } }
+  return first
+})
 // فروقٌ معروفةٌ تضعها طبقةُ Node المشتركة لا هذا القسم (PROGRESS-C11 §7): بقيمتيها حرفًا، وتُعدّ وتُطبع في كلّ تشغيل، وما سواها فرقٌ يُسقط
 const SHARED_HEADERS = [
   { h: 'vary', l: 'X-Inertia', n: ['x-inertia', null], on: (s) => s !== 409, why: 'vary: غائبٌ أو بحروفٍ صغيرة، وفي Laravel «X-Inertia»' },

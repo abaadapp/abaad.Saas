@@ -75,10 +75,10 @@ class InstagramAutomations
 
     public const SKIP_WINDOW = 'outside_window';
 
-    /** ‏‏تُفتح للمتجر بمفتاحين: إنستقرام مفتوحٌ له، والأتمتةُ مفتوحةٌ له */
+    /** ‏‏تُفتح للمتجر بمفتاحين: إنستقرام مفتوحٌ له، وأتمتتُه مفتوحةٌ له (`InstagramAutomationsSwitch`) */
     public static function available(?Business $business): bool
     {
-        return InstagramLink::available($business) && ChannelAutomationsSwitch::allows((int) $business->id);
+        return InstagramLink::available($business) && InstagramAutomationsSwitch::allows((int) $business->id);
     }
 
     /** ‏‏متجرٌ يعمل الآن: غيرُ موقوف ولا منتهٍ، وباقتُه تشمل التكاملات — كما تُفتح له الشاشة */

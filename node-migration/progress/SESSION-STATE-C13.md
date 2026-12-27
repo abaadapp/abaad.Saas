@@ -18,4 +18,4 @@ The guest's destination after signing in (`c13guest`), and `X-Forwarded-Host` no
 
 Only what needs the owner: `READINESS-REPORT.md` §6. No test runs.
 
-A scanner loaded the server on 27 December; the owner applied `deploy/server/nginx-fix/apply.sh` himself at 08:10 UTC. Left there: `measure`, `check` and `review` after it.
+A scanner loaded the server on 27 December; the owner applied `deploy/server/nginx-fix/apply.sh` himself at 08:10 UTC. `measure`, `check` and `review` after it are clean (CPU 70-80% to 2%). Left: the owner's look in the browser, and a reading of check 1 at a real selling hour.

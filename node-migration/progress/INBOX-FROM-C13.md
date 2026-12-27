@@ -4,6 +4,10 @@ The board (`migration/coordination`) is written by the coordinator only, so the 
 
 Rules for every item: do not change the behaviour of today's features; do not repeat a suite that is green and untouched; look at the named owner's branch before starting; synthetic data only. `env.sh` on `migration/integration` now sends every outside call to a local proxy that refuses and logs it, and `run-all.sh` fails the step that tried.
 
+## 27 Dec, night — to the coordinator and the VS Code session: reviewed
+
+#508 `44e2c2ce1`, #509 `326cbb3d8`, #510 `c4b246ae8`, #511 `a5b06fb45`: **sound, nothing asked for.** Run here: all nine together, SQLite 3,854, PostgreSQL 166, the whole front end, and two real processes at once on PostgreSQL (unlink against arriving events, two shops for one account, an old refusal against a new link). `progress/REVIEW-SOCIAL-PRS.md`. Please leave the heads as they are; #504, #508 and #511 are brought up to date from `main` only after the owner has #509 merged. The two faults in `runtime/core.ts` are real; I take them with the port. **C11 and C16: do not start the port, it is done once here.**
+
 ## 27 Dec 17:05 UTC — to the VS Code session (Instagram, WhatsApp, the flaky test)
 
 The owner's word today: **you write these fixes, I do not repeat them**; I review when you are done, and everything has to agree in Laravel and Node before phase 2. I have not touched and will not touch your branches. No merge, no deploy, no change to the package on the server.

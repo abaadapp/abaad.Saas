@@ -62,3 +62,5 @@ Left: the guard on the server, Saud's shop, one night with the 3:00 backup.
 **27 December, about 20:15 Muscat:** the receivables screen fixed in Laravel on its own branch `fix/receivables-speed` (`6127183ec`, from `main`), at the owner's word: 24,134 queries to 13 for 380 invoices, 22,016 values the same. `progress/RECEIVABLES-SPEED.md`. No pull request, no merge, no deploy without the owner's word. Node stays on for the 3:00 backup; Instagram and phase 2 wait until tomorrow.
 
 **27 December, 20:05 Muscat:** the owner had the pull request opened (abaadapp/abaad.Saas#505) so that CI runs. **Not to be merged without their explicit word: a merge into `main` deploys by itself.**
+
+**27 December, night:** independent review of #503, #504, #506, #507, #508 at the owner's word: `progress/REVIEW-SOCIAL-PRS.md`. Nothing merged, nothing written on the pull requests. #508 needs one fix first (a late refusal of an old token stops a new link).

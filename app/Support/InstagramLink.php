@@ -149,16 +149,35 @@ class InstagramLink
             return self::refused(__('لم نقرأ حساب إنستقرام: :why', ['why' => __('جواب ناقص')]));
         }
 
-        $taken = InstagramConnection::where('ig_user_id', $igUserId)->where('business_id', '!=', $business->id)->exists();
+        // ‏‏ومن فصله لا يحجزه: صفُّه «الملغى» وحده لا يمنع غيرَه
+        $taken = InstagramConnection::where('ig_user_id', $igUserId)->where('business_id', '!=', $business->id)
+            ->where('status', '!=', InstagramConnection::REVOKED)->exists();
 
         if ($taken) {
-            return self::refused(__('حساب إنستقرام هذا مربوط بمتجر آخر في أبعاد — افصله من هناك أولًا.'));
+            return self::refused(self::takenMessage());
         }
 
         $subscribed = self::subscribe($igUserId, $access);
 
         $connection = DB::transaction(function () use ($business, $user, $account, $igUserId, $access, $expires, $granted, $subscribed) {
-            $row = InstagramConnection::where('business_id', $business->id)->lockForUpdate()->first() ?? new InstagramConnection(['business_id' => $business->id]);
+            // ‏‏صفُّنا وصفوفُ غيرِنا بهذا الحساب تُقفل معًا بترتيبٍ واحد، وتُسأل حالُها ثانيةً تحت القفل
+            $rows = InstagramConnection::where('business_id', $business->id)->orWhere('ig_user_id', $igUserId)->orderBy('id')->lockForUpdate()->get();
+            [$mine, $others] = $rows->partition(fn (InstagramConnection $c) => (int) $c->business_id === (int) $business->id);
+
+            if ($others->contains(fn (InstagramConnection $c) => $c->status !== InstagramConnection::REVOKED)) {
+                return null;
+            }
+
+            // ‏‏والصفُّ الملغى عند متجرٍ آخر يُحذف — `ig_user_id` فريد. وسطرُه لا يُسمّي من أخذ الحساب
+            foreach ($others as $stub) {
+                Activity::log('settings', 'إنستقرام: انتقل ربط الحساب @'.$stub->username.' بعد فصله', [
+                    'business_id' => $stub->business_id,
+                    'by' => 'النظام',
+                ]);
+                $stub->delete();
+            }
+
+            $row = $mine->first() ?? new InstagramConnection(['business_id' => $business->id]);
 
             $row->forceFill([
                 'ig_user_id' => $igUserId,
@@ -182,6 +201,10 @@ class InstagramLink
             return $row;
         });
 
+        if ($connection === null) {
+            return self::refused(self::takenMessage());
+        }
+
         Activity::log('settings', 'إنستقرام: رُبط الحساب @'.$connection->username, [
             'subject_type' => InstagramConnection::class,
             'subject_id' => $connection->id,
@@ -192,6 +215,11 @@ class InstagramLink
         return ['ok' => true, 'connection' => $connection, 'message' => $missing === []
             ? __('رُبط حساب إنستقرام @:name.', ['name' => $connection->username])
             : __('رُبط @:name — لكن لم تُمنح كل الأذونات، فلن تعمل الأتمتة كلها. أعد الربط واسمح بها.', ['name' => $connection->username])];
+    }
+
+    private static function takenMessage(): string
+    {
+        return __('حساب إنستقرام هذا مربوط بمتجر آخر في أبعاد — افصله من هناك أولًا.');
     }
 
     /** ‏‏رمزٌ رفضته Meta — الوصلةُ «أعد الربط» بسببها، ولا يُرسل منها شيءٌ بعده */

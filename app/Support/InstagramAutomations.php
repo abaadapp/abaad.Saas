@@ -8,6 +8,7 @@ use App\Models\ChannelAutomation;
 use App\Models\ChannelAutomationRun;
 use App\Models\InstagramConnection;
 use App\Models\InstagramEvent;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -165,18 +166,26 @@ class InstagramAutomations
         $body = ChannelAutomations::render($automation, $business, $lang, known: ['name' => (string) $in['name'], 'last_order' => '']);
 
         $reason = self::blocked($business, $event, $in['from'], $body);
-        $run = $reason === null
-            ? ChannelAutomations::reserve($business, $automation, ChannelAutomations::INSTAGRAM, $in['key'], $in['from'])
-            : null;
 
-        if ($reason === null && $run === null) {
-            $reason = ChannelAutomations::SKIP_COOLDOWN;
-        }
+        // ‏‏والحسابُ مقفلٌ للقراءة ريثما يُكتب السطر: حسابٌ فُصل الآن ونُسي من كتبوا إليه لا يُكتب لهم سطرٌ بعده
+        $run = DB::transaction(function () use ($business, $connection, $automation, $in, $reason) {
+            if (! InstagramLink::still($connection)) {
+                return self::OFF;
+            }
 
-        if ($reason !== null) {
-            ChannelAutomations::skipped($business, $automation, ChannelAutomations::INSTAGRAM, $in['key'], $in['from'], $reason);
+            $run = $reason === null
+                ? ChannelAutomations::reserve($business, $automation, ChannelAutomations::INSTAGRAM, $in['key'], $in['from'])
+                : null;
 
-            return self::SKIPPED;
+            if ($run === null) {
+                ChannelAutomations::skipped($business, $automation, ChannelAutomations::INSTAGRAM, $in['key'], $in['from'], $reason ?? ChannelAutomations::SKIP_COOLDOWN);
+            }
+
+            return $run ?? self::SKIPPED;
+        });
+
+        if (! $run instanceof ChannelAutomationRun) {
+            return $run;
         }
 
         return self::deliver($business, $connection, $automation, $event, $run, $in, $body);

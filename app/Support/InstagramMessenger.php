@@ -118,7 +118,7 @@ class InstagramMessenger
         if (! $r['ok']) {
             self::dead($c, $r);
 
-            return ['ok' => false, 'posts' => [], 'error' => __('لم نقرأ منشورات إنستقرام: :why', ['why' => $r['error']])];
+            return ['ok' => false, 'posts' => [], 'error' => __('لم نقرأ منشورات إنستقرام: :why', ['why' => InstagramGraph::why($r)])];
         }
 
         $posts = array_values(array_map(fn ($m) => [

@@ -32,5 +32,15 @@ for (const p of SCREENS) {
   const ok = l1.status === n.status && Boolean(a) === Boolean(b) && !d.length; ok ? same++ : bad++
   console.log(`${ok ? '=' : '✗'} ${p}  ${l1.status}/${n.status}  ${Math.round(t1 - t0)}/${Math.round(t2 - t1)} ms${d.length ? '  ' + d.slice(0, 6).join(' ') : ''}`); await new Promise((r) => setTimeout(r, PAUSE))
 }
+// ‎--pdf‎: ثلاثةُ تقارير من Node وحده، وأقلُّ ما بلغه المتاحُ من الذاكرة أثناءها. لا يُحفظ ملفّ
+if (process.argv.includes('--pdf')) {
+  const { readFileSync } = await import('node:fs'), free = () => Math.round(Number(/MemAvailable:\s+(\d+)/.exec(readFileSync('/proc/meminfo', 'utf8'))[1]) / 1024), home = page(await go(L, '/admin/dashboard')), shop = home?.props?.auth?.user?.businessId ?? ''
+  for (const p of ['/admin/orders/export-pdf?range=all', '/admin/products/export-pdf?', '/admin/inventory/export-pdf?']) { let low = free(); const t = setInterval(() => (low = Math.min(low, free())), 200), t0 = performance.now(), r = await go(N, `${p}&expected_business_id=${shop}`); clearInterval(t); const pdf = r.body.startsWith('%PDF'); if (!pdf && r.status !== 422) bad++; console.log(`${pdf ? '=' : r.status === 422 ? '-' : '✗'} PDF ${p.split('?')[0]}  ${r.status}  ${((performance.now() - t0) / 1000).toFixed(1)} s  lowest memory available ${low} MB`) }
+}
+// ‎--readonly‎: Node يُطلب منه أن يكتب. الطلبُ يُرفض قبل الكود (503)، وشاشتان تكتبان عند فتحهما ترفض كتابتَهما PostgreSQL نفسُها (500)
+if (process.argv.includes('--readonly')) {
+  const w = await go(N, '/logout', { method: 'POST', form: {} }); if (w.status !== 503) bad++; console.log(`${w.status === 503 ? '=' : '✗'} write sent to Node: ${w.status} (503 = refused)`)
+  for (const p of ['/admin/inventory/adjustments', '/admin/finance/payment-links']) { const r = await go(N, p); console.log(`  ${p} on Node: ${r.status} (500 = its write was refused by PostgreSQL; 200/302/403 = it had nothing to write)`) }
+}
 await go(L, '/logout', { method: 'POST', form: {} })
 console.log(`\n${same} شاشةً متطابقة، ${bad} مختلفة · متوسّطُ الزمن Laravel ${Math.round(times[0] / SCREENS.length)} م.ث وNode ${Math.round(times[1] / SCREENS.length)} م.ث`); process.exit(bad ? 1 : 0)

@@ -29,3 +29,5 @@ The owner's new conditions for phase 1, commands for review only, **nothing to r
 ## 27 December, 15:15 Muscat: ready, waiting for the owner's word on phase 1
 
 Production package from `a21864784`, SHA256 `5a667f1a01d621cddd096b02909475ea55d32ccb475582bd57341d1da0c93eae` (all earlier production packages are void). Steps, checks and way back: `deploy/server/phase1/README.md`. Nothing has been moved to the server or run there. Proven in isolation: no write by Node (374 read routes, table counters unchanged), limits, guard, 26 screens with 0 differences, three PDFs. Not proven: systemd's own limits, AppArmor and the browser's libraries on the server itself.
+
+**The owner's word, 27 December: «النقل والفحص فقط».** Approved: parts أ and ب of `deploy/server/phase1/README.md` (copy, checksum, unpack to `/opt`, `install.sh check`), run by the owner. **Not approved:** `install.sh install`, `systemctl start`, `apt`, and everything after them; each waits for a new word.

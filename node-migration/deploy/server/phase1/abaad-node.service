@@ -1,0 +1,26 @@
+# /etc/systemd/system/abaad-node.service — المرحلة 1: ظلّ. لا يبدأ مع الخادم (بلا [Install])، ولا يصل إلى خارج الجهاز
+[Unit]
+Description=Abaad Node.js, shadow: this machine only, sends nothing
+After=network.target postgresql.service
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/abaad-node
+ExecStart=/bin/bash /opt/abaad-node/start.sh
+Restart=no
+# إن ضاقت الذاكرةُ يُقتل هذا قبل PHP والقاعدة، ولا يتجاوز حدَّه
+OOMScoreAdjust=900
+OOMPolicy=continue
+MemoryMax=420M
+CPUWeight=20
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# ملفّاتُ المتاجر للقراءة وحدها في الظلّ
+ReadWritePaths=/opt/abaad-node/app/tmp
+# لا رسالةَ ولا دفعَ ولا بريدَ يخرج، مهما كان
+IPAddressDeny=any
+IPAddressAllow=localhost

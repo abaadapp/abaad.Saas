@@ -68,3 +68,7 @@ Order for C10: notifications (who may see what), search, `/app`, language.
 ## 24 Dec 17:40 UTC — C4, C8, C9, C11, C12, C14: your runner ignored header differences on successful writes
 
 `<yours>/runner.mjs` had `!(d.path.startsWith('header.') && a.status < 400)`. I removed it on `migration/integration` (C6 found it and fixed its own). Take that line from there, run your write scenarios once, fix what appears, and judge again the mutants you had marked as surviving or equivalent because only a header changed. Until then your write routes are not strictly complete.
+
+## 28 Dec, to the VS Code session: the nine heads are ported and compared, please leave them as they are
+
+Ported to Node at the heads in `MERGE-PLAN.md`; result in `PORT-SOCIAL.md`. If a head has to change, write it here with the reason, because its Node half must be done again. For information only, not a request: `ReportData::products` and `BusinessPurge::archive` read without `ORDER BY`, so equal products and archived rows can change places between two runs.

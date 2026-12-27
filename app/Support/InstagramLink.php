@@ -376,22 +376,33 @@ class InstagramLink
      */
     private static function seal(int $businessId): void
     {
-        ChannelAutomationRun::where('business_id', $businessId)->where('channel', ChannelAutomations::INSTAGRAM)
-            ->whereIn('status', [ChannelAutomations::SENDING, ChannelAutomationRun::SENT, ChannelAutomationRun::FAILED])
-            ->where('created_at', '>', now()->subDays(self::SEALED_DAYS))
-            ->where('recipient', '!=', self::FORGOTTEN)->where('recipient', 'not like', self::SEALED.'%')
-            ->select(['id', 'source_key', 'recipient'])
-            ->chunkById(500, function ($runs) use ($businessId) {
-                // ‏‏كتابةٌ واحدة للخمسمئة لا خمسمئةُ كتابة — وصفُّ الحساب مقفلٌ ريثما تتمّ
-                $case = 'case id '.str_repeat('when ? then ? ', $runs->count()).'end';
-                $pairs = fn (callable $of) => $runs->flatMap(fn (ChannelAutomationRun $r) => [(int) $r->id, $of($r)])->all();
+        do {
+            // ‏‏وما خُتم يخرج من السؤال التالي بنفسه
+            $runs = ChannelAutomationRun::where('business_id', $businessId)->where('channel', ChannelAutomations::INSTAGRAM)
+                ->whereIn('status', [ChannelAutomations::SENDING, ChannelAutomationRun::SENT, ChannelAutomationRun::FAILED])
+                ->where('created_at', '>', now()->subDays(self::SEALED_DAYS))
+                ->where('recipient', '!=', self::FORGOTTEN)->where('recipient', 'not like', self::SEALED.'%')
+                ->orderBy('id')->limit(500)->get(['id', 'source_key', 'recipient']);
 
-                DB::update(
-                    "update channel_automation_runs set message_id = null, source_key = {$case}, recipient = {$case} where id in (".implode(',', array_fill(0, $runs->count(), '?')).')',
-                    [...$pairs(fn ($r) => self::sealedKey($businessId, (string) $r->source_key)),
-                        ...$pairs(fn ($r) => self::sealedPerson($businessId, (string) $r->recipient)), ...$runs->pluck('id')->all()],
-                );
-            });
+            if ($runs->isEmpty()) {
+                return;
+            }
+
+            // ‏‏كتابةٌ واحدة للخمسمئة لا خمسمئةُ كتابة — وصفُّ الحساب مقفلٌ ريثما تتمّ. وما يُكتب في النصّ رقمٌ وختمٌ
+            // ستّعشريّ وحدَهما: لا شيءَ ممّا وصل من الخارج
+            [$keys, $people] = ['', ''];
+            foreach ($runs as $run) {
+                $id = (int) $run->id;
+                $keys .= " when {$id} then '".self::sealedKey($businessId, (string) $run->source_key)."'";
+                $people .= " when {$id} then '".self::sealedPerson($businessId, (string) $run->recipient)."'";
+            }
+
+            ChannelAutomationRun::whereIn('id', $runs->pluck('id')->all())->update([
+                'message_id' => null,
+                'source_key' => DB::raw("case id{$keys} end"),
+                'recipient' => DB::raw("case id{$people} end"),
+            ]);
+        } while (true);
     }
 
     /** ‏‏ما خُتم ومضت أيّامُه يُنسى كغيره — كم صفًّا */
@@ -421,7 +432,7 @@ class InstagramLink
     /** ‏‏وتبقى بادئةُ `ig:c:` — حدُّ الساعة يعدّ بها */
     private static function sealedKey(int $businessId, string $sourceKey): string
     {
-        return substr($sourceKey, 0, 5).self::SEALED.self::hmac('key', $businessId, $sourceKey);
+        return (str_starts_with($sourceKey, 'ig:c:') ? 'ig:c:' : 'ig:m:').self::SEALED.self::hmac('key', $businessId, $sourceKey);
     }
 
     private static function sealedPerson(int $businessId, string $recipient): string

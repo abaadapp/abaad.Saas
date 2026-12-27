@@ -348,7 +348,7 @@ class InstagramAutomations
     {
         $raw = $event->payload['timestamp'] ?? $event->payload['time'] ?? null;
         $seconds = is_numeric($raw) ? (int) ((float) $raw > 100_000_000_000 ? (float) $raw / 1000 : (float) $raw) : 0;
-        $at = $seconds > 0 ? Carbon::createFromTimestamp($seconds, config('app.timezone')) : null;
+        $at = $seconds > 0 ? Carbon::createFromTimestamp($seconds) : null;
 
         return $at === null || ($event->received_at !== null && $at->gt($event->received_at)) ? $event->received_at : $at;
     }

@@ -293,6 +293,36 @@ class InstagramIsReleasedForgottenAndSwitchedOnItsOwnTest extends TestCase
         $as()->post(route('admin.integrations.google.key'), ['google_api_key' => 'AIza-x'])->assertForbidden();
     }
 
+    public function test_a_plan_without_the_integrations_page_reaches_instagram_from_the_addons_page(): void
+    {
+        $url = fn (User $as) => $this->actingAs($as->fresh())->get(route('admin.subscription.addons'))->assertOk()->inertiaProps('instagramUrl');
+
+        $this->onPlan([]);
+        $this->strict();
+        $this->assertNull($url($this->owner), 'لم يشترِ');
+
+        $this->buys();
+        $this->assertSame(route('admin.integrations.instagram'), $url($this->owner));
+
+        // ‏‏وانتهت إضافتُه وحسابُه مربوط: يصل إليه ليفصله، ثمّ لا بابَ بعد الفصل
+        BusinessAddon::query()->update(['ends_at' => now()->subDay()->toDateString()]);
+        Entitlements::flush();
+        $this->assertNull($url($this->owner));
+        $c = $this->linked();
+        $this->assertSame(route('admin.integrations.instagram'), $url($this->owner));
+
+        // ‏‏وموظّفٌ بلا قسم التكاملات لا يُدلّ على بابٍ يُردّ عنه
+        $clerk = $this->user($this->shop, 'admin');
+        $clerk->forceFill(['permissions' => ['settings']])->save();
+        $this->assertFalse($clerk->fresh()->allows('integrations'));
+        $this->assertNull($url($clerk));
+
+        // ‏‏ومن له صفحةُ التكاملات لا يُكرَّر له الباب
+        $this->onPlan(['integrations']);
+        $this->assertNull($url($this->owner));
+        $this->assertTrue($c->fresh()->usable());
+    }
+
     public function test_another_addon_does_not_open_instagram(): void
     {
         $this->onPlan([]);

@@ -56,8 +56,11 @@ const dbPassword = process.env.ABAAD_DB_PASSWORD_FILE
     ? laravelEnv('DB_PASSWORD')
     : readFileSync(resolve(pocRoot, 'secrets/pg-password.txt'), 'utf8').trim()
 const database = onApp2 ? laravelEnv('DB_DATABASE') : (process.env.ABAAD_POC_DB ?? 'abaad_poc_t4')
-// صمّام: هذا الخادم لا يتّصل أبدًا بقاعدة الإنتاج مهما كان الإعداد
-if (database === 'abaad') throw new Error('refusing: the production database name')
+// قاعدةُ الإنتاج مغلقةٌ افتراضًا. بإذن المالك (2026-12-27) لا يفتحها إلّا ثلاثةٌ معًا: اسمُها مكتوبًا بيدٍ في ABAAD_NODE_WEB_DATABASE في بيئة العمليّة لا في ملفّ Laravel، وAPP_ENV=production في ملفّ Laravel، وقراءةُ الإعداد منه.
+// ولا يفتح ذلك العاملَ ولا المجدول: لهما قفلُهما (ABAAD_NODE_PRODUCTION في console/guard.ts)
+const opened = process.env.ABAAD_NODE_WEB_DATABASE
+if (database.toLowerCase() === 'abaad' && !(onApp2 && opened === database && laravelEnv('APP_ENV', '') === 'production')) throw new Error('refusing: the production database (ABAAD_NODE_WEB_DATABASE must name it, and APP_ENV must be production)')
+if (opened !== undefined && opened !== database) throw new Error(`refusing: ABAAD_NODE_WEB_DATABASE names "${opened}" and the settings connect to "${database}"`)
 
 export const db = new pg.Pool({
   host: onApp2 ? laravelEnv('DB_HOST', '127.0.0.1') : '127.0.0.1',

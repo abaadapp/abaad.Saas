@@ -48,3 +48,5 @@ Production package from `a21864784`, SHA256 `5a667f1a01d621cddd096b02909475ea55d
 Not proven by this: **the till screen itself.** `/pos` answers 302 in both, because this tool is not a till that was set up; setting one up would write a device to production. It was compared in isolation and is on the list of phase 2. A redirect is compared by its status, not by where it leads. To look at before phase 3: the 40 seconds under half a CPU and `MemoryHigh`.
 
 Left: the guard on the server, Saud's shop, one night with the 3:00 backup.
+
+**27 December, 11:44 UTC: the guard tried on the server** with a false reading of 50 MB: Node alone stopped, did not come back by itself, Laravel 200. The owner started Node again (`node 200`, 449 MB available, swap 257 MB) and it stays on for the night. Tomorrow after 5:30 Muscat: the morning reading in part هـ of the runbook. Left in phase 1: that night, and Saud's shop if the owner has an account there or Saud agrees. Phase 2 needs a new word from the owner.

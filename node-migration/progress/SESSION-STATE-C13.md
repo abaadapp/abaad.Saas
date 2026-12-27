@@ -50,3 +50,5 @@ Not proven by this: **the till screen itself.** `/pos` answers 302 in both, beca
 Left: the guard on the server, Saud's shop, one night with the 3:00 backup.
 
 **27 December, 11:44 UTC: the guard tried on the server** with a false reading of 50 MB: Node alone stopped, did not come back by itself, Laravel 200. The owner started Node again (`node 200`, 449 MB available, swap 257 MB) and it stays on for the night. Tomorrow after 5:30 Muscat: the morning reading in part هـ of the runbook. Left in phase 1: that night, and Saud's shop if the owner has an account there or Saud agrees. Phase 2 needs a new word from the owner.
+
+**Saud's shop, 27 December, on the server, with the owner's own account there:** 26 screens, 0 differences; three PDFs (orders 29.0 s, 248 MB available at the lowest). One reading to follow: Laravel took 5.2 s for `/admin/finance/receivables` once (0.18 s in the demo shop); not known yet whether the shadow has a part in it (the tool asks one system at a time, so Node was idle then; swap is a possible cause). Left in phase 1: a second reading of that screen, and the night.

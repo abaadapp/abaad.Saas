@@ -81,13 +81,13 @@ class InstagramAutomations
         return InstagramLink::available($business) && InstagramAutomationsSwitch::allows((int) $business->id);
     }
 
-    /** ‏‏متجرٌ يعمل الآن: غيرُ موقوف ولا منتهٍ، وباقتُه تشمل التكاملات — كما تُفتح له الشاشة */
+    /** ‏‏متجرٌ يعمل الآن: غيرُ موقوف ولا منتهٍ، وباقتُه أو إضافتُه تفتح إنستقرام — كما تُفتح له الشاشة */
     public static function open(?Business $business): bool
     {
         return self::available($business)
             && ! in_array((string) $business->status, ['معطل', 'معطّل', Business::AWAITING_PAYMENT], true)
             && ! Tenancy::locked($business)
-            && PlanFeatures::allows($business, 'integrations');
+            && InstagramLink::licensed($business);
     }
 
     /**

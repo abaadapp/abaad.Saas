@@ -225,7 +225,7 @@ class CheckPlanFeature
     public const INSTAGRAM_PREFIX = 'admin.integrations.instagram';
 
     /**
-     * ‏‏بابُ إنستقرام على باقةٍ بلا التكاملات — لمن بقي حسابُه مربوطًا فيراه ويفصله.
+     * ‏‏بابُ إنستقرام على باقةٍ بلا التكاملات — لمن اشترى إضافتَه، أو لمن بقي حسابُه مربوطًا فيراه ويفصله.
      *
      * ولا يفتح غيرَ إنستقرام: Google وبقيّةُ التكاملات بقدرتها كما كانت.
      */
@@ -235,7 +235,8 @@ class CheckPlanFeature
             return false;
         }
 
-        return in_array($route, self::HELD_INSTAGRAM, true) && InstagramLink::held($business);
+        return InstagramLink::licensed($business)
+            || (in_array($route, self::HELD_INSTAGRAM, true) && InstagramLink::held($business));
     }
 
     /** هل هذا تنزيلُ تقريرٍ مفتوحٍ للجميع؟ — يُقاس بالمعامل لا بالاسم */

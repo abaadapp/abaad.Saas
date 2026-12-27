@@ -56,6 +56,8 @@ class InstagramMessenger
     {
         $r = InstagramGraph::json('/'.rawurlencode($commentId).'/replies', (string) $c->access_token, ['message' => mb_substr($text, 0, self::COMMENT_TEXT)]);
 
+        self::dead($c, $r);
+
         return ['ok' => $r['ok'], 'code' => $r['ok'] ? null : self::code($r)];
     }
 

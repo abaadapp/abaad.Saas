@@ -258,8 +258,10 @@ class InstagramAutomations
         $run->forceFill([
             'status' => $sent['ok'] ? ChannelAutomationRun::SENT : ChannelAutomationRun::FAILED,
             'reason' => $reason === null ? null : mb_substr($reason, 0, 60),
-            'message_id' => $sent['message_id'],
         ])->save();
+
+        // ‏‏وإن فُصل الحسابُ والرسالةُ في الطريق فصاحبُ السطر نُسي — ولا يعود إليه معرّفُ رسالته
+        ChannelAutomationRun::whereKey($run->id)->where('recipient', $in['from'])->update(['message_id' => $sent['message_id']]);
 
         if ($reason !== null) {
             Log::warning('instagram.automation_failed', ['business_id' => $business->id, 'automation_id' => $automation->id, 'code' => $reason]);

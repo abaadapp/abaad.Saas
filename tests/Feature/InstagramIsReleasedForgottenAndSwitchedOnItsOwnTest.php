@@ -565,6 +565,43 @@ class InstagramIsReleasedForgottenAndSwitchedOnItsOwnTest extends TestCase
         $this->assertSame(InstagramConnection::REVOKED, InstagramConnection::sole()->status);
     }
 
+    /** ‏‏الرفضُ للرمز الذي أُرسل به: وصل بعد ربطٍ جديد أو بعد تبديل الحساب فلا يُوقف السليم */
+    public function test_a_late_refusal_of_an_old_token_does_not_stop_a_new_link(): void
+    {
+        $stale = $this->linked();
+        $this->comeBack()->assertSessionHasNoErrors();
+        InstagramLink::needsRelink($stale, '190 · رمز قديم');
+        $this->assertSame([InstagramConnection::ACTIVE, 'NEW-TOKEN'], [InstagramConnection::sole()->status, InstagramConnection::sole()->access_token]);
+
+        $stale = InstagramConnection::sole();
+        $this->meta['accounts'] = ['data' => [['id' => self::Y, 'username' => 'second.shop']]];
+        $this->meta['details'] = ['username' => 'second.shop'];
+        $this->comeBack()->assertSessionHasNoErrors();
+        InstagramLink::needsRelink($stale, '190 · رمز الحساب الأوّل');
+        $this->assertSame([self::Y, InstagramConnection::ACTIVE], [InstagramConnection::sole()->ig_user_id, InstagramConnection::sole()->status]);
+
+        // ‏‏ورمزُه هو يُوقفه كما كان
+        InstagramLink::needsRelink(InstagramConnection::sole(), '190 · رمز ميت');
+        $this->assertSame(InstagramConnection::NEEDS_RELINK, InstagramConnection::sole()->status);
+    }
+
+    public function test_a_message_that_leaves_while_the_account_is_unlinked_does_not_bring_its_id_back(): void
+    {
+        $c = $this->linked();
+        $this->automation();
+        $this->meta['send'] = function () use ($c) {
+            InstagramLink::release($c->fresh(), 'فُصل من أبعاد');
+
+            return Http::response(['message_id' => 'MID-LATE']);
+        };
+
+        $this->deliver([$this->comment('C-1')]);
+
+        $run = ChannelAutomationRun::sole();
+        $this->assertSame([ChannelAutomationRun::SENT, null], [$run->status, $run->message_id]);
+        $this->assertStringNotContainsString('IGSID-9', $run->recipient);
+    }
+
     /** ‏‏اصطدامٌ بفهرسٍ فريد أثناء الحفظ (ربطان في اللحظة نفسها) يُعاد تحت القفل — لا خطأَ خادم */
     public function test_a_link_that_collides_while_saving_is_tried_again(): void
     {

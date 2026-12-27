@@ -5,4 +5,5 @@
 - كتلةُ `app.abaadapp.om` وحدها تتغيّر، وفيها سطرا `location /` و`location ~ \.php$` فقط. موقعُ `abaadapp.om` و`www` والمنفذ 80 لا تُمسّ.
 - التبديل: السطران يُنقلان كما هما إلى `/etc/nginx/abaad/app-laravel.conf`، ويحلّ محلَّهما `include /etc/nginx/abaad/app-backend.conf;`، وهو رابطٌ إلى `app-laravel.conf` أو `app-node.conf`. ثمّ `nginx -t` و`reload`. والرجوعُ تبديلُ الرابط.
 - لا كتلةَ لمتاجرَ على نطاقاتٍ خاصّة في هذا الملفّ: المتاجرُ على `app.abaadapp.om/s/…`.
-- يبقى أن يُقرأ: حدودُ الرفع في PHP (لـ`T5_PHP_*` في `config/node.env`)، وأسماءُ `add_header` و`include` في الملفّ.
+- حدودُ الرفع على الخادم (5M للملفّ و48M للطلب) هي ما في الحزمة (`T5_PHP_*`). وحجمُ ترويسات الردّ كما لـPHP اليوم.
+- في الملفّ قصاصتان لمشروعين آخرين (`saad.conf` و`tallah-demo.conf`): تبقيان في موضعهما.

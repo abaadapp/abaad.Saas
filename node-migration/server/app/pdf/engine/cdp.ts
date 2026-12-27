@@ -4,7 +4,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
-import { setPriority, tmpdir } from 'node:os'
+import { getPriority, setPriority, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 
@@ -51,7 +51,8 @@ export class Cdp {
       env: { HOME: this.dir, PATH: '/usr/bin:/bin', TZ: 'UTC', LANG: 'C.UTF-8' },
     })
     // قبل أن يلد أبناءَه فيرثوها: الشاشاتُ تسبق الورقَ على معالجٍ واحد
-    if (nice && this.child.pid) setPriority(this.child.pid, nice)
+    // ولا يُرفع فوق أولويّة الخدمة نفسِها: Linux يمنعه عن غير الجذر (EACCES)، والابنُ ورثها أصلًا
+    if (nice > getPriority() && this.child.pid) setPriority(this.child.pid, nice)
     this.out = this.child.stdio[3] as Writable
     const input = this.child.stdio[4] as Readable
     this.gone = new Promise((done) => {

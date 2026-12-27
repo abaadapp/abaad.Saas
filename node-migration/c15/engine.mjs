@@ -47,4 +47,6 @@ const dirs = () => readdirSync(tmpdir()).filter((d) => d.startsWith('abaad-pdf-'
 // المقتولُ قسرًا لا يمسح مجلّدَه: يمسحه الخادمُ التالي عند إقلاعه
 await new Promise((r) => { const p = spawnSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', `import '${import.meta.dirname}/ts.mjs'; const { PdfEngine } = await import('${import.meta.dirname}/../server/app/pdf/engine/engine.ts'); const e = new PdfEngine({ args: ${JSON.stringify(args)} }); await e.render({ kind: 'strip', html: 'x', widthMm: 80, locale: 'ar' }); await e.stop()`]); r(p) })
 ok('لا مجلّداتِ مؤقّتةٌ باقية', dirs() <= was, `${was} ← ${dirs()}`)
+{ // الخدمةُ على الخادم بأولويّة 15 والمتصفّحُ مطلوبٌ بـ5: كان يسقط بـEACCES ويبقى يتيمًا (وجدها ظلُّ الإنتاج، 2026-12-27). آخرُ خطوة: الأولويّةُ لا تُسترجع لغير الجذر
+  const { setPriority } = await import('node:os'); setPriority(15); const e = mk({ nice: 5 }), x = await e.render(job('ن')).then((b) => (isPdf(b) ? null : 'ليس PDF'), (z) => z.message); ok('خدمةٌ أخفضُ أولويّةً من المطلوب للمتصفّح: تُرسم', x === null, x ?? ''); await e.stop() }
 console.log(`C15-ENGINE ${bad ? 'FAIL ' + bad : 'PASS'}`); process.exit(bad ? 1 : 0)

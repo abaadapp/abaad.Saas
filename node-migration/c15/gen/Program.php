@@ -54,11 +54,13 @@ final class Program
             foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS)) as $f) {
                 if ($f->getExtension() !== 'php' || ! preg_match('/^(?:final |abstract )*class \w+ extends \w+/m', $code = file_get_contents($f->getPathname()))) { continue; }
                 $c1 = 'App\\'.strtr(substr($f->getPathname(), strlen(app_path()) + 1, -4), '/', '\\');
-                if (class_exists($c1) && ($p = get_parent_class($c1)) && self::ours($p)) { $this->parents[$p] = true; }
+                if (class_exists($c1) && ($p = get_parent_class($c1)) && self::ours($p)) { $this->parents[$p][] = $c1; }
             }
         }
         return $c !== null && isset($this->parents[$c]) && ! $this->isModel($c) && ! (new ReflectionClass($c))->isAbstract();
     }
+    /** فروعُه التي دخلت المولَّد: ما أعادت تعريفَه يُنادى بـ‎static::‎ من أصلها فيُكتب معها */
+    private function heirs(string $c): array { return $this->extended($c) ? array_filter($this->parents[$c], fn ($h) => isset($this->classes[$h])) : []; }
     public function isModel(string $c): bool { return is_subclass_of($c, Illuminate\Database\Eloquent\Model::class); }
 
     public function parse(string $code): array
@@ -120,7 +122,7 @@ $shadow = fn (string $ns) => $fqcn !== "$ns\\$n" && class_exists("$ns\\$n");
     public function useConst(string $c, string $name): void
     {
         if (! $this->isApp($c)) { return; }
-        for ($x = $c; $x && $this->isApp($x); $x = get_parent_class($x)) { if ($this->part($x, 'c', $name) !== null || $this->part($x, 'e', $name) !== null) { $this->consts[$x][$name] = true; $this->classes[$x] = true; return; } }
+        for ($x = $c; $x && $this->isApp($x); $x = get_parent_class($x)) { if ($this->part($x, 'c', $name) !== null || $this->part($x, 'e', $name) !== null) { $this->consts[$x][$name] = true; $this->classes[$x] = true; foreach ($this->heirs($x) as $h) { if ($this->part($h, 'c', $name) !== null) { $this->consts[$h][$name] = true; } } return; } }
         $this->missing["const $c::$name"][] = '';
     }
 
@@ -157,6 +159,7 @@ $shadow = fn (string $ns) => $fqcn !== "$ns\\$n" && class_exists("$ns\\$n");
         if ($o = $this->owner($c, $m)) {
             if (isset($this->cfg['natives']["$o::$m"])) { return 'static'; }
             $this->methods["$o::".$this->part($o, 'm', $m)->name->toString()] ??= $where; $this->classes[$o] = true;
+            foreach ($this->heirs($o) as $h) { if ($d = $this->part($h, 'm', $m)) { $this->methods["$h::".$d->name->toString()] ??= $where; } }
             return (new ReflectionMethod($o, $m))->isStatic() ? 'static' : 'instance';
         }
         return $this->isModel($c) && ! in_array($m, ['query'], true) ? 'query' : 'static';

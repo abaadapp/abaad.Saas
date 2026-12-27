@@ -7,6 +7,7 @@ export class InstagramAutomationsSwitch extends ChannelAutomationsSwitch {
   static fqcn = "App\\Support\\InstagramAutomationsSwitch"
   static get KEY(): any { return R.once(this, 'KEY', () => "instagram_automations") }
   static get PILOT_KEY(): any { return R.once(this, 'PILOT_KEY', () => "instagram_automations_pilot") }
+  static get NAME(): any { return R.once(this, 'NAME', () => "أتمتة إنستقرام") }
 
   static async mode(): Promise<any> {
 
@@ -42,6 +43,11 @@ if (((R.t(R.at($r, "ok")) && R.t(R.at($r, "changed"))) && !R.t(R.at($was, 0)))) 
 (await InstagramAutomationsSwitch.write((await InstagramAutomationsSwitch.lockedRow(InstagramAutomationsSwitch.PILOT_KEY)), InstagramAutomationsSwitch.PILOT_KEY, F.implode(",", R.at($was, 2))));
 }
 return $r; })));
+  }
+
+  static async settled(): Promise<any> {
+
+return (await InstagramAutomationsSwitch.separate());
   }
 
   static async state(): Promise<any> {

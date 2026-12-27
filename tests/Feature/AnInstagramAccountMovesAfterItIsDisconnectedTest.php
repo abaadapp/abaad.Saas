@@ -31,6 +31,9 @@ class AnInstagramAccountMovesAfterItIsDisconnectedTest extends TestCase
 
     private User $ownerB;
 
+    /** @var callable|null ما يقع أثناء نداء الاشتراك */
+    private $onSubscribe = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -41,13 +44,19 @@ class AnInstagramAccountMovesAfterItIsDisconnectedTest extends TestCase
             'whatsapp.app_secret' => 'not-a-real-one',
         ]);
 
-        Http::fake(fn (HttpRequest $r) => Http::response(match (true) {
-            str_contains($r->url(), '/oauth/access_token') => ['access_token' => 'B-TOKEN'],
-            str_contains($r->url(), '/debug_token') => ['data' => ['is_valid' => true, 'app_id' => '1234567890', 'scopes' => InstagramLink::SCOPES]],
-            str_contains($r->url(), '/me/assigned_instagram_accounts') => ['data' => [['id' => self::X, 'username' => 'rose.shop']]],
-            str_contains($r->url(), '/subscribed_apps') => ['success' => true],
-            default => ['username' => 'rose.shop'],
-        }));
+        Http::fake(function (HttpRequest $r) {
+            if (str_contains($r->url(), '/subscribed_apps') && $this->onSubscribe !== null) {
+                ($this->onSubscribe)();
+            }
+
+            return Http::response(match (true) {
+                str_contains($r->url(), '/oauth/access_token') => ['access_token' => 'B-TOKEN'],
+                str_contains($r->url(), '/debug_token') => ['data' => ['is_valid' => true, 'app_id' => '1234567890', 'scopes' => InstagramLink::SCOPES]],
+                str_contains($r->url(), '/me/assigned_instagram_accounts') => ['data' => [['id' => self::X, 'username' => 'rose.shop']]],
+                str_contains($r->url(), '/subscribed_apps') => ['success' => true],
+                default => ['username' => 'rose.shop'],
+            });
+        });
 
         $this->a = $this->shop('متجر أ');
         $this->b = $this->shop('متجر ب');
@@ -108,6 +117,18 @@ class AnInstagramAccountMovesAfterItIsDisconnectedTest extends TestCase
     public function test_a_link_waiting_to_be_renewed_still_refuses_the_second_shop(): void
     {
         $this->assertRefused($this->held(InstagramConnection::NEEDS_RELINK));
+    }
+
+    /** ‏‏ربطه الأوّلُ من جديد بين الفحص والحفظ (أثناء الاشتراك) — يُرفض تحت القفل ولا يُحذف صفُّه */
+    public function test_the_first_shop_taking_it_back_mid_link_refuses_under_the_lock(): void
+    {
+        $this->held(InstagramConnection::REVOKED);
+        $this->onSubscribe = fn () => InstagramConnection::query()->update(['status' => InstagramConnection::ACTIVE]);
+
+        $this->linkAsB()->assertSessionHasErrors(['instagram' => __('حساب إنستقرام هذا مربوط بمتجر آخر في أبعاد — افصله من هناك أولًا.')]);
+
+        $this->assertSame([(int) $this->a->id, InstagramConnection::ACTIVE], [(int) InstagramConnection::sole()->business_id, InstagramConnection::sole()->status]);
+        $this->assertSame(0, ActivityLog::where('business_id', $this->a->id)->count());
     }
 
     private function assertRefused(InstagramConnection $held): void

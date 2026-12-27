@@ -12,9 +12,15 @@ Restart=no
 # إن ضاقت الذاكرةُ يُقتل هذا قبل PHP والقاعدة، ولا يتجاوز حدَّه
 OOMScoreAdjust=900
 OOMPolicy=continue
-MemoryMax=420M
-CPUWeight=20
-Nice=10
+MemoryHigh=360M
+MemoryMax=400M
+MemorySwapMax=64M
+# نصفُ المعالج على الأكثر، وأقلُّ أولويّةً من كلّ ما سواه
+CPUQuota=50%
+CPUWeight=10
+IOWeight=10
+TasksMax=120
+Nice=15
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

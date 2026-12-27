@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import pg from 'pg'
 
 import { existsSync } from 'node:fs'
+import { holdWrites, readOnlyOptions } from './read_only.js'
 import { fromServer } from './server_env.js'
 /**
  * مكانان للتشغيل:
@@ -63,6 +64,7 @@ if (database.toLowerCase() === 'abaad' && !(onApp2 && opened === database && lar
 if (opened !== undefined && opened !== database) throw new Error(`refusing: ABAAD_NODE_WEB_DATABASE names "${opened}" and the settings connect to "${database}"`)
 
 export const db = new pg.Pool({
+  ...readOnlyOptions,
   host: onApp2 ? laravelEnv('DB_HOST', '127.0.0.1') : '127.0.0.1',
   port: onApp2 ? Number(laravelEnv('DB_PORT', '5432')) : Number(process.env.PGPORT ?? 54329),
   database,
@@ -70,3 +72,4 @@ export const db = new pg.Pool({
   password: dbPassword,
   max: Number(process.env.ABAAD_DB_POOL ?? 4),
 })
+holdWrites(db)

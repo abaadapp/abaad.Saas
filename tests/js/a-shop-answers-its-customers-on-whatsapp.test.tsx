@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pageProps } from './setup';
 
 /**
- * «محادثات واتساب» — ما يراه موظّفُ المشاهدة وموظّفُ الردّ، وما يُغلق حين تُسحب الصلاحية.
+ * «المحادثات» — ما يراه موظّفُ المشاهدة وموظّفُ الردّ، وما يُغلق حين تُسحب الصلاحية.
  *
  *  • المشاهدةُ وحدها: الخيطُ بلا مربّع ردّ.
  *  • الردّ: المربّعُ يرسل النصَّ إلى بابه، وما يمنعه يُقال قبل الكتابة.
@@ -221,28 +221,28 @@ describe('الشريط', () => {
     it('لمن مُنح المشاهدة في متجرٍ فُتح له الصندوق — وشارتُه ما لم يقرأه', () => {
         side(['whatsapp.inbox.view'], ['whatsapp_inbox']);
 
-        const link = screen.getByText('محادثات واتساب').closest('a')!;
+        const link = screen.getByText('المحادثات').closest('a')!;
         expect(link).toHaveAttribute('href', '/admin.whatsappInbox.index');
         expect(link).toHaveTextContent('4');
     });
 
     it('ولا يظهر بقسم التسويق ولا بالتكاملات ولا بالدور — ولا لمتجرٍ لم يُفتح له', () => {
         side([], ['whatsapp_inbox'], ['marketing', 'integrations', 'customers']);
-        expect(screen.queryByRole('link', { name: /^محادثات واتساب/ })).toBeNull();
+        expect(screen.queryByRole('link', { name: /^المحادثات/ })).toBeNull();
     });
 
     it('ولا لمتجرٍ لم يُفتح له الصندوق ولو مُنح الفعل', () => {
         side(['whatsapp.inbox.view'], []);
-        expect(screen.queryByText('محادثات واتساب')).toBeNull();
+        expect(screen.queryByText('المحادثات')).toBeNull();
     });
 
-    it('والصندوقُ والسجلُّ بابان باسمين — «محادثات واتساب» مرّةً واحدة، و«سجلّ رسائل واتساب» دفترُ ما خرج', () => {
+    it('والصندوقُ والسجلُّ بابان باسمين — «المحادثات» مرّةً واحدة، و«سجلّ رسائل واتساب» دفترُ ما خرج', () => {
         // وقائمةُ التسويق مفتوحةٌ على صفحة السجلّ — بنوها لا يُرسمون وهي مطويّة
         globalThis.route = ((name?: string) =>
             name === undefined ? { current: () => 'admin.marketing.whatsapp.log' } : `/${name}`) as never;
         side(['whatsapp.inbox.view'], ['whatsapp_inbox'], ['marketing']);
 
-        expect(screen.getAllByText('محادثات واتساب')).toHaveLength(1);
+        expect(screen.getAllByText('المحادثات')).toHaveLength(1);
         expect(screen.getByText('سجلّ رسائل واتساب')).toBeInTheDocument();
         expect(screen.queryByText('سجلّ إشعارات واتساب')).toBeNull();
     });

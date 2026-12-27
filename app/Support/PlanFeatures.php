@@ -291,6 +291,9 @@ class PlanFeatures
         // ونقطةُ البيع — ليست في محرّر الباقة، وتسألها الواجهةُ لتُخفي زرَّها
         $out[Catalog::POS] = self::allows($business, Catalog::POS);
 
+        // وواتساب تفتحه إضافتُه أيضًا — كما يفتحه حارسُ المسارات (`WhatsAppFeature::openedByAddon`)
+        $out['whatsapp'] = $out['whatsapp'] || WhatsAppFeature::openedByAddon($business);
+
         return $out;
     }
 

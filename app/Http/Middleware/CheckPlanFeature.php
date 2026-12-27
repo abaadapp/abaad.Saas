@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Support\PlanFeatures;
+use App\Support\WhatsAppFeature;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -200,6 +201,9 @@ class CheckPlanFeature
              */
             abort_if($business === null, 403, __('حسابك غير مرتبط بأي متجر.'));
             $key === null ? PlanFeatures::enforcePosRecords($business) : PlanFeatures::enforce($business, $key);
+        } elseif ($key === 'whatsapp' && WhatsAppFeature::openedByAddon($business)) {
+            // إضافةُ واتساب مشتراةٌ على باقةٍ لا تسمّيه — وما بعدها من صلاحيةٍ ونوعِ ربطٍ يُسأل في موضعه
+            return $next($request);
         } elseif ($key !== null && ! self::isOpenExport($name, $route?->parameter('report'))) {
             PlanFeatures::enforce($business, $key);
         }

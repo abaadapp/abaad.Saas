@@ -90,6 +90,8 @@ interface Props {
     active: Active[];
     orders: Order[];
     addons_total: { monthly: number; semiannual?: number; yearly: number };
+    /** إعداداتُ واتساب المشترى إضافةً — لمن باقتُه بلا صفحة التكاملات */
+    whatsapp_links?: { label: string; url: string }[];
     may_request: boolean;
     mayBuy: boolean;
     /** تجربةٌ مجّانيّة لم تُدفع — الإضافاتُ فيها للعرض والاستفسار، وفريقُ أبعاد يفعّلها */
@@ -333,6 +335,21 @@ export default function SubscriptionAddons() {
                             ))}
                         </Card>
                     </section>
+                )}
+
+                {(props.whatsapp_links ?? []).length > 0 && (
+                    <Card className="divide-y divide-[var(--ui-border,#e8e8e8)]" data-testid="whatsapp-settings">
+                        {(props.whatsapp_links ?? []).map((l) => (
+                            <div key={l.url} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                                <p className="text-[13px] font-semibold text-[#111]">{l.label}</p>
+                                <Button asChild size="sm" variant="outline">
+                                    <SmartLink routeName="admin.integrations.whatsapp" href={l.url}>
+                                        {t('الإعدادات')}
+                                    </SmartLink>
+                                </Button>
+                            </div>
+                        ))}
+                    </Card>
                 )}
 
                 <section>

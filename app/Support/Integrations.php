@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Business;
 use App\Models\WhatsAppConnection;
+use App\Support\Agreements\Agreement;
 use App\Support\Store\PaymobSettings;
 
 /**
@@ -227,7 +228,9 @@ class Integrations
              * ‏‏و«واتساب API» لمن رقمُه مربوطٌ به فعلًا وحده (قرارُ المالك 2026-12-12): التاجرُ الجديد يرى «واتساب بزنس»
              * وحده — «ربط واتساب مع التطبيق». ومن له رقم API مربوط (كـRIBBON) تبقى بطاقتُه ليدير ربطه أو يفصله.
              */
-            self::WHATSAPP => self::hasOwnApiNumber($business),
+            // ‏‏ومن اشترى إضافةَ «واتساب API» يراها قبل أن يربط — وإلّا فلا طريقَ له إلى ما دفع ثمنَه
+            self::WHATSAPP => self::hasOwnApiNumber($business)
+                || (Agreement::strictIntegrations($business) && WhatsAppFeature::apiPurchased($business)),
             default => true,
         }));
 
@@ -244,7 +247,7 @@ class Integrations
                 'tint' => $tool['tint'],
                 'route' => $tool['route'],
                 'built' => self::built($key),
-                'licensed' => $feature === null || PlanFeatures::allows($business, $feature),
+                'licensed' => $feature === null || ($feature === 'whatsapp' ? WhatsAppFeature::opens($business) : PlanFeatures::allows($business, $feature)),
                 'status' => self::status($key, $business),
             ];
         }, $keys);

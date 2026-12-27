@@ -69,10 +69,10 @@ SQL
 sudo grep -hE '^(pm|pm\.max_children|pm\.start_servers|pm\.min_spare_servers|pm\.max_spare_servers|pm\.max_requests) *=' /etc/php/*/fpm/pool.d/*.conf; ls /etc/nginx/sites-enabled/; sudo grep -hE '^\s*(server \{|listen|server_name|root|index|location|try_files|fastcgi_pass|proxy_pass|client_max_body_size|return|\})' /etc/nginx/sites-available/abaad
 ```
 
-## 8. أنواعُ الأخطاء في آخر سجلّين (النوعُ والعدد، بلا نصّ الرسالة: قد يحمل بيانات)
+## 8. أنواعُ الأخطاء في سجلّ النظام لآخر خمسة أيّام فيها سجلّ (النوعُ والعدد، بلا نصّ الرسالة: قد يحمل بيانات)
 
 ```bash
-sudo bash -c 'for f in $(ls -t /var/www/abaad/storage/logs/*.log | head -2); do echo "== $(basename $f)"; grep -hE "production\.(ERROR|CRITICAL|ALERT|EMERGENCY):" "$f" | grep -oE "^\[[0-9-]{10}|\[object\] \([A-Za-z0-9_\\]+" | paste -sd" " | sed "s/ \[20/\n[20/g" | sort | uniq -c | sort -rn | head -15; done'
+sudo bash -c 'cd /var/www/abaad/storage/logs && ls -la --time-style=long-iso laravel*.log | awk "{print \$6, \$5, \$8}" | tail -8; for f in $(ls -t laravel*.log | head -5); do echo "== $f errors: $(grep -cE "production\.(ERROR|CRITICAL|ALERT|EMERGENCY):" "$f")"; grep -hE "production\.(ERROR|CRITICAL|ALERT|EMERGENCY):" "$f" | grep -oE "\[object\] \([A-Za-z0-9_\\]+" | sort | uniq -c | sort -rn | head -10; done'
 ```
 
 ## 9. بيد المالك في المتصفّح

@@ -60,3 +60,5 @@ Left: the guard on the server, Saud's shop, one night with the 3:00 backup.
 **27 December, about 19:40 Muscat, in the selling hours:** reading good (333 MB available, swap 203 MB, 0 GUARD, 0 killed, 0 restarts) and Saud's shop again 26 screens, 0 differences; Laravel 413 ms, Node 176 ms. The receivables screen is slow in Laravel **every time** (4.5 s): many queries per invoice, five times over (`PHASE1-RESULTS.md` §6). No fix without the owner's word. Left: the night and the morning's reading.
 
 **27 December, about 20:15 Muscat:** the receivables screen fixed in Laravel on its own branch `fix/receivables-speed` (`6127183ec`, from `main`), at the owner's word: 24,134 queries to 13 for 380 invoices, 22,016 values the same. `progress/RECEIVABLES-SPEED.md`. No pull request, no merge, no deploy without the owner's word. Node stays on for the 3:00 backup; Instagram and phase 2 wait until tomorrow.
+
+**27 December, 20:05 Muscat:** the owner had the pull request opened (abaadapp/abaad.Saas#505) so that CI runs. **Not to be merged without their explicit word: a merge into `main` deploys by itself.**

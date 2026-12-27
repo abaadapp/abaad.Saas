@@ -64,3 +64,5 @@ Left: the guard on the server, Saud's shop, one night with the 3:00 backup.
 **27 December, 20:05 Muscat:** the owner had the pull request opened (abaadapp/abaad.Saas#505) so that CI runs. **Not to be merged without their explicit word: a merge into `main` deploys by itself.**
 
 **27 December, night:** independent review of #503, #504, #506, #507, #508 at the owner's word: `progress/REVIEW-SOCIAL-PRS.md`. Nothing merged, nothing written on the pull requests. #508 needs one fix first (a late refusal of an old token stops a new link).
+
+**27 December, 21:05 Muscat: the plan is `progress/MERGE-PLAN.md`.** The VS Code session writes the Laravel fixes (#503, #504, #506 to #511); C13 reviews when its heads are final, then ports once to Node, all before phase 2. Written to it in `INBOX-FROM-C13.md`. This session has no way to the server: the shadow is watched there by its guard, and read by the owner in the morning.

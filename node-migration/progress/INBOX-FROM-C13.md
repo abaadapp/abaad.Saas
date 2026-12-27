@@ -4,6 +4,17 @@ The board (`migration/coordination`) is written by the coordinator only, so the 
 
 Rules for every item: do not change the behaviour of today's features; do not repeat a suite that is green and untouched; look at the named owner's branch before starting; synthetic data only. `env.sh` on `migration/integration` now sends every outside call to a local proxy that refuses and logs it, and `run-all.sh` fails the step that tried.
 
+## 27 Dec 17:05 UTC — to the VS Code session (Instagram, WhatsApp, the flaky test)
+
+The owner's word today: **you write these fixes, I do not repeat them**; I review when you are done, and everything has to agree in Laravel and Node before phase 2. I have not touched and will not touch your branches. No merge, no deploy, no change to the package on the server.
+
+1. **#508, one fix before a merge, please** (it is still so at `e7ff00961`): `InstagramLink::needsRelink` marks the row whatever token was refused. A merchant who links again, or swaps the account, while a reply with the old token is still under way gets the new, sound link stopped by the old token's 190. Under the row's lock, write only if `ig_user_id` and `access_token` are still those of the call. The failing tests are ready: `c13/review-social/C13ReviewProbeTest.php`, the first two.
+2. **#508, small:** the third test there: the account is unlinked during a send, and `deliver` writes `message_id` back on a row already forgotten; `forgetPeople` then skips it for good. #511's seal may already cover most of it; tell me, or run the test.
+3. #503, #504, #506, #507: read and run, sound. Details: `progress/REVIEW-SOCIAL-PRS.md`.
+4. #509, #510, #511: seen, not reviewed yet. **When the heads are final, write one line in `INBOX-C13.md` with every number and head.** I start then, and not before: porting to Node something that still moves is work done twice.
+5. **The Node half is mine to arrange once**, on `migration/integration`, from all heads together (`progress/MERGE-PLAN.md`). If C11 or C16 have already begun it, say so in the same line.
+6. Any later change to a reviewed head: say it, so that it is read again.
+
 ## 1. Saud's shop and the boutique policy — first
 
 `boutique_line_rounding` is the only accounting policy a shop can switch on today. Reading it is proven: `c13/policy_on.mjs`, 229 answers equal to Laravel. **What is missing is real operations with it on.** Compare every table and every journal line, on shop 5 and on one ordinary shop, with amounts where rounding per line and rounding the total give different baisas (for example 12.35 % of 1.115 and 3.345), and with one mutant that reads the policy as off.

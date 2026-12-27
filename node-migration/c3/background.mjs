@@ -13,7 +13,7 @@ const SALES = 'finance:post-missing-sales', MAIL = 'App\\Mail\\WebsiteLeadMail'
 
 async function world(group) {
   const name = `${parent}_bg${process.env.C3_BG ?? ''}_${group}`; await q(`drop database if exists "${name}" with (force)`); await q(`create database "${name}" template "${parent}_tpl"`)
-  const pool = new pg.Pool({ ...db.options, database: name, max: 6 }), Q = async (s, p = []) => (await pool.query(s, p)).rows, live = new Set()
+  const pool = new pg.Pool({ ...db.options, database: name, max: 6 }), Q = async (s, p = []) => (await pool.query(s, p)).rows, live = new Set(); pool.on('error', () => {}) // تُحذف القاعدةُ بالقوّة ووصلاتُها تُغلق
   const base = { ...process.env, ABAAD_POC_DB: name, DB_DATABASE: name, QUEUE_CONNECTION: 'database', APP_ENV: 'staging', MAIL_MAILER: 'log', ABAAD_NODE_DATABASE: name, META_GRAPH_URL: 'http://127.0.0.1:9', INSTAGRAM_UNIFIED_GRAPH_URL: 'http://127.0.0.1:9' }
   const ok = (what, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  [c3-background] ${group}: ${what}${c ? '' : ' — ' + String(info).replace(/"takes":\[.*?\],/g, '').slice(-1500)}`) }
   const start = (kind, extra = {}, at = null) => {

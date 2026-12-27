@@ -18,5 +18,10 @@ export function markGone(pool: pg.Pool): void {
   const p = pool as any
   p.connect = told(p.connect.bind(p))
   p.query = told(p.query.bind(p))
-  pool.on('connect', (client: any) => { client.query = told(client.query.bind(client)) })
+  // PostgreSQL أُعيد تشغيلُه أو قطع وصلةً خاملة: حدثُ ‎error‎ بلا سامعٍ يُسقط الخادمَ كلَّه. المجموعةُ تُخرج الوصلةَ الميّتة بنفسها، والسؤالُ التالي يفتح غيرَها
+  pool.on('error', (e) => console.error(`database connection lost: ${e.message}`))
+  pool.on('connect', (client: any) => {
+    client.on('error', () => {}) // المأخوذةُ بين سؤالين: سؤالُها التالي يُردّ، فيعرف صاحبُها
+    client.query = told(client.query.bind(client))
+  })
 }

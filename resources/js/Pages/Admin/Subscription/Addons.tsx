@@ -90,10 +90,14 @@ interface Props {
     active: Active[];
     orders: Order[];
     addons_total: { monthly: number; semiannual?: number; yearly: number };
+    /** إعداداتُ واتساب المشترى إضافةً — لمن باقتُه بلا صفحة التكاملات */
+    whatsapp_links?: { label: string; url: string }[];
     may_request: boolean;
     mayBuy: boolean;
     /** تجربةٌ مجّانيّة لم تُدفع — الإضافاتُ فيها للعرض والاستفسار، وفريقُ أبعاد يفعّلها */
     trial?: boolean;
+    /** بابُ إنستقرام لمن باقتُه بلا التطبيقات التكامليّة — وغيرُه يصله من صفحتها */
+    instagramUrl?: string | null;
     currency: Currency;
 }
 
@@ -136,7 +140,7 @@ const GRID = 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3';
  */
 export default function SubscriptionAddons() {
     const props = usePage<PageProps<Props>>().props;
-    const { policy, plan, subscription, showcase = [], included, available, active, orders, addons_total, may_request, mayBuy, trial = false, currency } = props;
+    const { policy, plan, subscription, showcase = [], included, available, active, orders, addons_total, may_request, mayBuy, trial = false, instagramUrl = null, currency } = props;
     const t = useTranslate();
     const [ask, confirmDialog] = useConfirm();
     const [buying, setBuying] = useState<MerchantAddon | null>(null);
@@ -311,6 +315,17 @@ export default function SubscriptionAddons() {
                     </section>
                 )}
 
+                {instagramUrl && (
+                    <Card className="flex flex-wrap items-center justify-between gap-3 px-5 py-3" data-testid="instagram-settings">
+                        <p className="text-[13px] font-semibold text-[#111]">{t('حساب إنستقرام')}</p>
+                        <Button asChild size="sm" variant="outline">
+                            <SmartLink routeName="admin.integrations.instagram" href={instagramUrl}>
+                                {t('الإعدادات')}
+                            </SmartLink>
+                        </Button>
+                    </Card>
+                )}
+
                 {orders.length > 0 && (
                     <section>
                         <h2 className="mb-2 text-[15px] font-bold text-[#111]">{t('طلباتك')}</h2>
@@ -333,6 +348,21 @@ export default function SubscriptionAddons() {
                             ))}
                         </Card>
                     </section>
+                )}
+
+                {(props.whatsapp_links ?? []).length > 0 && (
+                    <Card className="divide-y divide-[var(--ui-border,#e8e8e8)]" data-testid="whatsapp-settings">
+                        {(props.whatsapp_links ?? []).map((l) => (
+                            <div key={l.url} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                                <p className="text-[13px] font-semibold text-[#111]">{l.label}</p>
+                                <Button asChild size="sm" variant="outline">
+                                    <SmartLink routeName="admin.integrations.whatsapp" href={l.url}>
+                                        {t('الإعدادات')}
+                                    </SmartLink>
+                                </Button>
+                            </div>
+                        ))}
+                    </Card>
                 )}
 
                 <section>

@@ -186,3 +186,14 @@ describe('مدير المنصّة يفتح الأتمتة', () => {
         expect(vi.mocked(router.post).mock.calls.at(-1)?.[1]).toEqual({ mode: 'pilot', pilot: '5, 12' });
     });
 });
+
+describe('أتمتةُ حسابٍ سابق', () => {
+    it('يقول كم حُفظ لحسابٍ سابق — ولا يقول شيئًا إن لم يكن', () => {
+        const { rerender } = render(<AutomationsScreen view={{ ...VIEW, automations: [], parked: 2 }} />);
+        expect(screen.getByTestId('automations-parked')).toHaveTextContent('محفوظ لحساب سابق: 2 أتمتة');
+        expect(screen.getByTestId('automation-empty')).toBeInTheDocument();
+
+        rerender(<AutomationsScreen view={{ ...VIEW, parked: 0 }} />);
+        expect(screen.queryByTestId('automations-parked')).not.toBeInTheDocument();
+    });
+});

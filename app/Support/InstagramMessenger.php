@@ -56,6 +56,8 @@ class InstagramMessenger
     {
         $r = InstagramGraph::json('/'.rawurlencode($commentId).'/replies', (string) $c->access_token, ['message' => mb_substr($text, 0, self::COMMENT_TEXT)]);
 
+        self::dead($c, $r);
+
         return ['ok' => $r['ok'], 'code' => $r['ok'] ? null : self::code($r)];
     }
 
@@ -116,7 +118,7 @@ class InstagramMessenger
         if (! $r['ok']) {
             self::dead($c, $r);
 
-            return ['ok' => false, 'posts' => [], 'error' => __('لم نقرأ منشورات إنستقرام: :why', ['why' => $r['error']])];
+            return ['ok' => false, 'posts' => [], 'error' => __('لم نقرأ منشورات إنستقرام: :why', ['why' => InstagramGraph::why($r)])];
         }
 
         $posts = array_values(array_map(fn ($m) => [

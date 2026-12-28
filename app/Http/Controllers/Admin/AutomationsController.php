@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Models\ChannelAutomation;
+use App\Support\AutomationAccounts;
 use App\Support\ChannelAutomations;
 use App\Support\Demo;
 use App\Support\InstagramAutomations;
@@ -190,7 +191,8 @@ abstract class AutomationsController extends Controller
 
     protected function find(Business $business, int $id): ChannelAutomation
     {
-        return ChannelAutomation::where('business_id', $business->id)->where('channel', $this->channel())->whereKey($id)->firstOrFail();
+        // ‏‏ومن أتمتات الحساب المربوط وحدها: ما كُتب لحسابٍ سابقٍ لا يُشغَّل ولا يُحذف من تحت غيره
+        return AutomationAccounts::automations((int) $business->id, $this->channel())->firstWhere('id', $id) ?? abort(404);
     }
 
     protected function business(): Business

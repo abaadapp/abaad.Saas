@@ -9,6 +9,7 @@ import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import OwnAppLink, { type OwnAppView } from '@/Pages/Admin/Integrations/partials/OwnAppLink';
 import { useTranslate } from '@/lib/i18n';
+import BusinessAccountNotice, { problemOf, type BusinessProblem } from '@/Pages/Admin/Integrations/partials/BusinessAccountNotice';
 import EmbeddedSignup, { type EmbeddedConfig, type OnboardingKind, type SignupAssets } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
 import LinkKinds, { initialKind } from '@/Pages/Admin/Integrations/partials/LinkKinds';
 import { cn } from '@/lib/utils';
@@ -225,6 +226,8 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
     const own = ownApp?.enabled === true;
     const t = useTranslate();
     const [sending, setSending] = useState(false);
+    // ‏‏لم يكتمل الربط: ألأنّ الرقمَ على واتساب العادي؟
+    const [refused, setRefused] = useState<BusinessProblem | null>(null);
     const keepApi = link.state !== 'disconnected' && ! link.coexistence;
     const [kind, setKind] = useState<OnboardingKind>(() => fixedKind ?? initialKind(config, keepApi));
     /* نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog */
@@ -238,6 +241,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
      */
     const submit = useCallback((code: string, assets: SignupAssets) => {
         setSending(true);
+        setRefused(null);
 
         router.post(
             route('admin.integrations.whatsapp.embedded.callback'),
@@ -249,7 +253,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
         );
     }, [kind]);
 
-    const autoReply = useForm({});
+    const [checking, setChecking] = useState(false);
     // رمزُ التحقّق بخطوتين — يمرّ إلى الخادم ثمّ إلى ميتا، ولا يُحفظ في أيٍّ منهما
     const registration = useForm({ pin: '' });
 
@@ -446,15 +450,28 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
             {/* ٤ · كيف يربط رقمه — بطاقتان يختار منهما، ثمّ ما ستطلبه Meta (`LinkKinds`) */}
             {! own && ! fixedKind && mayManage && config.configured && <LinkKinds config={config} kind={kind} onKind={setKind} keepApi={keepApi} />}
 
+            {/* والرقمُ على واتساب العادي لا يُربط: يُقال قبل النافذة، ويبقى ظاهرًا إن لم يكتمل الربط */}
+            {! own && mayManage && config.configured && kind === 'coexistence' && (state === 'disconnected' || refused) && (
+                <BusinessAccountNotice channel="whatsapp" problem={refused ?? 'before'} className="mt-4" />
+            )}
+
             <PageActions className="mt-5">
                 {! own && mayManage && config.configured && (
                     <EmbeddedSignup
                         config={config}
                         kind={kind}
                         onCode={submit}
-                        onCancel={() => toast.message(t('أُلغي الربط قبل أن يكتمل.'))}
+                        onCancel={() => {
+                            setRefused('maybe');
+                            toast.message(t('أُلغي الربط قبل أن يكتمل.'));
+                        }}
                         preload
-                        onError={(m) => toast.error(t(m === 'popup_blocked' ? 'لم تنفتح نافذة ميتا — منعها المتصفّح. اسمح بالنوافذ المنبثقة لهذا الموقع (Safari: الإعدادات ← المواقع ← النوافذ المنبثقة) ثم اضغط مرّة أخرى.' : 'تعذّر فتح نافذة ميتا — أعد المحاولة.'))}
+                        onError={(m, code) => {
+                            const known = problemOf(code);
+                            setRefused(known);
+                            if (known) return;
+                            toast.error(t(m === 'popup_blocked' ? 'لم تنفتح نافذة ميتا — منعها المتصفّح. اسمح بالنوافذ المنبثقة لهذا الموقع (Safari: الإعدادات ← المواقع ← النوافذ المنبثقة) ثم اضغط مرّة أخرى.' : 'تعذّر فتح نافذة ميتا — أعد المحاولة.'));
+                        }}
                     >
                         {({ open, busy }) => (
                             <Button type="button" onClick={open} loading={busy || sending} data-testid="connect-whatsapp">
@@ -469,9 +486,13 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                     <Button
                         type="button"
                         variant="outline"
-                        loading={autoReply.processing}
+                        loading={checking}
                         onClick={() =>
-                            autoReply.post(route('admin.integrations.whatsapp.test'), { preserveScroll: true })
+                            router.post(route('admin.integrations.whatsapp.test'), disconnectKind ? { kind: disconnectKind } : {}, {
+                                preserveScroll: true,
+                                onStart: () => setChecking(true),
+                                onFinish: () => setChecking(false),
+                            })
                         }
                         data-testid="test-whatsapp"
                     >

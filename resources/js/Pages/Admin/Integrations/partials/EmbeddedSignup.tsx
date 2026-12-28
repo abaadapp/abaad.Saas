@@ -87,7 +87,7 @@ export function isMetaOrigin(origin: string): boolean {
 export type SignupOutcome =
     | { type: 'FINISH'; assets: SignupAssets }
     | { type: 'CANCEL'; step: string | null }
-    | { type: 'ERROR'; message: string | null };
+    | { type: 'ERROR'; message: string | null; code?: string };
 
 /**
  * قراءةُ حمولة `WA_EMBEDDED_SIGNUP` — و`null` لكلّ ما سواها.
@@ -137,7 +137,7 @@ export function readSignupEvent(raw: unknown): SignupOutcome | null {
     }
 
     if (event === 'ERROR') {
-        return { type: 'ERROR', message: data.error_message ? String(data.error_message) : null };
+        return { type: 'ERROR', message: data.error_message ? String(data.error_message) : null, ...(data.error_code ? { code: String(data.error_code) } : {}) };
     }
 
     return null;
@@ -223,7 +223,8 @@ interface Props {
     /** يُنادى بالكود وبما التقطته الشاشة — والخادمُ وحده يقرّر النجاح */
     onCode: (code: string, assets: SignupAssets) => void;
     onCancel?: (step: string | null) => void;
-    onError?: (message: string | null) => void;
+    /** والرمزُ رمزُ Meta إن أبلغ التاجرُ عن الخطأ من نافذتها — `BusinessAccountNotice` */
+    onError?: (message: string | null, code?: string | null) => void;
     /**
      * تُحمَّل عدّةُ ميتا مع الصفحة لا مع الضغطة — لصفحة رابط العميل وحدها.
      *
@@ -295,7 +296,7 @@ export default function EmbeddedSignup({ config, kind = 'cloud_api', onCode, onC
             assets.current = {};
 
             if (outcome.type === 'CANCEL') onCancel?.(outcome.step);
-            else onError?.(outcome.message);
+            else onError?.(outcome.message, outcome.code);
         };
 
         window.addEventListener('message', listen);

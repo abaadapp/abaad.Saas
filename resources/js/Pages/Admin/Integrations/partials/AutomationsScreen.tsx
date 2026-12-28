@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { Bot, LayoutTemplate, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { whatsappSettingsRoute } from '@/Components/ChannelTabs';
 import StatusPill from '@/Components/StatusPill';
 import { SettingsSection } from '@/Components/Settings';
 import { useConfirm } from '@/Components/ConfirmDialog';
@@ -28,6 +29,8 @@ export interface AutomationsView {
     available: boolean;
     may_manage: boolean;
     automations: AutomationRow[];
+    /** أتمتاتٌ محفوظةٌ لحسابٍ سابق — لا تُعرض ولا تردّ حتى يُربط من جديد */
+    parked?: number;
     welcome: { enabled: boolean; state: AutoReplyState } | null;
     templates: AutomationTemplate[];
     products: AutomationProduct[];
@@ -76,14 +79,14 @@ const TRIGGER_LABEL: Record<string, string> = { comment: 'تعليق', message: 
  * طريقةُ العمل بثلاث خطوات ومثالُ محادثة، ثمّ قوالبُ يبدأ منها، ثمّ أتمتاتُه — والترحيبُ أوّلُها في
  * واتساب بإعداداته القائمة. والمعالجُ يفتح مكان القائمة لا فوقها، فيعمل على الجوّال.
  */
-export function AutomationsScreen({ view, channel = 'whatsapp' }: { view: AutomationsView; channel?: AutomationChannel }) {
+export function AutomationsScreen({ view, channel = 'whatsapp', home }: { view: AutomationsView; channel?: AutomationChannel; home?: 'api' | 'business' }) {
     const t = useTranslate();
     const [ask, dialog] = useConfirm();
     const [editing, setEditing] = useState<{ draft: AutomationDraft; id: number | null } | null>(null);
 
     const copy = COPY[channel];
     const instagram = channel === 'instagram';
-    const goWelcome = () => router.visit(route('admin.integrations.whatsapp'));
+    const goWelcome = () => router.visit(route(whatsappSettingsRoute(home)));
 
     if (editing) {
         return (
@@ -177,6 +180,11 @@ export function AutomationsScreen({ view, channel = 'whatsapp' }: { view: Automa
                     </Button>
                 ) : undefined}
             >
+                {!! view.parked && (
+                    <p className="mb-2 text-[12px] leading-relaxed text-[#6b7280]" data-testid="automations-parked">
+                        {t('محفوظ لحساب سابق: :n أتمتة — لا ترد الآن، وترجع حين تربط ذلك الحساب من جديد.', { n: view.parked })}
+                    </p>
+                )}
                 <ul className="divide-y divide-[#f0f0f0]" data-testid="automation-list">
                     {view.welcome && (
                         <li className="flex flex-wrap items-center justify-between gap-3 py-3" data-testid="automation-welcome">

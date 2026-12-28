@@ -311,6 +311,9 @@ class AnAttachmentIsCheckedByItsBytesAndServedSafelyTest extends TestCase
         return $po;
     }
 
+    /** ‏‏رقمٌ لا يتكرّر: كان عشوائيًّا من أربع خانات، والاختبارُ يزرع خمسَ مرّاتٍ في المتجر نفسِه فيصطدم رقمان أحيانًا */
+    private int $serial = 1000;
+
     /**
      * يزرع الملفَّ مباشرةً على القرص وفي الصفّ — كما بقي من قبل الإصلاح —
      * على كلّ باب يقرأ مرفقًا مخزَّنًا، ويردّ عناوينَها.
@@ -329,26 +332,26 @@ class AnAttachmentIsCheckedByItsBytesAndServedSafelyTest extends TestCase
 
         $bill = SupplierInvoice::create([
             'business_id' => $bid, 'supplier_id' => $this->supplier->id,
-            'supplier_ref' => 'P-'.random_int(1000, 9999), 'issued_at' => now()->toDateString(),
+            'supplier_ref' => 'P-'.(++$this->serial), 'issued_at' => now()->toDateString(),
             'subtotal' => 100, 'total' => 100,
             'attachment' => $put("supplier-invoices/$bid"), 'attachment_name' => $name,
             'approval_status' => SupplierInvoices::PENDING,
         ]);
 
         $expense = Expense::create([
-            'business_id' => $bid, 'reference' => 'EXP-'.random_int(1000, 9999), 'type' => 'إيجار',
+            'business_id' => $bid, 'reference' => 'EXP-'.(++$this->serial), 'type' => 'إيجار',
             'amount' => 500, 'status' => 'مدفوع', 'spent_at' => now(),
             'attachment' => $put("expenses/$bid"), 'attachment_name' => $name,
         ]);
 
-        $po = $this->order('PO-'.random_int(1000, 9999));
+        $po = $this->order('PO-'.(++$this->serial));
         $po->forceFill([
             'attachment' => $put("purchase-orders/$bid"), 'attachment_name' => $name,
             'receipt' => $put("purchase-receipts/$bid"), 'receipt_name' => $name,
         ])->save();
 
         $note = GoodsReceiptNote::create([
-            'business_id' => $bid, 'purchase_order_id' => $po->id, 'number' => 'GRN-'.random_int(1000, 9999),
+            'business_id' => $bid, 'purchase_order_id' => $po->id, 'number' => 'GRN-'.(++$this->serial),
             'status' => 'قيد الاعتماد', 'received_at' => now(),
             'attachment' => $put("receipts/$bid"), 'attachment_name' => $name,
         ]);

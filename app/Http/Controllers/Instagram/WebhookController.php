@@ -41,8 +41,13 @@ class WebhookController extends Controller
         try {
             InstagramWebhooks::store((array) json_decode($raw, true));
         } catch (\Throwable $e) {
-            // ‏‏ولا يُردّ بغير 200 لعطبٍ عندنا: Meta تعيد الإشعار ساعاتٍ ويتراكم — يُبلَّغ ويُجاب
             report($e);
+
+            // ‏‏عطبٌ يزول (القاعدةُ انقطعت أو ازدحمت): 503 فتعيد Meta الإشعارَ ستًّا وثلاثين ساعة، وما حُفظ منه
+            // لا يُكتب ثانيةً بمفتاحه. وما لا يزول بالإعادة يُجاب بـ200 — وإلّا دار الإشعارُ نفسُه بلا نهاية
+            if (InstagramWebhooks::passing($e)) {
+                return response('', 503);
+            }
         }
 
         return response('', 200);

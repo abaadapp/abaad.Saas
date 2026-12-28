@@ -998,9 +998,9 @@ class EmployeeController extends Controller
         }
 
         $refusal = match (true) {
-            ! Permissions::grantsInbox(auth()->user()) => __('صلاحيات محادثات واتساب يمنحها صاحب النشاط، أو مديرٌ منحه هو الردّ على المحادثات.'),
+            ! Permissions::grantsInbox(auth()->user()) => __('صلاحيات المحادثات يمنحها صاحب النشاط، أو مديرٌ منحه هو الردّ على المحادثات.'),
             // وصاحبُ النشاط يملكها بدوره — لا تُنزع عنه بعمود
-            $employee !== null && Permissions::isOwner($employee) => __('صاحب النشاط يملك محادثات واتساب بدوره — لا تُعدَّل صلاحيته.'),
+            $employee !== null && Permissions::isOwner($employee) => __('صاحب النشاط يملك المحادثات بدوره — لا تُعدَّل صلاحيته.'),
             $employee !== null && $employee->id === auth()->id() => __('لا يمكنك تعديل صلاحيات حسابك الخاص.'),
             $wanted !== null && ! WhatsAppInbox::available(auth()->user()->business) => __('صندوق محادثات واتساب غير متاحٍ لمتجرك — باقتك لا تشمل واتساب، أو واتساب مطفأ لحسابك.'),
             default => null,
@@ -1184,7 +1184,7 @@ class EmployeeController extends Controller
         abort_unless(WhatsAppInbox::available($actor->business), 404);
 
         if (! Permissions::grantsInbox($actor)) {
-            abort(403, __('صلاحيات محادثات واتساب يمنحها صاحب النشاط، أو مديرٌ منحه هو الردّ على المحادثات.'));
+            abort(403, __('صلاحيات المحادثات يمنحها صاحب النشاط، أو مديرٌ منحه هو الردّ على المحادثات.'));
         }
 
         $data = $request->validate([
@@ -1198,7 +1198,7 @@ class EmployeeController extends Controller
         $refusal = match (true) {
             $wanted->keys()->contains(fn (int $id) => ! $staff->has($id)) => __('موظفٌ ليس في متجرك.'),
             $wanted->has($actor->id) => __('لا يمكنك تعديل صلاحيات حسابك الخاص.'),
-            $staff->contains(fn (User $u) => Permissions::isOwner($u)) => __('صاحب النشاط يملك محادثات واتساب بدوره — لا تُعدَّل صلاحيته.'),
+            $staff->contains(fn (User $u) => Permissions::isOwner($u)) => __('صاحب النشاط يملك المحادثات بدوره — لا تُعدَّل صلاحيته.'),
             ($above = $staff->first(fn (User $u) => Permissions::beyond($actor, $u) !== [])) !== null => __('حساب :name يفتح ما لا تفتحه — لا يُمسّ إلا ممّن يملكه.', ['name' => $above->name]),
             default => null,
         };
@@ -1227,8 +1227,8 @@ class EmployeeController extends Controller
         });
 
         return back()->with('toast', $changed === 0
-            ? ['msg' => __('لم يتغيّر شيء في صلاحيات محادثات واتساب'), 'type' => 'info']
-            : ['msg' => __('حُدّثت صلاحيات محادثات واتساب لـ:n موظف', ['n' => $changed]), 'type' => 'success']);
+            ? ['msg' => __('لم يتغيّر شيء في صلاحيات المحادثات'), 'type' => 'info']
+            : ['msg' => __('حُدّثت صلاحيات المحادثات لـ:n موظف', ['n' => $changed]), 'type' => 'success']);
     }
 
     /**

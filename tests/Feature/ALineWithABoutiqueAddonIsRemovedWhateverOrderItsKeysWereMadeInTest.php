@@ -119,7 +119,15 @@ class ALineWithABoutiqueAddonIsRemovedWhateverOrderItsKeysWereMadeInTest extends
         return ['كما بنتها الترحيلات' => [false], 'كما تُستعاد من نسخة' => [true]];
     }
 
-    /** يعيد إنشاءَ مفتاح الإضافة فيصير بعد مفتاح المستحقّ — وهو ما تفعله الاستعادة */
+    /**
+     * يضع مفتاحَي `order_items` في الترتيب المطلوب — ويثبت أنّه وقع، في المشهدين لا في واحد.
+     *
+     * الترتيبُ نصٌّ لا عدد: `RI_ConstraintTrigger_a_<رقم>`. فالمُنشأُ ثانيًا يعمل ثانيًا ما دام الرقمان
+     * بعدد الخانات نفسِه، وحين يعبر عدّادُ القاعدة 99999 يسبق `_100000` ما هو `_19587`. وكانت إعادةُ
+     * إنشاء مفتاحٍ واحدٍ تقارن رقمَه الجديد بقديمٍ من الترحيلات، فيسقط المشهدُ حيث وقع العبور — وينقلب
+     * «كما بنتها الترحيلات» صامتًا. فيُعاد إنشاءُ المفتاحين معًا متتابعَين، ومرّةً أخرى إن وقع العبورُ
+     * بينهما: وبعدها رقماهما متجاوران بخاناتٍ واحدة.
+     */
     private function keysAsRestored(bool $restored): void
     {
         if (DB::connection()->getDriverName() !== 'pgsql') {
@@ -127,12 +135,26 @@ class ALineWithABoutiqueAddonIsRemovedWhateverOrderItsKeysWereMadeInTest extends
 
             return;
         }
-        if ($restored) {
-            DB::statement('alter table order_item_addons drop constraint order_item_addons_order_item_id_foreign');
-            DB::statement('alter table order_item_addons add constraint order_item_addons_order_item_id_foreign foreign key (order_item_id) references order_items (id) on delete cascade');
-            // والترتيبُ نصٌّ لا عدد: يُسأل عنه بدل أن يُفترض
-            $this->assertSame('boutique_component_dues', $this->firstToFire(), 'لم ينقلب ترتيبُ المفتاحين — فلا يُثبت المشهدُ شيئًا');
+
+        $order = $restored ? ['boutique_component_dues', 'order_item_addons'] : ['order_item_addons', 'boutique_component_dues'];
+
+        for ($try = 1; $try <= 2 && $this->firstToFire() !== $order[0]; $try++) {
+            foreach ($order as $table) {
+                $this->remakeKey($table);
+            }
         }
+
+        $this->assertSame($order[0], $this->firstToFire(), 'لم يقع ترتيبُ المفتاحين المطلوب — فلا يُثبت المشهدُ شيئًا');
+    }
+
+    /** المفتاحُ نفسُه بتعريفه من القاعدة — لا يُكتب هنا ثانيةً فيفترق عن الترحيلات */
+    private function remakeKey(string $table): void
+    {
+        $name = $table.'_order_item_id_foreign';
+        $definition = DB::selectOne('select pg_get_constraintdef(oid) as def from pg_constraint where conname = ? and conrelid = to_regclass(?)', [$name, $table])->def;
+
+        DB::statement("alter table {$table} drop constraint {$name}");
+        DB::statement("alter table {$table} add constraint {$name} {$definition}");
     }
 
     private function firstToFire(): string

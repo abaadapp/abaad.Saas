@@ -5,6 +5,7 @@ import AuthLayout from '@/Layouts/AuthLayout';
 import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
+import BusinessAccountNotice, { problemOf, type BusinessProblem } from '@/Pages/Admin/Integrations/partials/BusinessAccountNotice';
 import EmbeddedSignup, { type EmbeddedConfig, type OnboardingKind, type SignupAssets } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
 import LinkKinds, { initialKind } from '@/Pages/Admin/Integrations/partials/LinkKinds';
 import { useTranslate } from '@/lib/i18n';
@@ -54,10 +55,12 @@ export default function WhatsappLinkPage() {
     const [confirmed, setConfirmed] = useState(false);
     const [sending, setSending] = useState(false);
     const [note, setNote] = useState<string | null>(null);
+    const [refused, setRefused] = useState<BusinessProblem | null>(null);
 
     const submit = useCallback((code: string, assets: SignupAssets) => {
         setSending(true);
         setNote(null);
+        setRefused(null);
 
         router.post(
             route('clientLink.connect'),
@@ -110,13 +113,23 @@ export default function WhatsappLinkPage() {
                             </p>
                         )}
 
+                        {kind === 'coexistence' && <BusinessAccountNotice channel="whatsapp" problem={refused ?? 'before'} className="mt-3" />}
+
                         <EmbeddedSignup
                             config={config}
                             kind={kind}
                             preload
                             onCode={submit}
-                            onCancel={() => setNote(t('أُلغي الربط قبل أن يكتمل.'))}
-                            onError={(m) => setNote(t(m === 'popup_blocked' ? 'لم تنفتح نافذة ميتا — منعها المتصفّح. اسمح بالنوافذ المنبثقة لهذا الموقع (Safari: الإعدادات ← المواقع ← النوافذ المنبثقة) ثم اضغط مرّة أخرى.' : 'تعذّر فتح نافذة ميتا — أعد المحاولة.'))}
+                            onCancel={() => {
+                                setRefused('maybe');
+                                setNote(t('أُلغي الربط قبل أن يكتمل.'));
+                            }}
+                            onError={(m, code) => {
+                                const known = problemOf(code);
+                                setRefused(known);
+                                if (known) return setNote(null);
+                                setNote(t(m === 'popup_blocked' ? 'لم تنفتح نافذة ميتا — منعها المتصفّح. اسمح بالنوافذ المنبثقة لهذا الموقع (Safari: الإعدادات ← المواقع ← النوافذ المنبثقة) ثم اضغط مرّة أخرى.' : 'تعذّر فتح نافذة ميتا — أعد المحاولة.'));
+                            }}
                         >
                             {({ open, busy }) => (
                                 <Button type="button" className="mt-4 w-full" onClick={open} loading={busy || sending} disabled={! confirmed} data-testid="client-link-connect">

@@ -8,6 +8,7 @@ import * as Arr from './arr.js'
 import type { DbClient } from './database.js'
 import { UploadedFile } from './files.js'
 import { boundaryOf, parseMultipart } from './multipart.js'
+import { takenBody } from '../spoofed_method.js'
 import { parseStr, requestAll } from './normalise.js'
 import { PhpArray, fromJs, isArr, jsonDecode, jsonEncode, str, trim, type PhpValue } from './php.js'
 import type { Rules } from './rule.js'
@@ -85,12 +86,13 @@ export class LaravelRequest {
     let files = new PhpArray()
     const json = /[/+]json/i.test(type)
     if (/^multipart\/form-data/i.test(type)) {
-      if (req.readableEnded || req.readableDidRead)
+      const ready = takenBody(ctx)
+      if (!ready && (req.readableEnded || req.readableDidRead))
         throw new Error(
           `LaravelRequest: جسمُ multipart قُرئ قبل هذا المسار — أضف نمطه إلى multipart.processManually في config/bodyparser.ts`
         )
-      const chunks: Buffer[] = []
-      for await (const c of req) chunks.push(c as Buffer)
+      const chunks: Buffer[] = ready ? [ready] : []
+      if (!ready) for await (const c of req) chunks.push(c as Buffer)
       const b = boundaryOf(type)
       if (b)
         ({ fields: body, files } = parseMultipart(Buffer.concat(chunks), b, {

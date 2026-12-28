@@ -1,9 +1,9 @@
 #!/bin/bash
-# من الحزمة 8590d2d4e إلى التي تحصر الكتابةَ في متجرٍ واحد: ملفّاتٌ قليلةٌ تُبدَّل في نسخةٍ بجانب الحاليّة، وتُطابَق بصمةُ الحزمة كلِّها، ثمّ يُبدَّل المجلّد. الظلُّ يبقى ظلًّا، ولا يُمسّ Laravel ولا nginx ولا القاعدة.
+# من الحزمة المذكورة في FROM إلى التي في files/SOURCE_COMMIT: ملفّاتٌ قليلةٌ تُبدَّل في نسخةٍ بجانب الحاليّة، وتُطابَق بصمةُ الحزمة كلِّها، ثمّ يُبدَّل المجلّد. الظلُّ يبقى ظلًّا، ولا يُمسّ Laravel ولا nginx ولا القاعدة.
 #   bash update.sh          bash update.sh back   الرجوعُ إلى السابقة
 set -uo pipefail
-P="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; R="${ABAAD_OPT:-/opt}"; O="$R/abaad-node"; N="$R/abaad-node.next"; K="$R/abaad-node.8590"; X="$R/abaad-node.bad-$(date +%s)"; U="${ABAAD_USER:-www-data}"; URL="http://127.0.0.1:${PORT:-3333}"
-OFF="${UNIT_STOP:-systemctl stop abaad-node}"; ON="${UNIT_START:-systemctl start abaad-node}"; FROM=8590d2d4e6f22a59404be1568c9b065139051bd3; TO=$(cat "$P/files/SOURCE_COMMIT")
+P="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; R="${ABAAD_OPT:-/opt}"; O="$R/abaad-node"; N="$R/abaad-node.next"; K="$R/abaad-node.$(cut -c1-4 "$P/FROM")"; X="$R/abaad-node.bad-$(date +%s)"; U="${ABAAD_USER:-www-data}"; URL="http://127.0.0.1:${PORT:-3333}"
+OFF="${UNIT_STOP:-systemctl stop abaad-node}"; ON="${UNIT_START:-systemctl start abaad-node}"; FROM=$(cat "$P/FROM"); TO=$(cat "$P/files/SOURCE_COMMIT")
 stop() { echo "STOP  $1. Nothing changed for anyone"; exit 1; }
 up() { for _ in $(seq 60); do [ "$(curl -s --noproxy '*' -o /dev/null -m 10 -w '%{http_code}' "$URL/login")" = 200 ] && return 0; sleep 1; done; return 1; }
 swap() { $OFF; sleep 2; mv "$O" "$2" && mv "$1" "$O" && $ON && up; }

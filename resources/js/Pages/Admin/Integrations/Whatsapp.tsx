@@ -344,6 +344,7 @@ export default function IntegrationsWhatsapp() {
                                         variant="ghost"
                                         onClick={() =>
                                             router.delete(route('admin.integrations.whatsapp.disconnect'), {
+                                                data: { kind: 'api' },
                                                 preserveScroll: true,
                                             })
                                         }

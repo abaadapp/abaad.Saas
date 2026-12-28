@@ -25,7 +25,7 @@ class WhatsAppAutomationsController extends AutomationsController
 
     protected function extra(Business $business): array
     {
-        return ['campaigns' => WhatsAppCampaigns::available($business), 'home' => WhatsAppBusinessApp::home($business)];
+        return ['campaigns' => WhatsAppCampaigns::available($business), 'home' => WhatsAppBusinessApp::home($business, request()->query('app'))];
     }
 
     protected function open(Business $business): bool

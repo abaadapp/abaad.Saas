@@ -1,6 +1,7 @@
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, Megaphone, MessageCircle, Save, ScrollText } from 'lucide-react';
 import { WhatsAppBusinessMark } from '@/Components/BrandMarks';
+import { whatsappSettingsRoute } from '@/Components/ChannelTabs';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import Gate from '@/Components/Gate';
@@ -24,6 +25,8 @@ interface Automation {
     events: { key: string; setting: string; label: string }[];
     /** حملاتُ واتساب — لمتجرٍ فتحتها له المنصّة وحده */
     campaigns?: boolean;
+    /** تطبيقُ واتساب الذي يربط به المتجر — `WhatsAppBusinessApp::home` */
+    home?: 'api' | 'business';
 }
 
 interface Props {
@@ -76,7 +79,7 @@ export default function Whatsapp() {
                     description="اختيارُ الأحداث يأتي بعد الربط — فلا معنى لإشعالِ رسالةٍ لا قناةَ تخرج منها."
                     action={
                         <Button asChild size="lg">
-                            <Link href={route('admin.integrations.whatsapp')}>{t('اذهب إلى ربط واتساب')}</Link>
+                            <Link href={route(whatsappSettingsRoute(automation.home))}>{t('اذهب إلى ربط واتساب')}</Link>
                         </Button>
                     }
                 />
@@ -111,7 +114,7 @@ export default function Whatsapp() {
                             </Link>
                         </Button>
                         <Button asChild variant="outline">
-                            <Link href={route('admin.integrations.whatsapp')}>
+                            <Link href={route(whatsappSettingsRoute(automation.home))}>
                                 <MessageCircle />
                                 {t('الوصلة وإعدادات الربط')}
                             </Link>

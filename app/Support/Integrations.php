@@ -177,6 +177,17 @@ class Integrations
     private static function whatsappStatus(Business $business): array
     {
         $readiness = WhatsAppFeature::readiness($business);
+        $app = WhatsAppBusinessApp::line($business);
+
+        /*
+         * ‏‏ولمتجرٍ برقمين حالُ رقم API وحده: `readiness` تسأل عن المتجر كلِّه، فكان رقمُ بزنس العامل يُظهر بطاقةَ API
+         * «مربوط» ورقمُها معطوب. ومتجرُ الرقم الواحد كما كان.
+         */
+        if ($app !== null && $app->status !== WhatsAppConnection::INACTIVE && self::hasOwnApiNumber($business)) {
+            $api = WhatsAppConnections::forBusinessKind((int) $business->id, WhatsAppConnection::KIND_API);
+
+            return self::state($readiness['ready'] && WhatsAppConnections::resolveConnection($business, $api) !== null ? 'ready' : 'partial');
+        }
 
         if ($readiness['ready']) {
             return self::state('ready');

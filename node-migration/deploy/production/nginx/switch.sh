@@ -32,6 +32,9 @@ prepare() {
 }
 to() {
   W=$(now); [ "$W" = "not prepared" ] && { echo "run: bash switch.sh prepare"; return 1; }; [ "$W" = "$1" ] && { echo "already $1"; return 0; }
+  # ما دامت الكتابةُ لمتجرٍ واحد لا يُفتح الباب للجميع؛ وما دامت للجميع لا يُفتح للتجربة
+  C="$H/../config/node.env"; if [ "$1" = node ] && grep -q '^ABAAD_NODE_WRITE_SHOP=' "$C"; then echo "Node writes for one demo shop only: not for everyone. Nothing done"; return 1; fi
+  if [ "$1" = try ] && ! grep -q '^ABAAD_NODE_WRITE_SHOP=' "$C"; then echo "Node is not held to one demo shop: bash phase.sh serve <shop>. Nothing done"; return 1; fi
   if [ "$1" != laravel ]; then [ "$(code "$NODE" /health)" = 200 ] || { echo "Node does not answer, nothing done"; return 1; }; fi
   ln -sfn "app-$1.conf" "$D/app-backend.new" && mv -T "$D/app-backend.new" "$D/app-backend.conf"
   if $TEST && $LOAD && sleep 1 && works; then echo "SERVING: $W -> $1"; [ "$1" = try ] && echo "open once in your browser: $URL$(grep -oE '/try-[0-9a-f]{32}' "$D/app-try.conf" | head -1)   and to leave: $URL/try-off"; return 0; fi

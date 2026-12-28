@@ -8,6 +8,7 @@ import pg from 'pg'
 
 import { existsSync } from 'node:fs'
 import { markGone } from './db_gone.js'
+import { holdToOneShop, oneShopOptions } from './one_shop.js'
 import { holdWrites, readOnlyOptions } from './read_only.js'
 import { fromServer } from './server_env.js'
 /**
@@ -66,6 +67,7 @@ if (opened !== undefined && opened !== database) throw new Error(`refusing: ABAA
 
 export const db = new pg.Pool({
   ...readOnlyOptions,
+  ...oneShopOptions,
   host: onApp2 ? laravelEnv('DB_HOST', '127.0.0.1') : '127.0.0.1',
   port: onApp2 ? Number(laravelEnv('DB_PORT', '5432')) : Number(process.env.PGPORT ?? 54329),
   database,
@@ -74,4 +76,5 @@ export const db = new pg.Pool({
   max: Number(process.env.ABAAD_DB_POOL ?? 4),
 })
 holdWrites(db)
+holdToOneShop(db)
 markGone(db)

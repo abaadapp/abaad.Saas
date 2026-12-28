@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Models\WhatsAppOrderSession;
+use App\Support\ConversationChannels;
+use App\Support\WhatsAppBusinessApp;
 use App\Support\WhatsAppConnections;
 use App\Support\WhatsAppFeature;
 use App\Support\WhatsAppInbox;
@@ -51,12 +53,15 @@ class WhatsAppInboxController extends Controller
         // «الكل» أو «غير المقروءة» — وما سواهما «الكل»
         $filter = $request->query('f') === WhatsAppInbox::UNREAD ? WhatsAppInbox::UNREAD : null;
 
-        $page = WhatsAppInbox::page($business, $user, $q, $filter);
+        $chatId = (string) $request->query('c', '');
+        $chat = ctype_digit($chatId) ? WhatsAppInbox::find($business, (int) $chatId) : null;
+        // ‏‏وقناةُ المحادثة المفتوحة تتقدّم على ما في الرابط — رابطُها من الإشعارات يحمل معرّفَها وحده
+        $channel = ConversationChannels::active($business, $request->query('ch'), $chat);
+        $page = WhatsAppInbox::page($business, $user, $q, $filter, $channel);
 
         $thread = null;
-        $chatId = (string) $request->query('c', '');
 
-        if (ctype_digit($chatId) && ($chat = WhatsAppInbox::find($business, (int) $chatId))) {
+        if ($chat !== null) {
             WhatsAppInbox::markRead($chat, $user);
             $check = WhatsAppInbox::check($chat);
 
@@ -79,7 +84,7 @@ class WhatsAppInboxController extends Controller
                 'prev_page_url' => $page->previousPageUrl(),
                 'next_page_url' => $page->nextPageUrl(),
             ],
-            'params' => ['q' => $q, 'c' => $thread ? (string) $thread['id'] : null, 'f' => $filter ?? 'all'],
+            'params' => ['q' => $q, 'c' => $thread ? (string) $thread['id'] : null, 'f' => $filter ?? 'all', 'ch' => $channel],
             'thread' => $thread,
             'canReply' => WhatsAppInbox::canReply($user),
             'line' => self::line($business),
@@ -92,7 +97,11 @@ class WhatsAppInboxController extends Controller
             'readiness' => WhatsAppFeature::readiness($business),
             'mayManage' => (bool) $user->isAdmin(),
             'unread' => WhatsAppInbox::unreadTotal($user),
-            'unreadChats' => WhatsAppInbox::unreadChats($business, $user),
+            'unreadChats' => WhatsAppInbox::unreadChats($business, $user, $channel),
+            // ‏‏قنواتُ المتجر المربوطة برقمها وحالها — والمبدّلُ يُرسم لاثنتين فأكثر
+            'channels' => ConversationChannels::of($business, $user),
+            // ‏‏وأين يربط من لا قناةَ له بعد — تطبيقُ واتساب المفتوحُ له
+            'connectUrl' => route(WhatsAppBusinessApp::home($business) === 'business' ? 'admin.integrations.whatsapp.business' : 'admin.integrations.whatsapp'),
             'stamp' => WhatsAppInbox::stamp($business),
             'files' => [
                 'max' => WhatsAppMedia::MAX_FILES,

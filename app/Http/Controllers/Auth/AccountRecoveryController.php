@@ -8,7 +8,7 @@ use App\Models\PasswordRecoveryChallenge;
 use App\Models\PasswordRecoveryOtp;
 use App\Models\User;
 use App\Support\Activity;
-use App\Support\Mailer;
+use App\Support\PasswordPolicy;
 use App\Support\RecoveryDoor;
 use App\Support\RecoveryEmail;
 use App\Support\RecoveryOtp;
@@ -49,7 +49,7 @@ class AccountRecoveryController extends Controller
     private function abortWithoutMail(): void
     {
         abort_if(
-            ! Mailer::configured(),
+            ! PasswordPolicy::recoveryOpen(),
             404,
             __('استعادة كلمة المرور غير مفعَّلة على هذا النظام — تواصل مع مدير النظام.'),
         );

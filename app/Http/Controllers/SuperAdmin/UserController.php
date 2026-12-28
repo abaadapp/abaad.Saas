@@ -293,6 +293,8 @@ class UserController extends Controller
         if (filled($password)) {
             $user->password = $password; // cast hashed
             $user->save();
+            // كلمةٌ جديدة: يُخرَج من كلّ أجهزته — وعن نفسه من أجهزته الأخرى وحدها
+            $user->id === auth()->id() ? \App\Support\UserSessions::endOthers($user) : \App\Support\UserSessions::end($user);
             \App\Support\Activity::log('updated', 'غيّر كلمة مرور المستخدم: ' . $user->name, ['subject_id' => $user->id]);
         }
         \App\Support\Activity::log('updated', 'عدّل بيانات المستخدم: ' . $user->name, ['subject_id' => $user->id]);

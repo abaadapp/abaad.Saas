@@ -8,7 +8,7 @@ use App\Models\PasswordRecoveryChallenge;
 use App\Models\PasswordRecoveryOtp;
 use App\Models\User;
 use App\Support\Activity;
-use App\Support\Mailer;
+use App\Support\PasswordPolicy;
 use App\Support\RecoveryEmail;
 use App\Support\RecoveryOtp;
 use Illuminate\Http\Request;
@@ -53,7 +53,7 @@ class RecoveryEmailController extends Controller
      */
     public function start(Request $request)
     {
-        abort_if(! Mailer::configured(), 404, __('البريد غير مفعَّل على هذا النظام.'));
+        abort_if(! PasswordPolicy::recoveryOpen(), 404, __('البريد غير مفعَّل على هذا النظام.'));
 
         $user = $this->owner();
 
@@ -112,6 +112,8 @@ class RecoveryEmailController extends Controller
      */
     public function confirm(Request $request)
     {
+        abort_if(! PasswordPolicy::recoveryOpen(), 404, __('البريد غير مفعَّل على هذا النظام.'));
+
         $user = $this->owner();
 
         $data = $request->validate([
@@ -190,7 +192,7 @@ class RecoveryEmailController extends Controller
             'email' => $user->recovery_email,
             'verified' => $user->recovery_email_verified_at !== null,
             'verified_at' => optional($user->recovery_email_verified_at)->format('Y-m-d H:i'),
-            'mail_ready' => Mailer::configured(),
+            'mail_ready' => PasswordPolicy::recoveryOpen(),
         ];
     }
 

@@ -28,6 +28,7 @@ class ARecoveryTokenIsStoredAsAFingerprintTest extends TestCase
     {
         parent::setUp();
         // الذاكرةُ جدولٌ في القاعدة كالإنتاج
+        config(['auth.recovery_by_mail' => true]); // البابُ مقفلٌ بقرار المالك (`PasswordPolicy`)؛ وهنا يُفحص الكودُ خلفه
         config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => 'smtp.example.test', 'cache.default' => 'database']);
         $this->app->make('cache')->forgetDriver();
         Mail::fake();

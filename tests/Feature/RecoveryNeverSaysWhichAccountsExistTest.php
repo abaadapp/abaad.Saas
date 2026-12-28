@@ -35,6 +35,7 @@ class RecoveryNeverSaysWhichAccountsExistTest extends TestCase
     {
         parent::setUp();
 
+        config(['auth.recovery_by_mail' => true]); // البابُ مقفلٌ بقرار المالك (`PasswordPolicy`)؛ وهنا يُفحص الكودُ خلفه
         config(['mail.default' => 'smtp', 'mail.mailers.smtp' => ['transport' => 'array', 'host' => 'smtp.example.test']]);
         $this->account(self::REAL, ['recovery_email' => 'owner@example.test', 'recovery_email_verified_at' => now()]);
         $this->account('pending@abaadapp.om', ['recovery_email' => 'pending@example.test']);

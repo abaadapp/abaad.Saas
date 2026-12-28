@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Support\Activity;
+use App\Support\PasswordPolicy;
+use App\Support\UserSessions;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ProfileController extends Controller
 {
@@ -30,6 +33,8 @@ class ProfileController extends Controller
             ],
             'shell' => $shell,
             'limited' => $user->role === 'cashier',
+            // كلمةُ المرور لصاحب النشاط ومدير المنصّة — انظر `PasswordPolicy`
+            'changes_password' => PasswordPolicy::changesOwn($user),
         ]);
     }
 
@@ -71,6 +76,10 @@ class ProfileController extends Controller
             \App\Support\Activity::log('updated', 'حدّث ملفه الشخصي', ['subject_id' => $user->id]);
 
             return back()->with('toast', ['msg' => __('تم تحديث الملف الشخصي بنجاح'), 'type' => 'success']);
+        }
+
+        if (filled($request->input('password')) && ! PasswordPolicy::changesOwn($user)) {
+            throw ValidationException::withMessages(['password' => PasswordPolicy::refusal()]);
         }
 
         $data = $request->validate([
@@ -138,6 +147,11 @@ class ProfileController extends Controller
             $user->password = $data['password']; // cast hashed
         }
         $user->save();
+
+        if (! empty($data['password'])) {
+            // كلمةٌ جديدة: أجهزتُه الأخرى تدخل بها من جديد، وهذا الجهازُ يبقى
+            UserSessions::endOthers($user);
+        }
 
         Activity::log('updated', 'حدّث ملفه الشخصي', ['subject_id' => $user->id]);
 

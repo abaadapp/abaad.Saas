@@ -140,11 +140,16 @@ class OwnerAccountIsNotTouchableTest extends TestCase
     /** والمدير يعمل على الموظفين العاديّين كما كان */
     public function test_a_manager_still_manages_ordinary_staff(): void
     {
+        JobTitle::create(['business_id' => $this->business->id, 'name' => 'محاسب', 'role' => 'accountant']);
         $this->actingAs($this->manager)
-            ->post(route('admin.employees.resetPassword', $this->accountant->id))->assertRedirect();
+            ->put(route('admin.employees.update', $this->accountant->id), [
+                'name' => 'اسمٌ جديد', 'job_title' => 'محاسب', 'status' => 1,
+            ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('اسمٌ جديد', $this->accountant->fresh()->name, 'المدير لم يعد يدير موظفيه العاديّين');
 
-        $this->assertFalse(Hash::check('password', $this->accountant->fresh()->password),
-            'المدير لم يعد يدير موظفيه العاديّين');
+        // إلّا كلمةَ المرور: لصاحب النشاط وحده (`PasswordPolicy`)
+        $this->post(route('admin.employees.resetPassword', $this->accountant->id))->assertForbidden();
+        $this->assertTrue(Hash::check('password', $this->accountant->fresh()->password));
     }
 
     public function test_a_manager_still_toggles_ordinary_staff(): void

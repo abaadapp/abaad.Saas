@@ -58,7 +58,7 @@ export default function RecoveryEmailSection({ recovery }: { recovery: Recovery 
         return (
             <SettingsSection
                 title="استعادة كلمة المرور"
-                description="نسيت كلمة المرور؟ راجع إدارة أبعاد — الاستعادة الذاتية بالبريد غير مفعّلة بعد."
+                description="نسي موظفٌ كلمته؟ أعد تعيينها من صفحته. ونسيتَ كلمتك أنت؟ راجع إدارة أبعاد."
                 icon={KeyRound}
                 status={<StatusPill state="off" label="غير مفعّلة" />}
             />

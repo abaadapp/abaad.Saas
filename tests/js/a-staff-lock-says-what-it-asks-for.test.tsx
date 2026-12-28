@@ -38,6 +38,8 @@ const EXISTING: EmployeeFormValues = {
     status: 'نشط',
     permissions: null,
     role_permissions: ['pos'],
+    // صاحبُ النشاط يعدّل موظّفًا — وسواه لا يُرسم له الحقل (`PasswordPolicy`)
+    may_set_password: true,
 };
 
 function draw(employee?: EmployeeFormValues) {
@@ -72,6 +74,12 @@ describe('قفلُ الموظّف يُقال قبل أن يُفرض', () => {
 
         expect(screen.getByText(/اتركها فارغة للإبقاء على الحالية/)).toBeInTheDocument();
         expect(screen.getByText(/ثمانية أحرف فيها حرف ورقم/)).toBeInTheDocument();
+    });
+
+    it('ومن ليس صاحبَ النشاط لا يُرسم له حقلُ كلمة المرور عند التعديل', () => {
+        draw({ ...EXISTING, may_set_password: false });
+
+        expect(screen.queryByText(/اتركها فارغة للإبقاء على الحالية/)).toBeNull();
     });
 
     it('وما تقوله الشاشةُ هو ما يفرضه الخادم', () => {

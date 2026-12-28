@@ -38,6 +38,7 @@ use App\Support\Lists\PlatformInvoicesList;
 use App\Support\MerchantAccount;
 use App\Support\NewMerchantSubscription;
 use App\Support\Pagination;
+use App\Support\PasswordPolicy;
 use App\Support\PayrollExpenseSwitch;
 use App\Support\Permissions;
 use App\Support\PlanFeatures;
@@ -296,7 +297,7 @@ class PageController extends Controller
             // واتساب هذا المتجر: حدُّه واستهلاكه وأذونه — بلا رمزٍ ولا سرّ
             'whatsapp' => WhatsAppController::businessView($model),
             // ووسيلة استعادته: العنوان وحاله — أوّل ما يُسأل عنه حين يتّصل صاحبه
-            'recovery' => RecoveryController::view($model),
+            'recovery' => PasswordPolicy::recoveryOpen() ? RecoveryController::view($model) : null,
             'google' => self::googleView($model),
             /*
              * مستنداتُ الشركة — ما صدر لها من قسم المستندات، موقَّعًا وغيرَ موقَّع.

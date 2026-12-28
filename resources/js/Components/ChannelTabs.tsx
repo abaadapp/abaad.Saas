@@ -46,6 +46,10 @@ function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
     );
 }
 
+/** ‏‏صفحةُ إعدادات التطبيق الذي جاء منه التاجر — موضعٌ واحدٌ تقرؤه كلُّ الروابط */
+export const whatsappSettingsRoute = (home?: 'api' | 'business') =>
+    home === 'business' ? 'admin.integrations.whatsapp.business' : 'admin.integrations.whatsapp';
+
 /**
  * تبويباتُ واتساب — مشتركةٌ بين «واتساب API» و«واتساب بزنس». و`home` تقول أيَّهما بيتُ التاجر: تبويبُ «الإعدادات»
  * يعود إليه (`WhatsAppBusinessApp::home`)، وبغيابه «واتساب API» كما كان.
@@ -61,14 +65,18 @@ export function WhatsappTabs({
     automations: boolean;
     home?: 'api' | 'business';
 }) {
+    // ‏‏والصفحاتُ المشتركة تحمل من أيّ تطبيقٍ فُتحت — فصاحبُ الرقمين يعود إلى «واتساب بزنس» لا إلى API
+    const from: Record<string, string> = home === 'business' ? { app: 'business' } : {};
+    const params = Object.keys(from).length > 0 ? from : undefined;
+
     return (
         <Tabs
             active={active}
             tabs={[
-                { key: 'campaigns', label: 'الحملات', routeName: 'admin.marketing.whatsapp.campaigns', icon: Megaphone, show: campaigns },
-                { key: 'templates', label: 'القوالب', routeName: 'admin.marketing.whatsapp.campaigns', params: { tab: 'templates' }, icon: FileText, show: campaigns },
-                { key: 'automations', label: 'الردود التلقائية', routeName: 'admin.integrations.whatsapp.automations', icon: Bot, show: automations },
-                { key: 'settings', label: 'الإعدادات', routeName: home === 'business' ? 'admin.integrations.whatsapp.business' : 'admin.integrations.whatsapp', icon: SlidersHorizontal, show: true },
+                { key: 'campaigns', label: 'الحملات', routeName: 'admin.marketing.whatsapp.campaigns', params, icon: Megaphone, show: campaigns },
+                { key: 'templates', label: 'القوالب', routeName: 'admin.marketing.whatsapp.campaigns', params: { tab: 'templates', ...from }, icon: FileText, show: campaigns },
+                { key: 'automations', label: 'الردود التلقائية', routeName: 'admin.integrations.whatsapp.automations', params, icon: Bot, show: automations },
+                { key: 'settings', label: 'الإعدادات', routeName: whatsappSettingsRoute(home), icon: SlidersHorizontal, show: true },
             ]}
         />
     );

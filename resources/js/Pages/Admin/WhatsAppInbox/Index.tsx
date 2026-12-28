@@ -24,6 +24,7 @@ import { ConversationHeader, ConversationThread, type DeliveryMark, MessageBubbl
 import { MessageComposer } from '@/Components/conversations/Composer';
 import { ConversationDetailsPanel, DetailIdentity, DetailLine, DetailSection } from '@/Components/conversations/Details';
 import GuidedOrderBar, { type GuidedOrder } from '@/Pages/Admin/WhatsAppInbox/partials/GuidedOrderBar';
+import ChannelSwitch, { ChannelState, type Channel } from '@/Pages/Admin/WhatsAppInbox/partials/ChannelSwitch';
 import type { PageProps } from '@/types';
 
 /** محادثةٌ في القائمة — انظر `WhatsAppInbox::page` */
@@ -150,7 +151,7 @@ export interface Thread {
 interface Props {
     chats: Chat[];
     pagination: { current_page: number; last_page: number; prev_page_url: string | null; next_page_url: string | null };
-    params: { q: string; c: string | null; f?: 'all' | 'unread' };
+    params: { q: string; c: string | null; f?: 'all' | 'unread'; /** القناةُ أمام القارئ — `null` لمتجرٍ بقناةٍ واحدة */ ch?: string | null };
     thread: Thread | null;
     canReply: boolean;
     line: { mode: string; number: string | null; usable: boolean; status: string | null; expires_at: string | null; lines?: { kind: 'api' | 'business_app'; status: string }[] };
@@ -158,6 +159,10 @@ interface Props {
     readiness: Readiness;
     /** يملك الربطَ فيُدَلّ عليه */
     mayManage: boolean;
+    /** قنواتُ المتجر المربوطة — والمبدّلُ لاثنتين فأكثر (`ConversationChannels::of`) */
+    channels?: Channel[];
+    /** أين يربط من لا قناةَ له بعد */
+    connectUrl?: string;
     unread: number;
     /** كم محادثةً فيها ما لم يقرأه هذا الموظّف — عدُّ «غير المقروءة» */
     unreadChats?: number;
@@ -169,7 +174,7 @@ interface Props {
 export const POLL_MS = 5_000;
 
 /** ما يُعاد من الخادم حين يتبدّل الختم — القائمةُ والخيطُ وما حولهما */
-const FRESH = ['chats', 'thread', 'unread', 'unreadChats', 'stamp', 'canReply', 'line', 'readiness'];
+const FRESH = ['chats', 'thread', 'unread', 'unreadChats', 'channels', 'stamp', 'canReply', 'line', 'readiness'];
 
 /** إخفاءُ التفاصيل على الشاشة العريضة — راحةٌ لهذا المتصفّح وحده */
 const DETAILS_KEY = 'wa-inbox-details-hidden';
@@ -194,7 +199,7 @@ function mark(status: string | null): DeliveryMark {
 }
 
 /**
- * «محادثات واتساب» — صندوقٌ واحدٌ للمتجر مع زبائنه، يراه صاحبُه وكلُّ من مُنحه.
+ * «المحادثات» — صندوقٌ واحدٌ للمتجر مع زبائنه، يراه صاحبُه وكلُّ من مُنحه.
  *
  * ═══ شكلُ واتساب ويب ═══
  *
@@ -211,7 +216,7 @@ function mark(status: string | null): DeliveryMark {
  * الصلاحيةُ فيُغلق ما أمامه.
  */
 export default function WhatsAppInbox() {
-    const { chats, pagination, params, thread, canReply, line, stamp, files, readiness, mayManage, unreadChats = 0 } = usePage<PageProps<Props>>().props;
+    const { chats, pagination, params, thread, canReply, line, stamp, files, readiness, mayManage, unreadChats = 0, channels = [], connectUrl } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const [revoked, setRevoked] = useState(false);
     const [replyAllowed, setReplyAllowed] = useState(canReply);
@@ -225,6 +230,10 @@ export default function WhatsAppInbox() {
     });
     const last = useRef(stamp);
     const filter = params.f ?? 'all';
+    // القناةُ المختارة — أو الوحيدةُ لمتجرٍ بقناةٍ واحدة، فيُقال رقمُها وحالُها بلا مبدّل
+    const channel = channels.length > 1 ? (channels.find((c) => c.key === params.ch) ?? channels[0]) : (channels[0] ?? null);
+    const switchable = channels.length > 1;
+    const usable = switchable && channel ? channel.sends : line.usable;
 
     useEffect(() => setReplyAllowed(canReply), [canReply]);
     useEffect(() => {
@@ -283,7 +292,7 @@ export default function WhatsAppInbox() {
 
     /* المحادثةُ المفتوحة والبحثُ والمرشِّحُ في العنوان — فالتحديثُ والرجوعُ يعيدانها */
     const go = (next: Record<string, string | number | null>) => {
-        const all: Record<string, string | number | null> = { q: params.q || null, f: filter === 'all' ? null : filter, c: params.c, ...next };
+        const all: Record<string, string | number | null> = { q: params.q || null, f: filter === 'all' ? null : filter, ch: params.ch ?? null, c: params.c, ...next };
         const query = Object.fromEntries(Object.entries(all).filter(([, v]) => v !== null && v !== ''));
 
         router.get(route('admin.whatsappInbox.index'), query as never, { preserveState: true, preserveScroll: true, replace: true });
@@ -291,20 +300,22 @@ export default function WhatsAppInbox() {
 
     const header = (
         <ConversationPageHeader
-            title={t('محادثات واتساب')}
-            context={line.mode === 'business_own' ? (line.number ?? t('رقم متجرك')) : t('رقم أبعاد المشترك')}
+            title={t('المحادثات')}
+            context={line.mode === 'business_own' ? (channel?.number ?? line.number ?? t('رقم متجرك')) : t('رقم أبعاد المشترك')}
             subtitle={line.mode === 'business_own'
                 ? t('صندوق واحد لك ولموظفيك — كل رد يخرج من رقم متجرك باسم كاتبه')
                 : t('ردود عملائك على رقم أبعاد المشترك — ما ثبت أنه لمتجرك وحده')}
-        />
+        >
+            {channel && !switchable && <ChannelState channel={channel} />}
+        </ConversationPageHeader>
     );
 
     if (revoked) {
         return (
-            <AdminLayout title="صندوق محادثات واتساب">
+            <AdminLayout title="المحادثات">
                 {header}
                 <div className="rounded-[6px] border border-[var(--cv-border,#e9edef)] p-10 text-center text-[14px] text-[#6b7280]" data-testid="inbox-revoked">
-                    {t('لم تعد لك صلاحية على محادثات واتساب — أُغلقت المحادثة. راجع صاحب المتجر.')}
+                    {t('لم تعد لك صلاحية على المحادثات — أُغلقت المحادثة. راجع صاحب المتجر.')}
                 </div>
             </AdminLayout>
         );
@@ -313,11 +324,13 @@ export default function WhatsAppInbox() {
     const empty = chats.length === 0 && params.q === '' && filter === 'all';
 
     return (
-        <AdminLayout title="صندوق محادثات واتساب">
+        <AdminLayout title="المحادثات">
             <ConversationPage>
                 {header}
+                {/* المحادثةُ المفتوحة لا تنتقل مع القناة: رقمُها غيرُ رقم الأخرى */}
+                <ChannelSwitch channels={channels} active={channel?.key ?? null} onSwitch={(ch) => { setPane('list'); go({ ch, c: null, page: null }); }} />
 
-                {!line.usable && (
+                {!usable && (
                     <div className="mb-2 shrink-0 rounded-[8px] border border-[#fde68a] bg-[#fffbeb] px-4 py-2.5 text-[13px] text-[#92400e]" data-testid="inbox-line-down">
                         {line.mode === 'business_own'
                             ? t('رقم متجرك لا يرسل الآن — تُقرأ المحادثات ولا يخرج رد حتى يُعاد الربط. ولا يُرسل من رقم آخر.')
@@ -340,7 +353,7 @@ export default function WhatsAppInbox() {
                         />
                         {mayManage && (
                             <Button asChild variant="outline" size="sm" className="mt-3">
-                                <Link href={route('admin.integrations.whatsapp')}>{t('اذهب إلى ربط واتساب')}</Link>
+                                <Link href={channel?.settings_url ?? connectUrl ?? route('admin.integrations.whatsapp')}>{t('اذهب إلى ربط واتساب')}</Link>
                             </Button>
                         )}
                     </details>
@@ -364,7 +377,7 @@ export default function WhatsAppInbox() {
                                 params={params}
                                 filter={filter}
                                 unreadChats={unreadChats}
-                                twoNumbers={(line?.lines ?? []).filter((l) => l.status !== 'inactive').length >= 2}
+                                twoNumbers={!switchable && (line?.lines ?? []).filter((l) => l.status !== 'inactive').length >= 2}
                                 go={go}
                                 onOpen={() => setPane('thread')}
                             />

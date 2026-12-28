@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\DB;
  * ثلاثةُ أحوال: مقفلة (الافتراض)، أو لمتاجر تجربةٍ بأرقامها، أو للجميع. ويُقرأ في كلّ طلب، فيسري
  * فتحُه وإقفالُه فورًا بلا إعادة تشغيل (opcache على الإنتاج لا يعيد قراءة الإعداد).
  *
+ * وأتمتةُ إنستقرام تتبعه حتى يُضبط مفتاحُها (`InstagramAutomationsSwitch`).
+ *
  * وإقفالُها يُسكت الأتمتاتِ المنشورة ولا يمحوها: تعود كما كانت حين تُفتح.
  */
 class ChannelAutomationsSwitch
@@ -18,6 +20,8 @@ class ChannelAutomationsSwitch
     public const KEY = 'channel_automations';
 
     public const PILOT_KEY = 'channel_automations_pilot';
+
+    protected const NAME = 'أتمتة القنوات';
 
     public const OFF = 'off';
 
@@ -33,7 +37,7 @@ class ChannelAutomationsSwitch
     public static function mode(): string
     {
         try {
-            $value = self::row(self::KEY)?->value;
+            $value = self::row(static::KEY)?->value;
         } catch (\Throwable $e) {
             report($e);
             $value = null;
@@ -46,7 +50,7 @@ class ChannelAutomationsSwitch
     public static function pilot(): array
     {
         try {
-            $value = (string) self::row(self::PILOT_KEY)?->value;
+            $value = (string) self::row(static::PILOT_KEY)?->value;
         } catch (\Throwable $e) {
             report($e);
             $value = '';
@@ -61,9 +65,9 @@ class ChannelAutomationsSwitch
             return false;
         }
 
-        return match (self::mode()) {
+        return match (static::mode()) {
             self::ALL => true,
-            self::PILOT => in_array($businessId, self::pilot(), true),
+            self::PILOT => in_array($businessId, static::pilot(), true),
             default => false,
         };
     }
@@ -89,20 +93,20 @@ class ChannelAutomationsSwitch
         }
 
         return DB::transaction(function () use ($mode, $ids) {
-            $modeRow = self::lockedRow(self::KEY);
-            $pilotRow = self::lockedRow(self::PILOT_KEY);
+            $modeRow = self::lockedRow(static::KEY);
+            $pilotRow = self::lockedRow(static::PILOT_KEY);
 
-            $was = ['mode' => self::mode(), 'pilot' => self::pilot()];
+            $was = ['mode' => static::mode(), 'pilot' => static::pilot()];
             $now = ['mode' => $mode, 'pilot' => $ids];
 
-            if ($was === $now) {
+            if ($was === $now && static::settled()) {
                 return ['ok' => true, 'changed' => false, 'message' => null];
             }
 
-            $row = self::write($modeRow, self::KEY, $mode);
-            self::write($pilotRow, self::PILOT_KEY, implode(',', $ids));
+            $row = self::write($modeRow, static::KEY, $mode);
+            self::write($pilotRow, static::PILOT_KEY, implode(',', $ids));
 
-            Activity::log('settings', 'أتمتة القنوات: '.self::label($was['mode']).' ← '.self::label($mode)
+            Activity::log('settings', static::NAME.': '.self::label($was['mode']).' ← '.self::label($mode)
                 .($ids !== [] ? ' · متاجر التجربة: '.implode('، ', $ids) : ''), [
                     'subject_type' => Setting::class,
                     'subject_id' => $row->id,
@@ -110,6 +114,12 @@ class ChannelAutomationsSwitch
 
             return ['ok' => true, 'changed' => true, 'message' => null];
         });
+    }
+
+    /** ‏‏أكُتب لهذا المفتاح قولُه؟ — وإلّا فحفظُ ما هو عليه تغييرٌ أيضًا (`InstagramAutomationsSwitch`) */
+    protected static function settled(): bool
+    {
+        return true;
     }
 
     public static function label(string $mode): string
@@ -124,18 +134,18 @@ class ChannelAutomationsSwitch
     /** @return array{mode: string, pilot: list<int>, modes: list<string>, pilot_max: int} */
     public static function state(): array
     {
-        return ['mode' => self::mode(), 'pilot' => self::pilot(), 'modes' => self::MODES, 'pilot_max' => self::PILOT_MAX];
+        return ['mode' => static::mode(), 'pilot' => static::pilot(), 'modes' => self::MODES, 'pilot_max' => self::PILOT_MAX];
     }
 
     /** @return list<int> */
-    private static function ids(string $value): array
+    protected static function ids(string $value): array
     {
         $parts = preg_split('/[\s,،]+/u', trim($value), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
         return array_values(array_unique(array_filter(array_map('intval', $parts), fn ($i) => $i > 0)));
     }
 
-    private static function write(?Setting $row, string $key, string $value): Setting
+    protected static function write(?Setting $row, string $key, string $value): Setting
     {
         if ($row) {
             $row->value = $value;
@@ -148,12 +158,12 @@ class ChannelAutomationsSwitch
         return Setting::create(['business_id' => null, 'key' => $key, 'value' => $value]);
     }
 
-    private static function lockedRow(string $key): ?Setting
+    protected static function lockedRow(string $key): ?Setting
     {
         return Setting::whereNull('business_id')->where('key', $key)->orderByDesc('id')->lockForUpdate()->first();
     }
 
-    private static function row(string $key): ?Setting
+    protected static function row(string $key): ?Setting
     {
         return Setting::whereNull('business_id')->where('key', $key)->orderByDesc('id')->first(['id', 'value']);
     }

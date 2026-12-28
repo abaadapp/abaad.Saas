@@ -142,14 +142,14 @@ export const NAV: NavGroup[] = [
                 covers: covers(CUSTOMER_TABS),
             },
             /*
-                «محادثات واتساب» — صندوقُ المتجر مع زبائنه.
+                «المحادثات» — صندوقُ المتجر مع زبائنه.
 
                 بفعلٍ لا بقسم: يراه من مُنح المشاهدة أو الردّ باسمه، ولمتجرٍ
                 يملك واتساب (`whatsapp_inbox` — `WhatsAppInbox::available`). والشارةُ رسائلُ لم
                 يقرأها هذا الموظّف.
             */
             {
-                label: 'محادثات واتساب',
+                label: 'المحادثات',
                 icon: MessagesSquare,
                 route: 'admin.whatsappInbox.index',
                 action: 'whatsapp.inbox.view',

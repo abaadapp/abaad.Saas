@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Business;
+use App\Support\InstagramLink;
 use App\Support\PlanFeatures;
 use App\Support\WhatsAppFeature;
 use Closure;
@@ -206,7 +208,7 @@ class CheckPlanFeature
              */
             abort_if($business === null, 403, __('حسابك غير مرتبط بأي متجر.'));
             $key === null ? PlanFeatures::enforcePosRecords($business) : PlanFeatures::enforce($business, $key);
-        } elseif ($key !== null && ! self::isOpenExport($name, $route?->parameter('report'))) {
+        } elseif ($key !== null && ! self::isOpenExport($name, $route?->parameter('report')) && ! self::opensInstagram($name, $business)) {
             PlanFeatures::enforce($business, $key);
         }
 
@@ -222,6 +224,26 @@ class CheckPlanFeature
      * `pos.*` ولو طرقه بطلبٍ مباشر. انظر `PlanFeatures::allowsPosRecords`.
      */
     public const POS_PREFIX = 'pos.';
+
+    /** ‏‏عرضُ حساب إنستقرام وفصلُه — لمن بقي مربوطًا بعد أن خرجت باقتُه من التكاملات */
+    public const HELD_INSTAGRAM = ['admin.integrations.instagram', 'admin.integrations.instagram.disconnect'];
+
+    public const INSTAGRAM_PREFIX = 'admin.integrations.instagram';
+
+    /**
+     * ‏‏بابُ إنستقرام على باقةٍ بلا التكاملات — لمن اشترى إضافتَه، أو لمن بقي حسابُه مربوطًا فيراه ويفصله.
+     *
+     * ولا يفتح غيرَ إنستقرام: Google وبقيّةُ التكاملات بقدرتها كما كانت.
+     */
+    private static function opensInstagram(string $route, ?Business $business): bool
+    {
+        if ($business === null || ! str_starts_with($route, self::INSTAGRAM_PREFIX)) {
+            return false;
+        }
+
+        return InstagramLink::licensed($business)
+            || (in_array($route, self::HELD_INSTAGRAM, true) && InstagramLink::held($business));
+    }
 
     /** هل هذا تنزيلُ تقريرٍ مفتوحٍ للجميع؟ — يُقاس بالمعامل لا بالاسم */
     public static function isOpenExport(string $route, ?string $report): bool

@@ -164,9 +164,11 @@ const failed = await world(async (ids) => {
   add('recovery/resend unknown', [page, post('/recovery/resend', { challenge: 'q'.repeat(48) }), post('/recovery/resend', {})])
   add('recovery/resend throttle', [page, start('sales_a@poc.test'), ...Array(6).fill(0).flatMap(() => [turn, step('/recovery/resend')])])
   // الرمزُ لا يبقى نصًّا في القاعدة بعد أيّ خطوة: لا في جدوله ولا في الذاكرة ولا في الجلسة؛ وما فيها لا يفتح بابًا
+  // كلُّ خطوةٍ إلى الاستعادة 404؛ وصفحةُ الدخول وحدها تُفتح
+  const closed = ({ replies }) => { const s = replies.map((r) => r.status); return s.filter((x) => x === 404).length >= s.length - 2 && s.includes(404) ? null : 'البابُ لم يُقفل: ' + s.join() }
   const nowhere = (find) => async ({ q, replies }) => {
     const secret = replies.map((r) => find.exec(r.location ?? '')?.[1]).find(Boolean)
-    if (!secret) return 'لا رمزَ في الردود: لم يُقَس شيء'
+    if (!secret) return closed({ replies }) // البابُ مقفلٌ بالسياسة (PasswordPolicy): لا رمزَ يصدر أصلًا
     const rows = await q("select 'sessions' t, convert_from(decode(payload, 'base64'), 'UTF8') v from sessions union all select 'cache', value from cache union all select 'challenges', token from password_recovery_challenges")
     const at = rows.filter((r) => r.v.includes(secret)).map((r) => r.t)
     return rows.length < 3 ? 'لا صفوف' : at.length ? 'نصًّا في ' + at.join() : null
@@ -176,14 +178,15 @@ const failed = await world(async (ids) => {
   add('recovery/token nowhere: refused code', [page, start('sales_a@poc.test'), known, open('/recovery/verify/'), step('/recovery/verify', { code: '000000' })], { invariant: nowhere(TOKEN) })
   add('recovery/token nowhere: password page and a refused password', [...verified, open('/recovery/password/'), step('/recovery/password', { password: 'short', password_confirmation: 'other' })], { invariant: nowhere(TOKEN) })
   add('recovery/without a referer returns to login', [page, start('sales_a@poc.test'), known, open('/recovery/verify/'), bare('/recovery/verify', { code: '000000' }), page, bare('/recovery/resend', {})])
-  add('recovery/the stored fingerprint opens nothing', [...verified, async ({ q }) => get('/recovery/password/' + (await q('select token from password_recovery_challenges order by id desc limit 1'))[0].token), async ({ q }) => post('/recovery/password', { challenge: (await q('select token from password_recovery_challenges order by id desc limit 1'))[0].token, password: 'newpass12', password_confirmation: 'newpass12' })])
+  // محاولةٌ مأذونةٌ ورمزُها من قبل الإقفال: لا تفتح شيئًا، ولا تمسّ كلمةً
+  const live = "insert into password_recovery_challenges (token, user_id, business_id, state, authorized_at, expires_at, created_at, updated_at) values (encode(sha256(repeat('k', 48)::bytea), 'hex'), " + uid('sales_a') + ", 1, 'authorized', now() at time zone 'Asia/Muscat', now() at time zone 'Asia/Muscat' + interval '1 hour', now(), now())"
+  add('recovery/an authorized attempt from before opens nothing', [page, get('/recovery/password/' + 'k'.repeat(48)), post('/recovery/password', { challenge: 'k'.repeat(48), password: 'newpass12', password_confirmation: 'newpass12' }), post('/login', { email: 'sales_a@poc.test', password: 'newpass12' })], { before: live, invariant: async ({ replies }) => (replies[1].status === 404 && replies[2].status === 404 ? null : 'فُتح') })
   // من لا حسابَ له يمشي الطريقَ نفسَه: شاشةُ الرمز، والرفضُ، والمهلة، والإعادة، ثمّ الانتهاء
   const door = (path, form) => (ctx) => { const t = /[A-Za-z0-9]{48}$/.exec(ctx.door.location ?? '')?.[0] ?? 'x'.repeat(48); return form ? post(path, { challenge: t, ...form }, { referer: '/recovery/verify/x' }) : get(path + t) }
   for (const who of ['nobody', 'sales_a', 'admin_a', 'suspended_a']) add(`recovery/walk ${who}`, [page, { ...start(`${who}@poc.test`), keep: 'door' }, door('/recovery/verify/'), ...Array(6).fill(door('/recovery/verify', { code: '000000' })), door('/recovery/resend', {}), turn, door('/recovery/resend', {}), door('/recovery/password/'), { sql: "delete from cache where key like '%recovery:door:%'" }, door('/recovery/verify/'), door('/recovery/verify', { code: '000000' }), door('/recovery/resend', {})])
   // تخميناتٌ معًا: خمسٌ تُعدّ أيًّا كان ترتيبُها، والسادسةُ لا تُقبل ولو صحّت؛ والرمزُ الصحيح مرّتين يفتح مرّة
   const guesses = (n, code) => async (ctx) => { const one = post('/recovery/verify', { challenge: token(ctx), code }, { referer: '/recovery/verify/x' }); return { parallel: Array(n).fill(one) } }
-  add('recovery/parallel guesses count as five', [page, start('sales_a@poc.test'), known, guesses(10, '000000')], { invariant: async ({ q }) => { const [o] = await q('select attempts, used_at is not null as dead, verified_at is null as shut from password_recovery_otps'); return o.attempts === 5 && o.dead && o.shut ? null : JSON.stringify(o) } })
-  add('recovery/a right code twice together opens once', [page, start('sales_a@poc.test'), known, guesses(4, '123456')], { invariant: async ({ q, replies }) => { const [o] = await q('select verified_at is not null as open from password_recovery_otps'); const opened = replies.filter((r) => /recovery\/password/.test(r.location ?? '')).length; return o.open && opened === 1 ? null : JSON.stringify({ ...o, opened }) } })
+  add('recovery/parallel guesses find a closed door', [page, start('sales_a@poc.test'), guesses(10, '000000')], { invariant: async ({ q, replies }) => closed({ replies }) ?? ((await q('select 1 from password_recovery_otps')).length ? 'كُتب رمز' : null) })
   // ───── الاستعادة بالرابط ─────
   const ask = (email) => post('/forgot-password', { email }, { referer: '/forgot-password' })
   for (const who of ['admin_a@poc.test', 'ADMIN_a@poc.test', 'suspended_a@poc.test', 'admin_c@poc.test', 'shop_a@abaadapp.om', 'shop_b@abaadapp.om', 'nobody@poc.test', 'super@poc.test']) add(`link/ask ${who}`, [get('/forgot-password'), ask(who), get('/forgot-password')])

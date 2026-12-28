@@ -67,7 +67,10 @@ $granted = InstagramLink.permissions((R.at($about, "scopes") ?? F.array_column(R
 $expires = ((R.int((R.at($about, "expires_at") ?? 0)) > 0) ? R.call(F.now(), "setTimestamp", [R.int(R.at($about, "expires_at"))]) : null);
 $assigned = (await InstagramGraph.get("/me/assigned_instagram_accounts", R.m(["fields", "id,username"], ["access_token", $access])));
 $accounts = F.array_values(R.arr((R.at(R.at($assigned, "body"), "data") ?? R.l())));
-if ((!R.t(R.at($assigned, "ok")) || R.same($accounts, R.l()))) {
+if ((R.t(R.at($assigned, "ok")) && R.same($accounts, R.l()))) {
+return InstagramLink.refused(F.__("لم يصل من إنستقرام أي حساب احترافي. إن كان حسابك شخصيًا فحوّله إلى «أعمال» أو «صانع محتوى» من إعدادات إنستقرام، ثم أعد الربط واختره."));
+}
+if (!R.t(R.at($assigned, "ok"))) {
 return InstagramLink.refused(F.__("لم نقرأ حساب إنستقرام: :why", R.m(["why", (R.t(_t2 = InstagramGraph.why($assigned)) ? _t2 : F.__("لم يُشارَك أي حساب"))])));
 }
 if ((F.count($accounts) > 1)) {

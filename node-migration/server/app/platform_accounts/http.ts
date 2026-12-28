@@ -67,7 +67,7 @@ async function entered(ctx: HttpContext, handler: Handler, kind: Kind): Promise<
   } catch (e) {
     if (e instanceof NotFound) return wantsJson ? sendError(ctx, locale, 404, e.message === '' ? '' : missing(e)) : abortPage(ctx, 404)
     if (e instanceof Forbidden) return wantsJson ? sendError(ctx, locale, 403, e.message) : abortPage(ctx, 403, e.message || undefined, 'Forbidden')
-    if (e instanceof HttpAbort) return wantsJson ? ctx.response.status(e.status).header('content-type', 'application/json').send(phpJson({ message: e.message })) : abortPage(ctx, e.status, e.message, 'Unprocessable Content')
+    if (e instanceof HttpAbort) return wantsJson ? ctx.response.status(e.status).header('content-type', 'application/json').send(phpJson({ message: e.message })) : e.status === 404 ? abortPage(ctx, 404) /* صفحةُ 404 في Laravel لا تعرض نصَّ الرفض */ : abortPage(ctx, e.status, e.message, 'Unprocessable Content')
     if (e instanceof NotPorted) return notPorted(ctx, e.message)
     if (e instanceof NotPortedData) return notPorted(ctx, e.message)
     throw e

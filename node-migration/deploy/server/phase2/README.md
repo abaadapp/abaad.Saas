@@ -12,16 +12,16 @@
 كلُّ الطلبات في `main` ومنشورة، والحزمةُ من ذلك الكود بعينه (`SOURCE_COMMIT`)، والتشغيلُ الشامل ناجح. ومن أوّل ب: **لا دمجَ في `main`** إلّا إصلاحًا عاجلًا يُنقل إلى النظامين.
 
 ## أ. الحزمةُ الجديدة في الظلّ
-تُنقل باسم `/root/abaad-node-new.tgz` (أو `.tar` إن فكّها Safari: `adb24a34742f67e913e9272c2157bd5e7a842bf4b6ec0e8f8d4cadd69cddcf62`). ومجلّدُ القديمة ووحدتُها يبقيان كما هما، بإعدادها. جُرّبت الأوامرُ الثلاثة (الفكّ والتبديل والرجوع) معزولةً على الحزمتين نفسيهما، و`systemctl` مقلَّد.
-```bash
-[ ! -e /opt/new ] && mkdir /opt/new && nice -n 19 ionice -c3 tar xf /root/abaad-node-new.t* -C /opt/new && cd /opt/new/abaad-node && nice -n 19 sha256sum -c --quiet SHA256SUMS && cat SOURCE_COMMIT && echo FILES-OK || echo STOP
-```
-```bash
-[ -d /opt/new/abaad-node ] && [ ! -e /opt/abaad-node.old ] && cp -p /etc/systemd/system/abaad-node.service /root/abaad-node.service.old && systemctl stop abaad-node && mv /opt/abaad-node /opt/abaad-node.old && mv /opt/new/abaad-node /opt/abaad-node && bash /opt/abaad-node/install.sh install && systemctl start abaad-node && sleep 10 && curl -s -o /dev/null -w 'node %{http_code}\n' http://127.0.0.1:3333/login && cat /opt/abaad-node/SOURCE_COMMIT && echo INSTALLED-OK || echo STOP
-```
-الحزمة: من `e4ad47e04` (28 ديسمبر، و`main` عند `5ed8820d6` ‏v6.785)، sha256 `d28f98c543ded248cbfb1b10209fec1c9d365b6c2fd02ec8ecdfec36062e46d5`. وتبطل بها حزمةُ `0d4f0cf0b`: فيها خطأ 500 نادرٌ في الظلّ. جُرّبت معزولةً من الملفّ نفسه: 16 جولةً من 26 شاشة بالمدير والكاشير بالتناوب بلا فرق، و12 قتلًا أثناء البيع بلا مفقودٍ ولا مكرّر.
+**على الخادم الآن (28 ديسمبر، 16:44 UTC):** حزمةُ `e4ad47e04`، ظلًّا يقرأ فقط. فيها خطأٌ واحدٌ معروف: رابطُ الشعار في `/admin/website` (`progress/PHASE1-RESULTS.md` §11).
 
-**والرجوعُ بكود Laravel إلى ما قبل v6.784** يعيد أبوابَ كلمة المرور القديمة، و`scripts/rollback-code.sh` لا يعبر هجرةً إلّا بتسميتها. والرجوعُ من Node إلى Laravel لا يمسّ ذلك.
+**المصحّحةُ التي تحلّ محلّها:** من `8590d2d4e`. sha256 للـ`.tgz` ‏`c2cdcd06a893640e9510f6a7206124a8fac0d6c7bc8d0b25ed3f70b0e420dbfd`، وللـ`.tar` إن فكّها Safari ‏`5ca77655a0f67a6acf6702b4ea97f49febc2d4c1d1efc862089c26009b4c051f`. تُنقل إلى `/root/abaad-node-8590.tgz` (أو `.tar`). الأسماءُ جديدةٌ لأنّ `/opt/abaad-node.old` (حزمةُ المرحلة 1) و`/opt/new` موجودان.
+```bash
+cd /root && sha256sum abaad-node-8590.t* | grep -E '^(c2cdcd06a893640e9510f6a7206124a8fac0d6c7bc8d0b25ed3f70b0e420dbfd|5ca77655a0f67a6acf6702b4ea97f49febc2d4c1d1efc862089c26009b4c051f) ' && echo SHA-OK && [ ! -e /opt/new8590 ] && mkdir /opt/new8590 && nice -n 19 ionice -c3 tar xf /root/abaad-node-8590.t* -C /opt/new8590 && cd /opt/new8590/abaad-node && nice -n 19 sha256sum -c --quiet SHA256SUMS && cat SOURCE_COMMIT && echo FILES-OK || echo STOP; free -m; df -h / | tail -1
+```
+```bash
+cd /root && [ -d /opt/new8590/abaad-node ] && [ ! -e /opt/abaad-node.e4ad ] && cp -p /etc/systemd/system/abaad-node.service /root/abaad-node.service.e4ad && systemctl stop abaad-node && sleep 3 && { [ "$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)" -ge 350 ] || { echo "LOW MEMORY: nothing moved, the old one started again"; systemctl start abaad-node; false; }; } && mv /opt/abaad-node /opt/abaad-node.e4ad && mv /opt/new8590/abaad-node /opt/abaad-node && bash /opt/abaad-node/install.sh install && systemctl start abaad-node && sleep 10 && curl -s -o /dev/null -w 'node %{http_code}\n' http://127.0.0.1:3333/login && cat /opt/abaad-node/SOURCE_COMMIT && echo INSTALLED-OK || echo STOP; systemctl is-active abaad-node; free -m
+```
+جُرّبت معزولةً من الملفّ نفسه، ولكلّ متجرٍ شعارٌ مرفوع: 16 جولةً × 26 شاشة بلا فرق، و12 قتلًا أثناء البيع (933 بيعة، 600 رسالة) بلا مفقودٍ ولا مكرّر. وأمرا التبديل والرجوع جُرّبا بالملفّين على مجلّداتٍ معزولة؛ systemd فيهما مقلَّد.
 
 ثمّ المقارنة، بمدير التجريبيّ ثمّ الكاشير ثمّ متجر سعود. المطلوبُ 0 فرق في كلٍّ. **وللكاشير بلا `--pdf`**: لا يملك تلك التقارير، فيردّها النظامان بالردّ نفسه وتعدّها الأداةُ فرقًا:
 ```bash

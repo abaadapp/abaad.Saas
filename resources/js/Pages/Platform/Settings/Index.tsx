@@ -144,7 +144,7 @@ const TABS = [
 ];
 
 export default function PlatformSettings() {
-    const { settings, locale, mail, plans, whatsapp, salesWhatsapp, whatsappTemplates, crmLine, aiProvider, supportReach, googleHealth, ownNumbers, posCatalog, payrollExpenses, invoiceCorrections, whatsappLink, whatsappSharedCost, channelAutomations, whatsappCampaigns, instagram, billing } =
+    const { settings, locale, mail, plans, whatsapp, salesWhatsapp, whatsappTemplates, crmLine, aiProvider, supportReach, googleHealth, ownNumbers, posCatalog, payrollExpenses, invoiceCorrections, whatsappLink, whatsappSharedCost, channelAutomations, instagramAutomations, whatsappCampaigns, instagram, billing } =
         usePage<PageProps<{
             settings: Settings;
             /* ‏‏مفتاحُ كتالوج الصندوق على الجهاز — انظر TillCatalogSwitch::state */
@@ -159,6 +159,8 @@ export default function PlatformSettings() {
             channelAutomations?: ChannelAutomationsState;
             whatsappCampaigns?: WhatsappCampaignsState;
             instagram?: InstagramPlatformState;
+            /* ‏‏وأتمتةُ إنستقرام بمفتاحها — انظر InstagramAutomationsSwitch::state */
+            instagramAutomations?: ChannelAutomationsState;
             billing?: BillingState;
             mail?: MailStatus;
             plans: SelectOption[];
@@ -407,6 +409,7 @@ export default function PlatformSettings() {
             {tab === 'whatsapp' && channelAutomations && <ChannelAutomationsSwitch state={channelAutomations} />}
             {tab === 'whatsapp' && whatsappCampaigns && <WhatsappCampaignsSwitch state={whatsappCampaigns} />}
             {tab === 'instagram' && instagram && <InstagramPlatformCard state={instagram} />}
+            {tab === 'instagram' && instagramAutomations && <ChannelAutomationsSwitch state={instagramAutomations} channel="instagram" />}
             <form onSubmit={submit}>
                 {tab === 'general' && (
                     <Card className="p-6">

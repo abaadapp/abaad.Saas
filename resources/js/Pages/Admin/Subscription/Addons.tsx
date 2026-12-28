@@ -94,6 +94,8 @@ interface Props {
     mayBuy: boolean;
     /** تجربةٌ مجّانيّة لم تُدفع — الإضافاتُ فيها للعرض والاستفسار، وفريقُ أبعاد يفعّلها */
     trial?: boolean;
+    /** بابُ إنستقرام لمن باقتُه بلا التطبيقات التكامليّة — وغيرُه يصله من صفحتها */
+    instagramUrl?: string | null;
     currency: Currency;
 }
 
@@ -136,7 +138,7 @@ const GRID = 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3';
  */
 export default function SubscriptionAddons() {
     const props = usePage<PageProps<Props>>().props;
-    const { policy, plan, subscription, showcase = [], included, available, active, orders, addons_total, may_request, mayBuy, trial = false, currency } = props;
+    const { policy, plan, subscription, showcase = [], included, available, active, orders, addons_total, may_request, mayBuy, trial = false, instagramUrl = null, currency } = props;
     const t = useTranslate();
     const [ask, confirmDialog] = useConfirm();
     const [buying, setBuying] = useState<MerchantAddon | null>(null);
@@ -309,6 +311,17 @@ export default function SubscriptionAddons() {
                             ))}
                         </Card>
                     </section>
+                )}
+
+                {instagramUrl && (
+                    <Card className="flex flex-wrap items-center justify-between gap-3 px-5 py-3" data-testid="instagram-settings">
+                        <p className="text-[13px] font-semibold text-[#111]">{t('حساب إنستقرام')}</p>
+                        <Button asChild size="sm" variant="outline">
+                            <SmartLink routeName="admin.integrations.instagram" href={instagramUrl}>
+                                {t('الإعدادات')}
+                            </SmartLink>
+                        </Button>
+                    </Card>
                 )}
 
                 {orders.length > 0 && (

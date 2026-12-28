@@ -87,6 +87,16 @@ describe('«إضافات متجرك»', () => {
         post.mockRestore();
     });
 
+    it('إعداداتُ إنستقرام بابُها هنا لمن أرسله الخادم وحدَه', () => {
+        showMerchant(merchant({ instagramUrl: '/admin/integrations/instagram' }));
+        expect(within(screen.getByTestId('instagram-settings')).getByRole('link', { name: 'الإعدادات' })).toHaveAttribute('href', '/admin/integrations/instagram');
+    });
+
+    it('ومن لا بابَ له لا يراه', () => {
+        showMerchant(merchant({ instagramUrl: null }));
+        expect(screen.queryByTestId('instagram-settings')).toBeNull();
+    });
+
     it('الموظّفُ يرى ولا يطلب — الطلبُ لصاحب النشاط', () => {
         showMerchant(merchant({ mayBuy: false }));
 

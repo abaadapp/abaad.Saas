@@ -14072,5 +14072,14 @@
     "الملفّ أكبر من الحدّ المسموح للاستيراد.": "The file is larger than the import limit.",
     "الملفّ أكبر من الحدّ المسموح: :rows صفٍّ و:cols عمودًا.": "The file is over the limit: :rows rows and :cols columns.",
     "محتوى الملفّ لا يطابق صيغته — ارفع صورةً أو PDF حقيقيًّا (JPG، PNG، PDF، WEBP، HEIC).": "The file’s content does not match its format — upload a real image or PDF (JPG, PNG, PDF, WEBP, HEIC).",
-    "تعذّر إتمام العمليّة الآن — أعد المحاولة، وإن تكرّر ذلك فتواصل مع الدعم.": "This could not be completed right now — please try again, and contact support if it keeps happening."
+    "تعذّر إتمام العمليّة الآن — أعد المحاولة، وإن تكرّر ذلك فتواصل مع الدعم.": "This could not be completed right now — please try again, and contact support if it keeps happening.",
+    "إنستقرام غير مفعّل لمتجرك الآن — لا يصل منه شيء ولا يخرج منه رد. حسابك ما زال مربوطًا، ويمكنك فصله.": "Instagram is not enabled for your shop right now — nothing arrives from it and no reply goes out. Your account is still linked, and you can disconnect it.",
+    "يكتب التاجر كلمات وردًا، فيخرج الرد وحده من رقمه في واتساب حين يكتبها زبون.": "A merchant writes keywords and a reply, and it goes out on its own from their WhatsApp number when a customer types one.",
+    "يعلّق زبون أو يكتب رسالة فيخرج رد التاجر وحده من حسابه في إنستقرام.": "A customer comments or sends a message, and the merchant's reply goes out on its own from their Instagram account.",
+    "لم تُضبط بعد — تتبع أتمتة واتساب الآن. وأوّل حفظ هنا، أو تغيير هناك، يفصلهما.": "Not set yet — it follows WhatsApp automation for now. The first save here, or a change there, separates them.",
+    "والرد الآلي على التعليقات والرسائل يُفتح من «أتمتة إنستقرام» أدناه.": "Automatic replies to comments and messages are opened from “Instagram automation” below.",
+    "أتمتة إنستقرام: :state.": "Instagram automation: :state.",
+    "أتمتة إنستقرام كما هي — لم يتغيّر شيء.": "Instagram automation unchanged — nothing changed.",
+    "تعذّر الوصول إلى إنستقرام — حاول بعد قليل": "Instagram could not be reached — try again shortly",
+    "رُبط @:name — لكن لم يكتمل الاشتراك في الإشعارات، فلن يصل منه شيء بعد. أعد الربط.": "@:name was linked — but subscribing to notifications did not finish, so nothing will arrive yet. Link it again."
 }

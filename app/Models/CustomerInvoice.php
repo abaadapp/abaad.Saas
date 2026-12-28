@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -25,6 +26,13 @@ class CustomerInvoice extends Model
     public const CANCELLED = 'ملغاة';
 
     protected $guarded = [];
+
+    /**
+     * مبالغُ قُرئت مع أخواتها دفعةً واحدة (`withAmounts`) — وإلّا فكلُّ سؤالٍ يعود إلى القاعدة.
+     *
+     * @var array{paid: float, credited: float, debited: float}|null
+     */
+    private ?array $amounts = null;
 
     protected $casts = [
         'document_snapshot' => 'array',
@@ -288,6 +296,10 @@ class CustomerInvoice extends Model
      */
     public function paidTotal(): float
     {
+        if ($this->amounts !== null) {
+            return $this->amounts['paid'];
+        }
+
         /*
          * وبالقاعدة نفسها التي في `paidSql` حرفًا بحرف — انظرها هناك.
          *
@@ -306,12 +318,58 @@ class CustomerInvoice extends Model
     /** ما رُدَّ منها بإشعار دائن */
     public function creditedTotal(): float
     {
-        return round((float) $this->creditNotes()->sum('amount'), 3);
+        return $this->amounts['credited'] ?? round((float) $this->creditNotes()->sum('amount'), 3);
     }
 
     public function debitedTotal(): float
     {
-        return round((float) $this->debitNotes()->sum('amount'), 3);
+        return $this->amounts['debited'] ?? round((float) $this->debitNotes()->sum('amount'), 3);
+    }
+
+    /**
+     * المسدَّدُ والدائنُ والمدينُ لفواتيرَ كثيرةٍ بثلاثة أسئلةٍ لا بثلاثةٍ لكلّ فاتورةٍ كلّما سُئلت.
+     *
+     * شاشةُ الذمم كانت تسأل القاعدةَ عشرات الآلاف من المرّات لبضع مئات فاتورة. والقواعدُ هنا
+     * هي قواعدُ `paidTotal` و`creditedTotal` و`debitedTotal` نفسُها، والتقريبُ نفسُه.
+     *
+     * **للقراءة وحدها:** ما قُرئ يبقى كما قُرئ، فلا تُمرَّر هذه الفواتيرُ إلى ما يكتب دفعةً أو
+     * إشعارًا ثمّ يسأل عن الباقي. و`refresh()` يعيدها إلى سؤال القاعدة.
+     *
+     * @param  Collection<int, self>  $invoices
+     */
+    public static function withAmounts(Collection $invoices): void
+    {
+        if ($invoices->isEmpty()) {
+            return;
+        }
+
+        $ids = $invoices->map(fn (self $i) => (int) $i->id)->all();
+
+        $paid = DB::table('customer_payment_allocations as a')
+            ->join('customer_payments as p', 'p.id', '=', 'a.customer_payment_id')
+            ->whereIntegerInRaw('a.customer_invoice_id', $ids)
+            ->whereNull('p.cancelled_at')
+            ->where(fn ($q) => $q->whereNull('p.cheque_status')->orWhere('p.cheque_status', '<>', Cheques::BOUNCED))
+            ->groupBy('a.customer_invoice_id')->selectRaw('a.customer_invoice_id as id, SUM(a.amount) as s')->pluck('s', 'id');
+        $sum = fn (string $table) => DB::table($table)->whereIntegerInRaw('customer_invoice_id', $ids)
+            ->groupBy('customer_invoice_id')->selectRaw('customer_invoice_id as id, SUM(amount) as s')->pluck('s', 'id');
+        $credited = $sum('customer_credit_notes');
+        $debited = $sum('customer_debit_notes');
+
+        foreach ($invoices as $invoice) {
+            $invoice->amounts = [
+                'paid' => round((float) ($paid[$invoice->id] ?? 0), 3),
+                'credited' => round((float) ($credited[$invoice->id] ?? 0), 3),
+                'debited' => round((float) ($debited[$invoice->id] ?? 0), 3),
+            ];
+        }
+    }
+
+    public function refresh()
+    {
+        $this->amounts = null;
+
+        return parent::refresh();
     }
 
     /**

@@ -8,6 +8,7 @@ import { roundN } from '../t5/round.js'
 import { logActivity, randomToken } from '../settings/activity.js'
 import type { Queryable } from '../settings/business.js'
 import { back, type Ctx, type Handler } from '../settings/http.js'
+import { serverRead } from '../t4/env.js'
 import { tr } from '../t5/lang.js'
 import { galleryLimits } from '../t5/product_view.js'
 import { readFileSync } from 'node:fs'
@@ -123,8 +124,8 @@ export const storeImages: Handler = async (c, request) => {
   if (!paths.length) return back({ msg: c.t('هذه الصورة موجودة في هذا المنتج من قبل — لم تُضف ثانيةً.'), type: 'success' })
   await said(c, product, 'أضاف صورًا للمنتج: ')
   const notice = await foundNotice(c, found.filter((f) => paths.includes(f.path)), Number(product.id))
-  // trans_choice: لا سطرَ لها في ar.json فتأخذ لغةَ الاحتياط — تخرج بالإنجليزيّة في الواجهتين (LARAVEL-DIFFERENCES ج١٤-٥)
-  const [one, more] = tr('en', '{1}أُضيفت صورة|[2,*]أُضيفت :count صور').replace(':count', String(paths.length)).split('|')
+  // trans_choice: لا سطرَ لها في ar.json فتأخذ لغةَ الاحتياط من إعداد الخادم (APP_FALLBACK_LOCALE): إنجليزيّةٌ في النسخة المرجعيّة، وعربيّةٌ حيث ضُبطت ar (LARAVEL-DIFFERENCES ج١٤-٥)
+  const [one, more] = tr(serverRead('APP_FALLBACK_LOCALE') === 'ar' ? c.locale : 'en', '{1}أُضيفت صورة|[2,*]أُضيفت :count صور').replace(':count', String(paths.length)).split('|')
   const msg = [(paths.length === 1 ? one : more).replace(/^[{[][^}\]]*[}\]]/, ''), notice, already > 0 ? c.t('وما كان في هذا المنتج من قبل لم يُضف ثانيةً.') : null]
   return back({ msg: msg.filter(Boolean).join(' '), type: 'success' })
 }

@@ -34,6 +34,9 @@ const staticServerConfig = defineConfig({
    * Policy for files starting with a dot.
    */
   dotFiles: 'ignore',
+
+  /** ملفّاتُ Vite أسماؤها ببصمتها فلا تتبدّل: لا تُسأل من جديدٍ مع كلّ فتح (وnginx يقدّمها قبل Node: deploy/production/nginx/switch.sh) */
+  headers: (path) => (/[\\/]assets[\\/][^\\/]+-[\w-]{8}\.\w+$/.test(path) ? { 'Cache-Control': 'public, max-age=31536000, immutable' } : {}) as Record<string, string>,
 })
 
 export default staticServerConfig

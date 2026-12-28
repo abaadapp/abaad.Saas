@@ -73,6 +73,8 @@ class AGatewaySecretIsNeverLeftInTheSessionTest extends TestCase
     /** كلمةٌ جديدةٌ رُفضت: رمزُ الاستعادة ما زال صالحًا، فلا يبقى بجانب البريد في الجلسة */
     public function test_a_refused_new_password_does_not_leave_the_reset_token_in_the_session(): void
     {
+        // البابُ مقفلٌ بقرار المالك (`PasswordPolicy`)؛ وهنا يُفحص الكودُ خلفه
+        config(['auth.recovery_by_mail' => true, 'mail.default' => 'smtp', 'mail.mailers.smtp.host' => 'smtp.example.test']);
         $token = str_repeat('r', 64);
         $this->kept($this->post(route('password.update'), [
             'token' => $token, 'email' => 'owner@shop.test', 'password' => 'قصيرة', 'password_confirmation' => 'أخرى',

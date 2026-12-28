@@ -211,11 +211,13 @@ class ADisabledOrRepasswordedStaffIsSignedOutEverywhereTest extends TestCase
         $this->assertSame(1, $this->sessionsOf($account), 'متجرٌ آخر أخرج موظفنا');
         $this->assertSame('ours', $this->rememberOf($account));
 
-        // يغيّر كلمةَ مروره من شاشة الموظف: لا يُخرج نفسه من الجهاز الذي يعمل عليه
+        // يغيّر كلمةَ مروره من شاشة الموظف: لا يُخرج نفسه من الجهاز الذي يعمل عليه، وتُغلق أجهزتُه الأخرى (`PasswordPolicy`)
         $this->openSession($this->owner, 'owner-desk');
         DB::table('users')->where('id', $this->owner->id)->update(['remember_token' => 'mine']);
         $this->save($this->owner, ['password' => 'new-pass-word-9']);
-        $this->assertTrue(DB::table('sessions')->where('id', 'owner-desk')->exists(), 'المحرِّرُ أخرج نفسه');
-        $this->assertSame('mine', $this->rememberOf($this->owner));
+        $this->assertAuthenticatedAs($this->owner);
+        $this->get(route('admin.employees.show', $this->owner->id))->assertOk();
+        $this->assertFalse(DB::table('sessions')->where('id', 'owner-desk')->exists(), 'جهازٌ آخر بقي داخلًا بالكلمة القديمة');
+        $this->assertNotSame('mine', $this->rememberOf($this->owner));
     }
 }

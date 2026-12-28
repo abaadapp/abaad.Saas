@@ -33,6 +33,8 @@ export interface InstagramPageView {
     link: InstagramLinkView | null;
     may_manage: boolean;
     scopes: string[];
+    /** أيُربط الآن؟ — `false`: أُغلق بابُه وحسابُه ما زال مربوطًا، فلا يبقى له إلّا الفصل. وبغيابه: نعم */
+    can_link?: boolean;
     /** أتمتتُه — `null` لمتجرٍ لم تُفتح له (`InstagramAutomations::available`) */
     automations?: { published: number; total: number } | null;
 }
@@ -57,6 +59,7 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
     const errors = (usePage().props.errors ?? {}) as Record<string, string>;
     const link = view.link;
     const linked = link !== null && link.state !== 'revoked';
+    const canLink = view.can_link !== false;
 
     const connect = () => router.post(route('admin.integrations.instagram.connect'));
     const disconnect = async () => {
@@ -72,7 +75,13 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
                 <p className="rounded-[10px] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#b91c1c]" data-testid="ig-error">{errors.instagram}</p>
             )}
 
-            {! linked && (
+            {! canLink && (
+                <p className="rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[13px] text-[#b45309]" data-testid="ig-closed">
+                    {t('إنستقرام غير مفعّل لمتجرك الآن — لا يصل منه شيء ولا يخرج منه رد. حسابك ما زال مربوطًا، ويمكنك فصله.')}
+                </p>
+            )}
+
+            {! linked && canLink && (
                 <SettingsSection title="اربط حساب إنستقرام" description="بضغطة واحدة — لا رمز يُنسخ ولا إعداد في Meta." icon={InstagramIcon}>
                     <ol className="space-y-3" data-testid="ig-steps">
                         {[
@@ -168,7 +177,7 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
 
                     {view.may_manage && (
                         <div className="mt-6 flex flex-wrap gap-2 border-t border-[#f0f0f0] pt-4">
-                            {link.state === 'needs_relink' || link.missing_permissions.length > 0 || ! link.subscribed ? (
+                            {canLink && (link.state === 'needs_relink' || link.missing_permissions.length > 0 || ! link.subscribed) ? (
                                 <Button type="button" onClick={connect} data-testid="ig-relink-button">
                                     <LogIn />
                                     {t('أعد الربط')}
@@ -202,7 +211,7 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
                         </Button>
                     }
                 />
-            ) : (
+            ) : canLink && (
                 <SettingsSection title="ما الذي يأتي بعد الربط" description="الرد الآلي على التعليقات برسالة خاصة، وعلى الرسائل بالكلمات — تفتحه إدارة أبعاد لمتجرك." />
             )}
         </>

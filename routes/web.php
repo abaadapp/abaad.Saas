@@ -763,6 +763,8 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     // ‏‏وتطبيقُ إنستقرام ولمن يُفتح ربطُه (`InstagramPlatform`)
     Route::post('/instagram/credentials', [InstagramPlatformController::class, 'credentials'])->name('instagram.credentials');
     Route::post('/instagram/mode', [InstagramPlatformController::class, 'mode'])->name('instagram.mode');
+    // ‏‏ولمن تُفتح أتمتتُه — مفتاحٌ غيرُ مفتاح واتساب (`InstagramAutomationsSwitch`)
+    Route::post('/instagram/automations', [ChannelAutomationsController::class, 'instagram'])->name('instagram.automations');
     // ‏‏ولمن تُفتح أتمتةُ الردود بالكلمات: مقفلة، أو لمتاجر تجربة، أو للجميع (`ChannelAutomationsSwitch`)
     Route::post('/automations/switch', [ChannelAutomationsController::class, 'switch'])->name('automations.switch');
     // ‏‏ولمن تُفتح حملاتُ واتساب: مقفلة، أو لمتاجر تجربة، أو للجميع (`WhatsAppCampaignsSwitch`)

@@ -7,6 +7,7 @@ import StatusPill from '@/Components/StatusPill';
 import { SettingsPage, SettingsSection } from '@/Components/Settings';
 import WhatsappBilling, { type MerchantBilling } from '@/Components/WhatsappBilling';
 import WhatsappLinkCard, { type LinkHealth, type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
+import WhatsappAutoReply, { type AutoReplySettings, type AutoReplyState } from '@/Pages/Admin/Integrations/partials/WhatsappAutoReply';
 import type { EmbeddedConfig } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
@@ -24,6 +25,11 @@ interface BusinessApp {
     /** تبويباتُ الصفحات المشتركة — تظهر لمن فُتحت له (`WhatsAppBusinessApp::view`) */
     campaigns: boolean;
     automations: boolean;
+    /** رسالةُ الترحيب — تُعدَّل من هنا لا من صفحة «واتساب API»؛ `null` قبل ربط الرقم */
+    auto_reply?: AutoReplySettings | null;
+    auto_reply_state?: AutoReplyState | null;
+    auto_reply_defaults?: { ar: string; en: string } | null;
+    branches?: { id: number; name: string }[];
 }
 
 interface Props {
@@ -77,6 +83,17 @@ export default function IntegrationsWhatsappBusiness() {
                 )}
 
                 {app.billing && <WhatsappBilling billing={app.billing} mayManage={app.may_manage} kind="business_app" />}
+
+                {app.auto_reply && (
+                    <WhatsappAutoReply
+                        settings={app.auto_reply}
+                        branches={app.branches ?? []}
+                        linked={app.link.state === 'connected'}
+                        state={app.auto_reply_state ?? null}
+                        defaults={app.auto_reply_defaults ?? null}
+                        mayManage={app.may_manage}
+                    />
+                )}
             </SettingsPage>
         </AdminLayout>
     );

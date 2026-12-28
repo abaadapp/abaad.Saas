@@ -28,7 +28,7 @@ use Throwable;
  *
  * بابُ الإشعارات ← الصندوق يكتبها ← الطلبُ الآليّ أوّلًا (له الأولويّة كما كان) ← **هنا** ←
  * الترحيبُ لما لم يطابق كلمة (`WhatsAppAutoReply::receive`). فلا يتغيّر شيءٌ لمتجرٍ لم يكتب أتمتة،
- * ولا لمتجرٍ لم تُفتح له (`ChannelAutomationsSwitch`).
+ * ولا لمتجرٍ لم تُفتح له (`ChannelAutomationsSwitch`، ولإنستقرام `InstagramAutomationsSwitch`).
  *
  * ═══ وأتمتةٌ واحدة لكلّ رسالة ═══
  *
@@ -218,12 +218,11 @@ class ChannelAutomations
         $best = null;
         $score = null;
 
-        $rows = ChannelAutomation::where('business_id', $businessId)
-            ->where('channel', $channel)
+        AutomationAccounts::claim($businessId, $channel);
+
+        $rows = AutomationAccounts::automations($businessId, $channel)
             ->where('status', ChannelAutomation::PUBLISHED)
-            ->orderBy('id')
-            ->limit(self::MAX_AUTOMATIONS)
-            ->get();
+            ->take(self::MAX_AUTOMATIONS);
 
         foreach ($rows as $automation) {
             if ($trigger !== null && $automation->trigger !== $trigger) {
@@ -618,7 +617,7 @@ class ChannelAutomations
             return ['ok' => false, 'automation' => null, 'message' => $problem];
         }
 
-        if ($automation === null && ChannelAutomation::where('business_id', $business->id)->where('channel', $channel)->count() >= self::MAX_AUTOMATIONS) {
+        if ($automation === null && AutomationAccounts::automations((int) $business->id, $channel)->count() >= self::MAX_AUTOMATIONS) {
             return ['ok' => false, 'automation' => null, 'message' => __('وصلت إلى :max أتمتة — احذف واحدة قبل أن تضيف غيرها.', ['max' => self::MAX_AUTOMATIONS])];
         }
 
@@ -640,6 +639,7 @@ class ChannelAutomations
             'public_replies' => $public === [] ? null : $public,
             'product_id' => $productId,
             'status' => $status,
+            'accounts' => AutomationAccounts::stamp($automation, (int) $business->id, $channel),
             'cooldown_minutes' => min(self::COOLDOWN_MAX, max(1, (int) ($data['cooldown_minutes'] ?? self::DEFAULT_COOLDOWN))),
             'published_at' => $status === ChannelAutomation::PUBLISHED ? ($automation?->published_at ?? now()) : $automation?->published_at,
         ];
@@ -849,7 +849,7 @@ class ChannelAutomations
     public static function view(Business $business, bool $mayManage, string $channel = self::WHATSAPP): array
     {
         $instagram = $channel === self::INSTAGRAM;
-        $rows = ChannelAutomation::where('business_id', $business->id)->where('channel', $channel)->orderBy('id')->get();
+        $rows = AutomationAccounts::automations((int) $business->id, $channel);
         $currency = Storefront::currency($business);
         $root = self::storeLink($business);
         $theme = Storefront::serves($business) === Storefront::SERVES_THEME;
@@ -893,6 +893,8 @@ class ChannelAutomations
                     'last_run_at' => $last ? Carbon::parse($last)->toIso8601String() : null,
                 ];
             })->values()->all(),
+            // ‏‏وما كُتب لحسابٍ سابقٍ محفوظٌ لا يُعرض — ويُقال عددُه
+            'parked' => AutomationAccounts::parked((int) $business->id, $channel),
             // ‏‏والترحيبُ أوّلُ أتمتةٍ في القائمة — بإعداداته القائمة كما هي، يُحرَّر في صفحة واتساب
             'welcome' => ! $instagram && WhatsAppFeature::canUseOwnNumber($business) ? [
                 'enabled' => WhatsAppAutoReply::settings((int) $business->id)['enabled'],

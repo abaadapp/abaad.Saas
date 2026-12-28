@@ -27,6 +27,8 @@ class ChannelAutomation extends Model
         'buttons' => 'array',
         'posts' => 'array',
         'public_replies' => 'array',
+        // ‏‏الحساباتُ التي كُتبت لها — `App\Support\AutomationAccounts`
+        'accounts' => 'array',
         'cooldown_minutes' => 'integer',
         'published_at' => 'datetime',
     ];

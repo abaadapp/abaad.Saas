@@ -30,6 +30,7 @@ use App\Support\CrmWhatsApp;
 use App\Support\Demo;
 use App\Support\GoogleBusiness;
 use App\Support\GoogleReviews;
+use App\Support\InstagramAutomationsSwitch;
 use App\Support\InstagramPlatform;
 use App\Support\InvoiceCorrectionsSwitch;
 use App\Support\Lists\InMemory;
@@ -677,6 +678,8 @@ class PageController extends Controller
             'whatsappCampaigns' => WhatsAppCampaignsSwitch::state(),
             // ‏‏وتطبيقُ إنستقرام ولمن يُفتح ربطُه، والعناوينُ التي تُلصق في لوحة Meta (`InstagramPlatform`)
             'instagram' => InstagramPlatform::state(),
+            // ‏‏وأتمتةُ إنستقرام بمفتاحها — تتبع واتساب حتى يُضبط (`InstagramAutomationsSwitch`)
+            'instagramAutomations' => InstagramAutomationsSwitch::state(),
             // فوترةُ المنصّة: شعارُها فقط — لا قوالب Meta للإرسال (الإرسال حرٌّ داخل النافذة)
             'billing' => [
                 'logo' => PlatformBilling::logoUrl(),

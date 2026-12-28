@@ -872,8 +872,10 @@ final class WhatsAppInbox
      *
      * و`unread` يُبقي ما فيه واردٌ لم يقرأه **هذا** الموظّف — فما قرأه زميلُه
      * يبقى عنده غيرَ مقروء. ومن لم يكتب بعدُ لا واردَ له، فلا يدخل فيه.
+     *
+     * ‏‏و`$channel` قناةُ متجرٍ برقمين (`ConversationChannels`) — ترشِّح القسمين معًا قبل التقسيم إلى صفحات.
      */
-    public static function page(Business $business, User $user, ?string $q, ?string $filter = null): LengthAwarePaginator
+    public static function page(Business $business, User $user, ?string $q, ?string $filter = null, ?string $channel = null): LengthAwarePaginator
     {
         $unreadOnly = $filter === self::UNREAD;
         $q = trim(str_replace('%', '', (string) $q));
@@ -920,6 +922,9 @@ final class WhatsAppInbox
             }))
             ->groupBy('m.recipient_phone', 'm.sender_phone_number_id', 'm.source_mode')
             ->selectRaw('null as chat_id, max(m.id) as message_id, max(m.created_at) as last_at');
+
+        ConversationChannels::narrow($business, $chats, $channel, 'whatsapp_chats.phone_number_id', 'whatsapp_chats.whatsapp_connection_id');
+        ConversationChannels::narrow($business, $quiet, $channel, 'm.sender_phone_number_id', 'max(m.whatsapp_connection_id)', true);
 
         $page = DB::query()->fromSub($unreadOnly ? $chats : $chats->unionAll($quiet), 'inbox')
             ->orderByRaw('case when last_at is null then 1 else 0 end')
@@ -1058,11 +1063,13 @@ final class WhatsAppInbox
     }
 
     /** كم محادثةً فيها ما لم يقرأه هذا الموظّف — عدُّ حبّة «غير المقروءة» */
-    public static function unreadChats(Business $business, User $user): int
+    public static function unreadChats(Business $business, User $user, ?string $channel = null): int
     {
-        return WhatsAppChat::where('business_id', $business->id)
-            ->whereExists(self::unreadFor($user, 'whatsapp_chats.id'))
-            ->count();
+        $chats = WhatsAppChat::where('business_id', $business->id)
+            ->whereExists(self::unreadFor($user, 'whatsapp_chats.id'));
+        ConversationChannels::narrow($business, $chats, $channel, 'whatsapp_chats.phone_number_id', 'whatsapp_chats.whatsapp_connection_id');
+
+        return $chats->count();
     }
 
     /** كلُّ ما لم يقرأه هذا الموظّف — شارةُ الشريط */

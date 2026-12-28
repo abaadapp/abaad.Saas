@@ -253,7 +253,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
         );
     }, [kind]);
 
-    const autoReply = useForm({});
+    const [checking, setChecking] = useState(false);
     // رمزُ التحقّق بخطوتين — يمرّ إلى الخادم ثمّ إلى ميتا، ولا يُحفظ في أيٍّ منهما
     const registration = useForm({ pin: '' });
 
@@ -486,9 +486,13 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                     <Button
                         type="button"
                         variant="outline"
-                        loading={autoReply.processing}
+                        loading={checking}
                         onClick={() =>
-                            autoReply.post(route('admin.integrations.whatsapp.test'), { preserveScroll: true })
+                            router.post(route('admin.integrations.whatsapp.test'), disconnectKind ? { kind: disconnectKind } : {}, {
+                                preserveScroll: true,
+                                onStart: () => setChecking(true),
+                                onFinish: () => setChecking(false),
+                            })
                         }
                         data-testid="test-whatsapp"
                     >

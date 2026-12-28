@@ -117,6 +117,24 @@ class WhatsAppFeature
             && (Entitlements::active($business, Catalog::WA_API) || Entitlements::active($business, Catalog::OWN_NUMBER));
     }
 
+    /**
+     * أتفتح إضافةٌ مشتراةٌ أبوابَ واتساب على باقةٍ لا تسمّيه؟ — «واتساب بزنس» أو «واتساب API».
+     *
+     * الإضافتان تُباعان لكلّ باقة، والمُرسِلُ يكتفي بهما (`blockReason`)، وكانت الشاشاتُ تُردّ بباقتها: يدفع
+     * التاجر ولا يبلغ إعداداتِه ولا محادثاتِه. وهي لمن فُصلت له التكاملاتُ باتفاقه وحدَه — لا يشتريهما
+     * غيرُه (`AddonOrders::offeredTo`) — فلا يتبدّل لمن قبله شيء.
+     */
+    public static function openedByAddon(?Business $business): bool
+    {
+        return $business !== null && Agreement::strictIntegrations($business) && self::servicePurchased($business);
+    }
+
+    /** أتُفتح شاشاتُ واتساب لهذا المتجر؟ — بباقته أو بإضافته */
+    public static function opens(?Business $business): bool
+    {
+        return PlanFeatures::allows($business, 'whatsapp') || self::openedByAddon($business);
+    }
+
     /** متجرُ سياسة الإضافات لم يشترِ واتساب بعد — لا في باقته ولا إضافةً */
     public static function needsOwnNumberAddon(Business $business): bool
     {

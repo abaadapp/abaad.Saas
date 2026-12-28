@@ -54,7 +54,7 @@ export default function InboxAccessRoster({ roster }: { roster: InboxRoster }) {
                     <MessageCircle className="size-4" />
                 </span>
                 <div className="min-w-0 flex-1">
-                    <h2 className="text-[15px] font-bold text-[#111]">{t('محادثات واتساب لموظفيك')}</h2>
+                    <h2 className="text-[15px] font-bold text-[#111]">{t('المحادثات لموظفيك')}</h2>
                     <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#6b7280]">
                         {t('صندوق واحد مشترك: كل من تمنحه يرى المحادثات نفسها، وكل رد يخرج من رقم متجرك باسم كاتبه. أنت تملكها دائمًا، ولا تُمنح مع الوظيفة.')}
                     </p>
@@ -109,7 +109,7 @@ export default function InboxAccessRoster({ roster }: { roster: InboxRoster }) {
                                         {!s.active && ` · ${t('موقوف')}`}
                                     </span>
                                 </span>
-                                <span className="inline-flex overflow-hidden rounded-[8px] border border-[#e5e7eb]" role="radiogroup" aria-label={t('محادثات واتساب')}>
+                                <span className="inline-flex overflow-hidden rounded-[8px] border border-[#e5e7eb]" role="radiogroup" aria-label={t('المحادثات')}>
                                     {OPTIONS.map((o) => {
                                         const on = levels[s.id] === o.key;
 

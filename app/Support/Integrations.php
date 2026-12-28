@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Business;
 use App\Models\WhatsAppConnection;
+use App\Support\Agreements\Agreement;
 use App\Support\Store\PaymobSettings;
 
 /**
@@ -177,6 +178,17 @@ class Integrations
     private static function whatsappStatus(Business $business): array
     {
         $readiness = WhatsAppFeature::readiness($business);
+        $app = WhatsAppBusinessApp::line($business);
+
+        /*
+         * ‏‏ولمتجرٍ برقمين حالُ رقم API وحده: `readiness` تسأل عن المتجر كلِّه، فكان رقمُ بزنس العامل يُظهر بطاقةَ API
+         * «مربوط» ورقمُها معطوب. ومتجرُ الرقم الواحد كما كان.
+         */
+        if ($app !== null && $app->status !== WhatsAppConnection::INACTIVE && self::hasOwnApiNumber($business)) {
+            $api = WhatsAppConnections::forBusinessKind((int) $business->id, WhatsAppConnection::KIND_API);
+
+            return self::state($readiness['ready'] && WhatsAppConnections::resolveConnection($business, $api) !== null ? 'ready' : 'partial');
+        }
 
         if ($readiness['ready']) {
             return self::state('ready');
@@ -220,14 +232,17 @@ class Integrations
     {
         // ‏‏وإنستقرام لمن فُتح له وحده — بطاقةٌ لبابٍ يردّ 404 تكذب على من يضغطها
         $keys = array_values(array_filter(self::ALL, fn (string $k) => match ($k) {
-            self::INSTAGRAM => InstagramLink::available($business),
+            // ‏‏ومن أُغلق بابُه وحسابُه ما زال مربوطًا يراها ليفصله (`InstagramLink::visible`)
+            self::INSTAGRAM => InstagramLink::visible($business),
             // ‏‏وواتساب بزنس لمن يُفتح له أو لمن له رقمٌ مربوط — بطاقةٌ لبابٍ مغلقٍ تكذب
             self::WHATSAPP_BUSINESS => WhatsAppBusinessApp::visible($business),
             /*
              * ‏‏و«واتساب API» لمن رقمُه مربوطٌ به فعلًا وحده (قرارُ المالك 2026-12-12): التاجرُ الجديد يرى «واتساب بزنس»
              * وحده — «ربط واتساب مع التطبيق». ومن له رقم API مربوط (كـRIBBON) تبقى بطاقتُه ليدير ربطه أو يفصله.
              */
-            self::WHATSAPP => self::hasOwnApiNumber($business),
+            // ‏‏ومن اشترى إضافةَ «واتساب API» يراها قبل أن يربط — وإلّا فلا طريقَ له إلى ما دفع ثمنَه
+            self::WHATSAPP => self::hasOwnApiNumber($business)
+                || (Agreement::strictIntegrations($business) && WhatsAppFeature::apiPurchased($business)),
             default => true,
         }));
 
@@ -244,7 +259,7 @@ class Integrations
                 'tint' => $tool['tint'],
                 'route' => $tool['route'],
                 'built' => self::built($key),
-                'licensed' => $feature === null || PlanFeatures::allows($business, $feature),
+                'licensed' => $feature === null || ($feature === 'whatsapp' ? WhatsAppFeature::opens($business) : PlanFeatures::allows($business, $feature)),
                 'status' => self::status($key, $business),
             ];
         }, $keys);

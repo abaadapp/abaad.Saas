@@ -60,6 +60,19 @@ describe('«إضافات متجرك»', () => {
         expect(screen.queryByRole('button', { name: /اطلب/ })).toBeNull();
     });
 
+    it('إعداداتُ واتساب المشترى إضافةً بابُها هنا لمن أرسلها له الخادم', () => {
+        showMerchant(merchant({ whatsapp_links: [{ label: 'واتساب API', url: '/admin/integrations/whatsapp' }] }));
+
+        const card = screen.getByTestId('whatsapp-settings');
+        expect(card).toHaveTextContent('واتساب API');
+        expect(within(card).getByRole('link', { name: 'الإعدادات' })).toHaveAttribute('href', '/admin/integrations/whatsapp');
+    });
+
+    it('ولا تُرسم البطاقةُ فارغة', () => {
+        showMerchant(merchant({ whatsapp_links: [] }));
+        expect(screen.queryByTestId('whatsapp-settings')).toBeNull();
+    });
+
     it('المتاحةُ بسعرها، و«حسب الطلب» تطلب عرضَ سعر، والمشمولةُ تُرى مشمولة', () => {
         showMerchant(merchant({ included: [{ code: 'website', name: 'المتجر الإلكتروني', pricing: 'paid', unit: 'store', counted: false, monthly_price: 12.9, yearly_price: 129, description: null }] }));
 
@@ -85,6 +98,16 @@ describe('«إضافات متجرك»', () => {
         expect(String(post.mock.calls[0][0])).toContain('admin.subscription.addons.request');
         expect(post.mock.calls[0][1]).toEqual({ code: 'pos', cycle: 'monthly', quantity: '1' });
         post.mockRestore();
+    });
+
+    it('إعداداتُ إنستقرام بابُها هنا لمن أرسله الخادم وحدَه', () => {
+        showMerchant(merchant({ instagramUrl: '/admin/integrations/instagram' }));
+        expect(within(screen.getByTestId('instagram-settings')).getByRole('link', { name: 'الإعدادات' })).toHaveAttribute('href', '/admin/integrations/instagram');
+    });
+
+    it('ومن لا بابَ له لا يراه', () => {
+        showMerchant(merchant({ instagramUrl: null }));
+        expect(screen.queryByTestId('instagram-settings')).toBeNull();
     });
 
     it('الموظّفُ يرى ولا يطلب — الطلبُ لصاحب النشاط', () => {

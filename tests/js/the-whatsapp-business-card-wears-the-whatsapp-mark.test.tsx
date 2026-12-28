@@ -14,8 +14,8 @@ describe('the WhatsApp Business card mark', () => {
     });
 
     it('a tool with no mark of its own still gets its first letter', () => {
-        const { container } = render(<ToolMark tool="paymob" name="Paymob" tint="#1d4ed8" />);
+        const { container } = render(<ToolMark tool="zapier" name="Zapier" tint="#1d4ed8" />);
 
-        expect(container.querySelector('text')?.textContent).toBe('P');
+        expect(container.querySelector('text')?.textContent).toBe('Z');
     });
 });

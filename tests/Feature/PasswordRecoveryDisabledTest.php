@@ -27,6 +27,9 @@ class PasswordRecoveryDisabledTest extends TestCase
     {
         parent::setUp();
 
+        // وهنا حالُ البريد وحدَه؛ والقفلُ بقرار المالك يفحصه `PasswordsAreResetFromAboveOnlyTest`
+        config(['auth.recovery_by_mail' => true]);
+
         $business = Business::create(['name' => 'متجري', 'type' => 'عام', 'status' => 'نشط']);
         Branch::create(['business_id' => $business->id, 'name' => 'الرئيسي']);
         JobTitle::create(['business_id' => $business->id, 'name' => 'مدير', 'role' => 'admin']);

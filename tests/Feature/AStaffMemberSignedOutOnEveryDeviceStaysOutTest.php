@@ -344,7 +344,8 @@ class AStaffMemberSignedOutOnEveryDeviceStaysOutTest extends TestCase
             'app/Http/Controllers/Admin/EmployeeController.php' => 3,   // التحديث (تعطيلٌ أو كلمة)، والزرّ، وإعادةُ التعيين
             'app/Http/Controllers/Auth/AccountRecoveryController.php' => 1, // استعادةُ صاحب الحساب نفسِه برمز التحقّق
             'app/Http/Controllers/Auth/PasswordResetController.php' => 1,   // وبالرابط
-            'app/Http/Controllers/SuperAdmin/UserController.php' => 1,  // الإيقافُ من اللوحة
+            'app/Http/Controllers/SuperAdmin/BusinessController.php' => 1,  // كلمةُ صاحب النشاط من صفحة الشركة
+            'app/Http/Controllers/SuperAdmin/UserController.php' => 2,  // الإيقافُ من اللوحة، وكلمةٌ جديدةٌ منها
         ], $callers, 'بابٌ جديدٌ يُخرج المستخدمين — أو نداءٌ عند الإقلاع أو الهجرة');
     }
 

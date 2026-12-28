@@ -38,6 +38,8 @@ export interface EmployeeFormValues {
     on_domain?: boolean;
     avatar?: string | null;
     status?: string;
+    /** أيغيّر الفاعلُ كلمةَ هذا الموظّف؟ صاحبُ النشاط وحده — `PasswordPolicy` */
+    may_set_password?: boolean;
     monthly_target?: number | string | null;
     basic_salary?: number | string | null;
     allowances?: number | string | null;
@@ -616,21 +618,23 @@ export default function EmployeeForm({
                         فالمعروض هنا ما يُكتب الآن: يُكتب، ويُرى بالعين،
                         ثمّ يُملى على صاحبه.
                     */}
-                    <Field
-                        label={editing ? 'كلمة مرور جديدة' : 'كلمة المرور'}
-                        hint={
-                            editing
-                                ? 'اتركها فارغة للإبقاء على الحالية — والجديدة ثمانية أحرف فيها حرف ورقم'
-                                : 'ثمانية أحرف على الأقل فيها حرف ورقم — أو اتركها فارغة فتُولَّد وتُعرض لك مرّةً واحدة'
-                        }
-                        error={form.errors.password}
-                    >
-                        <PasswordInput
-                            autoComplete="new-password"
-                            value={form.data.password}
-                            onChange={(e) => form.setData('password', e.target.value)}
-                        />
-                    </Field>
+                    {(!editing || employee?.may_set_password) && (
+                        <Field
+                            label={editing ? 'كلمة مرور جديدة' : 'كلمة المرور'}
+                            hint={
+                                editing
+                                    ? 'اتركها فارغة للإبقاء على الحالية — والجديدة ثمانية أحرف فيها حرف ورقم'
+                                    : 'ثمانية أحرف على الأقل فيها حرف ورقم — أو اتركها فارغة فتُولَّد وتُعرض لك مرّةً واحدة'
+                            }
+                            error={form.errors.password}
+                        >
+                            <PasswordInput
+                                autoComplete="new-password"
+                                value={form.data.password}
+                                onChange={(e) => form.setData('password', e.target.value)}
+                            />
+                        </Field>
+                    )}
 
                     {editing && (
                         <Field label="حالة الحساب" hint="الحساب المعطَّل لا يستطيع الدخول">

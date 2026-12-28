@@ -154,13 +154,12 @@ class NoOneSeizesAnAccountAboveHisOwnTest extends TestCase
             ->assertSessionHas('issued_password');
     }
 
-    /** ومديرُ الفرع يمسّ من دونه: الكاشيرُ لا يفتح شيئًا ليس للمدير */
-    public function test_a_manager_still_reaches_the_cashier(): void
+    /** ومديرُ الفرع لا يعيد كلمةَ من دونه: هي لصاحب النشاط وحده (`PasswordPolicy`) */
+    public function test_a_manager_no_longer_resets_the_cashier(): void
     {
         $this->actingAs($this->manager)
             ->post(route('admin.employees.resetPassword', $this->cashier->id))
-            ->assertRedirect()
-            ->assertSessionHas('issued_password');
+            ->assertForbidden();
     }
 
     /** ولا يبلغ المالكَ — وهو فوقه بفعلٍ واحدٍ على الأقلّ */
@@ -172,18 +171,15 @@ class NoOneSeizesAnAccountAboveHisOwnTest extends TestCase
     }
 
     /**
-     * ونظيرٌ يمسّ نظيرَه: مديران يفتحان الشيء نفسه.
-     *
-     * ولا استيلاءَ فيه — من يملك كلَّ ما يملكه الآخر لا يكسب بأخذ حسابه.
+     * ولا نظيرَه: كلمةُ المرور يعيدها صاحبُ النشاط وحده (`PasswordPolicy`).
      */
-    public function test_a_manager_reaches_another_manager(): void
+    public function test_a_manager_no_longer_resets_another_manager(): void
     {
         $second = $this->staff('مدير ثانٍ', 'm2', 'manager', null, 'مدير فرع');
 
         $this->actingAs($this->manager)
             ->post(route('admin.employees.resetPassword', $second->id))
-            ->assertRedirect()
-            ->assertSessionHas('issued_password');
+            ->assertForbidden();
     }
 
     // ═════════════ الرواتب: بابان لا باب ═════════════

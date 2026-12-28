@@ -11,6 +11,7 @@ use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\IssuedPassword;
 use App\Support\MerchantAccount;
+use App\Support\PasswordPolicy;
 use App\Support\Permissions;
 use App\Support\PlanFeatures;
 use App\Support\PlanLimits;
@@ -578,6 +579,8 @@ class EmployeeController extends Controller
                 'branches' => $employee->branches()->pluck('branches.id')->all(),
                 'avatar' => $employee->avatar,
                 'status' => $employee->status,
+                // حقلُ كلمة المرور لا يُرسم لمن لا يغيّرها — انظر `PasswordPolicy`
+                'may_set_password' => PasswordPolicy::setsInForm(auth()->user(), $employee),
                 'monthly_target' => $employee->monthly_target,
                 /*
                  * منهما تُملأ مسيرة الشهر — ولا يبلغان من لا يقرأ الرواتب.
@@ -817,6 +820,10 @@ class EmployeeController extends Controller
         $password = $data['password'] ?? null;
         unset($data['password']);
         if (! empty($password)) {
+            // وهي لصاحب النشاط وحده — انظر `PasswordPolicy`
+            if (! PasswordPolicy::setsInForm(auth()->user(), $employee)) {
+                throw ValidationException::withMessages(['password' => PasswordPolicy::refusal()]);
+            }
             $data['password'] = $password; // يُجزَّأ تلقائيًا عبر cast
         }
 
@@ -961,6 +968,8 @@ class EmployeeController extends Controller
         if ($employee->id !== auth()->id()
             && (($statusBefore === 'نشط' && $employee->status !== 'نشط') || array_key_exists('password', $data))) {
             UserSessions::end($employee);
+        } elseif ($employee->id === auth()->id() && array_key_exists('password', $data)) {
+            UserSessions::endOthers($employee);
         }
 
         return redirect()->route('admin.employees.show', $employee->id)->with('toast', ['msg' => __('تم تحديث بيانات الموظف'), 'type' => 'success']);
@@ -1334,8 +1343,9 @@ class EmployeeController extends Controller
         $employee = $this->findEmployee($id);
         $this->refuseTouchingSomeoneAboveMe($employee);
         if ($employee->id === auth()->id()) {
-            return back()->with('toast', ['msg' => __('استخدم صفحة «الملف الشخصي» لتغيير كلمة مرورك'), 'type' => 'warning']);
+            return back()->with('toast', ['msg' => PasswordPolicy::changesOwn($employee) ? __('استخدم صفحة «الملف الشخصي» لتغيير كلمة مرورك') : PasswordPolicy::refusal(), 'type' => 'warning']);
         }
+        abort_unless(PasswordPolicy::resets(auth()->user(), $employee), 403, PasswordPolicy::refusal());
         $temp = MerchantAccount::temporaryPassword();
         $employee->password = Hash::make($temp);
         $employee->save();

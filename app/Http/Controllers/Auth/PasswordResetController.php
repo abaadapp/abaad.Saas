@@ -47,7 +47,7 @@ class PasswordResetController extends Controller
     private function abortWithoutMail(): void
     {
         abort_if(
-            ! \App\Support\Mailer::configured(),
+            ! \App\Support\PasswordPolicy::recoveryOpen(),
             404,
             __('استعادة كلمة المرور غير مفعَّلة على هذا النظام — تواصل مع مدير النظام.'),
         );
@@ -126,6 +126,8 @@ class PasswordResetController extends Controller
     /** شاشة كلمة المرور الجديدة — تُفتح من رابط الرسالة */
     public function reset(Request $request, string $token): \Inertia\Response
     {
+        $this->abortWithoutMail();
+
         return \Inertia\Inertia::render('Auth/ResetPassword', [
             'token' => $token,
             'email' => (string) $request->query('email', ''),
@@ -136,6 +138,8 @@ class PasswordResetController extends Controller
     /** يحفظ كلمة المرور الجديدة ويُبطل الرابط */
     public function store(Request $request)
     {
+        $this->abortWithoutMail();
+
         $data = $request->validate([
             'token' => ['required'],
             'email' => ['required', 'email'],

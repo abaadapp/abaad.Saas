@@ -26,10 +26,12 @@ interface Props {
     shell: 'platform' | 'pos' | 'admin';
     /** الكاشير يعدّل صورته وهاتفه فقط */
     limited: boolean;
+    /** كلمةُ المرور لصاحب النشاط ومدير المنصّة وحدهما — `PasswordPolicy` */
+    changes_password: boolean;
 }
 
 export default function ProfileEdit() {
-    const { profile, shell, limited } = usePage<PageProps<Props>>().props;
+    const { profile, shell, limited, changes_password } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const [preview, setPreview] = useState<string | null>(profile.avatar);
 
@@ -62,7 +64,7 @@ export default function ProfileEdit() {
         <>
             <PageHeader
                 title="الملف الشخصي"
-                subtitle={t(limited ? 'يمكنك تحديث صورتك ورقم هاتفك' : 'إدارة بياناتك الشخصية وكلمة المرور')}
+                subtitle={t(limited ? 'يمكنك تحديث صورتك ورقم هاتفك' : changes_password ? 'إدارة بياناتك الشخصية وكلمة المرور' : 'إدارة بياناتك الشخصية')}
             />
 
             <form onSubmit={submit} className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -174,7 +176,7 @@ export default function ProfileEdit() {
                         </div>
                     </Card>
 
-                    {!limited && (
+                    {changes_password && (
                         <Card className="p-6">
                             <h3 className="mb-1 font-bold text-[#111]">{t('تغيير كلمة المرور')}</h3>
                             {/*

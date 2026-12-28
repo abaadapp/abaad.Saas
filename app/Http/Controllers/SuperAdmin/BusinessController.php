@@ -666,6 +666,10 @@ class BusinessController extends Controller
         }
 
         $owner->save();
+        if ($owner->wasChanged('password')) {
+            // كلمةٌ جديدة: من عرف القديمةَ لا يبقى داخلًا
+            \App\Support\UserSessions::end($owner);
+        }
         \App\Support\Activity::log('updated', 'عدّل حساب دخول ' . $business->name, ['business_id' => null, 'subject_id' => $business->id]);
 
         return implode('', $changed);

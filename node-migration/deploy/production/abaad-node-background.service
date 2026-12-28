@@ -4,7 +4,7 @@ Description=Abaad Node.js: queue worker and schedule
 After=network-online.target postgresql.service
 Wants=network-online.target
 ConditionPathExists=/opt/abaad-node/config/background.env
-Conflicts=abaad-queue.service
+# بلا Conflicts عمدًا: «start abaad-queue» من نشرٍ كان سيوقف هذه ثمّ يمتنع هو بشرطه، فلا يبقى عاملٌ لأحد. والمنعُ شرطٌ في abaad-queue نفسِها (full.sh)
 # خمسُ سقطاتٍ في عشر دقائق: تعود كلُّها إلى Laravel وحدها
 StartLimitIntervalSec=600
 StartLimitBurst=5

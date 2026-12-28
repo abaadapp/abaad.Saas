@@ -24,7 +24,7 @@ prepare() {
     {print} END {exit !(r && p)}' "$B/abaad" > "$D/.site" || { rm -rf "$D"; echo "the file is not as expected, nothing done"; return 1; }
   { cat "$D/.root"; echo "include $D/app-php.conf;"; } > "$D/app-laravel.conf"
   { echo "location / { try_files \$uri @node; }"; echo "location @node { include $D/abaad-node-proxy.conf; }"; echo "location ~ \\.php\$ { include $D/abaad-node-proxy.conf; }"; } > "$D/app-node.conf"
-  { echo "location / { error_page 418 = @node; if (\$abaad_try) { return 418; } $(sed -E 's/^[^{]*\{(.*)\}[ \t]*$/\1/' "$D/.root") }"; echo "location @node { include $D/abaad-node-proxy.conf; }"; echo "include $D/app-php.conf;"
+  { echo "location / { error_page 418 = @node; set \$to_node \$abaad_try; if (-f \$request_filename) { set \$to_node 0; } if (\$to_node) { return 418; } $(sed -E 's/^[^{]*\{(.*)\}[ \t]*$/\1/' "$D/.root") }"; echo "location @node { include $D/abaad-node-proxy.conf; }"; echo "include $D/app-php.conf;"
     echo "location = /try-$X { add_header Set-Cookie \"abaad_try=$X; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800\"; add_header Cache-Control no-store; return 302 /; }"
     echo "location = /try-off { add_header Set-Cookie \"abaad_try=; Path=/; Secure; HttpOnly; Max-Age=0\"; add_header Cache-Control no-store; return 302 /; }"; } > "$D/app-try.conf"; chmod 600 "$D/app-try.conf"
   printf 'map $cookie_abaad_try $abaad_try { default 0; "%s" 1; }\n' "$X" > "$T"; chmod 600 "$T"; ln -sfn app-laravel.conf "$D/app-backend.conf"; cat "$D/.site" > "$F"; rm -f "$D/.site" "$D/.root"

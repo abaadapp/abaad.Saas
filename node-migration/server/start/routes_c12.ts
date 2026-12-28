@@ -1,6 +1,7 @@
 /** C12 — حساباتُ المنصّة: الشركات وطلبات التسجيل والاشتراكات والباقات والإضافات والفواتير والمستندات. يُستورد بسطرٍ واحد من routes.ts بعد routes_t12. ما لا يُسجَّل يبقى عند Laravel. */
 import router from '@adonisjs/core/services/router'
-import { registerFromManifest } from '../app/manifest/register.js'
+import config from '@adonisjs/core/services/config'
+import { registeredFromManifest, registerFromManifest } from '../app/manifest/register.js'
 const Plans = () => import('../app/platform_accounts/controllers/plans.js')
 const Addons = () => import('../app/platform_accounts/controllers/addons.js')
 const Files = () => import('../app/platform_accounts/controllers/files.js')
@@ -14,7 +15,7 @@ const Sectors = () => import('../app/platform_accounts/controllers/sectors.js')
 const Demo = () => import('../app/platform_accounts/controllers/demo.js')
 const Signup = () => import('../app/platform_accounts/controllers/signup.js')
 
-registerFromManifest({
+const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'super-admin.demo.index': [Demo, 'index'],
   'super-admin.demo.store': [Demo, 'store'],
   'super-admin.demo.reseed': [Demo, 'reseed'],
@@ -128,6 +129,10 @@ registerFromManifest({
   'super-admin.platform-attachments.destroy': [Files, 'deleteAttachment'],
   'super-admin.platform-invoice-design.show': [Files, 'design'],
   'super-admin.platform-invoice-design.save': [Files, 'saveDesign'],
-})
+}
+registerFromManifest(ROUTES)
+// جسمُ multipart يقرؤه محرّكُ التحقّق كما تقرؤه PHP، على كلّ مسارٍ هنا لا على المكتوب في config/bodyparser وحده: شعارُ فوترة المنصّة نُسي منه فكان رفعُه 500 (كشفه deploy/drill/browser_forms.mjs)
+const manual = config.get<string[]>('bodyparser.multipart.processManually')
+for (const { pattern, method, name } of registeredFromManifest()) if (method !== 'GET' && name in ROUTES) manual.push(pattern)
 // نموذجُ الشركة يُرسل POST ومعه ‎_method=put‎ ليرفع الشعار (Laravel يقرأ ‎_method‎ من الجسم)
 router.post('/super-admin/businesses/:id', [Businesses, 'spoofed']).where('id', { match: /^[0-9]+$/ }).as('super-admin.businesses.update.spoofed')

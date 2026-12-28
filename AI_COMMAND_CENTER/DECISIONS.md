@@ -49,3 +49,12 @@ This file records durable product and engineering decisions so future work does 
 - Why: A second record of what happened drifts from the documents themselves, and the document is the truth. It also costs nothing to backfill: notes migrated from before the approval workflow already carry their stamps.
 - Consequences: The page cannot show transitions that were never stamped — "sent to the supplier" has no column, so it is not claimed. Building it exposed that `approved_at`/`rejected_at` were not cast on `GoodsReceiptNote` or `SupplierInvoice`: `optional($n->approved_at)->format(...)` was being called on a string, and `optional()` returns null on a non-object without throwing, so the goods-receipt screen had shown "approved" with no approval date since it was written, silently. The casts are added and pinned by a test.
 - Revisit when: A transition that must be shown has no timestamp of its own — then give that transition a column, not the page an events table.
+
+### DEC-005 — Who changes a password, and no recovery by mail or phone for now
+- Date: 2026-12-28
+- Status: Approved (owner); not yet fully in code
+- Context: Recovery by mail depends today only on whether mail is configured. Recovery by phone does not exist. A signed-in employee can change their own password (a cashier cannot), and an employee who holds the staff section can reset the password of someone who is not above them.
+- Decision: Recovery by mail and by phone is off for all merchants for now. A password is changed only by the shop's owner, for themselves and for their staff, and by the platform's administrator within their permissions.
+- Why: The owner's word.
+- Consequences: Mail is not turned on for merchants before recovery has a switch of its own, off by default. After the move to Node.js: that switch, the employee's own profile without a password field, and the reset of a staff password for the shop's owner alone, in one request with its tests, at the owner's word.
+- Revisit when: The owner wants recovery back.

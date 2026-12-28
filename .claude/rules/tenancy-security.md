@@ -19,6 +19,7 @@ paths:
 - Doors, in order: `panel`, `ability` (from the route's name), `may:<action>` for a sensitive one. A new route needs its permission, and `T:EveryRoleIsProbedOnEveryRoute` must know it. Nobody grants above their own role.
 - Suspension, removal or a new password ends every live session. Support sign-in is logged, and only views when the shop is blocked.
 - A new secret field goes into `KeepSecretsOutOfTheSession::FIELDS` (`app/Http/Middleware/KeepSecretsOutOfTheSession.php`); tokens use the `encrypted` cast; nothing secret reaches a log, a URL or a screen. A database error never reaches a screen or a stored reason.
+- Recovery by mail or phone is off for merchants, and passwords are changed by the shop's owner or the platform (DEC-005): the code does not hold all of it yet, so add no new door.
 - Attachments are checked by their bytes and by extension, and served safely: `S/SafeAttachment.php`. Merchant text in a spreadsheet is text, never a formula.
 - Purge is off by default. Retention periods in `docs/PURGE_RETENTION.md` are for review, not adopted.
 

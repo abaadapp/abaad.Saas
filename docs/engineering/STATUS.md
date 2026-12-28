@@ -27,7 +27,8 @@ Starts only when the owner says that Node is stable; C13 tells the workflow sess
 3. Skill `verify`: `domains.json` to the Node files and tests; `verify.py` to their runner; `cloud-setup.sh` and `demo-server.sh` to Node 24; `verify.py check` extended to Node paths. All domains run once on the new base.
 4. `operations.md` and `sales-pos-printing.md`: deploy, way back, schedule and PDF as they are on Node.
 5. Speed: first baseline at the size of a real shop.
-6. Then to the owner: merge, the daily pass, and the open choices.
+6. DEC-005 in code: recovery off by its own switch, passwords changed by the shop's owner and the platform alone.
+7. Then to the owner: merge, the daily pass, and the open choices.
 
 ## Waiting for the owner or accountant
 

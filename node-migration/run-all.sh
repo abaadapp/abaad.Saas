@@ -53,7 +53,7 @@ step t4b  85 env ABAAD_TEST_DIAGNOSTICS=1 node t4b/run.mjs
 
 any_wanted t4c && ABAAD_TEST_DIAGNOSTICS=1 T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
 step t4c  28 env ABAAD_TEST_DIAGNOSTICS=1 node t4c/run.mjs merge
-any_wanted t2 t3 t3b t3c t3d t5-0 t5a t5b t5lang t11 t12 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c14 c14conv c15 c16 c13hdr c13bytes c13route c13head c13worker c13shared c13pol c13door c13limits c13groups c13domains c13origin c13closed c13profile c13guest c13safety c13lock c13gone c13plan auto-fn auto-scn auto-get && T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
+any_wanted t2 t3 t3b t3c t3d t5-0 t5a t5b t5lang t11 t12 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c14 c14conv c15 c16 c13hdr c13bytes c13route c13head c13worker c13shared c13pol c13door c13limits c13groups c13domains c13origin c13closed c13profile c13guest c13safety c13lock c13gone c13plan auto-fn auto-scn auto-get auto-files && T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
 step t2   -  node t2/run.mjs
 step t3   -  bash t3/run.sh t3-run
 [ -f t3b/run.sh ] && step t3b - bash t3b/run.sh t3b-run
@@ -98,6 +98,7 @@ step auto-fn  - node auto/fn-parity.mjs
 # أصنافُ السيناريوهات من بذور t5 وt5b، وخطوتاهما تمحوانها بعدهما
 step auto-scn - bash -c 'for f in t5/oracle.php t5/seed.php t3b/oracle.php t5b/seed.php t5b/oracle.php t4/oracle.php; do php $f > /dev/null || exit 1; done; node --import ./c13/net_retry.mjs auto/scenario.mjs'
 step auto-get - $KA node --import ./c13/net_retry.mjs auto/get-parity.mjs --full
+step auto-files - $KA bash auto/filled.sh
 if wanted manifest; then node manifest/report.mjs --verify > results/manifest-verify.log 2>&1 && echo "PASS  manifest  (كلّ حالةٍ فوق «مسجَّل» لها أدلّة)" || { echo "FAIL  manifest  (results/manifest-verify.log)"; fail=1; }; fi
 node manifest/names.mjs > results/names.log 2>&1
 node manifest/report.mjs --md > results/manifest-report.txt 2>&1

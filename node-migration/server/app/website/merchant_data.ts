@@ -1,5 +1,6 @@
 /** C9 — app/Support/Website/MerchantData.php: هويّةُ المتجر كما يقولها موقعُه، وما عنده يُعرض */
 import { trim } from '../core/validation/php.js'
+import { avatarUrl } from '../settings/http.js'
 import { falsy, group, row, type Settings } from './base.js'
 import { K } from './constants.js'
 import { setIdentity } from './store_parts.js'
@@ -8,7 +9,7 @@ export type Identity = { name: string; logo: string; tagline: string; about: str
 export async function identity(bid: number, given?: Settings): Promise<Identity> {
   const b = await row('select name, logo, phone, email, address, city from businesses where id = $1', [bid]), site = given ?? (await group(bid, 'website')), wa = trim(site.store_whatsapp)
   return {
-    name: b?.name ?? '', logo: b?.logo ?? '', tagline: trim(site.store_headline), about: trim(site.store_about), phone: b?.phone ?? '', email: b?.email ?? '',
+    name: b?.name ?? '', logo: avatarUrl(b?.logo ?? null) /* ‎Business::getLogoAttribute‎: المرفوعُ رابطٌ لا مسار */, tagline: trim(site.store_headline), about: trim(site.store_about), phone: b?.phone ?? '', email: b?.email ?? '',
     address: trim([b?.address, b?.city].filter((v) => !falsy(v)).join('، ')), city: b?.city ?? '', whatsapp: falsy(wa) ? (b?.phone ?? '') : wa, instagram: trim(site.store_instagram).replace(/^@+/, ''),
   }
 }

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve as path } from 'node:path'
 import { mbStrlen, trim } from '../core/validation/php.js'
 import { strLimit } from '../console/support/str.js'
-import type { Ctx } from '../settings/http.js'
+import { avatarUrl, type Ctx } from '../settings/http.js'
 import { laravelBase, pocRoot } from '../t4/env.js'
 import { falsy, group, type Row, type Settings } from './base.js'
 import { K } from './constants.js'
@@ -37,7 +37,7 @@ export async function head(b: Row, site: Settings, page: string, t: Texts, i: Pi
   const own = trim(site[`store_seo_desc${sfx}`]), root = await canonical(b.id, b.site_slug), at = root === null ? null : join(root, p)
   return {
     brand, title: label === '' ? brand : `${label} — ${brand}`, description: strLimit(own !== '' ? own : i.about !== '' ? i.about : name, 155), index: site.store_seo_index === '1' && !S.PRIVATE_PAGES.includes(page),
-    canonical: at === null ? null : lang === 'en' ? `${at}?lang=en` : at, alternates: at === null ? null : { ar: at, en: `${at}?lang=en` }, image: absolute(heroImage({ bid: b.id, site }) ?? (falsy(b.logo) ? null : b.logo)),
+    canonical: at === null ? null : lang === 'en' ? `${at}?lang=en` : at, alternates: at === null ? null : { ar: at, en: `${at}?lang=en` }, image: absolute(heroImage({ bid: b.id, site }) ?? (falsy(b.logo) ? null : avatarUrl(b.logo))),
   }
 }
 

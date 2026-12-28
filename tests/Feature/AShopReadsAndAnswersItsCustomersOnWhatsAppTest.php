@@ -518,7 +518,7 @@ class AShopReadsAndAnswersItsCustomersOnWhatsAppTest extends TestCase
         $manager = $this->user($this->shopA, 'manager');
         $staff = $this->user($this->shopA, 'sales', null, ['dashboard']);
         // بنصّ الشاشة العربيّ — اللغةُ تُضبط في الطلب لا قبله
-        $refused = 'صلاحيات محادثات واتساب يمنحها صاحب النشاط، أو مديرٌ منحه هو الردّ على المحادثات.';
+        $refused = 'صلاحيات المحادثات يمنحها صاحب النشاط، أو مديرٌ منحه هو الردّ على المحادثات.';
 
         $this->assertNull($staff->whatsapp_inbox);
 

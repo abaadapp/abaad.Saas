@@ -5200,7 +5200,7 @@ class Demo
                 'section' => 'integrations',
                 'icon' => 'message-circle',
                 'color' => 'danger',
-                'url' => route('admin.integrations.whatsapp'),
+                'url' => WhatsAppBusinessApp::urlFor($b['connection']),
             ]);
         }
 
@@ -5211,7 +5211,7 @@ class Demo
                 'section' => 'integrations',
                 'icon' => 'message-circle',
                 'color' => 'warning',
-                'url' => route('admin.integrations.whatsapp'),
+                'url' => WhatsAppBusinessApp::urlFor($r->connection),
             ]);
         }
 
@@ -5706,7 +5706,7 @@ class Demo
                 'section' => 'integrations',
                 'icon' => 'message-circle',
                 'color' => 'success',
-                'url' => route('admin.integrations.whatsapp'),
+                'url' => WhatsAppBusinessApp::urlFor($r->connection),
             ]);
         }
 
@@ -5719,7 +5719,7 @@ class Demo
                 'section' => 'integrations',
                 'icon' => 'message-circle',
                 'color' => 'info',
-                'url' => route('admin.integrations.whatsapp'),
+                'url' => WhatsAppBusinessApp::urlFor($l->connection),
             ]);
         }
 

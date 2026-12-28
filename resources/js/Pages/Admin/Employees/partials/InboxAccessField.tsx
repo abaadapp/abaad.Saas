@@ -39,7 +39,7 @@ export default function InboxAccessField({
 
     return (
         <div className="space-y-3" data-testid="inbox-access">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t('محادثات واتساب')}>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t('المحادثات')}>
                 {OPTIONS.map((opt) => {
                     const picked = value === opt.key;
 
@@ -77,7 +77,7 @@ export default function InboxAccessField({
 
             {!canGrant && (
                 <p className="text-[12px] text-[#6b7280]" data-testid="inbox-access-locked">
-                    {t('صلاحيات محادثات واتساب يمنحها صاحب النشاط، أو مديرٌ منحه هو الردّ على المحادثات.')}
+                    {t('صلاحيات المحادثات يمنحها صاحب النشاط، أو مديرٌ منحه هو الردّ على المحادثات.')}
                 </p>
             )}
 

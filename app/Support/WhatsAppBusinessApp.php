@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Branch;
 use App\Models\Business;
 use App\Models\WhatsAppConnection;
 
@@ -38,13 +39,24 @@ final class WhatsAppBusinessApp
      * تلك الصفحاتُ مشتركةٌ بين الرقمين (يخرج الردُّ من الرقم الذي راسله العميل)، فرابطُ «الرجوع» وتبويبُ «الإعدادات» فيها
      * يعودان إلى التطبيق الذي يملكه التاجر: من لا رقمَ API مربوطًا له وله رقمُ تطبيق أعمال يعود إلى «واتساب بزنس»،
      * وغيرُه إلى «واتساب API» (وبرقمين: API).
+     *
+     * ‏‏و`$from` من أيّ تطبيقٍ فُتحت الصفحة (`?app=business`): صاحبُ الرقمين الذي جاء من «واتساب بزنس» يعود إليها، لا إلى
+     * API. ولا يُصدَّق كما وصل: يُقبل لتطبيقٍ يملكه المتجر وحده، وما سواه كما لو لم يُكتب.
      */
-    public static function home(Business $business): string
+    public static function home(Business $business, mixed $from = null): string
     {
         $api = WhatsAppConnections::forBusinessKind((int) $business->id, WhatsAppConnection::KIND_API);
         $hasApi = $api !== null && $api->status !== WhatsAppConnection::INACTIVE;
 
-        return ! $hasApi && self::visible($business) ? 'business' : 'api';
+        return (! $hasApi || $from === 'business') && self::visible($business) ? 'business' : 'api';
+    }
+
+    /** ‏‏صفحةُ إعدادات رقمٍ بعينه — خبرٌ عن رقم تطبيق الأعمال لا يفتح صفحةَ «واتساب API» */
+    public static function urlFor(?WhatsAppConnection $line): string
+    {
+        return route($line?->kind() === WhatsAppConnection::KIND_BUSINESS_APP
+            ? 'admin.integrations.whatsapp.business'
+            : 'admin.integrations.whatsapp');
     }
 
     /**
@@ -66,6 +78,7 @@ final class WhatsAppBusinessApp
     public static function view(Business $business, bool $mayManage): array
     {
         $line = self::line($business);
+        $linked = $line !== null && $line->status !== WhatsAppConnection::INACTIVE;
 
         return [
             'embedded' => WhatsAppEmbeddedSignup::publicConfig(),
@@ -80,6 +93,17 @@ final class WhatsAppBusinessApp
             // ‏‏وتبويباتُ الصفحات المشتركة — تظهر لمن فُتحت له وحده (مفتاحُ المنصّة)
             'campaigns' => WhatsAppCampaigns::available($business),
             'automations' => ChannelAutomations::available($business),
+            /*
+             * ‏‏ورسالةُ الترحيب تُعدَّل من هنا أيضًا: كان محرّرُها في صفحة «واتساب API» وحدها، فمن لا رقمَ API له يُرسَل إلى
+             * صفحةٍ ليست له. والنصُّ واحدٌ للمتجر، والحالُ حالُ هذا الرقم.
+             */
+            'auto_reply' => $linked ? WhatsAppAutoReply::settings((int) $business->id) : null,
+            'auto_reply_state' => $linked ? WhatsAppAutoReply::state($business, $line) : null,
+            'auto_reply_defaults' => $linked ? [
+                'ar' => WhatsAppAutoReply::defaultText((int) $business->id, 'ar'),
+                'en' => WhatsAppAutoReply::defaultText((int) $business->id, 'en'),
+            ] : null,
+            'branches' => $linked ? Branch::where('business_id', $business->id)->orderBy('name')->get(['id', 'name'])->all() : [],
         ];
     }
 }

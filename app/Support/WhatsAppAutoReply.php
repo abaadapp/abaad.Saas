@@ -448,13 +448,14 @@ class WhatsAppAutoReply
      *
      * @return array{state:string, reason:?string}
      */
-    public static function state(Business $business): array
+    public static function state(Business $business, ?WhatsAppConnection $line = null): array
     {
         if (! self::settings((int) $business->id)['enabled']) {
             return ['state' => self::OFF, 'reason' => null];
         }
 
-        $connection = WhatsAppConnections::forBusiness((int) $business->id);
+        // ‏‏ورقمٌ بعينه إن سُئل عنه (صفحةُ تطبيقه)، وإلّا الافتراضيّ
+        $connection = $line ?? WhatsAppConnections::forBusiness((int) $business->id);
 
         $reason = match (true) {
             WhatsAppFeature::blockReason($business) !== null => __('واتساب غير متاح لحسابك الآن — يعمل الرد حين يُفتح.'),

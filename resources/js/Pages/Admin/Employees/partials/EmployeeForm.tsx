@@ -894,7 +894,7 @@ export default function EmployeeForm({
             {inbox && (
                 <Section
                     icon={MessagesSquare}
-                    title="محادثات واتساب"
+                    title="المحادثات"
                     hint="من يقرأ محادثات العملاء ومن يردّ عليها — لا تُمنح مع أيّ قسم ولا مع الوظيفة"
                 >
                     <InboxAccessField

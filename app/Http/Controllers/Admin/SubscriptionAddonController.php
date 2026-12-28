@@ -10,7 +10,9 @@ use App\Support\Addons\AddonOrders;
 use App\Support\Addons\AddonViews;
 use App\Support\Addons\Catalog;
 use App\Support\Demo;
+use App\Support\InstagramLink;
 use App\Support\Permissions;
+use App\Support\PlanFeatures;
 use App\Support\Tenancy;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
@@ -53,7 +55,22 @@ class SubscriptionAddonController extends Controller
         return Inertia::render('Admin/Subscription/Addons', AddonViews::forMerchant($business) + [
             'currency' => Demo::displayCurrency(),
             'mayBuy' => Permissions::isOwner(auth()->user()),
+            'instagramUrl' => $this->instagramUrl($business),
         ]);
+    }
+
+    /**
+     * بابُ إنستقرام لمن باقتُه بلا التطبيقات التكامليّة — لا يصل إليه من القائمة، فيصل من هنا.
+     *
+     * ومن له التكاملاتُ بطاقتُه في صفحتها، فلا يُكرَّر الباب.
+     */
+    private function instagramUrl(Business $business): ?string
+    {
+        $shown = ! PlanFeatures::allows($business, 'integrations')
+            && InstagramLink::visible($business)
+            && (bool) auth()->user()?->allows('integrations');
+
+        return $shown ? route('admin.integrations.instagram') : null;
     }
 
     public function request(Request $request): RedirectResponse

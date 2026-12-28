@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { Bot, LayoutTemplate, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { whatsappSettingsRoute } from '@/Components/ChannelTabs';
 import StatusPill from '@/Components/StatusPill';
 import { SettingsSection } from '@/Components/Settings';
 import { useConfirm } from '@/Components/ConfirmDialog';
@@ -78,14 +79,14 @@ const TRIGGER_LABEL: Record<string, string> = { comment: 'تعليق', message: 
  * طريقةُ العمل بثلاث خطوات ومثالُ محادثة، ثمّ قوالبُ يبدأ منها، ثمّ أتمتاتُه — والترحيبُ أوّلُها في
  * واتساب بإعداداته القائمة. والمعالجُ يفتح مكان القائمة لا فوقها، فيعمل على الجوّال.
  */
-export function AutomationsScreen({ view, channel = 'whatsapp' }: { view: AutomationsView; channel?: AutomationChannel }) {
+export function AutomationsScreen({ view, channel = 'whatsapp', home }: { view: AutomationsView; channel?: AutomationChannel; home?: 'api' | 'business' }) {
     const t = useTranslate();
     const [ask, dialog] = useConfirm();
     const [editing, setEditing] = useState<{ draft: AutomationDraft; id: number | null } | null>(null);
 
     const copy = COPY[channel];
     const instagram = channel === 'instagram';
-    const goWelcome = () => router.visit(route('admin.integrations.whatsapp'));
+    const goWelcome = () => router.visit(route(whatsappSettingsRoute(home)));
 
     if (editing) {
         return (

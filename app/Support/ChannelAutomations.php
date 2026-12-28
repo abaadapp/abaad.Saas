@@ -28,7 +28,7 @@ use Throwable;
  *
  * بابُ الإشعارات ← الصندوق يكتبها ← الطلبُ الآليّ أوّلًا (له الأولويّة كما كان) ← **هنا** ←
  * الترحيبُ لما لم يطابق كلمة (`WhatsAppAutoReply::receive`). فلا يتغيّر شيءٌ لمتجرٍ لم يكتب أتمتة،
- * ولا لمتجرٍ لم تُفتح له (`ChannelAutomationsSwitch`).
+ * ولا لمتجرٍ لم تُفتح له (`ChannelAutomationsSwitch`، ولإنستقرام `InstagramAutomationsSwitch`).
  *
  * ═══ وأتمتةٌ واحدة لكلّ رسالة ═══
  *

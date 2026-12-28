@@ -53,6 +53,12 @@ class InstagramGraph
         self::call(fn () => Http::timeout(self::timeout())->acceptJson()->withToken($token)->delete(self::url($path)));
     }
 
+    /** ‏‏سببُ الرفض كما يُقال للتاجر — وانقطاعُ الشبكة بكلماته لا برمزه (`network_error` يبقى للسجلّ) */
+    public static function why(array $r): string
+    {
+        return $r['error'] === 'network_error' ? __('تعذّر الوصول إلى إنستقرام — حاول بعد قليل') : (string) $r['error'];
+    }
+
     private static function timeout(): int
     {
         return (int) config('services.instagram.timeout', 15);

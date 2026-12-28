@@ -17,6 +17,7 @@ use App\Support\Permissions;
 use App\Support\Search;
 use App\Support\WhatsAppAutoReply;
 use App\Support\WhatsAppBillingLock;
+use App\Support\WhatsAppBusinessApp;
 use App\Support\WhatsAppCampaigns;
 use App\Support\WhatsAppConnections;
 use App\Support\WhatsAppEmbeddedSignup;
@@ -86,6 +87,8 @@ class WhatsAppController extends Controller
              * «جاهز» ويمتنع المُرسِل.
              */
             'readiness' => WhatsAppFeature::readiness($business),
+            // ‏‏وأيُّ تطبيقَي واتساب يُفتح للربط من «إشعارات واتساب»
+            'home' => WhatsAppBusinessApp::home($business),
             /*
              * وما جرى للتسليم في آخر يوم — مَن لم تصله رسالتُه ولماذا، بأرقامٍ
              * محجوبة. مستقلٌّ عن المراحل: عميلٌ لا يستقبل رقمُه ليس عطبًا في الربط.
@@ -143,7 +146,7 @@ class WhatsAppController extends Controller
             /* والردُّ التلقائيّ: ما حُفظ، وفروعُ المتجر التي يُختار منها */
             'auto_reply' => $ownAllowed ? WhatsAppAutoReply::settings($business->id) : null,
             // وحالُه كما يقع: يعمل، أو بانتظار ربطٍ أو فوترة، أو متوقف — لا المقبضُ وحده
-            'auto_reply_state' => $ownAllowed ? WhatsAppAutoReply::state($business) : null,
+            'auto_reply_state' => $ownAllowed ? WhatsAppAutoReply::state($business, $own) : null,
             // ‏‏وأتمتةُ الردود بالكلمات — لمتجرٍ فتحتها له المنصّة وحده، وكم منها يعمل
             'keyword_automations' => ChannelAutomations::available($business) ? AutomationAccounts::counts((int) $business->id, ChannelAutomations::WHATSAPP) : null,
             // ‏‏وحملاتُ واتساب — لمتجرٍ فتحتها له المنصّة وحده
@@ -236,6 +239,7 @@ class WhatsAppController extends Controller
         return Inertia::render('Admin/Marketing/WhatsappLog', [
             /* حالُ الربط أوّلًا: دفترٌ فارغٌ لمن لم يربط ليس عطبًا، وقولُه يمنع البحث عن عطب */
             'readiness' => WhatsAppFeature::readiness($business),
+            'home' => WhatsAppBusinessApp::home($business),
             /* وربطٌ انقطع لا يُخفي ما خرج قبله — البابُ لمن لا دفترَ له أصلًا */
             'hasHistory' => WhatsAppLog::hasHistory($business->id),
             'rows' => $page->items(),
@@ -401,7 +405,8 @@ class WhatsAppController extends Controller
             'access_token' => ['required', 'string', 'min:20', 'max:1000'],
         ]);
 
-        $existing = WhatsAppConnections::forBusiness($business->id);
+        // ‏‏صفُّ API أو صفُّ هذا الرقم نفسِه — لا الافتراضيّ: لصقُ رقم API كان يكتب فوق وصلة «واتساب بزنس» فيمحوها
+        $existing = WhatsAppConnections::forLinking((int) $business->id, WhatsAppConnection::KIND_API, (string) $data['phone_number_id']);
         $token = (string) $data['access_token'];
 
         /*

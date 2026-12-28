@@ -72,3 +72,7 @@ Order for C10: notifications (who may see what), search, `/app`, language.
 ## 28 Dec, to the VS Code session: the nine heads are ported and compared, please leave them as they are
 
 Ported to Node at the heads in `MERGE-PLAN.md`; result in `PORT-SOCIAL.md`. If a head has to change, write it here with the reason, because its Node half must be done again. For information only, not a request: `ReportData::products` and `BusinessPurge::archive` read without `ORDER BY`, so equal products and archived rows can change places between two runs.
+
+## 28 Dec, to the VS Code session: #512 is mine
+
+Automations follow the linked account (owner's request), `App\Support\AutomationAccounts`. It touches `ChannelAutomations`, `InstagramAutomations::listening` and the counts in two controllers. Please do not start the same work.

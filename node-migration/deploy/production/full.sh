@@ -47,15 +47,18 @@ units() {
   local f; for f in "$BG" abaad-node-background-return.service; do sed "s#/opt/abaad-node#$O#g; s#/var/www/abaad#$A#g" "$O/$f" > "$UD/$f"; done
   # ما دام Node يملك المهامّ لا يبدأ عاملُ Laravel ولو طلبه نشرٌ أو إعادةُ تشغيل الخادم
   mkdir -p "$UD/$Q.d"; printf '[Unit]\nConditionPathExists=!%s\n' "$MARK" > "$HOLD"; $SC daemon-reload; }
-bglog() { if [ -n "${BG_LOG:-}" ]; then cat "$BG_LOG" 2>/dev/null; else journalctl -u "$BG" --since "$1" --no-pager -o cat 2>/dev/null; fi; }
+bglog() { if [ -n "${BG_LOG:-}" ]; then tail -n "+$((LINES0+1))" "$BG_LOG" 2>/dev/null; else journalctl -u "$BG" --since "$1" --no-pager -o cat 2>/dev/null; fi; }
+LINES0=0
+# يُقرأ السجلُّ كلُّه ثمّ يُعدّ: «grep -q» يترك السجلَّ الطويل في وسطه، ومع pipefail يُقرأ ذلك فشلًا (كشفه التمرين)
+saw() { [ "$(bglog "$1" | grep -c "$2")" -gt 0 ]; }
 bg_go() {
   local L D S _; L=$(list); [ -n "$L" ] || { say "the schedule could not be read"; return 1; }
   cp -p "$ENVF" "$K/abaad-env-before-node-$(date +%Y%m%d-%H%M%S)" && setlist "$L" || { say "the settings file could not be written"; return 1; }
   say "Laravel's worker: finishing what it has"; $SC stop "$Q"; ! active "$Q" || { say "Laravel's worker did not stop"; return 1; }
   D=$(val DB_DATABASE); (umask 027; printf 'ABAAD_NODE_PRODUCTION=%s\nABAAD_NODE_DATABASE=%s\nABAAD_NODE_SCHEDULER=on\nABAAD_NODE_WORKER=alone\n' "$D" "$D" > "$MARK"); chown root:"$U" "$MARK" 2>/dev/null; units
-  S=$(date '+%F %T'); $SC enable --quiet "$BG" 2>/dev/null; $SC reset-failed "$BG" 2>/dev/null; $SC start "$BG" || return 1
-  for _ in $(seq 90); do bglog "$S" | grep -q '"scheduler started"' && break; active "$BG" || break; sleep 1; done
-  bglog "$S" | grep -q '"worker started"' && bglog "$S" | grep -q '"scheduler started"' && active "$BG" || { say "Node's worker did not start"; bglog "$S" | tail -5; return 1; }
+  S=$(date '+%F %T'); [ -n "${BG_LOG:-}" ] && LINES0=$(wc -l < "$BG_LOG"); $SC enable --quiet "$BG" 2>/dev/null; $SC reset-failed "$BG" 2>/dev/null; $SC start "$BG" || return 1
+  for _ in $(seq 90); do saw "$S" '"scheduler started"' && break; active "$BG" || break; sleep 1; done
+  saw "$S" '"worker started"' && saw "$S" '"scheduler started"' && active "$BG" || { say "Node's worker did not start"; bglog "$S" | tail -5; return 1; }
   # حتّى هنا يملك الطرفان المواعيدَ معًا ويمنع التكرارَ صفُّ المطالبة؛ ومن هنا يتركها Laravel. فلا دقيقةَ بلا صاحب
   art config:cache --quiet && [ "$(ask owned)" = "$L" ] || { say "Laravel did not leave the schedule"; return 1; }
   say "BACKGROUND: Node owns the queue and $(echo "$L" | tr ',' '\n' | count) scheduled tasks"

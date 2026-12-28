@@ -12,14 +12,14 @@
 كلُّ الطلبات في `main` ومنشورة، والحزمةُ من ذلك الكود بعينه (`SOURCE_COMMIT`)، والتشغيلُ الشامل ناجح. ومن أوّل ب: **لا دمجَ في `main`** إلّا إصلاحًا عاجلًا يُنقل إلى النظامين.
 
 ## أ. الحزمةُ الجديدة في الظلّ
-**على الخادم الآن (28 ديسمبر، 16:44 UTC):** حزمةُ `e4ad47e04`، ظلًّا يقرأ فقط. فيها خطأٌ واحدٌ معروف: رابطُ الشعار في `/admin/website` (`progress/PHASE1-RESULTS.md` §11).
+**على الخادم الآن (28 ديسمبر، 17:32 UTC):** المصحّحةُ `8590d2d4e`، ظلًّا يقرأ فقط (`progress/PHASE1-RESULTS.md` §12). وقبلها `e4ad47e04` محفوظةً في `/opt/abaad-node.e4ad`، وفيها خطأٌ واحدٌ معروف: رابطُ الشعار في `/admin/website` (`progress/PHASE1-RESULTS.md` §11).
 
-**المصحّحةُ التي تحلّ محلّها:** من `8590d2d4e`. sha256 للـ`.tgz` ‏`c2cdcd06a893640e9510f6a7206124a8fac0d6c7bc8d0b25ed3f70b0e420dbfd`، وللـ`.tar` إن فكّها Safari ‏`5ca77655a0f67a6acf6702b4ea97f49febc2d4c1d1efc862089c26009b4c051f`. تُنقل إلى `/root/abaad-node-8590.tgz` (أو `.tar`). الأسماءُ جديدةٌ لأنّ `/opt/abaad-node.old` (حزمةُ المرحلة 1) و`/opt/new` موجودان.
+**المصحّحةُ وأوامرُ تركيبها:** من `8590d2d4e`. sha256 للـ`.tgz` ‏`c2cdcd06a893640e9510f6a7206124a8fac0d6c7bc8d0b25ed3f70b0e420dbfd`، وللـ`.tar` إن فكّها Safari ‏`5ca77655a0f67a6acf6702b4ea97f49febc2d4c1d1efc862089c26009b4c051f`. تُنقل إلى `/root/abaad-node-8590.tgz` (أو `.tar`). الأسماءُ جديدةٌ لأنّ `/opt/abaad-node.old` (حزمةُ المرحلة 1) و`/opt/new` موجودان.
 ```bash
 cd /root && sha256sum abaad-node-8590.t* | grep -E '^(c2cdcd06a893640e9510f6a7206124a8fac0d6c7bc8d0b25ed3f70b0e420dbfd|5ca77655a0f67a6acf6702b4ea97f49febc2d4c1d1efc862089c26009b4c051f) ' && echo SHA-OK && [ ! -e /opt/new8590 ] && mkdir /opt/new8590 && nice -n 19 ionice -c3 tar xf /root/abaad-node-8590.t* -C /opt/new8590 && cd /opt/new8590/abaad-node && nice -n 19 sha256sum -c --quiet SHA256SUMS && cat SOURCE_COMMIT && echo FILES-OK || echo STOP; free -m; df -h / | tail -1
 ```
 ```bash
-cd /root && [ -d /opt/new8590/abaad-node ] && [ ! -e /opt/abaad-node.e4ad ] && cp -p /etc/systemd/system/abaad-node.service /root/abaad-node.service.e4ad && systemctl stop abaad-node && sleep 3 && { [ "$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)" -ge 350 ] || { echo "LOW MEMORY: nothing moved, the old one started again"; systemctl start abaad-node; false; }; } && mv /opt/abaad-node /opt/abaad-node.e4ad && mv /opt/new8590/abaad-node /opt/abaad-node && bash /opt/abaad-node/install.sh install && systemctl start abaad-node && sleep 10 && curl -s -o /dev/null -w 'node %{http_code}\n' http://127.0.0.1:3333/login && cat /opt/abaad-node/SOURCE_COMMIT && echo INSTALLED-OK || echo STOP; systemctl is-active abaad-node; free -m
+cd /root && [ -d /opt/new8590/abaad-node ] && [ ! -e /opt/abaad-node.e4ad ] && cp -p /etc/systemd/system/abaad-node.service /root/abaad-node.service.e4ad && systemctl stop abaad-node && sleep 3 && { [ "$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)" -ge 350 ] || { echo "LOW MEMORY: nothing moved, the old one started again"; systemctl start abaad-node; false; }; } && mv /opt/abaad-node /opt/abaad-node.e4ad && mv /opt/new8590/abaad-node /opt/abaad-node && bash /opt/abaad-node/install.sh install && systemctl start abaad-node && { for i in $(seq 12); do curl -sf -o /dev/null -m 5 http://127.0.0.1:3333/login && break; sleep 5; done; } && curl -s -o /dev/null -w 'node %{http_code}\n' http://127.0.0.1:3333/login && cat /opt/abaad-node/SOURCE_COMMIT && echo INSTALLED-OK || echo STOP; systemctl is-active abaad-node; free -m
 ```
 جُرّبت معزولةً من الملفّ نفسه، ولكلّ متجرٍ شعارٌ مرفوع: 16 جولةً × 26 شاشة بلا فرق، و12 قتلًا أثناء البيع (933 بيعة، 600 رسالة) بلا مفقودٍ ولا مكرّر. وأمرا التبديل والرجوع جُرّبا بالملفّين على مجلّداتٍ معزولة؛ systemd فيهما مقلَّد.
 
@@ -29,7 +29,7 @@ cd /opt/abaad-node && runtime/node tools/shadow.mjs --laravel https://app.abaada
 ```
 **الرجوع إلى `e4ad47e04`:**
 ```bash
-[ -d /opt/abaad-node.e4ad ] && systemctl stop abaad-node && mv /opt/abaad-node /opt/abaad-node.bad && mv /opt/abaad-node.e4ad /opt/abaad-node && cp -p /root/abaad-node.service.e4ad /etc/systemd/system/abaad-node.service && systemctl daemon-reload && systemctl start abaad-node && sleep 10 && curl -s -o /dev/null -w 'node %{http_code}\n' http://127.0.0.1:3333/login || echo STOP
+[ -d /opt/abaad-node.e4ad ] && systemctl stop abaad-node && mv /opt/abaad-node /opt/abaad-node.bad && mv /opt/abaad-node.e4ad /opt/abaad-node && cp -p /root/abaad-node.service.e4ad /etc/systemd/system/abaad-node.service && systemctl daemon-reload && systemctl start abaad-node && { for i in $(seq 12); do curl -sf -o /dev/null -m 5 http://127.0.0.1:3333/login && break; sleep 5; done; } && curl -s -o /dev/null -w 'node %{http_code}\n' http://127.0.0.1:3333/login || echo STOP
 ```
 
 ## ب. متصفّحُ المالك وحده

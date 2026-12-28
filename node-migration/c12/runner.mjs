@@ -27,7 +27,7 @@ const fresh = (at) => { const from = began, to = Date.now() + 1000, days = Math.
 let hourly = false
 const hour = (v) => { if (/:[0-5][05]:00$/.test(v)) return v /* موعدٌ مبذورٌ بعينه (10:15:00) لا «الآن ناقص ساعات» */; const at = Date.parse(v + '+04:00'), h = Math.round((Date.now() - at) / 3600000); for (const k of [h, h + 1]) if (k > 0 && k < 72 && fresh(at + k * 3600000) === 0) return `«now-${k}h»`; return v }
 /** `last_login_at` في المتجر التجريبيّ `now()->subDays(n)` لا موعدٌ مبذور (DemoStore.php:458): ثانيتُه الصفرُ مصادفة، واحدةٌ من ستّين */
-const login = (v) => { const days = hourly ? fresh(Date.parse(v + '+04:00')) : null; return days ? `«now${days}d»` : null }
+const login = (v) => { const at = Date.parse(v + '+04:00'), days = hourly ? fresh(at) : null; return days ? `«now${days}d»` : hourly && fresh(at + 3 * 3600000) === 0 ? '«now-3h»' /* والكاشيرُ ‎now()->subHours(3)‎ (DemoStore.php:427) */ : null }
 const moment = (v) => { const days = fresh(Date.parse(v + '+04:00')); if (hourly && days && (Math.abs(days) > 3 ? v.endsWith(':00') : /:[0-5][05]:00$/.test(v))) return v /* متجرٌ تجريبيّ: موعدٌ مبذورٌ (10:15:00) صادف دقيقةَ التشغيل قبل أيّامٍ أو بعدها؛ يُقارَن حرفًا، فلا يُخفي القناعُ فرقًا */; return days === null && hourly ? hour(v) : days === null ? v : days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»' }
 /** ملفُّ PDF: يُقارَن صفُّه ومسارُه ووقتُه؛ وبصمتُه وحجمُه للمحرّك (mPDF أمام Chromium) */
 /** اسمُ أرشيف الحذف وقتُه وبصمتُه (والوقتُ داخله) */

@@ -10,7 +10,7 @@ const L = `http://127.0.0.1:${LP}`, N = `http://127.0.0.1:${NP}`; let bad = 0, n
 try {
   for (const u of [L, N]) for (let i = 0; ; i++) { try { if ((await fetch(u + '/health')).status === 200) break } catch {} if (i > 300) throw new Error('no server ' + u); await new Promise((r) => setTimeout(r, 100)) }
   const t = 'a'.repeat(48)
-  for (const [path, want] of [['/demo-login/admin', 404], ['/demo-login/super-admin', 404], ['/forgot-password', 404], [`/recovery/verify/${t}`, 404], [`/recovery/password/${t}`, 404], [`/reset-password/${t}`, 200], ['/', 200]]) {
+  for (const [path, want] of [['/demo-login/admin', 404], ['/demo-login/super-admin', 404], ['/forgot-password', 404], [`/recovery/verify/${t}`, 404], [`/recovery/password/${t}`, 404], [`/reset-password/${t}`, 404], ['/', 200]]) {
     const [l, m] = [await fetchPage(L, null, path), await fetchPage(N, null, path)]
     const diffs = compareResponses(l, m, gaps(), { noGaps: true }).diffs.filter((d) => !(path.startsWith('/demo') && d.path === 'body-html') && !/csrf/.test(d.path))
     const ok = l.status === want && m.status === want && !diffs.length; n++; if (!ok) bad++

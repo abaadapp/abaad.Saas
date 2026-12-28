@@ -7,9 +7,9 @@
  */
 import type { HttpContext } from '@adonisjs/core/http'
 import { accepts, answerNoRoute } from './no_route.js'
+import { keepBody } from './taken_body.js'
 import { boundaryOf, parseMultipart } from './validation/multipart.js'
-const guessed = new WeakMap<HttpContext, string>(), taken = new WeakMap<HttpContext, Buffer>()
-export const takenBody = (ctx: HttpContext): Buffer | undefined => taken.get(ctx)
+const guessed = new WeakMap<HttpContext, string>()
 export function guess(ctx: HttpContext): void {
   const raw = ctx.request.request
   if (raw.method !== 'POST') return
@@ -22,7 +22,7 @@ async function inBody(ctx: HttpContext): Promise<unknown> {
   const req = ctx.request.request, type = ctx.request.header('content-type') ?? ''
   if (!/^multipart\/form-data/i.test(type) || req.readableEnded || req.readableDidRead) return ctx.request.input('_method')
   const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer)
-  const body = Buffer.concat(chunks), b = boundaryOf(type); taken.set(ctx, body)
+  const body = Buffer.concat(chunks), b = boundaryOf(type); keepBody(ctx, body)
   return b ? parseMultipart(body, b, { maxFile: 0, maxFiles: 0 }).fields.get('_method') : undefined
 }
 /** true = صدق الظنّ أو لم يكن؛ false = كُتب الردّ */

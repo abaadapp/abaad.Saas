@@ -8,7 +8,7 @@ import { trans } from '../core/validation/translator.js'
 import { esc } from '../console/mail.js'
 import { seconds } from '../shell/config.js'
 import { S } from '../shell/constants.js'
-import { mailConfigured, recoveryOtpMail, sendMail } from '../shell/mail.js'
+import { recoveryOtpMail, sendMail } from '../shell/mail.js'
 import { normalizeEmail } from '../shell/mask.js'
 import { checkOtp, issueOtp, openChallenge } from '../shell/recovery.js'
 import * as Limit from '../shell/rate_limiter.js'
@@ -17,11 +17,15 @@ import { onAccountDomain } from './account.js'
 import { logActivity, NOW, randomToken } from './activity.js'
 import { Abort, back, type Ctx, type Reply } from './http.js'
 import { checkPassword } from './password.js'
+import { recoveryOpen } from './password_policy.js'
 import { first, transaction } from './rows.js'
 
 const { USED, VERIFY } = S.RECOVERY
 const refuse = (c: Ctx, field: string, text: string, replace?: Record<string, unknown>): never => {
   throw ValidationException.withMessages({ [field]: c.t(text, replace) }, c.locale)
+}
+const closed = (c: Ctx): void => {
+  if (!recoveryOpen()) throw new Abort(404, c.t('البريد غير مفعَّل على هذا النظام.'))
 }
 async function throttle(c: Ctx, key: string, max: number, field: string): Promise<void> {
   if ((await Limit.take(key, max, 900)) === null)
@@ -31,7 +35,7 @@ async function throttle(c: Ctx, key: string, max: number, field: string): Promis
 }
 
 export async function start(c: Ctx, request: LaravelRequest): Promise<Reply> {
-  if (!mailConfigured()) throw new Abort(404, c.t('البريد غير مفعَّل على هذا النظام.'))
+  closed(c)
   const data = await request.validateSet(rules.start())
   await throttle(c, `recovery-email:start:${c.user.id}`, 5, 'recovery_email')
   if (!(await checkPassword(data.current_password, c.user.password ?? '')))
@@ -70,6 +74,7 @@ export async function start(c: Ctx, request: LaravelRequest): Promise<Reply> {
 }
 
 export async function confirm(c: Ctx, request: LaravelRequest): Promise<Reply> {
+  closed(c)
   const { code } = await request.validateSet(rules.confirm())
   const challenge = await first(
     `select id from password_recovery_challenges where user_id = $1 and used_at is null and expires_at > ${NOW} order by id desc limit 1`,

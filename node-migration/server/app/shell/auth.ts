@@ -12,7 +12,7 @@ import { db, K } from '../t4/env.js'
 import { blockReason, isHard, supportFingerprint } from '../t4/tenancy.js'
 import { S } from './constants.js'
 import { env, production } from './config.js'
-import { mailConfigured } from './mail.js'
+import { recoveryOpen } from '../settings/password_policy.js'
 import {
   businessName,
   currentDevice,
@@ -61,7 +61,7 @@ export const showLogin: Handler = async (w) => {
             },
       foreignDevice: Boolean(w.session.get('foreign_device')),
       year: await year(),
-      canRecover: mailConfigured(),
+      canRecover: recoveryOpen(),
       canRegister: await signupOpen(),
     },
   }

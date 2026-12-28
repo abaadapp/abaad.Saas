@@ -2,7 +2,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import * as Rules from '../../core/validation/generated/super_admin_user_controller.js'
 import { hashPassword } from '../../settings/password.js'
-import { endSessions } from '../../shell/user_sessions.js'
+import { endOtherSessions, endSessions } from '../../shell/user_sessions.js'
 import { PLATFORM_ROLES, refusalReason } from '../../t12/users.js'
 import { back, platform, type Req } from '../http.js'
 import { filled, Forbidden, NotFound, routeUrl, stamp, type P, type Row } from '../support/ctx.js'
@@ -39,7 +39,7 @@ export default class UsersController {
     })
   }
   update(ctx: HttpContext) {
-    return platform(ctx, async (x, r) => {
+    return platform(ctx, async (x, r, _ctx, _session, sid) => {
       const u = await alive(x, ctx.params.id), { password, ...d } = await r.validateSet(Rules.update({ context: await context(x, r), id: u.id }))
       if (d.role !== 'super_admin' && (await lastWayIntoThePanel(x, u))) return { back: true, input: true, errors: { role: x.__('لا يمكن تنزيل آخر مدير منصة — لن يبقى حسابٌ يفتح اللوحة. أنشئ مديرًا غيره أولًا.') } }
       const wasSales = u.role === SALES, isSales = d.role === SALES, on = { subject_id: u.id }
@@ -47,6 +47,7 @@ export default class UsersController {
       if (isSales !== wasSales) await x.log('updated', (isSales ? 'منح صلاحية مبيعات المنصة (CRM) للمستخدم: ' : 'سحب صلاحية مبيعات المنصة (CRM) من المستخدم: ') + u.name, on)
       if (filled(password)) {
         await x.save('users', u, { password: await hashPassword(password) })
+        await (Number(u.id) === x.user!.id ? endOtherSessions(x.plain, u as any, sid) : endSessions(x.plain, u as any))
         await x.log('updated', 'غيّر كلمة مرور المستخدم: ' + u.name, on)
       }
       await x.log('updated', 'عدّل بيانات المستخدم: ' + u.name, on)

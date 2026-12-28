@@ -1,17 +1,20 @@
 /** C4 — الملفّ الشخصيّ واللغة: ProfileController وAdmin\LanguageController */
 import type { HttpContext } from '@adonisjs/core/http'
-import { handle, PlatformEmailDomain, type LaravelRequest } from '../core/validation/index.js'
+import { handle, PlatformEmailDomain, ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import * as languageRules from '../core/validation/generated/admin_language_controller.js'
 import * as rules from '../core/validation/generated/profile_controller.js'
+import { trim } from '../core/validation/php.js'
 import { localeFor } from '../controllers/t4_controller.js'
 import { db, laravelBase } from '../t4/env.js'
 import { resolveLaravelAuth } from '../t4/session.js'
 import { csrfOk, seenFlash, touchAndAge } from '../t4/session_write.js'
+import { endOtherSessions } from '../shell/user_sessions.js'
 import { sealHeaders } from './headers.js'
 import { logActivity, NOW } from './activity.js'
 import { avatarUrl, back, redirect, sendError, type Ctx, type Reply } from './http.js'
 import { storeShrunk } from './images.js'
 import { hashPassword } from './password.js'
+import { changesOwn, REFUSAL } from './password_policy.js'
 import * as P from './permissions.js'
 import { saveRow, transaction } from './rows.js'
 import { amendSession } from './session.js'
@@ -30,6 +33,7 @@ export const edit = async ({ user, locale }: Ctx): Promise<Reply> => ({
     },
     shell: usesCrm(user) ? 'platform' : user.role === 'cashier' ? 'pos' : 'admin',
     limited: user.role === 'cashier',
+    changes_password: changesOwn(user),
   },
 })
 
@@ -51,6 +55,8 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
   // الكاشير لا يبدّل إلّا هاتفه وصورته
   if (user.role === 'cashier') data = await request.validateSet(rules.update())
   else {
+    if (trim(String(request.input('password') ?? '')) !== '' && !changesOwn(user))
+      throw ValidationException.withMessages({ password: c.t(REFUSAL) }, c.locale)
     const set = rules.update2({ context: 'merchant', userId: user.id })
     // بريدُ حساب المنصّة على نطاقها حين يُبدَّل
     if (usesCrm(user) && request.input('email') !== user.email)
@@ -77,6 +83,7 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
         `update pos_till_tickets set revoked_at = ${NOW}, revoked_reason = 'password', updated_at = ${NOW} where revoked_at is null and (user_id = $1 or cashier_id = $1)`,
         [user.id]
       )
+    if (next.password) await endOtherSessions(tx, user as any, c.sid)
     // السجلُّ بالاسم الجديد: الحسابُ الذي يُحفظ هو حسابُ الداخل نفسه
     c.user = { ...user, ...next }
     await logActivity(tx, c, 'updated', 'حدّث ملفه الشخصي', { subjectId: user.id })

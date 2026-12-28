@@ -12,11 +12,12 @@ import { blockReason, isHard } from '../t4/tenancy.js'
 import { refuseField, route, counted, year } from './auth.js'
 import { seconds } from './config.js'
 import { S } from './constants.js'
-import { mailConfigured, recoveryOtpMail, passwordResetMail, sendMail } from './mail.js'
+import { recoveryOtpMail, passwordResetMail, sendMail } from './mail.js'
 import { normalizeEmail } from './mask.js'
 import * as Limit from './rate_limiter.js'
 import { closeDoor, cooldown, doorId, fingerprint, isOpen, openDoor, takeTurn } from './recovery_door.js'
 import { revokeTickets } from './till.js'
+import { recoveryOpen } from '../settings/password_policy.js'
 import { endSessions } from './user_sessions.js'
 import { abort, loadUser, userRow, type Handler, type Reply, type Web } from './web.js'
 
@@ -27,7 +28,7 @@ const EXPIRED = 'انتهت مهلة المحاولة. ابدأ من جديد.'
 const otpTtl = () => seconds('PASSWORD_RECOVERY_OTP_TTL', 600)
 
 const abortWithoutMail = (w: Web) => {
-  if (!mailConfigured())
+  if (!recoveryOpen())
     abort(404, w.t('استعادة كلمة المرور غير مفعَّلة على هذا النظام — تواصل مع مدير النظام.'))
 }
 const again = (w: Web): Reply => ({ to: route('password.request'), with: { status: w.t(EXPIRED) } })
@@ -311,15 +312,19 @@ async function createToken(email: string): Promise<string> {
   )
   return token
 }
-export const resetForm: Handler = async (w) => ({
-  page: 'Auth/ResetPassword',
-  props: {
-    token: w.http.params.token,
-    email: String(w.http.request.qs().email ?? ''),
-    year: await year(),
-  },
-})
+export const resetForm: Handler = async (w) => {
+  abortWithoutMail(w)
+  return {
+    page: 'Auth/ResetPassword',
+    props: {
+      token: w.http.params.token,
+      email: String(w.http.request.qs().email ?? ''),
+      year: await year(),
+    },
+  }
+}
 export const reset: Handler = async (w) => {
+  abortWithoutMail(w)
   const data = await w.request.validateSet(resetRules.store())
   const user = await userRow('email = $1', [data.email])
   const saved = user

@@ -8,6 +8,7 @@ import { X } from '../finance/core.js'
 import { panelData as chartData } from '../finance/chart.js'
 import { allNotifications } from '../shell/bell.js'
 import { mailConfigured } from '../shell/mail.js'
+import { recoveryOpen } from './password_policy.js'
 import { blockReason } from '../t4/tenancy.js'
 import { activityData } from './activity_page.js'
 import * as panel from './backup_panel.js'
@@ -180,7 +181,7 @@ export async function index(c: Ctx, request: LaravelRequest): Promise<Reply> {
         email: c.user.recovery_email,
         verified: recovery !== null,
         verified_at: recovery,
-        mail_ready: mailConfigured(),
+        mail_ready: recoveryOpen(),
       },
       notificationsAll: await notifications(c),
       customAlerts: alerts.map((a) => ({

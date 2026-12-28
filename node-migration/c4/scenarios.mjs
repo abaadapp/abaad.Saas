@@ -238,6 +238,26 @@ export default function (id) {
   add('reset/نفسي', 'admin_a', post(`${E}/${id.admin_a}/reset-password`))
   add('reset/فوقي', 'c4_hr', post(`${E}/${id.admin_a}/reset-password`))
   add('reset/بلا قسم الموظّفين', 'c4_settings', post(`${e}/reset-password`))
+  // ── سياسةُ كلمات المرور (PasswordPolicy) ──
+  const mine = (who, more = {}) => put('/profile', { name: 'x', email: `${who}@poc.test`, current_password: PASSWORD, password: 'secret123', password_confirmation: 'secret123', ...more }), STAFF = { probe: SESSIONS(id.c4_sales) }
+  add('passwords/من يملك الموظفين لا يعيد كلمة', 'c4_hr', post(`${e}/reset-password`), STAFF)
+  add('passwords/ولا بالإنجليزيّة', 'c4_hrold', post(`${E}/${id.cashier_a}/reset-password`), { before: en })
+  add('passwords/ولا يكتبها في النموذج، ويحفظ ما سواها', 'c4_hrold', [put(`${E}/${id.cashier_a}`, { name: 'كاشير', job_title: 'كاشير', password: 'secret123' }), put(`${E}/${id.cashier_a}`, { name: 'كاشير', job_title: 'كاشير' })])
+  add('passwords/شريكٌ لا يعيد كلمةَ شريكه', 'admin_a', [post(`${E}/${id.c4_owner2}/reset-password`), put(`${E}/${id.c4_owner2}`, { name: 'شريك', job_title: 'مدير نشاط', password: 'secret123' })], { probe: SESSIONS(id.c4_owner2) })
+  add('passwords/والجار', 'admin_a', post(`${E}/${id.shopstaff}/reset-password`))
+  add('passwords/نفسُه وهو لا يغيّر كلمته', 'c4_hr', post(`${E}/${id.c4_hr}/reset-password`))
+  for (const who of ['c4_hr', 'manager_a', 'sales_a', 'cashier_a']) add(`passwords/الملفّ ${who}`, who, [mine(who), { method: 'GET', path: '/profile' }], { probe: SESSIONS(id[who]) })
+  add('passwords/الملفّ بفراغٍ يُحفظ', 'manager_a', mine('manager_a', { password: '', password_confirmation: '' }))
+  add('passwords/صاحبُ النشاط: أجهزتُه الأخرى تخرج وهذا يبقى', 'c4_owner2', [mine('c4_owner2'), { method: 'GET', path: '/profile' }], { before: `insert into sessions (id, user_id, payload, last_activity) select 'c4own' || g, ${id.c4_owner2}, 'e30=', extract(epoch from now())::int from generate_series(1, 2) g`, probe: SESSIONS(id.c4_owner2) })
+  add('passwords/ما ترسمه الشاشات', 'admin_a', [{ method: 'GET', path: e }, { method: 'GET', path: `${e}/edit` }, { method: 'GET', path: `${E}/${id.c4_owner2}` }, { method: 'GET', path: `${E}/${id.admin_a}/edit` }, { method: 'GET', path: '/profile' }])
+  add('passwords/وما تراه من تملك القسم', 'c4_hr', [{ method: 'GET', path: e }, { method: 'GET', path: `${e}/edit` }, { method: 'GET', path: '/profile' }])
+  add('passwords/ومديرُ المنصّة في ملفّه', 'super', [mine('super'), { method: 'GET', path: '/profile' }], { probe: SESSIONS(id.super) })
+  add('passwords/المديرُ يضيف بلا كلمة: لا تُعرض له', 'c4_hr', [post(E, { ...hire, manual_permissions: true, permissions: ['pos'] }), page('/admin/employees/create')])
+  add('passwords/ولا يكتبها', 'c4_hr', post(E, { ...hire, manual_permissions: true, permissions: ['pos'], password: 'secret123' }))
+  add('passwords/ولا بالإنجليزيّة', 'c4_hr', [post(E, { ...hire, manual_permissions: true, permissions: ['pos'], password: 'secret123' }), post(E, { ...hire, manual_permissions: true, permissions: ['pos'] })], { before: en })
+  add('passwords/وصاحبُ النشاط كما كان', 'admin_a', [post(E, { ...hire, password: 'secret123' }), post(E, { ...hire, login_username: 'second_one' }), page('/admin/employees/create')])
+  const under = `update users set permissions = '["pos"]' where id = ${id.cashier_a}` // لا يفتح ما لا يفتحه المُعدِّل: فالردُّ للسياسة لا لـ«من فوقي»
+  add('passwords/من دونه تمامًا: تُردّ الكلمة وحدها', 'c4_hr', [post(`${E}/${id.cashier_a}/reset-password`), put(`${E}/${id.cashier_a}`, { name: 'كاشير', job_title: 'كاشير', password: 'secret123' }), put(`${E}/${id.cashier_a}`, { name: 'كاشير آخر', job_title: 'كاشير' }), page(`${E}/${id.cashier_a}`), page(`${E}/${id.cashier_a}/edit`)], { before: under })
 
   // ── لا يبقى المتجرُ بلا صاحب نشاطٍ يعمل (PR #485) ──
   const twins = `delete from pos_till_tickets; update users set created_at = '2026-01-01 00:00:00', last_login_at = null, job_title = 'مدير نشاط' where id in (${id.admin_a}, ${id.c4_owner2})`, others = `${twins}; update users set status = 'معطل' where business_id = 1 and role = 'admin' and id not in (${id.admin_a}, ${id.c4_owner2})`, hold = 'select id from businesses where id = 1 for update'

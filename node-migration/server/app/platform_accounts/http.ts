@@ -32,7 +32,7 @@ export type Reply =
   | { html: string; headers?: Record<string, string> }
   | { notPorted: string }
 export type Req = LaravelRequest
-export type Handler = (x: P, r: Req, ctx: HttpContext, session: Record<string, any>) => Promise<Reply>
+export type Handler = (x: P, r: Req, ctx: HttpContext, session: Record<string, any>, sid: string) => Promise<Reply>
 export const back = (msg?: string, type = 'success', errors?: Record<string, string | string[]>): Reply => ({ back: true, ...(msg === undefined ? {} : { toast: { msg, type } }), ...(errors ? { errors } : {}) })
 
 /** اسمُ النموذج كما تكتبه رسالةُ findOrFail */
@@ -61,13 +61,13 @@ async function entered(ctx: HttpContext, handler: Handler, kind: Kind): Promise<
   try {
     return await handle(ctx, { locale, db, base: laravelBase, session: { sid, data: session } }, async (request) => {
       withoutSecrets(request)
-      const reply = await withP(actor, ctx.request.ip(), locale, null, (x) => handler(x, request, ctx, session))
+      const reply = await withP(actor, ctx.request.ip(), locale, null, (x) => handler(x, request, ctx, session, sid))
       return send(ctx, request, reply, { user, session, sid, locale })
     })
   } catch (e) {
     if (e instanceof NotFound) return wantsJson ? sendError(ctx, locale, 404, e.message === '' ? '' : missing(e)) : abortPage(ctx, 404)
     if (e instanceof Forbidden) return wantsJson ? sendError(ctx, locale, 403, e.message) : abortPage(ctx, 403, e.message || undefined, 'Forbidden')
-    if (e instanceof HttpAbort) return wantsJson ? ctx.response.status(e.status).header('content-type', 'application/json').send(phpJson({ message: e.message })) : abortPage(ctx, e.status, e.message, 'Unprocessable Content')
+    if (e instanceof HttpAbort) return wantsJson ? ctx.response.status(e.status).header('content-type', 'application/json').send(phpJson({ message: e.message })) : e.status === 404 ? abortPage(ctx, 404) /* صفحةُ 404 في Laravel لا تعرض نصَّ الرفض */ : abortPage(ctx, e.status, e.message, 'Unprocessable Content')
     if (e instanceof NotPorted) return notPorted(ctx, e.message)
     if (e instanceof NotPortedData) return notPorted(ctx, e.message)
     throw e

@@ -7,10 +7,12 @@ import { purgeBusiness, push } from '../../console/laravel_queue.js'
 import { accountEmail, onAccountDomain } from '../../settings/account.js'
 import { storeShrunk } from '../../settings/images.js'
 import { hashPassword } from '../../settings/password.js'
+import { recoveryOpen } from '../../settings/password_policy.js'
 import { seconds } from '../../shell/config.js'
 import { S } from '../../shell/constants.js'
 import { mailConfigured, recoveryOtpMail, sendMail } from '../../shell/mail.js'
 import { fingerprint } from '../../shell/recovery_door.js'
+import { endSessions } from '../../shell/user_sessions.js'
 import { purgeEnabled } from '../../t12/businesses.js'
 import { K } from '../constants.js'
 import { back, platform, type Reply, type Req } from '../http.js'
@@ -76,7 +78,7 @@ async function syncAccount(x: P, r: Req, business: Row): Promise<string> {
   if (filled(password)) { set.password = await hashPassword(str(password)); changed.push(x.__(' · تم تغيير كلمة المرور')) }
   if (!changed.length) return ''
   await x.save('users', owner, set)
-  if (set.password) await Co.revokeTillTickets(x, owner.id, 'password')
+  if (set.password) { await Co.revokeTillTickets(x, owner.id, 'password'); await endSessions(x.plain, owner as any) }
   await x.log('updated', 'عدّل حساب دخول ' + business.name, { business_id: null, subject_id: business.id })
   return changed.join('')
 }
@@ -188,6 +190,7 @@ export default class BusinessesController {
   // ───── بريدُ الاستعادة ─────
   setRecovery(ctx: HttpContext) {
     return platform(ctx, async (x, r) => {
+      recoveryClosed(x)
       const b = await x.findOrFail('businesses', ctx.params.id), owner = await ownerOr422(x, b)
       const email = trim((await r.validateSet(RecoveryRules.setEmail())).recovery_email).toLowerCase()
       if (onAccountDomain(email)) return { back: true, errors: { recovery_email: x.__('هذا عنوان دخولٍ داخليّ لا صندوق بريد — اكتب بريدًا تصله الرسائل فعلًا.') } }
@@ -201,6 +204,7 @@ export default class BusinessesController {
   }
   resendRecovery(ctx: HttpContext) {
     return platform(ctx, async (x) => {
+      recoveryClosed(x)
       const b = await x.findOrFail('businesses', ctx.params.id), owner = await Co.ownerOf(x, b.id)
       if (!owner || !filled(owner.recovery_email)) throw new HttpAbort(422, x.__('لا بريد استعادة محفوظ.'))
       const sent = await sendVerification(x, owner, owner.recovery_email)
@@ -266,6 +270,7 @@ async function destroyBusiness(ctx: HttpContext, x: P): Promise<Reply> {
   await x.log('deleted', 'عطّل الشركة: ' + b.name, { business_id: null, subject_id: b.id })
   return { to: INDEX(), toast: { msg: x.__('تم تعطيل الشركة'), type: 'warning' } }
 }
+function recoveryClosed(x: P): void { if (!recoveryOpen()) throw new HttpAbort(404, x.__('استعادة كلمة المرور بالبريد غير مفعَّلة على هذا النظام.')) }
 async function ownerOr422(x: P, b: Row): Promise<Row> { const o = await Co.ownerOf(x, b.id); if (!o) throw new HttpAbort(422, x.__('هذه الشركة بلا حساب دخول.')); return o }
 /** RecoveryController::sendVerification — الناقلُ والقالبُ من C10 ‏(shell/mail.ts)؛ وفشلُ الإرسال يُقال في الشريط ويُكتب في السجلّ، والرمزُ يبقى كما في Laravel */
 async function sendVerification(x: P, owner: Row, email: string): Promise<boolean> {

@@ -56,5 +56,5 @@ This file records durable product and engineering decisions so future work does 
 - Context: Recovery by mail depends today only on whether mail is configured. Recovery by phone does not exist. A signed-in employee can change their own password (a cashier cannot), and an employee who holds the staff section can reset the password of someone who is not above them.
 - Decision: Recovery by mail and by phone is off for all merchants for now. A password is changed only by the shop's owner, for themselves and for their staff, and by the platform's administrator within their permissions.
 - Why: The owner's word.
-- Consequences: Mail is not turned on for merchants before recovery has a switch of its own, off by default. After the move to Node.js: that switch, the employee's own profile without a password field, and the reset of a staff password for the shop's owner alone, in one request with its tests, at the owner's word.
+- Consequences: Mail is not turned on for merchants before recovery has a switch of its own, off by default. The code for it is written once, by session C13 (`feature/one-password-policy` for Laravel, `migration/password-policy` for Node). When it goes in, before or after the move, is the owner's choice.
 - Revisit when: The owner wants recovery back.

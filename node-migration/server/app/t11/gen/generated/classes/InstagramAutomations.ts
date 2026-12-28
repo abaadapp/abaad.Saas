@@ -7,7 +7,7 @@ import { ChannelAutomations } from './ChannelAutomations.js'
 import { InstagramMessenger } from './InstagramMessenger.js'
 import { ChannelAutomationRun } from './ChannelAutomationRun.js'
 import { Business } from './Business.js'
-import { ChannelAutomation } from './ChannelAutomation.js'
+import { AutomationAccounts } from './AutomationAccounts.js'
 import { Tenancy } from './Tenancy.js'
 import { AnswerInstagramEvent } from './AnswerInstagramEvent.js'
 import { InstagramWebhooks } from './InstagramWebhooks.js'
@@ -136,7 +136,7 @@ return ((R.t($latin) && F.filled(R.prop($automation, "reply_en"))) ? "en" : "ar"
 
   static async listening($businessId: any): Promise<any> {
 $businessId = R.int($businessId); 
-return (R.t((await InstagramAutomations.open((await Business.query().find($businessId))))) && R.t((await R.call(R.call(R.call(ChannelAutomation.query().where("business_id", $businessId), "where", ["channel", ChannelAutomations.INSTAGRAM]), "where", ["status", ChannelAutomation.PUBLISHED]), "exists", []))));
+return (R.t((await InstagramAutomations.open((await Business.query().find($businessId))))) && (R.cmp(R.at((await AutomationAccounts.counts($businessId, ChannelAutomations.INSTAGRAM)), "published"), 0) > 0));
   }
 
   static async merchantIsTalking($businessId: any, $from: any): Promise<any> {

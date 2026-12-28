@@ -4,8 +4,9 @@ import { Controller } from './Controller.js'
 import { Demo } from './Demo.js'
 import { Business } from './Business.js'
 import { ChannelAutomations } from './ChannelAutomations.js'
-import { ChannelAutomation } from './ChannelAutomation.js'
+import { AutomationAccounts } from './AutomationAccounts.js'
 import { Permissions } from './Permissions.js'
+import { ChannelAutomation } from './ChannelAutomation.js'
 import { InstagramMessenger } from './InstagramMessenger.js'
 import { InstagramAutomations } from './InstagramAutomations.js'
 import { KeywordMatch } from './KeywordMatch.js'
@@ -46,7 +47,7 @@ return R.l();
 
   async find($business: any, $id: any): Promise<any> {
 $id = R.int($id); 
-return (await R.call(R.call(R.call(ChannelAutomation.query().where("business_id", R.prop($business, "id")), "where", ["channel", this.channel()]), "whereKey", [$id]), "firstOrFail", []));
+return (R.call((await AutomationAccounts.automations(R.int(R.prop($business, "id")), this.channel())), "firstWhere", ["id", $id]) ?? F.abort(404));
   }
 
   async index(): Promise<any> {

@@ -7,8 +7,8 @@ import { InstagramLink } from './InstagramLink.js'
 import { PlanFeatures } from './PlanFeatures.js'
 import { Permissions } from './Permissions.js'
 import { InstagramAutomations } from './InstagramAutomations.js'
-import { ChannelAutomation } from './ChannelAutomation.js'
 import { ChannelAutomations } from './ChannelAutomations.js'
+import { AutomationAccounts } from './AutomationAccounts.js'
 import { R, F, Inertia } from '../../runtime/index.js'
 
 export class InstagramController extends Controller {
@@ -64,7 +64,7 @@ return Permissions.isOwner(R.call(F.auth(), "user", []));
 let $business: any, $open: any; 
 $business = (await this.business(true));
 $open = (R.t((await InstagramLink.available($business))) && R.t((await InstagramLink.licensed($business))));
-return Inertia.render("Admin/Integrations/Instagram", R.m(["instagram", R.m(["link", InstagramLink.view((await InstagramLink.forBusiness(R.int(R.prop($business, "id")))))], ["may_manage", this.mayManage()], ["scopes", InstagramLink.SCOPES], ["can_link", $open], ["automations", ((R.t($open) && R.t((await InstagramAutomations.available($business)))) ? R.m(["published", (await R.call(R.call(R.call(ChannelAutomation.query().where("business_id", R.prop($business, "id")), "where", ["channel", ChannelAutomations.INSTAGRAM]), "where", ["status", ChannelAutomation.PUBLISHED]), "count", []))], ["total", (await R.call(R.call(ChannelAutomation.query().where("business_id", R.prop($business, "id")), "where", ["channel", ChannelAutomations.INSTAGRAM]), "count", []))]) : null)])]));
+return Inertia.render("Admin/Integrations/Instagram", R.m(["instagram", R.m(["link", InstagramLink.view((await InstagramLink.forBusiness(R.int(R.prop($business, "id")))))], ["may_manage", this.mayManage()], ["scopes", InstagramLink.SCOPES], ["can_link", $open], ["automations", ((R.t($open) && R.t((await InstagramAutomations.available($business)))) ? (await AutomationAccounts.counts(R.int(R.prop($business, "id")), ChannelAutomations.INSTAGRAM)) : null)])]));
   }
 }
 R.register(InstagramController)

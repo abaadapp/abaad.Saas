@@ -13,6 +13,7 @@ use App\Support\PlanFeatures;
 use App\Support\PlanLimits;
 use App\Support\Store\GiftOrders;
 use App\Support\Tenancy;
+use App\Support\WhatsAppBusinessApp;
 use App\Support\WhatsAppFeature;
 use Illuminate\Support\Facades\DB;
 
@@ -168,6 +169,7 @@ final class AddonViews
         $base = [
             'policy' => $policy,
             'trial' => $trial,
+            'whatsapp_links' => self::whatsappLinks($business),
             // حالةُ الاشتراك كما يقرؤها `Business::scopeLive` — لا تخمينٌ من الشاشة
             'subscription' => [
                 'status' => filled($business->status) ? __($business->status) : null,
@@ -230,6 +232,25 @@ final class AddonViews
             ],
             'may_request' => ! $trial,
         ];
+    }
+
+    /**
+     * إعداداتُ واتساب المشترى إضافةً — لمن باقتُه بلا صفحة «التطبيقات التكامليّة» فلا يصلها من القائمة.
+     *
+     * وكلُّ نوعٍ باستحقاقه، ولا يُدلّ موظّفٌ على بابٍ يُردّ عنه (قسمُ «التكاملات»).
+     *
+     * @return list<array{label: string, url: string}>
+     */
+    private static function whatsappLinks(Business $business): array
+    {
+        if (! WhatsAppFeature::openedByAddon($business) || PlanFeatures::allows($business, 'integrations') || ! auth()->user()?->allows('integrations')) {
+            return [];
+        }
+
+        return array_values(array_filter([
+            WhatsAppBusinessApp::visible($business) ? ['label' => __('واتساب بزنس'), 'url' => route('admin.integrations.whatsapp.business')] : null,
+            WhatsAppFeature::apiPurchased($business) ? ['label' => __('واتساب API'), 'url' => route('admin.integrations.whatsapp')] : null,
+        ]));
     }
 
     /** طلباتُ المتجر المفتوحة — الأحدثُ أوّلًا */

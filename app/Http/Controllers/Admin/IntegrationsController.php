@@ -16,6 +16,7 @@ use App\Support\Integrations;
 use App\Support\MarketingSettings;
 use App\Support\PlanFeatures;
 use App\Support\Store\PaymobSettings;
+use App\Support\WhatsAppFeature;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -80,7 +81,9 @@ class IntegrationsController extends Controller
          * مسارٌ واحدٌ لأداتين، فلا تحرسه خريطةُ `CheckPlanFeature`: واتساب
          * بقدرته وGoogle بالتطبيقات التكامليّة، كبابيهما بعد الضغط.
          */
-        PlanFeatures::enforce($request->user()?->business, $feature);
+        if (! ($feature === 'whatsapp' && WhatsAppFeature::openedByAddon($request->user()?->business))) {
+            PlanFeatures::enforce($request->user()?->business, $feature);
+        }
 
         MarketingSettings::save($this->bid(), 'connect', [$key => '1']);
         Activity::log('updated', 'بدأ ربط '.$tool);

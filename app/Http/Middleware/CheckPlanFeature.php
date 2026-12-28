@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Business;
 use App\Support\InstagramLink;
 use App\Support\PlanFeatures;
+use App\Support\WhatsAppFeature;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -193,6 +194,11 @@ class CheckPlanFeature
         $name = (string) $route?->getName();
         $key = self::featureFor($name);
         $business = $request->user()?->business;
+
+        // إضافةُ واتساب مشتراةٌ على باقةٍ لا تسمّيه — وما بعدها من صلاحيةٍ ونوعِ ربطٍ يُسأل في موضعه
+        if ($key === 'whatsapp' && WhatsAppFeature::openedByAddon($business)) {
+            return $next($request);
+        }
 
         if (str_starts_with($name, self::POS_PREFIX)) {
             /*

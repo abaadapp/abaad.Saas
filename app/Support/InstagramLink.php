@@ -164,7 +164,12 @@ class InstagramLink
         $assigned = InstagramGraph::get('/me/assigned_instagram_accounts', ['fields' => 'id,username', 'access_token' => $access]);
         $accounts = array_values((array) ($assigned['body']['data'] ?? []));
 
-        if (! $assigned['ok'] || $accounts === []) {
+        // ‏‏ونجح النداءُ ولا حسابَ فيه: الشخصيُّ لا تُسنده Meta — فيُقال ما يفعله لا «لم يُشارَك» وحدها
+        if ($assigned['ok'] && $accounts === []) {
+            return self::refused(__('لم يصل من إنستقرام أي حساب احترافي. إن كان حسابك شخصيًا فحوّله إلى «أعمال» أو «صانع محتوى» من إعدادات إنستقرام، ثم أعد الربط واختره.'));
+        }
+
+        if (! $assigned['ok']) {
             return self::refused(__('لم نقرأ حساب إنستقرام: :why', ['why' => InstagramGraph::why($assigned) ?: __('لم يُشارَك أي حساب')]));
         }
 

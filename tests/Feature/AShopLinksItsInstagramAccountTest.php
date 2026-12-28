@@ -220,6 +220,22 @@ class AShopLinksItsInstagramAccountTest extends TestCase
         $this->assertSame(0, InstagramConnection::count());
     }
 
+    public function test_a_personal_account_is_told_to_become_a_professional_one(): void
+    {
+        $this->open($this->shop);
+
+        // ‏‏نجح الدخولُ ولم تُسند Meta حسابًا: الشخصيُّ لا يصل
+        $this->meta['accounts']['data'] = [];
+        $this->actingAs($this->owner)->get(route('admin.integrations.instagram.callback', ['state' => $this->start(), 'code' => 'C']))
+            ->assertSessionHasErrors(['instagram' => __('لم يصل من إنستقرام أي حساب احترافي. إن كان حسابك شخصيًا فحوّله إلى «أعمال» أو «صانع محتوى» من إعدادات إنستقرام، ثم أعد الربط واختره.')]);
+
+        // ‏‏ونداءٌ رفضته Meta ليس حسابًا شخصيًّا: يُقال سببُه
+        $this->meta['accounts'] = ['error' => ['message' => 'Something else', 'code' => 100]];
+        $this->actingAs($this->owner)->get(route('admin.integrations.instagram.callback', ['state' => $this->start(), 'code' => 'C']))
+            ->assertSessionHasErrors('instagram');
+        $this->assertSame(0, InstagramConnection::count());
+    }
+
     public function test_the_seal_is_for_one_use_by_the_one_who_pressed(): void
     {
         $other = $this->shop('محل آخر');

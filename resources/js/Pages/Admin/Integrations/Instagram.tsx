@@ -8,6 +8,7 @@ import StatusPill from '@/Components/StatusPill';
 import { SettingsPage, SettingsSection } from '@/Components/Settings';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import { Button } from '@/Components/ui/button';
+import BusinessAccountNotice from '@/Pages/Admin/Integrations/partials/BusinessAccountNotice';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 
@@ -108,6 +109,7 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
                     {link?.state === 'revoked' && (
                         <p className="mt-4 text-[12px] text-[#6b7280]" data-testid="ig-revoked">{t('كان مربوطًا بـ @:name ثم فُصل.', { name: link.username })}</p>
                     )}
+                    {view.may_manage && <BusinessAccountNotice channel="instagram" className="mt-4" />}
                     <div className="mt-5">
                         {view.may_manage ? (
                             <Button type="button" onClick={connect} data-testid="ig-connect">

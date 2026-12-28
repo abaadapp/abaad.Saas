@@ -8,7 +8,7 @@ import { paginateBag, queryBag } from '../../t12/shared.js'
 import { scalarOf, type Ent } from '../../t12/query.js'
 import { K } from '../constants.js'
 import { platform, type Handler, type Reply } from '../http.js'
-import { mailConfigured } from '../../shell/mail.js'
+import { recoveryOpen } from '../../settings/password_policy.js'
 import { limitCap, limitUsed, type LimitKey } from '../../settings/business.js'
 import { googleView } from '../support/connections.js'
 import { round3 } from '../support/money.js'
@@ -81,7 +81,7 @@ export default class PagesController {
           pending: pending ? { invoice_id: pending.invoice_id, number: invoice?.number ?? null, cycle: pending.cycle, upgrade_to: truthy(pending.from_plan_id) ? ((await x.find('plans', pending.plan_id))?.name ?? null) : null, amount: num(pending.amount), issued: V.day(invoice?.issued_at) } : null,
           unpaid: (await x.q('select * from invoices where business_id = $1 and status = $2 order by id desc', [id, B.UNPAID])).map((i) => ({ id: i.id, number: i.number, amount: num(i.amount), date: V.day(i.issued_at), kind: i.kind })),
         },
-        whatsapp: await whatsappView(x, b.id), recovery: { has_owner: owner !== null, email: owner?.recovery_email ?? null, verified: (owner?.recovery_email_verified_at ?? null) !== null, verified_at: V.minute(owner?.recovery_email_verified_at), mail_ready: mailConfigured() },
+        whatsapp: await whatsappView(x, b.id), recovery: !recoveryOpen() ? null : { has_owner: owner !== null, email: owner?.recovery_email ?? null, verified: (owner?.recovery_email_verified_at ?? null) !== null, verified_at: V.minute(owner?.recovery_email_verified_at), mail_ready: recoveryOpen() },
         google: await googleView(x, b), documents: await V.documentsOf(x, id), agreement: await Editor.state(x, b), file: await V.signupFile(x, b),
       }
     })

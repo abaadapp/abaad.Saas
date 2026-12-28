@@ -32,7 +32,7 @@ export type Reply =
   | { html: string; headers?: Record<string, string> }
   | { notPorted: string }
 export type Req = LaravelRequest
-export type Handler = (x: P, r: Req, ctx: HttpContext, session: Record<string, any>) => Promise<Reply>
+export type Handler = (x: P, r: Req, ctx: HttpContext, session: Record<string, any>, sid: string) => Promise<Reply>
 export const back = (msg?: string, type = 'success', errors?: Record<string, string | string[]>): Reply => ({ back: true, ...(msg === undefined ? {} : { toast: { msg, type } }), ...(errors ? { errors } : {}) })
 
 /** اسمُ النموذج كما تكتبه رسالةُ findOrFail */
@@ -61,7 +61,7 @@ async function entered(ctx: HttpContext, handler: Handler, kind: Kind): Promise<
   try {
     return await handle(ctx, { locale, db, base: laravelBase, session: { sid, data: session } }, async (request) => {
       withoutSecrets(request)
-      const reply = await withP(actor, ctx.request.ip(), locale, null, (x) => handler(x, request, ctx, session))
+      const reply = await withP(actor, ctx.request.ip(), locale, null, (x) => handler(x, request, ctx, session, sid))
       return send(ctx, request, reply, { user, session, sid, locale })
     })
   } catch (e) {

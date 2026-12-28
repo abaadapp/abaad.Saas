@@ -35,7 +35,9 @@ import {
   type Reply,
 } from './http.js'
 import { flashIssued } from './issued_password.js'
+import { endOtherSessions } from '../shell/user_sessions.js'
 import { hashPassword } from './password.js'
+import * as Policy from './password_policy.js'
 import { syncEmployee } from './payroll_sync.js'
 import * as P from './permissions.js'
 import {
@@ -245,6 +247,7 @@ export async function edit(c: Ctx): Promise<Reply> {
     branches: await branchIds(e.id),
     avatar: avatarUrl(e.avatar),
     status: e.status,
+    may_set_password: Policy.setsInForm(c.user, e),
     monthly_target: e.monthly_target,
     basic_salary: pay(e.basic_salary),
     allowances: pay(e.allowances),
@@ -285,6 +288,7 @@ export async function show(c: Ctx): Promise<Reply> {
       ],
       permissions_are_manual: P.hasManualPermissions(user),
       may_touch: P.mayTouch(c.user, user),
+      may_reset_password: Policy.resets(c.user, user as any),
     },
   }
 }
@@ -567,6 +571,8 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
   const raising = refuseRaisingMyself(c, e, role, request)
   if (raising) return { back: true, errors: { job_title: raising } }
 
+  if (data.password && !Policy.setsInForm(c.user, e))
+    throw invalid(c, { password: c.t(Policy.REFUSAL) })
   const wantsActive = has('status') ? request.boolean('status') : null
   if (wantsActive === false && mine)
     return { back: true, errors: { status: c.t('لا يمكنك تعطيل حسابك الخاص') } }
@@ -613,6 +619,7 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
     await logMoneyGrant(tx, c, e.id, name, e.dashboard_money, moneySent ? money : e.dashboard_money)
     if (!mine && ((e.status === ACTIVE && (next.status ?? e.status) !== ACTIVE) || next.password))
       await endUserSessions(tx, e.id)
+    else if (mine && next.password) await endOtherSessions(tx, e as any, c.sid)
     return true
   })
   if (!saved)
@@ -712,7 +719,11 @@ export async function resetPassword(c: Ctx): Promise<Reply> {
   const e = await find(c)
   refuseTouchingAbove(c, e)
   if (e.id === c.user.id)
-    return back({ msg: c.t('استخدم صفحة «الملف الشخصي» لتغيير كلمة مرورك'), type: 'warning' })
+    return back({
+      msg: c.t(Policy.changesOwn(e as any) ? 'استخدم صفحة «الملف الشخصي» لتغيير كلمة مرورك' : Policy.REFUSAL),
+      type: 'warning',
+    })
+  if (!Policy.resets(c.user, e)) throw new Abort(403, c.t(Policy.REFUSAL))
   const issued = temporaryPassword()
   const password = await hashPassword(issued)
   await transaction(async (tx) => {

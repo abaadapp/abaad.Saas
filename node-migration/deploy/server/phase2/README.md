@@ -19,7 +19,9 @@ cd /root && sha256sum abaad-node.tgz && mkdir -p /opt/new && tar xzf abaad-node.
 ```bash
 systemctl stop abaad-node; bash /opt/abaad-node/install.sh remove; mv /opt/abaad-node /opt/abaad-node.old && mv /opt/new/abaad-node /opt/abaad-node && bash /opt/abaad-node/install.sh install && systemctl start abaad-node; sleep 8; curl -s -o /dev/null -w 'node %{http_code}\n' http://127.0.0.1:3333/login; curl -s -o /dev/null -w 'laravel %{http_code}\n' https://app.abaadapp.om/login; free -m
 ```
-الحزمة: من `0d4f0cf0b` (28 ديسمبر)، sha256 `d6a2bc98f7e450edf7c10388fa74c76b96a501aa4fe1e1184ed48586703747c6`. جُرّبت معزولةً من الملفّ نفسه: 26 شاشة × 3 حساباتٍ بلا فرق، و12 قتلًا أثناء البيع بلا مفقودٍ ولا مكرّر.
+الحزمة: من `e4ad47e04` (28 ديسمبر، و`main` عند `5ed8820d6` ‏v6.785)، sha256 `d28f98c543ded248cbfb1b10209fec1c9d365b6c2fd02ec8ecdfec36062e46d5`. وتبطل بها حزمةُ `0d4f0cf0b`: فيها خطأ 500 نادرٌ في الظلّ. جُرّبت معزولةً من الملفّ نفسه: 16 جولةً من 26 شاشة بالمدير والكاشير بالتناوب بلا فرق، و12 قتلًا أثناء البيع بلا مفقودٍ ولا مكرّر.
+
+**والرجوعُ بكود Laravel إلى ما قبل v6.784** يعيد أبوابَ كلمة المرور القديمة، و`scripts/rollback-code.sh` لا يعبر هجرةً إلّا بتسميتها. والرجوعُ من Node إلى Laravel لا يمسّ ذلك.
 
 ثمّ المقارنة، بمدير التجريبيّ ثمّ الكاشير ثمّ متجر سعود. المطلوبُ 0 فرق في كلٍّ. **وللكاشير بلا `--pdf`**: لا يملك تلك التقارير، فيردّها النظامان بالردّ نفسه وتعدّها الأداةُ فرقًا:
 ```bash

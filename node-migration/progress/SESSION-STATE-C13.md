@@ -76,3 +76,5 @@ Left: the guard on the server, Saud's shop, one night with the 3:00 backup.
 **28 December: the owner opened Instagram linking to all merchants and confirmed it is intended** (`INSTAGRAM-ACTIVATION.md`, top). Not included: automatic replies, merges, phase 2. Not yet tried with a real account; shop 2 first.
 
 **28 December, 11:22 Muscat:** #509 merged at the owner's word and deployed by itself (v6.773, `6cd3fe106`, health 200, nothing migrated). #504, #508 and #511 updated from `main`. #512 and #513 (both the owner's requests) are written, and ported to Node: 28 scenarios, 0 different. Known conflicts between the pending heads are solved by rule in `laravel-pending-resolve.py`. **Every other merge, and phase 2, wait for the owner's word.** The owner's reading of the server after this deploy is still to come.
+
+**28 December, after the deploy of #509 (read by the owner):** 384 MB available, swap 200 MB; `abaad-node`, `php8.4-fpm`, `nginx`, PostgreSQL and `abaad-queue` active; Node not restarted since 27 December 11:44 UTC (it lived through the deploy and its frontend build), 0 GUARD, 0 out of memory, Laravel 200.

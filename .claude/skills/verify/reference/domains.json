@@ -1,0 +1,543 @@
+{
+  "_": "Domain -> files that belong to it (globs from the repository root), its core tests (<name>Test.php in tests/Feature or tests/Unit), Vitest files (tests/js/<name>.test.ts[x]) and screens. Read by scripts/verify.py; `verify.py check` fails when a name here no longer exists.",
+  "accounting": {
+    "title": "Ledger, VAT, invoices, receivables, banks, expenses, payroll",
+    "files": [
+      "app/Support/Ledger.php",
+      "app/Support/Books*.php",
+      "app/Support/Baisa.php",
+      "app/Support/Money.php",
+      "app/Support/Vat*.php",
+      "app/Support/AccountingPolic*.php",
+      "app/Support/CustomerInvoice*.php",
+      "app/Support/CustomerCollections.php",
+      "app/Support/CustomerPayments.php",
+      "app/Support/CreditNote*.php",
+      "app/Support/CreditSales.php",
+      "app/Support/Receivables.php",
+      "app/Support/Cheques.php",
+      "app/Support/Bank.php",
+      "app/Support/Expense*.php",
+      "app/Support/Payroll*.php",
+      "app/Support/FinancialCorrections.php",
+      "app/Support/PaymentLinks.php",
+      "app/Support/EmployeeAdvances.php",
+      "app/Support/EndOfService.php",
+      "app/Support/SocialProtection.php",
+      "app/Support/Settlements.php",
+      "app/Support/CollectOnDelivery.php",
+      "app/Http/Controllers/Admin/Finance/**",
+      "app/Http/Controllers/Admin/FinanceController.php",
+      "app/Http/Controllers/Admin/ReceivablesController.php",
+      "app/Http/Controllers/Admin/CustomerInvoiceController.php",
+      "app/Http/Controllers/Admin/Expense*.php",
+      "app/Http/Controllers/Admin/Payroll/**",
+      "app/Models/Journal*.php",
+      "app/Models/CustomerInvoice*.php",
+      "app/Models/CustomerPayment*.php",
+      "app/Models/Expense*.php",
+      "app/Models/Payroll*.php",
+      "app/Observers/**",
+      "resources/js/Pages/Admin/Finance/**",
+      "resources/js/Pages/Admin/CustomerInvoices/**",
+      "resources/js/Pages/Admin/Payroll/**",
+      "resources/js/Pages/Admin/Expenses/**"
+    ],
+    "tests": [
+      "Ledger",
+      "TheLedgerIsNeverErased",
+      "NothingIsWrittenIntoAClosedPeriod",
+      "AFiledReturnIsNotRewritten",
+      "MoneyInvariants",
+      "VatIsRoundedLineByLineAsTheOmaniSpecAsks",
+      "ASaleIsPostedOnceWhateverPostsItAtOnce",
+      "AnInvoiceIsCollectedOnceAndNeverPastWhatItOwes",
+      "ACreditNoteIsWrittenOnceByItsFormKey",
+      "TheBalanceSheetIsReadFromTheLedgerAndBalances",
+      "Payroll",
+      "BankReconciliation"
+    ],
+    "js": [],
+    "screens": [
+      "/admin/finance/receivables"
+    ],
+    "pg": true,
+    "sensitive": true
+  },
+  "inventory": {
+    "title": "Stock, cost, stocktake, transfers",
+    "files": [
+      "app/Support/Stock*.php",
+      "app/Support/AddonStock.php",
+      "app/Support/InvoiceStock.php",
+      "app/Support/BranchTransfers.php",
+      "app/Support/BranchSupply.php",
+      "app/Support/Recipe.php",
+      "app/Support/Waste*.php",
+      "app/Support/TillStock.php",
+      "app/Http/Controllers/Admin/Inventory/**",
+      "app/Http/Controllers/Admin/InventoryController.php",
+      "app/Models/BranchStock.php",
+      "app/Models/BranchTransfer*.php",
+      "app/Models/Inventory*.php",
+      "app/Models/Stock*.php",
+      "resources/js/Pages/Admin/Inventory/**"
+    ],
+    "tests": [
+      "StockStaysBalanced",
+      "StockInvariantGuards",
+      "InventoryIntegrity",
+      "TheShelvesAreLockedBeforeTheShop",
+      "ASaleReadsItsCostUnderTheShelfLock",
+      "AStocktakeSubmittedTwiceAtOnceAppliesOnce",
+      "ABranchTransferMovesStockOnlyWhenItLeavesAndArrives"
+    ],
+    "js": [],
+    "screens": [
+      "/admin/inventory"
+    ],
+    "pg": true,
+    "sensitive": true
+  },
+  "purchasing": {
+    "title": "Purchase orders, goods receipts, supplier bills and settlements",
+    "files": [
+      "app/Support/GoodsReceipts.php",
+      "app/Support/Purchase*.php",
+      "app/Support/Supplier*.php",
+      "app/Support/ReceiveRefused.php",
+      "app/Http/Controllers/Admin/Purchas*.php",
+      "app/Http/Controllers/Admin/Purchasing/**",
+      "app/Http/Controllers/Admin/Supplier*.php",
+      "app/Models/GoodsReceipt*.php",
+      "app/Models/Supplier*.php",
+      "app/Models/PurchaseOrder*.php",
+      "resources/js/Pages/Admin/Purchases/**",
+      "resources/js/Pages/Admin/Suppliers/**"
+    ],
+    "tests": [
+      "GoodsReceipt",
+      "AReceiptReachesTheBooksOnceAndAtItsRealCost",
+      "EachPurchaseNatureBooksItsOwnAccount",
+      "ASupplierPaymentIsWrittenOnceByItsKey",
+      "AMonthlySettlementGathersAndPaysTheMonth",
+      "TheSupplierDebtWaitsForASignature"
+    ],
+    "js": [],
+    "screens": [
+      "/admin/purchases"
+    ],
+    "pg": true,
+    "sensitive": true
+  },
+  "sales-pos": {
+    "title": "Till, orders, numbering, corrections",
+    "files": [
+      "app/Support/Sale*.php",
+      "app/Support/Order*.php",
+      "app/Support/Pos*.php",
+      "app/Support/Till*.php",
+      "app/Support/CouponLimits.php",
+      "app/Support/ItemAddons.php",
+      "app/Support/AddonSales.php",
+      "app/Support/Pos/**",
+      "app/Http/Controllers/Pos/**",
+      "app/Http/Controllers/Admin/Order*.php",
+      "app/Models/Order*.php",
+      "app/Http/Middleware/BindPosBranch.php",
+      "resources/js/Pages/Pos/**",
+      "resources/js/Pages/Admin/Orders/**",
+      "resources/js/Layouts/Pos*"
+    ],
+    "tests": [
+      "SaleHappensOnce",
+      "OrderCorrection",
+      "ACorrectionKeepsTheTaxItWasSoldWith",
+      "PosTaxParity",
+      "PosWithoutShifts",
+      "ACancelledSaleReturnsOnlyWhatLeftTheShelf",
+      "AnOrderIsCollectedOnDeliveryOnce",
+      "OnlyABooksRefusalLetsASaleThroughWithoutItsEntry",
+      "ADraftDoesNotSpendAnInvoiceNumber",
+      "PosTenantIsolation"
+    ],
+    "js": [
+      "the-till-confirms-the-amount-it-will-write",
+      "the-till-shows-the-total-the-invoice-will-carry",
+      "the-till-never-hides-where-to-pay"
+    ],
+    "screens": [
+      "/admin/orders"
+    ],
+    "pg": true,
+    "sensitive": true
+  },
+  "printing": {
+    "title": "Receipts, papers, PDF, print jobs",
+    "files": [
+      "app/Support/Pdf.php",
+      "app/Support/Paper.php",
+      "app/Support/PrintJobs.php",
+      "app/Support/Receipt*.php",
+      "app/Support/Document*.php",
+      "app/Support/DeliveryPaper.php",
+      "app/Support/PrepSheet.php",
+      "app/Support/Document/**",
+      "resources/views/**",
+      "app/Http/Controllers/PdfController.php",
+      "app/Http/Controllers/Admin/DocumentPrintController.php"
+    ],
+    "tests": [
+      "EveryMoneyDocumentHasAPaper",
+      "EveryFigureOnAPaperIsWestern",
+      "ReceiptPrintable",
+      "ALongReceiptPrintsWholeOnOneStrip",
+      "AThermalReceiptSpeaksItsCustomersLanguage",
+      "APaidCustomerInvoicePrintsOnceAtItsTill"
+    ],
+    "js": [
+      "pos-receipt-preview",
+      "the-till-prints-what-it-promised"
+    ],
+    "screens": [],
+    "pg": false,
+    "sensitive": false
+  },
+  "boutiques-loyalty": {
+    "title": "Consignment boutiques and loyalty points",
+    "files": [
+      "app/Support/Boutique*.php",
+      "app/Support/Loyalty.php",
+      "app/Support/TillRedemption.php",
+      "app/Support/InvoiceLoyalty.php",
+      "app/Support/EarnedPointsOnReturn.php",
+      "app/Support/RedemptionChanged.php",
+      "app/Http/Controllers/Admin/Boutique*.php",
+      "app/Models/Boutique*.php",
+      "app/Models/PointTransaction.php",
+      "resources/js/Pages/Admin/Boutiques/**",
+      "config/boutiques.php"
+    ],
+    "tests": [
+      "ABoutiqueJourneyFromGoodsToPayoutKeepsEveryBooks",
+      "BoutiqueGroupRoundingIsExact",
+      "ABoutiqueReturnAfterItsSheetIsANote",
+      "ConsignedGoodsCostTheShopNothing",
+      "TwoHandsOnBoutiqueMoneyAtOnceBothFinish",
+      "LoyaltyRedeemsAlikeOnTheTillAndTheInvoice",
+      "EveryDoorTouchingACustomersPointsLocksTheShopFirst",
+      "TwoHandsOnOneCustomersPointsAtOnce",
+      "PointsEarnedAtTheSaleFollowAReturn"
+    ],
+    "js": [
+      "the-till-and-the-server-redeem-the-same-points"
+    ],
+    "screens": [],
+    "pg": true,
+    "sensitive": true
+  },
+  "tenancy": {
+    "title": "Isolation between shops and branches, backup and restore",
+    "files": [
+      "app/Support/Demo.php",
+      "app/Support/Tenan*.php",
+      "app/Support/Restore*.php",
+      "app/Support/Backup*.php",
+      "app/Support/BusinessPurge.php",
+      "app/Support/Purge/**",
+      "app/Models/Concerns/**",
+      "app/Models/User.php",
+      "app/Models/Business.php",
+      "app/Http/Middleware/RequiresBusiness.php",
+      "app/Http/Middleware/CheckTenantStatus.php",
+      "app/Http/Middleware/GuardsTenantExport.php",
+      "routes/**"
+    ],
+    "tests": [
+      "TenantIsolation",
+      "PosTenantIsolation",
+      "OrderIsolation",
+      "RequiresBusiness",
+      "ARestoreNeverReachesAnotherShop",
+      "AStaleTabCannotExportAnotherBusiness",
+      "AnotherShopsExpensesAreNeverReached",
+      "AJournalEntryNeverPointsAtAnotherShopsDocument",
+      "CrmStaysOutOfTenantData",
+      "DashboardBranchScope",
+      "AStaffMemberIsNotFreedByDeletingHisBranch"
+    ],
+    "js": [],
+    "screens": [],
+    "pg": true,
+    "sensitive": true
+  },
+  "access": {
+    "title": "Sign-in, employees, roles, permissions, sessions, secrets, uploads",
+    "files": [
+      "app/Support/Permissions.php",
+      "app/Support/Roles.php",
+      "app/Support/UserSessions.php",
+      "app/Support/SafeAttachment.php",
+      "app/Support/Refusal.php",
+      "app/Support/Recovery*.php",
+      "app/Support/IssuedPassword.php",
+      "app/Support/Session/**",
+      "app/Support/Exports/**",
+      "app/Http/Middleware/**",
+      "app/Http/Controllers/Auth/**",
+      "app/Http/Controllers/Admin/EmployeeController.php",
+      "app/Http/Controllers/Admin/JobTitleController.php",
+      "app/Logging/**",
+      "routes/**",
+      "resources/js/Pages/Admin/Employees/**"
+    ],
+    "tests": [
+      "EveryRoleIsProbedOnEveryRoute",
+      "EverySensitiveDoorAsksForItsOwnPermission",
+      "NoOneGrantsARoleAboveHisOwn",
+      "ASuspendedPlatformAdminLosesEverySession",
+      "ADisabledOrRepasswordedStaffIsSignedOutEverywhere",
+      "AGatewaySecretIsNeverLeftInTheSession",
+      "NoSecretReachesALogLine",
+      "AnAttachmentIsCheckedByItsBytesAndServedSafely",
+      "ADatabaseErrorNeverReachesAScreen",
+      "ExportsWriteMerchantTextAsTextNeverAsFormula"
+    ],
+    "js": [],
+    "screens": [
+      "/admin/employees"
+    ],
+    "pg": true,
+    "sensitive": true
+  },
+  "plans": {
+    "title": "Plans, add-ons, subscriptions, entitlements",
+    "files": [
+      "app/Support/Plan*.php",
+      "app/Support/PlatformBilling.php",
+      "app/Support/Billing.php",
+      "app/Support/NewMerchantSubscription.php",
+      "app/Support/CustomArrangement.php",
+      "app/Support/Signup.php",
+      "app/Support/SelfSignup*.php",
+      "app/Support/Addons/**",
+      "app/Support/Agreements/**",
+      "app/Support/Signup/**",
+      "app/Http/Middleware/CheckPlanFeature.php",
+      "app/Http/Controllers/Admin/SubscriptionAddonController.php",
+      "app/Http/Controllers/SuperAdmin/**",
+      "app/Models/Plan*.php",
+      "app/Models/Subscription*.php",
+      "app/Models/BusinessAddon.php",
+      "resources/js/Pages/Platform/**",
+      "resources/js/Pages/Admin/Subscription/**"
+    ],
+    "tests": [
+      "AnExistingShopKeepsItsSubscriptionWhenAddonsLaunch",
+      "EveryNewCompanyGetsTheSameEntitlementsWhateverDoorMadeIt",
+      "AShopAgreementCustomisesOneShopAndNoOther",
+      "ANewShopBuysPosAndTheRestAsAddons",
+      "PlanBindsTheShop",
+      "PlanOpensWhatItSold",
+      "IntegrationsAreSoldWithThePlan",
+      "TheLivePlansChargeTheOfficialPrices",
+      "BranchOperationsAreSoldWithTheEnterprisePlanOnly"
+    ],
+    "js": [],
+    "screens": [],
+    "pg": true,
+    "sensitive": true
+  },
+  "saud": {
+    "title": "Saud's shop (RIBBON, business 5) and other per-shop lists",
+    "files": [
+      "app/Support/SaudPurchases.php",
+      "app/Support/RouteGroups.php",
+      "app/Support/RibbonPortal/**",
+      "config/storefront.php",
+      "config/whatsapp.php",
+      "app/Http/Middleware/RibbonPortalGate.php",
+      "app/Http/Controllers/Admin/RibbonPortalController.php",
+      "resources/js/Components/RibbonPortal*.tsx",
+      "tests/TestCase.php"
+    ],
+    "tests": [
+      "SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBank",
+      "TheRibbonPortalOpensToItsOwnerAlone",
+      "TheRibbonPortalWearsItsOwnSite",
+      "ASaudsGiftCardIsAProductWithItsMessage",
+      "RibbonWhatsAppTemplates",
+      "ARibbonShopOrdersItsShelfByHand",
+      "RibbonCuratesItsPicksAndAddOnsByHand",
+      "ASoldOutProductIsShownButNotSold",
+      "AStoreWithItsOwnSubdomainIsVisitedThere"
+    ],
+    "js": [],
+    "screens": [],
+    "pg": true,
+    "sensitive": true
+  },
+  "whatsapp": {
+    "title": "WhatsApp API and WhatsApp Business",
+    "files": [
+      "app/Support/WhatsApp*.php",
+      "app/Support/MetaWhatsAppClient.php",
+      "app/Support/ChannelAutomation*.php",
+      "app/Support/ConversationHandover.php",
+      "app/Support/InvoiceWhatsAppSend.php",
+      "app/Support/SubscriptionWhatsApp.php",
+      "app/Support/SupportWhatsApp.php",
+      "app/Http/Controllers/WhatsApp/**",
+      "app/Http/Controllers/Admin/WhatsApp*.php",
+      "app/Models/WhatsApp*.php",
+      "app/Jobs/*WhatsApp*.php",
+      "config/whatsapp.php",
+      "resources/js/Pages/Admin/WhatsAppInbox/**"
+    ],
+    "tests": [
+      "WhatsAppWebhook",
+      "AWhatsAppBusinessIsItsOwnAppApartFromTheApiOne",
+      "EveryMerchantBringsItsOwnMetaApp",
+      "TheLaunchWaitsForARealCharge",
+      "WhatsAppPermissions",
+      "MetasSecretsNeverReachAUrlALogOrAScreen",
+      "RibbonWhatsAppTemplates"
+    ],
+    "js": [],
+    "screens": [],
+    "pg": true,
+    "sensitive": true
+  },
+  "instagram-paymob-google": {
+    "title": "Instagram, Paymob, Google",
+    "files": [
+      "app/Support/Instagram*.php",
+      "app/Support/Paymob*.php",
+      "app/Support/Google*.php",
+      "app/Support/Integration*.php",
+      "app/Support/Paymob/**",
+      "app/Http/Controllers/Instagram/**",
+      "app/Http/Controllers/Admin/Instagram*.php",
+      "app/Http/Controllers/Admin/IntegrationsController.php",
+      "app/Http/Controllers/Store/PaymobController.php",
+      "app/Models/Instagram*.php",
+      "app/Models/PaymentGateway.php",
+      "app/Jobs/AnswerInstagramEvent.php"
+    ],
+    "tests": [
+      "AShopLinksItsInstagramAccount",
+      "AShopAnswersInstagramCommentsAndMessages",
+      "PaymobIsEachMerchantsOwnGateway",
+      "ACardIsNotAnOrderUntilTheMoneyArrives",
+      "AWebsiteCardSaleWaitsInPaymobClearing",
+      "GoogleMapsIsTheMerchantsOwnKey",
+      "MetasSecretsNeverReachAUrlALogOrAScreen"
+    ],
+    "js": [],
+    "screens": [
+      "/admin/integrations"
+    ],
+    "pg": true,
+    "sensitive": true
+  },
+  "website": {
+    "title": "Website builder, online store, domains, checkout",
+    "files": [
+      "app/Support/Storefront.php",
+      "app/Support/Website*.php",
+      "app/Support/DomainOptions.php",
+      "app/Support/Seo.php",
+      "app/Support/Store/**",
+      "app/Support/Website/**",
+      "app/Http/Controllers/Store/**",
+      "app/Http/Controllers/Admin/Website/**",
+      "app/Http/Controllers/PublishedSiteController.php",
+      "config/storefront.php",
+      "storefront/**",
+      "resources/js/Pages/Admin/Website/**",
+      "resources/js/site.tsx"
+    ],
+    "tests": [
+      "Storefront",
+      "WebsiteEngine",
+      "WebsiteBuilder",
+      "RendererParity",
+      "TheWebsiteIsSoldWithThePlan",
+      "ADomainBelongsToOneShop",
+      "AThemedStoreDraftsBeforeItPublishes",
+      "APaidWebsitePaymentGetsItsOrderAfterADatabaseFault",
+      "ACardIsNotAnOrderUntilTheMoneyArrives"
+    ],
+    "js": [],
+    "screens": [],
+    "pg": true,
+    "sensitive": true
+  },
+  "ui": {
+    "title": "Screens, components, words, numerals",
+    "files": [
+      "resources/js/**",
+      "resources/css/**",
+      "lang/**"
+    ],
+    "tests": [
+      "TranslationCoverage",
+      "TheTabletIsTouchedNotClicked",
+      "ArabicNumerals"
+    ],
+    "js": [],
+    "screens": [
+      "/admin/products",
+      "/admin/customers"
+    ],
+    "pg": false,
+    "sensitive": false
+  },
+  "performance": {
+    "title": "Query counts and cheap polling",
+    "files": [
+      "app/Support/Lists/**",
+      "app/Support/LiveStamp.php",
+      "app/Support/DashboardMetrics.php",
+      "app/Support/Report*.php",
+      "app/Http/Controllers/DashboardController.php",
+      "app/Http/Controllers/Admin/Report*.php"
+    ],
+    "tests": [
+      "ALongerListAsksTheDatabaseNoMoreTimes",
+      "TheReceivablesScreenReadsItsInvoicesOnce"
+    ],
+    "js": [],
+    "screens": [],
+    "pg": true,
+    "sensitive": false
+  },
+  "operations": {
+    "title": "Deploy, migrations, schedule, health",
+    "files": [
+      ".github/**",
+      "scripts/**",
+      "deploy/**",
+      "ops/**",
+      "database/migrations/**",
+      "routes/console.php",
+      "app/Console/**",
+      "app/Http/Controllers/HealthController.php",
+      "app/Support/Deploy*.php",
+      "app/Support/ScheduleOwnership.php",
+      "app/Support/ProductionGuard.php"
+    ],
+    "tests": [
+      "EveryMigrationWaitsBrieflyForItsLock",
+      "NoMigrationFlipsAFinancialPolicy",
+      "DemoDataIsNeverWrittenOnProduction",
+      "HealthCheck",
+      "ADeployGoesOnlyForwardToTheSignedCommit",
+      "TheGateReadsSuccessFromTheRunNotFromGitHubsIndex"
+    ],
+    "js": [],
+    "screens": [],
+    "pg": true,
+    "sensitive": true
+  }
+}

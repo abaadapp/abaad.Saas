@@ -32,11 +32,14 @@ class ReceivablesController extends Controller
     public function index(): Response
     {
         $bid = $this->bid();
+        // ‏‏قراءةٌ واحدةٌ للشاشة كلِّها: كانت الفواتيرُ تُحمَّل خمس مرّات
+        $open = Receivables::openForReading($bid);
+        $totals = Receivables::totals($bid, $open);
 
         return Inertia::render('Admin/Finance/Receivables', [
-            'totals' => Receivables::totals($bid),
-            'aging' => Receivables::aging($bid),
-            'invoices' => Receivables::openInvoices($bid)->map(fn ($i) => [
+            'totals' => $totals,
+            'aging' => Receivables::aging($bid, $open),
+            'invoices' => $open->map(fn ($i) => [
                 'id' => $i->id,
                 'number' => $i->number,
                 'customer' => $i->customer?->name ?? '—',
@@ -47,7 +50,7 @@ class ReceivablesController extends Controller
                 'state' => $i->paymentState(),
             ])->all(),
             // والمطابقةُ تُعرض لا تُخفى: نظامٌ يقول رقمًا يجب أن يُثبته
-            'reconciliation' => Receivables::reconcile($bid),
+            'reconciliation' => Receivables::reconcile($bid, $totals),
         ]);
     }
 

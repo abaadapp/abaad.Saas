@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { InstagramScreen, type InstagramLinkView, type InstagramPageView } from '@/Pages/Admin/Integrations/Instagram';
+import ChannelAutomationsSwitch from '@/Pages/Platform/Settings/partials/ChannelAutomationsSwitch';
 import InstagramPlatformCard, { type InstagramPlatformState } from '@/Pages/Platform/Settings/partials/InstagramPlatformCard';
 
 /**
@@ -110,5 +111,39 @@ describe('إنستقرام عند المنصّة', () => {
         await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'حفظ' }));
         expect(vi.mocked(router.post).mock.calls.at(-1)?.[0]).toContain('super-admin.instagram.mode');
         expect(vi.mocked(router.post).mock.calls.at(-1)?.[1]).toEqual({ mode: 'pilot', pilot: '5' });
+    });
+});
+
+describe('أُغلق البابُ والحسابُ ما زال مربوطًا', () => {
+    it('يُفصل ولا يُربط، ولا يُقال ما الذي يأتي بعد الربط', () => {
+        render(<InstagramScreen view={{ ...VIEW, can_link: false, link: { ...LINK, state: 'needs_relink' } }} />);
+
+        expect(screen.getByTestId('ig-closed')).toBeInTheDocument();
+        expect(screen.getByTestId('ig-disconnect')).toBeInTheDocument();
+        expect(screen.queryByTestId('ig-relink-button')).toBeNull();
+        expect(screen.queryByText('ما الذي يأتي بعد الربط')).toBeNull();
+    });
+});
+
+describe('أتمتةُ إنستقرام بمفتاحها', () => {
+    const SWITCH = { mode: 'all' as const, pilot: [], modes: ['off', 'pilot', 'all'] as ('off' | 'pilot' | 'all')[], pilot_max: 50 };
+
+    it('تتبع واتساب حتى تُضبط، والحفظُ إلى بابها لا إلى باب واتساب', async () => {
+        const user = userEvent.setup();
+        render(<ChannelAutomationsSwitch state={{ ...SWITCH, follows: true }} channel="instagram" />);
+
+        expect(screen.getByTestId('ig-automations-follows')).toBeInTheDocument();
+        await user.click(screen.getByTestId('ig-automations-mode-off'));
+        await user.click(screen.getByTestId('ig-automations-save'));
+        await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'حفظ' }));
+
+        expect(vi.mocked(router.post).mock.calls.at(-1)?.[0]).toContain('super-admin.instagram.automations');
+        expect(vi.mocked(router.post).mock.calls.at(-1)?.[1]).toEqual({ mode: 'off', pilot: '' });
+    });
+
+    it('وبعد أن تُضبط لا يُقال إنها تتبع', () => {
+        render(<ChannelAutomationsSwitch state={{ ...SWITCH, follows: false }} channel="instagram" />);
+
+        expect(screen.queryByTestId('ig-automations-follows')).toBeNull();
     });
 });

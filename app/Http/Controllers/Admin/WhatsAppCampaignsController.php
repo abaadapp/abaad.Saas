@@ -37,7 +37,7 @@ class WhatsAppCampaignsController extends Controller
             'view' => WhatsAppCampaigns::view($business, $this->mayManage()),
             'automations' => ChannelAutomations::available($business),
             // ‏‏تبويبُ «الإعدادات» يعود إلى تطبيق التاجر: API أو بزنس (`WhatsAppBusinessApp::home`)
-            'home' => WhatsAppBusinessApp::home($business),
+            'home' => WhatsAppBusinessApp::home($business, request()->query('app')),
         ]);
     }
 

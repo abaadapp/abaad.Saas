@@ -1,4 +1,4 @@
-import { WhatsappTabs } from '@/Components/ChannelTabs';
+import { whatsappSettingsRoute, WhatsappTabs } from '@/Components/ChannelTabs';
 import { usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
@@ -18,14 +18,14 @@ export default function IntegrationsWhatsappAutomations() {
         <AdminLayout title="أتمتة واتساب">
             {/* ‏‏يعود إلى تطبيق التاجر: «واتساب بزنس» لمن لا رقمَ API له، و«واتساب API» لغيره */}
             <BackLink
-                routeName={home === 'business' ? 'admin.integrations.whatsapp.business' : 'admin.integrations.whatsapp'}
-                href={route(home === 'business' ? 'admin.integrations.whatsapp.business' : 'admin.integrations.whatsapp')}
+                routeName={whatsappSettingsRoute(home)}
+                href={route(whatsappSettingsRoute(home))}
                 label={home === 'business' ? 'واتساب بزنس' : 'واتساب API'}
             />
             <PageHeader title="أتمتة واتساب" subtitle={t('ردود تخرج وحدها حين يكتب زبونك كلمة تحددها')} />
             <SettingsPage width="wide">
                 <WhatsappTabs active="automations" campaigns={campaigns === true} automations home={home} />
-                <AutomationsScreen view={view} />
+                <AutomationsScreen view={view} home={home} />
             </SettingsPage>
         </AdminLayout>
     );

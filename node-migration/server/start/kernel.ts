@@ -30,6 +30,7 @@ server.use([
   () => import('#middleware/header_bytes_middleware'),
   () => import('#middleware/read_only_middleware'),
   () => import('#middleware/one_shop_middleware'),
+  () => import('#middleware/method_guess_middleware'),
   () => import('#middleware/container_bindings_middleware'),
   () => import('#middleware/error_page_middleware'),
   () => import('@adonisjs/static/static_middleware'),
@@ -47,6 +48,7 @@ router.use([
   () => import('#middleware/evidence_middleware'),
   () => import('#middleware/guest_middleware'),
   () => import('@adonisjs/core/bodyparser_middleware'),
+  () => import('#middleware/method_confirm_middleware'),
 ])
 
 /**

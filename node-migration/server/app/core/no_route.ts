@@ -26,6 +26,6 @@ export function answerNoRoute(ctx: HttpContext): boolean {
   else response.status(405).header('content-type', 'text/html; charset=utf-8').send(PAGE_405)
   return true
 }
-function accepts(path: string, method: string, host: string | null): boolean {
+export function accepts(path: string, method: string, host: string | null): boolean {
   try { return router.match(path, method, true, host) !== null } catch { return false }
 }

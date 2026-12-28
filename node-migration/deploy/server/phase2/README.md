@@ -29,7 +29,7 @@ cd /opt/abaad-node && runtime/node tools/shadow.mjs --laravel https://app.abaada
 ```
 **الرجوع إلى `e4ad47e04`:**
 ```bash
-[ -d /opt/abaad-node.e4ad ] && systemctl stop abaad-node; mv /opt/abaad-node /opt/abaad-node.bad && mv /opt/abaad-node.e4ad /opt/abaad-node && cp -p /root/abaad-node.service.e4ad /etc/systemd/system/abaad-node.service && systemctl daemon-reload && systemctl start abaad-node && sleep 10 && curl -s -o /dev/null -w 'node %{http_code}\n' http://127.0.0.1:3333/login
+[ -d /opt/abaad-node.e4ad ] && systemctl stop abaad-node && mv /opt/abaad-node /opt/abaad-node.bad && mv /opt/abaad-node.e4ad /opt/abaad-node && cp -p /root/abaad-node.service.e4ad /etc/systemd/system/abaad-node.service && systemctl daemon-reload && systemctl start abaad-node && sleep 10 && curl -s -o /dev/null -w 'node %{http_code}\n' http://127.0.0.1:3333/login || echo STOP
 ```
 
 ## ب. متصفّحُ المالك وحده

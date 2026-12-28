@@ -14,6 +14,8 @@ interface Props {
     branchOptions: { value: number; label: string }[];
     jobTitles: string[];
     currentBranchName: string | null;
+    /** الكلمةُ الأولى يُصدرها صاحبُ النشاط وحده — `PasswordPolicy` */
+    may_set_password: boolean;
     sections: Record<string, string>;
     actions: Record<string, string>;
     actionHints?: Record<string, string>;
@@ -39,7 +41,7 @@ interface Props {
 }
 
 export default function EmployeeCreate() {
-    const { branches, branchOptions, jobTitles, currentBranchName, sections, actions, actionHints, may_read_payroll, inbox, dashboardMoney, grantable, blockedTitles, titleGrants } =
+    const { branches, branchOptions, jobTitles, currentBranchName, may_set_password, sections, actions, actionHints, may_read_payroll, inbox, dashboardMoney, grantable, blockedTitles, titleGrants } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
@@ -62,6 +64,7 @@ export default function EmployeeCreate() {
                 branchOptions={branchOptions}
                 jobTitles={jobTitles}
                 defaultBranch={currentBranchName}
+                maySetPassword={may_set_password}
                 sections={sections}
                 actions={actions}
                 actionHints={actionHints}

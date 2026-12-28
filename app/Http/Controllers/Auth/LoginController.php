@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Activity;
-use App\Support\Mailer;
+use App\Support\PasswordPolicy;
 use App\Support\Permissions;
 use App\Support\PosTerminal;
 use App\Support\Tenancy;
@@ -222,7 +222,7 @@ class LoginController extends Controller
             'year' => (int) now()->format('Y'),
             // بابٌ لا يفتح يُخفى: بلا بريدٍ مضبوط تقول شاشة الاستعادة
             // «أرسلنا الرابط» ولا تُرسل، فينتظر المستخدم رسالةً لن تأتي
-            'canRecover' => Mailer::configured(),
+            'canRecover' => PasswordPolicy::recoveryOpen(),
             /*
              * وبابُ التسجيل يُعرَض بحسب فتحه فعلًا.
              *

@@ -52,11 +52,13 @@ interface Props {
      * صاحبُها بـ٤٠٣ لا يقول شيئًا. انظر `Permissions::mayTouch`.
      */
     may_touch: boolean;
+    /** كلمةُ المرور يعيدها صاحبُ النشاط وحده — `PasswordPolicy` */
+    may_reset_password: boolean;
     activities: ActivityItem[];
 }
 
 export default function EmployeeShow() {
-    const { employee, orderCount, salesSeries, permissions, permissions_are_manual, may_touch, activities, context, flash } =
+    const { employee, orderCount, salesSeries, permissions, permissions_are_manual, may_touch, may_reset_password, activities, context, flash } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // تحديثٌ حيّ للمبيعات والنشاط — الصلاحيّاتُ تبقى كما حُمّلت
@@ -174,10 +176,13 @@ export default function EmployeeShow() {
                                         {active ? t('تعطيل الحساب') : t('تفعيل الحساب')}
                                     </Button>
 
-                                    <Button variant="outline" size="sm" onClick={() => setResetting(true)}>
-                                        <KeyRound />
-                                        {t('إعادة تعيين كلمة المرور')}
-                                    </Button>
+                                    {/* لصاحب النشاط وحده — `PasswordPolicy` */}
+                                    {may_reset_password && (
+                                        <Button variant="outline" size="sm" onClick={() => setResetting(true)}>
+                                            <KeyRound />
+                                            {t('إعادة تعيين كلمة المرور')}
+                                        </Button>
+                                    )}
                                 </>
                             )}
                         </div>

@@ -28,6 +28,7 @@ class AccountRecoverySecurityTest extends TestCase
     {
         parent::setUp();
 
+        config(['auth.recovery_by_mail' => true]); // البابُ مقفلٌ بقرار المالك (`PasswordPolicy`)؛ وهنا يُفحص الكودُ خلفه
         config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => 'smtp.gmail.com']);
         Mail::fake();
     }

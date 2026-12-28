@@ -38,6 +38,8 @@ export interface EmployeeFormValues {
     on_domain?: boolean;
     avatar?: string | null;
     status?: string;
+    /** أيغيّر الفاعلُ كلمةَ هذا الموظّف؟ صاحبُ النشاط وحده — `PasswordPolicy` */
+    may_set_password?: boolean;
     monthly_target?: number | string | null;
     basic_salary?: number | string | null;
     allowances?: number | string | null;
@@ -60,6 +62,8 @@ interface Props {
     jobTitles: string[];
     employee?: EmployeeFormValues;
     defaultBranch?: string | null;
+    /** عند الإضافة: أيكتب الفاعلُ الكلمةَ الأولى؟ صاحبُ النشاط وحده — `PasswordPolicy` */
+    maySetPassword?: boolean;
     /** مفتاح القسم → اسمه المعروض */
     sections?: Record<string, string>;
     /** أفعالٌ تُمنح بأسمائها — لا أقسامٌ تُفتح. انظر Permissions::ACTIONS */
@@ -156,6 +160,7 @@ export default function EmployeeForm({
     branchOptions = [],
     jobTitles,
     employee,
+    maySetPassword = true,
     defaultBranch,
     sections,
     actions,
@@ -616,21 +621,29 @@ export default function EmployeeForm({
                         فالمعروض هنا ما يُكتب الآن: يُكتب، ويُرى بالعين،
                         ثمّ يُملى على صاحبه.
                     */}
-                    <Field
-                        label={editing ? 'كلمة مرور جديدة' : 'كلمة المرور'}
-                        hint={
-                            editing
-                                ? 'اتركها فارغة للإبقاء على الحالية — والجديدة ثمانية أحرف فيها حرف ورقم'
-                                : 'ثمانية أحرف على الأقل فيها حرف ورقم — أو اتركها فارغة فتُولَّد وتُعرض لك مرّةً واحدة'
-                        }
-                        error={form.errors.password}
-                    >
-                        <PasswordInput
-                            autoComplete="new-password"
-                            value={form.data.password}
-                            onChange={(e) => form.setData('password', e.target.value)}
-                        />
-                    </Field>
+                    {!editing && !maySetPassword && (
+                        <p className="self-end rounded-[10px] bg-[#fffbeb] p-3 text-[12px] leading-relaxed text-[#b45309]">
+                            {t('كلمة مروره يُصدرها صاحب النشاط من صفحة الموظف بعد إضافته — ولا يدخل قبلها.')}
+                        </p>
+                    )}
+
+                    {(editing ? employee?.may_set_password : maySetPassword) && (
+                        <Field
+                            label={editing ? 'كلمة مرور جديدة' : 'كلمة المرور'}
+                            hint={
+                                editing
+                                    ? 'اتركها فارغة للإبقاء على الحالية — والجديدة ثمانية أحرف فيها حرف ورقم'
+                                    : 'ثمانية أحرف على الأقل فيها حرف ورقم — أو اتركها فارغة فتُولَّد وتُعرض لك مرّةً واحدة'
+                            }
+                            error={form.errors.password}
+                        >
+                            <PasswordInput
+                                autoComplete="new-password"
+                                value={form.data.password}
+                                onChange={(e) => form.setData('password', e.target.value)}
+                            />
+                        </Field>
+                    )}
 
                     {editing && (
                         <Field label="حالة الحساب" hint="الحساب المعطَّل لا يستطيع الدخول">

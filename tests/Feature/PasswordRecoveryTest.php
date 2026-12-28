@@ -38,6 +38,7 @@ class PasswordRecoveryTest extends TestCase
          * فيُعلَن هنا صراحةً أن هذه الاختبارات تفحص الحالة التي البريد فيها
          * مضبوط؛ وMail::fake تعترض الإرسال بعد ذلك فلا يخرج شيء.
          */
+        config(['auth.recovery_by_mail' => true]); // البابُ مقفلٌ بقرار المالك (`PasswordPolicy`)؛ وهنا يُفحص الكودُ خلفه
         config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => 'smtp.example.com']);
 
         RateLimiter::clear('login:owner@abaadapp.om|127.0.0.1');

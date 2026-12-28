@@ -5,11 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Business;
-use App\Models\ChannelAutomation;
 use App\Models\Customer;
 use App\Models\WhatsAppCampaignTemplate;
 use App\Models\WhatsAppConnection;
 use App\Support\Activity;
+use App\Support\AutomationAccounts;
 use App\Support\ChannelAutomations;
 use App\Support\Demo;
 use App\Support\Pagination;
@@ -145,10 +145,7 @@ class WhatsAppController extends Controller
             // وحالُه كما يقع: يعمل، أو بانتظار ربطٍ أو فوترة، أو متوقف — لا المقبضُ وحده
             'auto_reply_state' => $ownAllowed ? WhatsAppAutoReply::state($business) : null,
             // ‏‏وأتمتةُ الردود بالكلمات — لمتجرٍ فتحتها له المنصّة وحده، وكم منها يعمل
-            'keyword_automations' => ChannelAutomations::available($business) ? [
-                'published' => ChannelAutomation::where('business_id', $business->id)->where('channel', ChannelAutomations::WHATSAPP)->where('status', ChannelAutomation::PUBLISHED)->count(),
-                'total' => ChannelAutomation::where('business_id', $business->id)->where('channel', ChannelAutomations::WHATSAPP)->count(),
-            ] : null,
+            'keyword_automations' => ChannelAutomations::available($business) ? AutomationAccounts::counts((int) $business->id, ChannelAutomations::WHATSAPP) : null,
             // ‏‏وحملاتُ واتساب — لمتجرٍ فتحتها له المنصّة وحده
             'campaigns' => WhatsAppCampaigns::available($business),
             // ‏‏«قبل حملتك الأولى» — لمتجرٍ فُتحت له الحملات، وكلُّ سؤالٍ بمتجره

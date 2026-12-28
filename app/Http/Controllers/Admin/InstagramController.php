@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Business;
-use App\Models\ChannelAutomation;
+use App\Support\AutomationAccounts;
 use App\Support\ChannelAutomations;
 use App\Support\Demo;
 use App\Support\InstagramAutomations;
@@ -34,10 +34,7 @@ class InstagramController extends Controller
                 'may_manage' => $this->mayManage(),
                 'scopes' => InstagramLink::SCOPES,
                 // ‏‏والأتمتةُ لمتجرٍ فُتحت له — وكم منها يعمل
-                'automations' => InstagramAutomations::available($business) ? [
-                    'published' => ChannelAutomation::where('business_id', $business->id)->where('channel', ChannelAutomations::INSTAGRAM)->where('status', ChannelAutomation::PUBLISHED)->count(),
-                    'total' => ChannelAutomation::where('business_id', $business->id)->where('channel', ChannelAutomations::INSTAGRAM)->count(),
-                ] : null,
+                'automations' => InstagramAutomations::available($business) ? AutomationAccounts::counts((int) $business->id, ChannelAutomations::INSTAGRAM) : null,
             ],
         ]);
     }

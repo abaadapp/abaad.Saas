@@ -1,0 +1,7 @@
+# يشغّلها systemd وحده إن استسلم abaad-node-background: المهامُّ والأتمتةُ إلى Laravel
+[Unit]
+Description=Abaad: queue and schedule back to Laravel
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/abaad-node/full.sh background-back

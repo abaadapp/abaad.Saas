@@ -1,0 +1,34 @@
+# /etc/systemd/system/abaad-node-background.service — طابورُ المهامّ والأوامرُ المجدولة عند Node، مكان abaad-queue. يبدأ مع الخادم ما دام Node يملكها
+[Unit]
+Description=Abaad Node.js: queue worker and schedule
+After=network-online.target postgresql.service
+Wants=network-online.target
+ConditionPathExists=/opt/abaad-node/config/background.env
+Conflicts=abaad-queue.service
+# خمسُ سقطاتٍ في عشر دقائق: تعود كلُّها إلى Laravel وحدها
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=abaad-node-background-return.service
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/abaad-node
+ExecStart=/bin/bash /opt/abaad-node/background.sh
+Restart=on-failure
+RestartSec=5
+# SIGTERM: يكمل ما بدأ ثمّ يخرج. بناءُ أرشيفٍ قد يبلغ ساعة، كما عند عامل Laravel
+KillMode=mixed
+TimeoutStopSec=3720
+OOMScoreAdjust=700
+MemoryMax=380M
+CPUWeight=60
+TasksMax=120
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/abaad-node/app/tmp /var/www/abaad/storage
+
+[Install]
+WantedBy=multi-user.target

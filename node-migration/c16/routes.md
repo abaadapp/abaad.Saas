@@ -12,22 +12,22 @@
 | POST | `/admin/employees/whatsapp-inbox` | عند C4 | سجّله C4، وحكمُه في PROGRESS-C4.md — لم أقسه ولا أعدّه |
 | POST | `/admin/integrations/connect/{tool}` | complete | 12 سيناريو |
 | GET | `/admin/integrations/instagram/automations/posts` | complete | 6 سيناريو |
-| POST | `/admin/integrations/instagram/automations/{automation}/status` | complete | 4 سيناريو |
-| DELETE | `/admin/integrations/instagram/automations/{automation}` | complete | 3 سيناريو |
-| PUT | `/admin/integrations/instagram/automations/{automation}` | complete | 2 سيناريو |
-| GET | `/admin/integrations/instagram/automations` | complete | 38 سيناريو · 76 طلب صفحة |
-| POST | `/admin/integrations/instagram/automations` | complete | 8 سيناريو |
-| GET | `/admin/integrations/instagram/callback` | complete | 22 سيناريو |
+| POST | `/admin/integrations/instagram/automations/{automation}/status` | complete | 5 سيناريو |
+| DELETE | `/admin/integrations/instagram/automations/{automation}` | complete | 4 سيناريو |
+| PUT | `/admin/integrations/instagram/automations/{automation}` | complete | 4 سيناريو |
+| GET | `/admin/integrations/instagram/automations` | complete | 47 سيناريو · 76 طلب صفحة |
+| POST | `/admin/integrations/instagram/automations` | complete | 10 سيناريو |
+| GET | `/admin/integrations/instagram/callback` | complete | 29 سيناريو |
 | POST | `/admin/integrations/instagram/connect` | complete | 10 سيناريو |
 | POST | `/admin/integrations/instagram/disconnect` | complete | 18 سيناريو |
-| GET | `/admin/integrations/instagram` | complete | 16 سيناريو · 76 طلب صفحة |
+| GET | `/admin/integrations/instagram` | complete | 31 سيناريو · 76 طلب صفحة |
 | GET | `/admin/integrations/whatsapp-business` | complete | 40 سيناريو · 148 طلب صفحة |
 | POST | `/admin/integrations/whatsapp/auto-reply` | complete | 26 سيناريو |
-| POST | `/admin/integrations/whatsapp/automations/{automation}/status` | complete | 6 سيناريو |
-| DELETE | `/admin/integrations/whatsapp/automations/{automation}` | complete | 4 سيناريو |
-| PUT | `/admin/integrations/whatsapp/automations/{automation}` | complete | 5 سيناريو |
-| GET | `/admin/integrations/whatsapp/automations` | complete | 25 سيناريو · 56 طلب صفحة |
-| POST | `/admin/integrations/whatsapp/automations` | complete | 17 سيناريو · منها تزامن |
+| POST | `/admin/integrations/whatsapp/automations/{automation}/status` | complete | 7 سيناريو |
+| DELETE | `/admin/integrations/whatsapp/automations/{automation}` | complete | 5 سيناريو |
+| PUT | `/admin/integrations/whatsapp/automations/{automation}` | complete | 6 سيناريو |
+| GET | `/admin/integrations/whatsapp/automations` | complete | 34 سيناريو · 56 طلب صفحة |
+| POST | `/admin/integrations/whatsapp/automations` | complete | 18 سيناريو · منها تزامن |
 | POST | `/admin/integrations/whatsapp/billing/request` | complete | 22 سيناريو · منها تزامن |
 | POST | `/admin/integrations/whatsapp/billing/retry` | complete | 12 سيناريو |
 | DELETE | `/admin/integrations/whatsapp/connect` | complete | 4 سيناريو |
@@ -39,7 +39,7 @@
 | POST | `/admin/integrations/whatsapp/packs` | complete | 3 سيناريو |
 | POST | `/admin/integrations/whatsapp/register` | complete | 5 سيناريو |
 | POST | `/admin/integrations/whatsapp/test` | complete | 75 سيناريو |
-| GET | `/admin/integrations/whatsapp` | complete | 96 سيناريو · 148 طلب صفحة |
+| GET | `/admin/integrations/whatsapp` | complete | 104 سيناريو · 148 طلب صفحة |
 | GET | `/admin/integrations` | complete | 39 سيناريو · 148 طلب صفحة |
 | POST | `/admin/marketing/whatsapp/campaigns/optouts` | عند C9 | سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه |
 | POST | `/admin/marketing/whatsapp/campaigns/preview` | عند C9 | سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه |
@@ -106,8 +106,8 @@
 | POST | `/webhooks/instagram/deauthorize` | complete | 16 سيناريو |
 | POST | `/webhooks/instagram/deletion` | complete | 19 سيناريو |
 | GET | `/webhooks/instagram` | complete | 5 سيناريو |
-| POST | `/webhooks/instagram` | complete | 55 سيناريو · منها تزامن |
+| POST | `/webhooks/instagram` | complete | 60 سيناريو · منها تزامن |
 | GET | `/webhooks/whatsapp/m/{key}` | complete | 5 سيناريو |
 | POST | `/webhooks/whatsapp/m/{key}` | complete | 14 سيناريو |
 | GET | `/webhooks/whatsapp` | complete | 5 سيناريو |
-| POST | `/webhooks/whatsapp` | complete | 439 سيناريو · منها تزامن |
+| POST | `/webhooks/whatsapp` | complete | 444 سيناريو · منها تزامن |

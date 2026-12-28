@@ -1,5 +1,7 @@
 // C15 — صلابةُ المحرّك: مهلة، سقوطٌ أثناء الرسم، طابورٌ ممتلئ، إعادةُ إقلاع، تنظيفُ القرص، ولا شبكةَ ولا قرصَ ولا جافاسكربت من الورقة.   node c15/engine.mjs
 import './ts.mjs'
+// كالخادم: حلقةٌ حيّة. أنابيبُ المتصفّح لا تُبقي Node حيًّا، فكان السكربتُ يخرج بـ13 وورقةُ المهلة لم تُتمّ ردَّها (8 من 118 تحت الضغط، و0 من 99 بها). وما علق حقًّا يُقطع هنا
+setInterval(() => 0, 1000); setTimeout(() => { console.log('✗ عالق'); process.exit(1) }, 300000)
 import { spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'

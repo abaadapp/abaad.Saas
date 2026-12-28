@@ -252,6 +252,10 @@ export default function (id) {
   add('passwords/ما ترسمه الشاشات', 'admin_a', [{ method: 'GET', path: e }, { method: 'GET', path: `${e}/edit` }, { method: 'GET', path: `${E}/${id.c4_owner2}` }, { method: 'GET', path: `${E}/${id.admin_a}/edit` }, { method: 'GET', path: '/profile' }])
   add('passwords/وما تراه من تملك القسم', 'c4_hr', [{ method: 'GET', path: e }, { method: 'GET', path: `${e}/edit` }, { method: 'GET', path: '/profile' }])
   add('passwords/ومديرُ المنصّة في ملفّه', 'super', [mine('super'), { method: 'GET', path: '/profile' }], { probe: SESSIONS(id.super) })
+  add('passwords/المديرُ يضيف بلا كلمة: لا تُعرض له', 'c4_hr', [post(E, { ...hire, manual_permissions: true, permissions: ['pos'] }), page('/admin/employees/create')])
+  add('passwords/ولا يكتبها', 'c4_hr', post(E, { ...hire, manual_permissions: true, permissions: ['pos'], password: 'secret123' }))
+  add('passwords/ولا بالإنجليزيّة', 'c4_hr', [post(E, { ...hire, manual_permissions: true, permissions: ['pos'], password: 'secret123' }), post(E, { ...hire, manual_permissions: true, permissions: ['pos'] })], { before: en })
+  add('passwords/وصاحبُ النشاط كما كان', 'admin_a', [post(E, { ...hire, password: 'secret123' }), post(E, { ...hire, login_username: 'second_one' }), page('/admin/employees/create')])
   const under = `update users set permissions = '["pos"]' where id = ${id.cashier_a}` // لا يفتح ما لا يفتحه المُعدِّل: فالردُّ للسياسة لا لـ«من فوقي»
   add('passwords/من دونه تمامًا: تُردّ الكلمة وحدها', 'c4_hr', [post(`${E}/${id.cashier_a}/reset-password`), put(`${E}/${id.cashier_a}`, { name: 'كاشير', job_title: 'كاشير', password: 'secret123' }), put(`${E}/${id.cashier_a}`, { name: 'كاشير آخر', job_title: 'كاشير' }), page(`${E}/${id.cashier_a}`), page(`${E}/${id.cashier_a}/edit`)], { before: under })
 

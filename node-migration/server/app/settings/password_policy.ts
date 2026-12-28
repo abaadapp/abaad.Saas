@@ -15,6 +15,8 @@ export const resets = (actor: P.User, e: Staff): boolean =>
   Number(actor.business_id) === Number(e.business_id) &&
   Number(actor.id) !== Number(e.id) &&
   !P.isOwner(e as unknown as P.User)
+/** الكلمةُ الأولى لموظفٍ جديد */
+export const issuesFirst = (actor: P.User): boolean => P.isOwner(actor)
 export const setsInForm = (actor: P.User, e: Staff): boolean =>
   resets(actor, e) || (P.isOwner(actor) && Number(actor.id) === Number(e.id))
 export const REFUSAL = 'كلمةُ المرور يعيد تعيينها صاحبُ النشاط أو إدارة أبعاد وحدهما.'

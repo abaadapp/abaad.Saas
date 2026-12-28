@@ -228,7 +228,7 @@ export async function create(c: Ctx): Promise<Reply> {
       : null
   return {
     page: 'Admin/Employees/Create',
-    props: { ...(await formProps(c, null)), currentBranchName: name ?? c.t('كل الفروع') },
+    props: { ...(await formProps(c, null)), currentBranchName: name ?? c.t('كل الفروع'), may_set_password: Policy.issuesFirst(c.user) },
   }
 }
 export async function edit(c: Ctx): Promise<Reply> {
@@ -505,6 +505,8 @@ export async function store(c: Ctx, request: LaravelRequest): Promise<Reply> {
   const [, money] = await moneyGrant(c, request, null)
   await enforceLimit(db, c.locale, c.shop, 'employees')
   data = withoutPayroll(c, data)
+  const mayIssue = Policy.issuesFirst(c.user)
+  if (!mayIssue && data.password) throw invalid(c, { password: c.t(Policy.REFUSAL) })
   const issued = data.password ? null : temporaryPassword()
   const row = {
     business_id: c.bid,
@@ -536,6 +538,11 @@ export async function store(c: Ctx, request: LaravelRequest): Promise<Reply> {
     await logInboxGrant(tx, c, id, row.name, null, inbox)
     await logMoneyGrant(tx, c, id, row.name, null, money)
   })
+  if (!mayIssue)
+    return {
+      to: routeUrl('admin.employees.show', { id }),
+      toast: { msg: c.t('أُضيف الموظف — يدخل بعد أن يُصدر له صاحب النشاط كلمة مروره من هذه الصفحة'), type: 'success' },
+    }
   if (issued !== null)
     return {
       to: routeUrl('admin.employees.show', { id }),

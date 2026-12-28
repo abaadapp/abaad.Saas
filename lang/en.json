@@ -11043,6 +11043,7 @@
     "أوقف": "Pause",
     "شغّل": "Turn on",
     "لا أتمتة بعد — ابدأ من قالب فوق، أو أنشئ واحدة.": "No automations yet — start from a template above, or create one.",
+    "محفوظ لحساب سابق: :n أتمتة — لا ترد الآن، وترجع حين تربط ذلك الحساب من جديد.": "Saved for a previous account: :n automations — they don't reply now, and come back when you link that account again.",
     "وصلت إلى :max أتمتة — احذف واحدة قبل أن تضيف غيرها.": "You've reached :max automations — delete one before adding another.",
     "إنشاء الأتمتة وتعديلها لصاحب الحساب.": "Only the account owner can create and edit automations.",
     "ردود تخرج وحدها حين يكتب زبونك كلمة تحددها": "Replies that go out on their own when your customer types a word you choose",

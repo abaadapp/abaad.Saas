@@ -29,6 +29,8 @@ export interface AutomationsView {
     available: boolean;
     may_manage: boolean;
     automations: AutomationRow[];
+    /** أتمتاتٌ محفوظةٌ لحسابٍ سابق — لا تُعرض ولا تردّ حتى يُربط من جديد */
+    parked?: number;
     welcome: { enabled: boolean; state: AutoReplyState } | null;
     templates: AutomationTemplate[];
     products: AutomationProduct[];
@@ -178,6 +180,11 @@ export function AutomationsScreen({ view, channel = 'whatsapp', home }: { view: 
                     </Button>
                 ) : undefined}
             >
+                {!! view.parked && (
+                    <p className="mb-2 text-[12px] leading-relaxed text-[#6b7280]" data-testid="automations-parked">
+                        {t('محفوظ لحساب سابق: :n أتمتة — لا ترد الآن، وترجع حين تربط ذلك الحساب من جديد.', { n: view.parked })}
+                    </p>
+                )}
                 <ul className="divide-y divide-[#f0f0f0]" data-testid="automation-list">
                     {view.welcome && (
                         <li className="flex flex-wrap items-center justify-between gap-3 py-3" data-testid="automation-welcome">

@@ -116,10 +116,7 @@ class InstagramAutomations
     public static function listening(int $businessId): bool
     {
         return self::open(Business::find($businessId))
-            && ChannelAutomation::where('business_id', $businessId)
-                ->where('channel', ChannelAutomations::INSTAGRAM)
-                ->where('status', ChannelAutomation::PUBLISHED)
-                ->exists();
+            && AutomationAccounts::counts($businessId, ChannelAutomations::INSTAGRAM)['published'] > 0;
     }
 
     /**

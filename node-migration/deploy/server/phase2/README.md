@@ -12,12 +12,12 @@
 كلُّ الطلبات في `main` ومنشورة، والحزمةُ من ذلك الكود بعينه (`SOURCE_COMMIT`)، والتشغيلُ الشامل ناجح. ومن أوّل ب: **لا دمجَ في `main`** إلّا إصلاحًا عاجلًا يُنقل إلى النظامين.
 
 ## أ. الحزمةُ الجديدة في الظلّ
-بعد نقلها إلى `/root/abaad-node.tgz` ومطابقة البصمة المكتوبة في رسالة التسليم:
+تُنقل باسم `/root/abaad-node-new.tgz` (أو `.tar` إن فكّها Safari: `adb24a34742f67e913e9272c2157bd5e7a842bf4b6ec0e8f8d4cadd69cddcf62`). ومجلّدُ القديمة ووحدتُها يبقيان كما هما، بإعدادها. جُرّبت الأوامرُ الثلاثة (الفكّ والتبديل والرجوع) معزولةً على الحزمتين نفسيهما، و`systemctl` مقلَّد.
 ```bash
-cd /root && sha256sum abaad-node.tgz && mkdir -p /opt/new && tar xzf abaad-node.tgz -C /opt/new && cd /opt/new/abaad-node && sha256sum -c --quiet SHA256SUMS && echo FILES-OK
+[ ! -e /opt/new ] && mkdir /opt/new && nice -n 19 ionice -c3 tar xf /root/abaad-node-new.t* -C /opt/new && cd /opt/new/abaad-node && nice -n 19 sha256sum -c --quiet SHA256SUMS && cat SOURCE_COMMIT && echo FILES-OK || echo STOP
 ```
 ```bash
-systemctl stop abaad-node; bash /opt/abaad-node/install.sh remove; mv /opt/abaad-node /opt/abaad-node.old && mv /opt/new/abaad-node /opt/abaad-node && bash /opt/abaad-node/install.sh install && systemctl start abaad-node; sleep 8; curl -s -o /dev/null -w 'node %{http_code}\n' http://127.0.0.1:3333/login; curl -s -o /dev/null -w 'laravel %{http_code}\n' https://app.abaadapp.om/login; free -m
+[ -d /opt/new/abaad-node ] && [ ! -e /opt/abaad-node.old ] && cp -p /etc/systemd/system/abaad-node.service /root/abaad-node.service.old && systemctl stop abaad-node && mv /opt/abaad-node /opt/abaad-node.old && mv /opt/new/abaad-node /opt/abaad-node && bash /opt/abaad-node/install.sh install && systemctl start abaad-node && sleep 10 && curl -s -o /dev/null -w 'node %{http_code}\n' http://127.0.0.1:3333/login && cat /opt/abaad-node/SOURCE_COMMIT && echo INSTALLED-OK || echo STOP
 ```
 الحزمة: من `e4ad47e04` (28 ديسمبر، و`main` عند `5ed8820d6` ‏v6.785)، sha256 `d28f98c543ded248cbfb1b10209fec1c9d365b6c2fd02ec8ecdfec36062e46d5`. وتبطل بها حزمةُ `0d4f0cf0b`: فيها خطأ 500 نادرٌ في الظلّ. جُرّبت معزولةً من الملفّ نفسه: 16 جولةً من 26 شاشة بالمدير والكاشير بالتناوب بلا فرق، و12 قتلًا أثناء البيع بلا مفقودٍ ولا مكرّر.
 
@@ -27,7 +27,7 @@ systemctl stop abaad-node; bash /opt/abaad-node/install.sh remove; mv /opt/abaad
 ```bash
 cd /opt/abaad-node && runtime/node tools/shadow.mjs --laravel https://app.abaadapp.om --node http://127.0.0.1:3333 --readonly --pdf
 ```
-**الرجوع:** `systemctl stop abaad-node; bash /opt/abaad-node/install.sh remove; mv /opt/abaad-node /opt/abaad-node.bad; mv /opt/abaad-node.old /opt/abaad-node; bash /opt/abaad-node/install.sh install`
+**الرجوع:** `systemctl stop abaad-node; mv /opt/abaad-node /opt/abaad-node.new && mv /opt/abaad-node.old /opt/abaad-node && cp -p /root/abaad-node.service.old /etc/systemd/system/abaad-node.service && systemctl daemon-reload && systemctl start abaad-node`
 
 ## ب. متصفّحُ المالك وحده
 ```bash

@@ -16,7 +16,18 @@ By the owner, 2026-12-28, until Node.js is stable **and** the owner says so: no 
 
 - **The move to Node.js** (C13, `migration/integration`): phase 1 closed, Node reads beside Laravel on the server; phase 2 waits for the owner's word. Order of merges: `node-migration/progress/MERGE-PLAN.md` on that branch.
 - **Requests on WhatsApp and Instagram** (#503, #504, #506 to #508, #510 to #513): C13 merges them one by one at the owner's word. Do not touch these branches.
-- **This way of working** (`engineering/claude-workflow`): prepared, not merged. Its merge is a deploy and moves `main` under the requests above, because `.claude/` is not on the documents-only list. So after them.
+- **This way of working** (`engineering/claude-workflow`): preparation accepted by the owner on 2026-12-28, not merged; its merge, the periodic passes and any repository setting each wait for the owner's word. Its merge is a deploy and moves `main` under the requests above, because `.claude/` is not on the documents-only list. So after them.
+
+## When Node.js is stable
+
+Starts only when the owner says that Node is stable; C13 tells the workflow session. On `engineering/claude-workflow`, updated from the newest `main`:
+
+1. `CLAUDE.md`, `docs/engineering/ARCHITECTURE.md`: Node as the system in production, Laravel as the way back for as long as it is kept.
+2. `.claude/rules/`: each rule checked against its Node module; paths, class and test names replaced; `node-migration.md` retired. A rule whose proof cannot be found in Node is reported, not copied.
+3. Skill `verify`: `domains.json` to the Node files and tests; `verify.py` to their runner; `cloud-setup.sh` and `demo-server.sh` to Node 24; `verify.py check` extended to Node paths. All domains run once on the new base.
+4. `operations.md` and `sales-pos-printing.md`: deploy, way back, schedule and PDF as they are on Node.
+5. Speed: first baseline at the size of a real shop.
+6. Then to the owner: merge, the daily pass, and the open choices.
 
 ## Waiting for the owner or accountant
 

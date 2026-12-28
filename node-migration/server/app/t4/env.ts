@@ -53,6 +53,8 @@ export const laravelBase = laravelEnv('APP_URL')
 
 // على app2 تُؤخذ القاعدة من ملفّ Laravel نفسه (قاعدة ودور app2 وحدهما)؛ محلّيًّا العنقود المعزول 54329.
 const onApp2 = Boolean(laravelEnvFile)
+// أعلامُ المتاجر في الملفّ المولَّد أرقامُ متاجر الاختبار (1 إلى 5). على خادمٍ تُقرأ من قاعدته وحدها (reports/http.ts)، ولا يرث متجرٌ حقيقيٌّ علمَ متجرٍ مصطنع
+if (onApp2) K.UNPORTED_BUSINESS_FLAGS = {}
 const dbPassword = process.env.ABAAD_DB_PASSWORD_FILE
   ? readFileSync(process.env.ABAAD_DB_PASSWORD_FILE, 'utf8').trim()
   : onApp2

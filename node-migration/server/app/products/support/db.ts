@@ -60,6 +60,8 @@ export async function run(q: Queryable, sql: string, params: unknown[] = []): Pr
 /** ‎DB::transaction()‎ */
 export async function transaction<T>(c: Ctx, work: (tx: Q) => Promise<T>): Promise<T> {
   const tx = await db.connect()
+  // ما على الاتّصال من قبلُ (الظلُّ لا يكتب، وعلامةُ الانقطاع: t4/env.ts) يعود كما كان. كان يُحذف، فيبقى الاتّصالُ في المجموعة بلا حارسه
+  const own = Object.getOwnPropertyDescriptor(tx, 'query')
   const raw = tx.query.bind(tx) as (...a: any[]) => any
   setLocale(tx, c.locale)
   // كلُّ ما يُنفَّذ على الاتّصال، ومنه ما تنفّذه الخدماتُ المستورَدة
@@ -77,8 +79,8 @@ export async function transaction<T>(c: Ctx, work: (tx: Q) => Promise<T>): Promi
     await tx.query('rollback')
     throw e
   } finally {
-    ;(tx as any).query = raw
-    delete (tx as any).query
+    if (own) Object.defineProperty(tx, 'query', own)
+    else delete (tx as any).query
     tx.release()
   }
 }

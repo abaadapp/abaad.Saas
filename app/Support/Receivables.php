@@ -51,6 +51,23 @@ final class Receivables
     }
 
     /**
+     * الفواتيرُ القائمةُ نفسُها لشاشةٍ تعرضها ولا تكتب — بمبالغها مقروءةً دفعةً واحدة.
+     *
+     * `openInvoices` تسأل القاعدةَ عن باقي كلّ فاتورةٍ كلّما سُئل، ومن يذكّر أو يخصّص يحتاج
+     * الجوابَ في لحظته. أمّا الشاشةُ فتقرأ مرّةً وتعرض (`CustomerInvoice::withAmounts`).
+     */
+    public static function openForReading(int $businessId): Collection
+    {
+        $all = CustomerInvoice::where('business_id', $businessId)->live()
+            ->with('customer')
+            ->orderBy('due_at')->orderBy('id')->get();
+
+        CustomerInvoice::withAmounts($all);
+
+        return $all->filter(fn (CustomerInvoice $i) => $i->outstanding() > 0)->values();
+    }
+
+    /**
      * بيعاتٌ آجلةٌ لم تُفوتَر بعد.
      *
      * عميلُ الفوترة الشهريّة لا تُطبع لبيعته ورقةٌ لحظتَها: تتراكم حتّى
@@ -218,11 +235,12 @@ final class Receivables
     /**
      * مجاميعُ المتجر — تقرؤها شاشةُ الذمم والملخّص المالي معًا.
      *
+     * @param  Collection<int, CustomerInvoice>|null  $open  `openForReading` إن كانت قُرئت للشاشة نفسِها
      * @return array{total: float, overdue: float, due_soon: float, credit: float, invoices: int, customers: int}
      */
-    public static function totals(int $businessId): array
+    public static function totals(int $businessId, ?Collection $open = null): array
     {
-        $open = self::openInvoices($businessId);
+        $open ??= self::openForReading($businessId);
         $soon = now()->addDays(7)->endOfDay();
 
         $uninvoiced = self::uninvoicedTotal($businessId);
@@ -264,11 +282,12 @@ final class Receivables
      * وفاتورةٌ بلا تاريخ استحقاق تُعدّ غيرَ مستحقّة: لم يُتّفق على موعد،
      * فلا يُقال إنّه تأخّر.
      *
+     * @param  Collection<int, CustomerInvoice>|null  $open
      * @return array{buckets: array<int, array<string, mixed>>, customers: array<int, array<string, mixed>>, total: float}
      */
-    public static function aging(int $businessId): array
+    public static function aging(int $businessId, ?Collection $open = null): array
     {
-        $open = self::openInvoices($businessId);
+        $open ??= self::openForReading($businessId);
 
         $buckets = array_map(function (array $b) use ($open) {
             $sum = $open->filter(function (CustomerInvoice $i) use ($b) {
@@ -376,11 +395,13 @@ final class Receivables
      * ويُقارَن ما يُشتقّ من الفواتير بما رُحّل فعلًا — فإن افترقا فأحدُهما
      * كاذب، والفارقُ يُعرض لا يُخفى.
      *
+     * @param  array{total: float, credit: float}|null  $totals  `totals` إن كانت حُسبت للشاشة نفسِها
      * @return array{operational: float, ledger: float, difference: float, balanced: bool}
      */
-    public static function reconcile(int $businessId): array
+    public static function reconcile(int $businessId, ?array $totals = null): array
     {
-        $operational = self::totals($businessId)['total'] - self::totals($businessId)['credit'];
+        $totals ??= self::totals($businessId);
+        $operational = $totals['total'] - $totals['credit'];
         $ledger = round(Ledger::balance($businessId, 'receivable'), 3);
 
         return [

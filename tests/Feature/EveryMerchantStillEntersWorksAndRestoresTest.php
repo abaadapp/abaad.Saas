@@ -145,6 +145,8 @@ class EveryMerchantStillEntersWorksAndRestoresTest extends TestCase
     #[DataProvider('merchants')]
     public function test_he_recovers_his_password_as_before(string $kind): void
     {
+        // البابُ مقفلٌ بقرار المالك (`PasswordPolicy`)؛ وهنا يُفحص الكودُ خلفه
+        config(['auth.recovery_by_mail' => true]);
         $owner = $this->owner($kind);
         $token = basename((string) $this->post(route('recovery.start'), ['email' => $owner->email])->headers->get('Location'));
 

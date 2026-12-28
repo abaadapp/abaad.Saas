@@ -48,6 +48,31 @@ final class UserSessions
     }
 
     /**
+     * من غيّر كلمتَه بنفسه: تُغلق أجهزتُه الأخرى، ويبقى الجهازُ الذي غيّرها منه.
+     *
+     * و«تذكّرني» تُبدَّل على الجميع: جلستُه هنا تمضي إلى آخرها، ثمّ يدخل بكلمته الجديدة.
+     */
+    public static function endOthers(User $user): void
+    {
+        try {
+            $table = (string) config('session.table', 'sessions');
+            if (config('session.driver') === 'database' && Schema::hasTable($table)) {
+                DB::table($table)->where('user_id', $user->id)->where('id', '!=', session()->getId())->delete();
+            }
+        } catch (Throwable) {
+            // كما في `end`: تبديلُ الرمز يُبطل «تذكّرني» على كلّ حال
+        }
+
+        if ($user->isSuperAdmin()) {
+            self::endSupportSessions($user);
+        }
+
+        $token = Str::random(60);
+        DB::table($user->getTable())->where('id', $user->id)->update(['remember_token' => $token]);
+        $user->setRememberToken($token);
+    }
+
+    /**
      * بصمةُ حالة المدير لحظةَ دخوله باسم غيره — تُخزَّن في جلسة الدعم وتُقارَن في كلّ طلب.
      *
      * هي رمزُ «تذكّرني» مشتقًّا (لا الرمزُ نفسه): الإيقافُ يبدّله (`end`) فتسقط كلُّ جلسة دعمٍ

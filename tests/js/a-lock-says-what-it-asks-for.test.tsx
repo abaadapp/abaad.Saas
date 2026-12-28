@@ -20,7 +20,7 @@ vi.mock('@/Layouts/PosLayout', () => ({ default: ({ children }: { children: Reac
 const profile = { name: 'سعود', email: 'o@abaad.om', phone: '96899110001', avatar: null, roleLabel: 'صاحب النشاط' };
 
 async function show(limited: boolean) {
-    Object.assign(pageProps, { profile, shell: 'admin', limited });
+    Object.assign(pageProps, { profile, shell: 'admin', limited, changes_password: !limited });
     const { default: ProfileEdit } = await import('@/Pages/Profile/Edit');
     render(<ProfileEdit />);
 }

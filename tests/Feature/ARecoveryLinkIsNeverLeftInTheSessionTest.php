@@ -28,6 +28,7 @@ class ARecoveryLinkIsNeverLeftInTheSessionTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['auth.recovery_by_mail' => true]); // البابُ مقفلٌ بقرار المالك (`PasswordPolicy`)؛ وهنا يُفحص الكودُ خلفه
         config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => 'smtp.example.test', 'session.driver' => 'database']);
         Mail::fake();
         // الجلسةُ في القاعدة كالإنتاج — ومن بُني قبل هذا السطر يُعاد بناؤه عليها

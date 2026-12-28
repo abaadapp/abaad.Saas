@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\Activity;
 use App\Support\Mailer;
 use App\Support\MerchantAccount;
+use App\Support\PasswordPolicy;
 use App\Support\RecoveryEmail;
 use App\Support\RecoveryOtp;
 use Illuminate\Http\Request;
@@ -46,6 +47,8 @@ class RecoveryController extends Controller
      */
     public function setEmail(Request $request, int $id)
     {
+        abort_if(! PasswordPolicy::recoveryOpen(), 404, __('استعادة كلمة المرور بالبريد غير مفعَّلة على هذا النظام.'));
+
         $business = Business::findOrFail($id);
         $owner = MerchantAccount::owner($business);
 
@@ -106,6 +109,8 @@ class RecoveryController extends Controller
     /** يعيد إرسال رمز التوثيق إلى العنوان المحفوظ */
     public function resend(Request $request, int $id)
     {
+        abort_if(! PasswordPolicy::recoveryOpen(), 404, __('استعادة كلمة المرور بالبريد غير مفعَّلة على هذا النظام.'));
+
         $business = Business::findOrFail($id);
         $owner = MerchantAccount::owner($business);
 
@@ -155,7 +160,7 @@ class RecoveryController extends Controller
             'email' => $owner?->recovery_email,
             'verified' => $owner?->recovery_email_verified_at !== null,
             'verified_at' => optional($owner?->recovery_email_verified_at)->format('Y-m-d H:i'),
-            'mail_ready' => Mailer::configured(),
+            'mail_ready' => PasswordPolicy::recoveryOpen(),
         ];
     }
 

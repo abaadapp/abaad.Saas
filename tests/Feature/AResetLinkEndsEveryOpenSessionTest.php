@@ -23,6 +23,8 @@ class AResetLinkEndsEveryOpenSessionTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // البابُ مقفلٌ بقرار المالك (`PasswordPolicy`)؛ وهنا يُفحص الكودُ خلفه
+        config(['auth.recovery_by_mail' => true, 'mail.default' => 'smtp', 'mail.mailers.smtp.host' => 'smtp.example.test']);
         config(['session.driver' => 'database']);
     }
 

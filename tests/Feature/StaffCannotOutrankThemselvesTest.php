@@ -94,7 +94,7 @@ class StaffCannotOutrankThemselvesTest extends TestCase
         $this->actingAs($this->staff('accountant', 'محاسب'));
 
         $this->post(route('admin.employees.store'), $this->payload([
-            'manual_permissions' => 1, 'permissions' => ['orders', 'customers'],
+            'manual_permissions' => 1, 'permissions' => ['orders', 'customers'], 'password' => null, // والكلمةُ الأولى لصاحب النشاط وحده (`PasswordPolicy`)
         ]))->assertSessionHasNoErrors();
 
         $this->assertNotNull(User::where('email', 'newstaff@abaadapp.om')->first());

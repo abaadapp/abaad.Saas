@@ -40,6 +40,7 @@ class AccountRecoveryTest extends TestCase
         parent::setUp();
 
         // البريد مضبوطٌ في الاختبار: بلا ذلك تُردّ المسارات بـ404 (انظر Mailer)
+        config(['auth.recovery_by_mail' => true]); // البابُ مقفلٌ بقرار المالك (`PasswordPolicy`)؛ وهنا يُفحص الكودُ خلفه
         config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => 'smtp.gmail.com']);
         Mail::fake();
         RateLimiter::clear('');

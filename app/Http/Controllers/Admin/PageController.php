@@ -35,6 +35,7 @@ use App\Support\NotesAndEdits;
 use App\Support\OrderNotice;
 use App\Support\OrderStatus;
 use App\Support\Pagination;
+use App\Support\PasswordPolicy;
 use App\Support\Permissions;
 use App\Support\PosAddonsLayout;
 use App\Support\ProductImages;
@@ -672,6 +673,8 @@ class PageController extends Controller
                 ->map(fn ($b) => ['value' => $b->id, 'label' => $b->name])->values()->all(),
             'jobTitles' => self::jobTitles(),
             'currentBranchName' => Demo::currentBranchName(),
+            // والكلمةُ الأولى يُصدرها صاحبُ النشاط وحده — انظر `PasswordPolicy`
+            'may_set_password' => PasswordPolicy::issuesFirst(auth()->user()),
             'sections' => Permissions::sectionLabels(),
             // وأفعالُ البوتيكات لمحلٍّ يُؤويها وحده — عرضٌ لا نزع (`Permissions::actionLabelsFor`)
             'actions' => Permissions::actionLabelsFor(auth()->user()?->business),
@@ -760,6 +763,8 @@ class PageController extends Controller
              * وبابٌ معروضٌ لا يُفتح أسوأ من بابٍ لا يُعرض.
              */
             'may_touch' => $user !== null && Permissions::mayTouch(auth()->user(), $user),
+            // وكلمةُ المرور لصاحب النشاط وحده — انظر `PasswordPolicy`
+            'may_reset_password' => $user !== null && PasswordPolicy::resets(auth()->user(), $user),
         ]);
     }
 

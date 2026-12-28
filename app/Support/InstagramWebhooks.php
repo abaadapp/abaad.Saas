@@ -7,6 +7,7 @@ use App\Models\ChannelAutomationRun;
 use App\Models\InstagramConnection;
 use App\Models\InstagramDataDeletion;
 use App\Models\InstagramEvent;
+use Illuminate\Database\LostConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -47,6 +48,8 @@ class InstagramWebhooks
     /**
      * ‏‏حمولةٌ صحّ توقيعُها — كم حدثًا جديدًا حُفظ.
      *
+     * والحدثُ الذي لم يُحفظ لعطبٍ يزول يُرمى عطبُه بعد أن تُجرَّب بقيّةُ الدفعة، فيُطلب من Meta إعادتُها.
+     *
      * @param  array<string, mixed>  $payload
      */
     public static function store(array $payload): int
@@ -56,6 +59,7 @@ class InstagramWebhooks
         }
 
         $saved = 0;
+        $lost = null;
 
         foreach ((array) ($payload['entry'] ?? []) as $entry) {
             $entry = (array) $entry;
@@ -79,14 +83,34 @@ class InstagramWebhooks
                 try {
                     $saved += self::keep($connection, $account, $entry['time'] ?? null, $kind === 'c' ? self::change($body) : self::message($body), $listening) ? 1 : 0;
                 } catch (\Throwable $e) {
-                    report($e);
+                    self::passing($e) ? $lost ??= $e : report($e);
                 }
             }
 
-            $connection->forceFill(['last_webhook_at' => now()])->save();
+            // ‏‏وختمُ «آخر إشعار» زينة: فشلُه لا يُعيد دفعةً حُفظت كلُّها
+            try {
+                $connection->forceFill(['last_webhook_at' => now()])->save();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        if ($lost !== null) {
+            throw $lost;
         }
 
         return $saved;
+    }
+
+    /**
+     * ‏‏أيزول هذا العطبُ بالإعادة؟ — عطبُ القاعدة كلُّه إلّا ما تردّه لأجل البيانات نفسِها.
+     *
+     * `22` قيمةٌ لا تُكتب (نصٌّ فيه بايتٌ ممنوع) و`23` قيدٌ يُخرق: يفشلان كلَّ مرّة. وغيرُهما — انقطاعٌ، وقفلٌ
+     * متبادل، ومهلةٌ، وامتلاء — يُرجى زوالُه. وعطبُ الشيفرة لا يُعاد: لا يصلحه إلّا نشر.
+     */
+    public static function passing(\Throwable $e): bool
+    {
+        return $e instanceof LostConnectionException || $e instanceof \PDOException && ! in_array(substr((string) $e->getCode(), 0, 2), ['22', '23'], true);
     }
 
     /** @return array{0: string, 1: string, 2: array<string, mixed>} الحقلُ والمفتاحُ والحمولة */
@@ -122,7 +146,10 @@ class InstagramWebhooks
     {
         [$field, $key, $body] = $event;
 
-        $row = Contention::attempt(function () use ($connection, $account, $time, $field, $key, $body) {
+        // ‏‏وما لا يُردّ عليه يُكتب مطويًّا من أوّله: كتابةٌ واحدة لا اثنتان ينقطع بينهما
+        $closed = ! InstagramAutomations::answers($field, $listening);
+
+        $row = Contention::attempt(function () use ($connection, $account, $time, $field, $key, $body, $closed) {
             if (! InstagramLink::still($connection)) {
                 return null;
             }
@@ -135,6 +162,7 @@ class InstagramWebhooks
                 'counterpart' => InstagramAutomations::counterpart($field, $body),
                 'payload' => ['account' => $account, 'time' => $time] + $body,
                 'received_at' => now(),
+                'processed_at' => $closed ? now() : null,
             ]);
         });
 
@@ -142,7 +170,9 @@ class InstagramWebhooks
             return false;
         }
 
-        InstagramAutomations::queue($row, $listening);
+        if (! $closed) {
+            InstagramAutomations::queue($row);
+        }
 
         return true;
     }
@@ -289,7 +319,7 @@ class InstagramWebhooks
      */
     public static function forgetOldRuns(): int
     {
-        return InstagramLink::forgetPeople(null, now()->subDays(self::KEEP_DAYS - 1));
+        return InstagramLink::forgetSealed() + InstagramLink::forgetPeople(null, now()->subDays(self::KEEP_DAYS - 1));
     }
 
     /** ‏‏يُحذف ما مضت عليه `KEEP_DAYS` — كم صفًّا */

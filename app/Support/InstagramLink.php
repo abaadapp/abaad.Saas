@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Business;
+use App\Models\ChannelAutomation;
 use App\Models\ChannelAutomationRun;
 use App\Models\InstagramConnection;
 use App\Models\InstagramEvent;
@@ -10,6 +11,7 @@ use App\Models\User;
 use App\Support\Addons\Catalog;
 use App\Support\Addons\Entitlements;
 use App\Support\Agreements\Agreement;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -38,6 +40,11 @@ class InstagramLink
 
     /** ‏‏مكانُ معرّف الزبون بعد أن يُنسى */
     public const FORGOTTEN = 'forgotten';
+
+    /** ‏‏أثرٌ مختومٌ لا يُقرأ منه أحد (`seal`) — ويُمحى بعد `SEALED_DAYS`: أطولُ مدّة انتظارٍ لأتمتة */
+    private const SEALED = 'sealed:';
+
+    public const SEALED_DAYS = 7;
 
     public static function available(?Business $business): bool
     {
@@ -314,7 +321,9 @@ class InstagramLink
                 return false;
             }
 
-            self::forget($row);
+            InstagramEvent::where('instagram_connection_id', $row->id)->delete();
+            self::seal((int) $row->business_id);
+            self::forgetPeople((int) $row->business_id, sealedToo: false);
             self::revoke($row, $why);
 
             return true;
@@ -339,22 +348,106 @@ class InstagramLink
      * ‏‏سجلُّ ردود إنستقرام بلا من وصله — والصفُّ يبقى.
      *
      * عدّاداتُ الأتمتة وحدُّ الساعة يعدّان الصفوف (`ChannelAutomations::view`، `InstagramAutomations::hourIsFull`
-     * ببادئة `ig:c:`)، فلا تُحذف: يُمحى معرّفُ الزبون ومعرّفُ تعليقه ورسالتِه. وما يُفقد مدّةُ الانتظار لمن رُدّ
-     * عليه قبل الفصل. وسجلُّ واتساب لا يُمسّ.
+     * ببادئة `ig:c:`)، فلا تُحذف: يُمحى معرّفُ الزبون ومعرّفُ تعليقه ورسالتِه. وسجلُّ واتساب لا يُمسّ.
      *
      * @param  ?int  $businessId  متجرٌ بعينه، أو `null` لكلّ المتاجر (الجولةُ اليوميّة)
+     * @param  bool  $sealedToo  والمختومُ معه — إلّا عند الفصل: فيبقى أيّامَه ليمنع التكرار (`seal`)
      */
-    public static function forgetPeople(?int $businessId, ?\DateTimeInterface $before = null): int
+    public static function forgetPeople(?int $businessId, ?\DateTimeInterface $before = null, bool $sealedToo = true): int
     {
         return ChannelAutomationRun::where('channel', ChannelAutomations::INSTAGRAM)
+            ->when(! $sealedToo, fn ($q) => $q->where('recipient', 'not like', self::SEALED.'%'))
             ->when($businessId !== null, fn ($q) => $q->where('business_id', $businessId))
             ->when($before !== null, fn ($q) => $q->where('created_at', '<', $before))
             ->where(fn ($q) => $q->where('recipient', '!=', self::FORGOTTEN)->orWhereNotNull('message_id'))
             ->update([
                 'recipient' => self::FORGOTTEN,
                 'message_id' => null,
-                'source_key' => DB::raw("case when source_key like 'ig:c:%' then 'ig:c:' else 'ig:m:' end || '".self::FORGOTTEN.":' || id"),
+                'source_key' => self::forgottenKey(),
             ]);
+    }
+
+    /**
+     * ‏‏ما رُدّ عليه يُختم عند الفصل بدل أن يُمحى أثرُه — فلا يُردّ عليه ثانيةً إن رُبط الحسابُ من جديد.
+     *
+     * Meta تعيد الإشعارَ ستًّا وثلاثين ساعة، والأتمتةُ تنتظر حتى أسبوعٍ قبل أن تردّ على الشخص نفسِه. فلو نُسي كلُّ
+     * شيءٍ عند الفصل رُدّ على التعليق الواحد مرّتين. والختمُ HMAC بسرّ الخادم: لا يُقرأ منه معرّفٌ ولا يُستخرج،
+     * ويُجيب سؤالًا واحدًا — «أهو هذا؟». ويُمحى بعد `SEALED_DAYS` (`forgetSealed`)، وفورًا بطلب حذف البيانات.
+     */
+    private static function seal(int $businessId): void
+    {
+        do {
+            // ‏‏وما خُتم يخرج من السؤال التالي بنفسه
+            $runs = ChannelAutomationRun::where('business_id', $businessId)->where('channel', ChannelAutomations::INSTAGRAM)
+                ->whereIn('status', [ChannelAutomations::SENDING, ChannelAutomationRun::SENT, ChannelAutomationRun::FAILED])
+                ->where('created_at', '>', now()->subDays(self::SEALED_DAYS))
+                ->where('recipient', '!=', self::FORGOTTEN)->where('recipient', 'not like', self::SEALED.'%')
+                ->orderBy('id')->limit(500)->get(['id', 'source_key', 'recipient']);
+
+            if ($runs->isEmpty()) {
+                return;
+            }
+
+            // ‏‏كتابةٌ واحدة للخمسمئة لا خمسمئةُ كتابة — وصفُّ الحساب مقفلٌ ريثما تتمّ. وما يُكتب في النصّ رقمٌ وختمٌ
+            // ستّعشريّ وحدَهما: لا شيءَ ممّا وصل من الخارج
+            [$keys, $people] = ['', ''];
+            foreach ($runs as $run) {
+                $id = (int) $run->id;
+                $keys .= " when {$id} then '".self::sealedKey($businessId, (string) $run->source_key)."'";
+                $people .= " when {$id} then '".self::sealedPerson($businessId, (string) $run->recipient)."'";
+            }
+
+            ChannelAutomationRun::whereIn('id', $runs->pluck('id')->all())->update([
+                'message_id' => null,
+                'source_key' => DB::raw("case id{$keys} end"),
+                'recipient' => DB::raw("case id{$people} end"),
+            ]);
+        } while (true);
+    }
+
+    /** ‏‏ما خُتم ومضت أيّامُه يُنسى كغيره — كم صفًّا */
+    public static function forgetSealed(): int
+    {
+        return ChannelAutomationRun::where('channel', ChannelAutomations::INSTAGRAM)
+            ->where('recipient', 'like', self::SEALED.'%')->where('created_at', '<', now()->subDays(self::SEALED_DAYS))
+            ->update(['recipient' => self::FORGOTTEN, 'source_key' => self::forgottenKey()]);
+    }
+
+    /** ‏‏أرُدّ على هذا التعليق أو الرسالة بعينها قبل أن يُفصل الحساب؟ */
+    public static function answeredBefore(int $businessId, string $sourceKey): bool
+    {
+        return ChannelAutomationRun::where('business_id', $businessId)->where('source_key', self::sealedKey($businessId, $sourceKey))->exists();
+    }
+
+    /** ‏‏أردّت هذه الأتمتةُ على هذا الشخص قبل الفصل، وما زالت مدّةُ انتظارها؟ */
+    public static function repliedBefore(ChannelAutomation $automation, string $recipient): bool
+    {
+        return ChannelAutomationRun::where('business_id', $automation->business_id)->where('automation_id', $automation->id)
+            ->where('recipient', self::sealedPerson((int) $automation->business_id, $recipient))
+            ->whereIn('status', [ChannelAutomations::SENDING, ChannelAutomationRun::SENT])
+            ->where('created_at', '>', now()->subMinutes(max(1, (int) $automation->cooldown_minutes)))
+            ->exists();
+    }
+
+    /** ‏‏وتبقى بادئةُ `ig:c:` — حدُّ الساعة يعدّ بها */
+    private static function sealedKey(int $businessId, string $sourceKey): string
+    {
+        return (str_starts_with($sourceKey, 'ig:c:') ? 'ig:c:' : 'ig:m:').self::SEALED.self::hmac('key', $businessId, $sourceKey);
+    }
+
+    private static function sealedPerson(int $businessId, string $recipient): string
+    {
+        return self::SEALED.substr(self::hmac('person', $businessId, $recipient), 0, 48);
+    }
+
+    private static function hmac(string $what, int $businessId, string $value): string
+    {
+        return hash_hmac('sha256', "instagram:{$what}:{$businessId}:{$value}", (string) config('app.key'));
+    }
+
+    private static function forgottenKey(): Expression
+    {
+        return DB::raw("case when source_key like 'ig:c:%' then 'ig:c:' else 'ig:m:' end || '".self::FORGOTTEN.":' || id");
     }
 
     /** ‏‏يُعلَّم الحسابُ ملغيًّا ويُمحى رمزُه — من الفصل، أو من إلغاء الإذن في إنستقرام */

@@ -8,6 +8,7 @@ use App\Models\ChannelAutomation;
 use App\Models\ChannelAutomationRun;
 use App\Models\InstagramConnection;
 use App\Models\InstagramEvent;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -91,19 +92,24 @@ class InstagramAutomations
     }
 
     /**
-     * ‏‏حدثٌ حُفظ الآن — إلى الطابور إن كانت له أتمتةٌ تعمل، وإلّا يُطوى.
+     * ‏‏حدثٌ حُفظ الآن — إلى الطابور.
      *
      * والطابورُ `default` لا `whatsapp`: منشورٌ ينتشر يجلب آلافَ التعليقات، ولا تقف خلفها رسائلُ الطلبات.
+     * وطابورٌ لم يقبله لا يُفقده: الحدثُ محفوظٌ بلا ختم، فتلتقطه `sweep`.
      */
-    public static function queue(InstagramEvent $event, bool $listening): void
+    public static function queue(InstagramEvent $event): void
     {
-        if (! $listening || ! in_array($event->field, self::ANSWERED, true)) {
-            $event->forceFill(['processed_at' => now()])->save();
-
-            return;
+        try {
+            AnswerInstagramEvent::dispatch((int) $event->id)->onQueue('default')->afterCommit();
+        } catch (Throwable $e) {
+            report($e);
         }
+    }
 
-        AnswerInstagramEvent::dispatch((int) $event->id)->onQueue('default')->afterCommit();
+    /** ‏‏أيُنتظر لهذا الحقل ردٌّ الآن؟ — وإلّا يُحفظ ويُطوى */
+    public static function answers(string $field, bool $listening): bool
+    {
+        return $listening && in_array($field, self::ANSWERED, true);
     }
 
     /** ‏‏ألهذا المتجر أتمتةٌ منشورة تسمع الآن؟ */
@@ -132,6 +138,33 @@ class InstagramAutomations
         } catch (Throwable $e) {
             report($e);
 
+            return self::retryUnsent($event, $e);
+        }
+    }
+
+    /**
+     * ‏‏انقطعت القاعدةُ بعد أن أُخذ الحدث: ولا سطرَ حُجز له فلم يُرسل شيء — يُعاد إلى الجولة، ولا يضيع.
+     *
+     * وما حُجز له سطرٌ لا يُعاد: قد تكون رسالتُه خرجت.
+     */
+    private static function retryUnsent(InstagramEvent $event, Throwable $e): string
+    {
+        try {
+            if (! InstagramWebhooks::passing($e)) {
+                return self::FAILED;
+            }
+
+            $connection = InstagramConnection::find($event->instagram_connection_id);
+            $key = $connection === null ? null : (self::read($event, $connection)['key'] ?? null);
+
+            if ($key === null || ChannelAutomationRun::where('business_id', $event->business_id)->where('source_key', $key)->exists()) {
+                return self::FAILED;
+            }
+
+            return self::defer($event, counted: true);
+        } catch (Throwable $again) {
+            report($again);
+
             return self::FAILED;
         }
     }
@@ -147,8 +180,13 @@ class InstagramAutomations
 
         $in = self::read($event, $connection);
 
-        if ($in === null) {
+        if ($in === null || self::isBeforeLink($event, $connection)) {
             return self::IGNORED;
+        }
+
+        // ‏‏رُدّ على هذا التعليق أو الرسالة قبل أن يُفصل الحسابُ ثمّ يُربط — وأعادت Meta إشعارَه
+        if (InstagramLink::answeredBefore((int) $business->id, $in['key'])) {
+            return self::TAKEN;
         }
 
         $automation = ChannelAutomations::pick((int) $business->id, ChannelAutomations::INSTAGRAM, $in['text'], $in['trigger'], $in['posts']);
@@ -165,7 +203,8 @@ class InstagramAutomations
         $lang = self::languageOf($in['text'], $automation);
         $body = ChannelAutomations::render($automation, $business, $lang, known: ['name' => (string) $in['name'], 'last_order' => '']);
 
-        $reason = self::blocked($business, $event, $in['from'], $body);
+        $reason = self::blocked($business, $event, $in['from'], $body)
+            ?? (InstagramLink::repliedBefore($automation, $in['from']) ? ChannelAutomations::SKIP_COOLDOWN : null);
 
         // ‏‏والحسابُ مقفلٌ للقراءة ريثما يُكتب السطر: حسابٌ فُصل الآن ونُسي من كتبوا إليه لا يُكتب لهم سطرٌ بعده
         $run = DB::transaction(function () use ($business, $connection, $automation, $in, $reason) {
@@ -300,10 +339,35 @@ class InstagramAutomations
             || (filled($username) && mb_strtolower((string) $username) === mb_strtolower((string) $c->username));
     }
 
+    /**
+     * ‏‏متى وقع الحدثُ عند إنستقرام — لا متى حفظناه: إشعارٌ أعادته Meta بعد ساعاتٍ ليس سؤالَ الآن.
+     *
+     * الرسالةُ بوقتها (ميلّي ثانية)، والتعليقُ بوقت مدخله. وما لا وقتَ فيه أو سبق ساعتَنا فبوقت حفظه.
+     */
+    private static function happenedAt(InstagramEvent $event): ?Carbon
+    {
+        $raw = $event->payload['timestamp'] ?? $event->payload['time'] ?? null;
+        $seconds = is_numeric($raw) ? (int) ((float) $raw > 100_000_000_000 ? (float) $raw / 1000 : (float) $raw) : 0;
+        $at = $seconds > 0 ? Carbon::createFromTimestamp($seconds) : null;
+
+        return $at === null || ($event->received_at !== null && $at->gt($event->received_at)) ? $event->received_at : $at;
+    }
+
+    /**
+     * ‏‏أوقع قبل أن يُربط الحسابُ ووصل بعده؟ — يحمله إشعارٌ أعادته Meta لحسابٍ فُصل ورُبط، ولا يُردّ عليه.
+     *
+     * وما حُفظ قبل الربط باقٍ على حاله: «أعد الربط» للحساب نفسِه لا يُسقط ما ينتظر. ودقيقةٌ لفرق الساعتين.
+     */
+    private static function isBeforeLink(InstagramEvent $event, InstagramConnection $connection): bool
+    {
+        return $connection->connected_at !== null && $event->received_at?->gte($connection->connected_at)
+            && self::happenedAt($event)?->lt($connection->connected_at->copy()->subMinute());
+    }
+
     /** ‏‏ما يُسكت الردَّ عن هذا الزبون الآن — غيرُ مدّة الانتظار */
     private static function blocked(Business $business, InstagramEvent $event, string $from, string $body): ?string
     {
-        if ($event->received_at !== null && $event->received_at->lt(now()->subHours(self::WINDOW_HOURS))) {
+        if (self::happenedAt($event)?->lt(now()->subHours(self::WINDOW_HOURS))) {
             return self::SKIP_WINDOW;
         }
 

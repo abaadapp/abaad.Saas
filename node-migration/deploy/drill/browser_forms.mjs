@@ -9,7 +9,7 @@ const D = process.env.DRILL_DIR, B = 'https://app.abaadapp.om', pg = createRequi
 if (env('DB_PORT') === '5432') throw new Error('not an isolated copy')
 const c = new pg.Client({ host: '127.0.0.1', port: Number(env('DB_PORT')), user: 'abaad_poc', database: env('DB_DATABASE') }); await c.connect(); const q = async (s, p) => (await c.query(s, p)).rows, PW = readFileSync(process.env.PW_FILE, 'utf8').trim(), ONLY = process.argv[2] ?? '', SHOW = process.env.SHOW
 const zig = JSON.parse(readFileSync(D + '/opt/abaad-node/data/t4/data/ziggy.json', 'utf8')), routes = zig.routes ?? zig
-export const url = (name, ...ids) => { let i = 0; const r = routes[name]; if (!r) throw new Error('no route ' + name); return '/' + r.uri.replace(/\{[^}]+\}/g, () => ids[i++] ?? '') }
+const url = (name, ...ids) => { let i = 0; const r = routes[name]; if (!r) throw new Error('no route ' + name); return '/' + r.uri.replace(/\{[^}]+\}/g, () => ids[i++] ?? '') }
 let bad = 0, n = 0; const ok = (w, p, m = '') => { n++; if (!p) bad++; console.log(`${p ? 'PASS' : 'FAIL'}  ${w}${p ? '' : '\n      ' + m}`) }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const png = () => { const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)) } const o = Buffer.alloc(4); o.writeUInt32BE(~c >>> 0); return o }, part = (t, d) => { const h = Buffer.alloc(4); h.writeUInt32BE(d.length); const x = Buffer.concat([Buffer.from(t), d]); return Buffer.concat([h, x, crc(x)]) }, w = 80, i = Buffer.alloc(13); i.writeUInt32BE(w, 0); i.writeUInt32BE(w, 4); i[8] = 8; i[9] = 2; const row = Buffer.concat([Buffer.from([0]), ...Array(w).fill(Buffer.from([0, 0, 0].map(() => Math.random() * 255)))]); return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), part('IHDR', i), part('IDAT', deflateSync(Buffer.concat(Array(w).fill(row)))), part('IEND', Buffer.alloc(0))]) }
@@ -20,11 +20,12 @@ async function enter(who, email = 'admin_a@poc.test') {
   const s = { who, x, page, sent: [], broken: [], errors: [] }
   page.on('response', (r) => { const m = r.request().method(), u = new URL(r.url()); if (u.host !== 'app.abaadapp.om') return; if (m !== 'GET') s.sent.push({ m, u: u.pathname, s: r.status(), by: r.headers()['x-request-id'] ? 'Node' : 'Laravel' }); if (r.status() >= 400) s.broken.push(`${m} ${u.pathname.replace(/\d+/g, '#').replace(/\w{40}/, '«f»')} ${r.status()}`) })
   page.on('console', (m) => { if (m.type() === 'error') s.errors.push(m.text().replace(/https?:\/\/\S+/g, '«url»').slice(0, 160)) }); page.on('pageerror', (e) => s.errors.push('pageerror ' + String(e.message).slice(0, 160)))
-  await page.goto(B + (who === 'Node' ? new URL(process.env.TRY).pathname : '/login')); await page.goto(B + '/login'); await page.fill('input[type=email], input[name=email]', email); await page.fill('input[type=password]', PW); await page.click('button[type=submit]'); await page.waitForURL(/\/(admin|pos)/, { timeout: 20000 })
+  await page.goto(B + (who === 'Node' ? new URL(process.env.TRY).pathname : '/login')); await page.goto(B + '/login'); await page.fill('input[type=email], input[name=email]', email); await page.fill('input[type=password]', PW); await page.click('button[type=submit]'); await page.waitForURL(/\/(admin|pos|super-admin)/, { timeout: 20000 })
   return s
 }
 const go = async (s, path) => { await s.page.goto(B + path, { waitUntil: 'domcontentloaded' }); await s.page.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => {}) }
-const L = await enter('Laravel'), N = await enter('Node')
+let L = await enter('Laravel'), N = await enter('Node'), me = 'admin_a@poc.test'
+const as = async (email) => { if (email === me) return; await L.x.close(); await N.x.close(); L = await enter('Laravel', email); N = await enter('Node', email); me = email }
 
 // ───── الشاشات ─────
 const SCREENS = Object.entries(routes).filter(([name, r]) => /^(admin\.|profile\.edit|pos\.index)/.test(name) && (r.methods ?? []).includes('GET') && !/\{/.test(r.uri) && !/pdf|xlsx|export|feed|print|download|search|poll|stream|callback|connect|template|live|json|csv|sheet|preview|check|lookup|options|summary\.data|logout/i.test(name)).map(([name]) => name)
@@ -48,7 +49,9 @@ const hand = (s) => { const { page } = s, box = async () => { const d = page.get
     return done }
   const file = async (kind = 'png', at = 0) => { const b = await box(); let l = b.locator('input[type=file]'); if (!(await l.count())) l = page.locator('input[type=file]'); await l.nth(at).setInputFiles(kind === 'png' ? { name: 'p.png', mimeType: 'image/png', buffer: png() } : kind === 'pdf' ? { name: 'd.pdf', mimeType: 'application/pdf', buffer: Buffer.concat([PDF, Buffer.from('\n%' + run)]) } : kind); await wait(600) }
   const save = async (what) => { const before = s.sent.length; if (what) await click(what); else { const b = await box(); await b.locator('button[type=submit]').filter({ visible: true }).last().click() } for (let i = 0; i < 40 && s.sent.length === before; i++) await wait(100); await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {}); await wait(350) }
-  return { s, page, open: (name, ...ids) => go(s, name.startsWith('/') ? name : url(name, ...ids)), click, fill, file, save, box, last: async (sql, p = []) => Object.values((await q(sql, p))[0] ?? {})[0] } }
+  /** ملفٌّ يُرسل بمجرّد اختياره */
+  const drop = async (kind = 'png') => { const n = s.sent.length; await file(kind); for (let i = 0; i < 40 && s.sent.length === n; i++) await wait(100); await wait(900) }
+  return { s, page, drop, open: (name, ...ids) => go(s, name.startsWith('/') ? name : url(name, ...ids)), click, fill, file, save, box, last: async (sql, p = []) => Object.values((await q(sql, p))[0] ?? {})[0] } }
 const tables = (await q("select c.relname t, exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'id' and not attisdropped) id from pg_class c where relkind = 'r' and relnamespace = 'public'::regnamespace and relname not in ('sessions', 'cache', 'cache_locks') order by 1")).map((r) => r.t)
 const mark = async () => (await q('select pg_snapshot_xmax(pg_current_snapshot())::text x'))[0].x
 const DROP = /^(id|number|code|sku|barcode|slug|xmin)$|_at$|_on$|_id$|_ids$|token|key|uuid|hash|fingerprint|signature|password|avatar|image|path|logo|file/
@@ -56,6 +59,7 @@ const tidy = (v) => (typeof v === 'string' ? (/^-?\d+(\.\d+)?$/.test(v) && !/^9\
 async function written(from) { const out = {}; for (const t of tables) { const rows = (await q(`select to_jsonb(x) j from "${t}" x where xmin::text::bigint >= $1::bigint`, [from])).map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.j).filter(([k]) => !DROP.test(k)).map(([k, v]) => [k, tidy(v)])))).sort(); if (rows.length) out[t] = rows } return out }
 async function form(name, act, o = {}) {
   if (ONLY && ONLY !== 'forms' && !name.includes(ONLY)) return
+  await as(o.as ?? 'admin_a@poc.test')
   const res = []
   for (const s of [L, N]) { run++; s.sent.length = s.broken.length = s.errors.length = 0; const said = [], keep = async (r) => { try { if (r.headers()['x-inertia'] !== 'true') return; const p = (await r.json()).props; if (p?.flash?.toast) said.push(`${p.flash.toast.type}: ${tidy(p.flash.toast.msg)}`); if (p?.errors && Object.keys(p.errors).length) said.push('errors ' + tidy(JSON.stringify(p.errors))) } catch { /* تحويل */ } }; s.page.on('response', keep)
     const from = await mark(); let stop = null; try { await act(hand(s)) } catch (e) { stop = String(e.message).split('\n').filter((x) => x.trim()).slice(0, 3).join(' ').replace(/\x1b\[\d+m/g, '').slice(0, 260); if (SHOW && s === L) { await s.page.screenshot({ path: `/tmp/bf-${name.replace(/[ :/]+/g, '-')}.png` }).catch(() => {}); stop += '\n      أزرارٌ ظاهرة: ' + (await s.page.locator('button:visible, a[role=button]:visible, [role=tab]:visible').allInnerTexts()).map((x) => x.trim()).filter(Boolean).slice(0, 45).join(' ¦ ') } } finally { s.page.off('response', keep); await s.page.keyboard.press('Escape').catch(() => {}) }
@@ -65,6 +69,5 @@ async function form(name, act, o = {}) {
   if (!good(a) && !o.refused) { ok(name, false, `لم يكتمل على Laravel نفسه (الاختبارُ لا النظام): ${a.stop ?? ''} ${JSON.stringify([a.sent, a.said])}\n      N ${b.stop ?? ''} ${JSON.stringify([b.sent, b.said])}`); return }
   ok(`${name} — ${a.sent.join(' · ')} — ${a.said.join(' | ').slice(0, 90)} — ${Object.entries(a.rows).map(([t, r]) => `${t}:${r.length}`).join(' ')}`, same && (o.refused || good(b)), diff())
 }
-export { form, q, png, PDF }
-await (await import('./browser_forms_list.mjs')).default({ form, q, png, wait, go, L, N, enter, url })
+await (await import('./browser_forms_list.mjs')).default({ form, q, wait, as })
 await browser.close(); await c.end(); console.log(`${bad ? 'FAIL' : 'PASS'}  المتصفّح على النظامين — ${n} فحصًا، ${bad} ساقط`); process.exit(bad ? 1 : 0)

@@ -30,5 +30,6 @@ export async function confirm(ctx: HttpContext): Promise<boolean> {
   const verb = guessed.get(ctx); if (!verb) return true
   const said = ctx.request.header('x-http-method-override') ?? (await inBody(ctx))
   if (typeof said === 'string' && said.toUpperCase() === verb) return true
-  ctx.request.request.method = 'POST'; answerNoRoute(ctx); return false
+  ctx.request.request.method = 'POST'; answerNoRoute(ctx); if (!ctx.response.getHeader('cache-control')) ctx.response.header('Cache-Control', 'no-cache, private') // كما في معالج الأخطاء
+  return false
 }

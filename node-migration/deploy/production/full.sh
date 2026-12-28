@@ -84,7 +84,7 @@ case "${1:-}" in
   go)
     check || { echo "NOT READY, nothing was changed"; exit 1; }
     say "GO"; bash "$O/phase.sh" serve all || { say "Node could not be opened. Everyone is on Laravel"; exit 1; }
-    [ "$(web)" = "not prepared" ] && bash "$O/nginx/switch.sh" prepare | tail -1
+    if [ "$(web)" = "not prepared" ]; then bash "$O/nginx/switch.sh" prepare 2>&1 | tail -1; else bash "$O/nginx/switch.sh" refresh 2>&1 | tail -1 | tee /tmp/abaad-refresh; grep -q REFRESHED /tmp/abaad-refresh || { say "nginx's files could not be renewed. Everyone is on Laravel"; bash "$O/phase.sh" shadow; exit 1; }; fi
     bash "$O/nginx/switch.sh" node 2>&1 | tail -1; [ "$(web)" = node ] || { say "nginx was not switched. Everyone is on Laravel"; bash "$O/phase.sh" shadow; exit 1; }
     bg_go || { say "FAILED: everything goes back"; back; exit 1; }
     show; say "FULL: Node serves everything. The way back: bash $O/full.sh back" ;;

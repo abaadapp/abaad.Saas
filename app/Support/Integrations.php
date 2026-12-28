@@ -220,7 +220,8 @@ class Integrations
     {
         // ‏‏وإنستقرام لمن فُتح له وحده — بطاقةٌ لبابٍ يردّ 404 تكذب على من يضغطها
         $keys = array_values(array_filter(self::ALL, fn (string $k) => match ($k) {
-            self::INSTAGRAM => InstagramLink::available($business),
+            // ‏‏ومن أُغلق بابُه وحسابُه ما زال مربوطًا يراها ليفصله (`InstagramLink::visible`)
+            self::INSTAGRAM => InstagramLink::visible($business),
             // ‏‏وواتساب بزنس لمن يُفتح له أو لمن له رقمٌ مربوط — بطاقةٌ لبابٍ مغلقٍ تكذب
             self::WHATSAPP_BUSINESS => WhatsAppBusinessApp::visible($business),
             /*

@@ -8,6 +8,7 @@ use App\Models\ChannelAutomation;
 use App\Models\ChannelAutomationRun;
 use App\Models\InstagramConnection;
 use App\Models\InstagramEvent;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -74,19 +75,19 @@ class InstagramAutomations
 
     public const SKIP_WINDOW = 'outside_window';
 
-    /** ‏‏تُفتح للمتجر بمفتاحين: إنستقرام مفتوحٌ له، والأتمتةُ مفتوحةٌ له */
+    /** ‏‏تُفتح للمتجر بمفتاحين: إنستقرام مفتوحٌ له، وأتمتتُه مفتوحةٌ له (`InstagramAutomationsSwitch`) */
     public static function available(?Business $business): bool
     {
-        return InstagramLink::available($business) && ChannelAutomationsSwitch::allows((int) $business->id);
+        return InstagramLink::available($business) && InstagramAutomationsSwitch::allows((int) $business->id);
     }
 
-    /** ‏‏متجرٌ يعمل الآن: غيرُ موقوف ولا منتهٍ، وباقتُه تشمل التكاملات — كما تُفتح له الشاشة */
+    /** ‏‏متجرٌ يعمل الآن: غيرُ موقوف ولا منتهٍ، وباقتُه أو إضافتُه تفتح إنستقرام — كما تُفتح له الشاشة */
     public static function open(?Business $business): bool
     {
         return self::available($business)
             && ! in_array((string) $business->status, ['معطل', 'معطّل', Business::AWAITING_PAYMENT], true)
             && ! Tenancy::locked($business)
-            && PlanFeatures::allows($business, 'integrations');
+            && InstagramLink::licensed($business);
     }
 
     /**
@@ -165,18 +166,26 @@ class InstagramAutomations
         $body = ChannelAutomations::render($automation, $business, $lang, known: ['name' => (string) $in['name'], 'last_order' => '']);
 
         $reason = self::blocked($business, $event, $in['from'], $body);
-        $run = $reason === null
-            ? ChannelAutomations::reserve($business, $automation, ChannelAutomations::INSTAGRAM, $in['key'], $in['from'])
-            : null;
 
-        if ($reason === null && $run === null) {
-            $reason = ChannelAutomations::SKIP_COOLDOWN;
-        }
+        // ‏‏والحسابُ مقفلٌ للقراءة ريثما يُكتب السطر: حسابٌ فُصل الآن ونُسي من كتبوا إليه لا يُكتب لهم سطرٌ بعده
+        $run = DB::transaction(function () use ($business, $connection, $automation, $in, $reason) {
+            if (! InstagramLink::still($connection)) {
+                return self::OFF;
+            }
 
-        if ($reason !== null) {
-            ChannelAutomations::skipped($business, $automation, ChannelAutomations::INSTAGRAM, $in['key'], $in['from'], $reason);
+            $run = $reason === null
+                ? ChannelAutomations::reserve($business, $automation, ChannelAutomations::INSTAGRAM, $in['key'], $in['from'])
+                : null;
 
-            return self::SKIPPED;
+            if ($run === null) {
+                ChannelAutomations::skipped($business, $automation, ChannelAutomations::INSTAGRAM, $in['key'], $in['from'], $reason ?? ChannelAutomations::SKIP_COOLDOWN);
+            }
+
+            return $run ?? self::SKIPPED;
+        });
+
+        if (! $run instanceof ChannelAutomationRun) {
+            return $run;
         }
 
         return self::deliver($business, $connection, $automation, $event, $run, $in, $body);
@@ -210,8 +219,10 @@ class InstagramAutomations
         $run->forceFill([
             'status' => $sent['ok'] ? ChannelAutomationRun::SENT : ChannelAutomationRun::FAILED,
             'reason' => $reason === null ? null : mb_substr($reason, 0, 60),
-            'message_id' => $sent['message_id'],
         ])->save();
+
+        // ‏‏وإن فُصل الحسابُ والرسالةُ في الطريق فصاحبُ السطر نُسي — ولا يعود إليه معرّفُ رسالته
+        ChannelAutomationRun::whereKey($run->id)->where('recipient', $in['from'])->update(['message_id' => $sent['message_id']]);
 
         if ($reason !== null) {
             Log::warning('instagram.automation_failed', ['business_id' => $business->id, 'automation_id' => $automation->id, 'code' => $reason]);

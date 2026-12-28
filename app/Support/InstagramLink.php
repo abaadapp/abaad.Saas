@@ -3,7 +3,9 @@
 namespace App\Support;
 
 use App\Models\Business;
+use App\Models\ChannelAutomationRun;
 use App\Models\InstagramConnection;
+use App\Models\InstagramEvent;
 use App\Models\User;
 use App\Support\Addons\Catalog;
 use App\Support\Addons\Entitlements;
@@ -34,6 +36,9 @@ class InstagramLink
 
     public const STATE_TTL_MINUTES = 10;
 
+    /** ‏‏مكانُ معرّف الزبون بعد أن يُنسى */
+    public const FORGOTTEN = 'forgotten';
+
     public static function available(?Business $business): bool
     {
         return $business !== null && self::entitled($business) && InstagramPlatform::allows((int) $business->id) && InstagramPlatform::configured();
@@ -43,6 +48,31 @@ class InstagramLink
     public static function entitled(Business $business): bool
     {
         return ! Agreement::strictIntegrations($business) || Entitlements::active($business, Catalog::INSTAGRAM);
+    }
+
+    /**
+     * ‏‏أتفتح باقتُه أو إضافتُه بابَ إنستقرام؟ — القدرةُ «التطبيقات التكاملية»، أو إضافةُ إنستقرام وحدَها.
+     *
+     * الإضافةُ تُباع لكلّ باقة، فمن اشتراها على باقةٍ بلا التكاملات يُفتح له إنستقرامُ لا غيرُه.
+     */
+    public static function licensed(Business $business): bool
+    {
+        return PlanFeatures::allows($business, 'integrations') || Entitlements::active($business, Catalog::INSTAGRAM);
+    }
+
+    /** ‏‏له حسابٌ لم يُفصل بعد — ورمزُه عندنا */
+    public static function held(?Business $business): bool
+    {
+        return $business !== null && InstagramConnection::where('business_id', $business->id)
+            ->where('status', '!=', InstagramConnection::REVOKED)->exists();
+    }
+
+    /**
+     * ‏‏أتُرى صفحتُه وبطاقتُه؟ — لمن فُتح له، ولمن بقي حسابُه مربوطًا بعد أن أُغلق: يراه ليفصله، ولا يربط ولا يؤتمت.
+     */
+    public static function visible(?Business $business): bool
+    {
+        return self::available($business) || self::held($business);
     }
 
     public static function forBusiness(int $businessId): ?InstagramConnection
@@ -76,7 +106,7 @@ class InstagramLink
     /**
      * ‏‏الرجوعُ من إنستقرام — يُحفظ الحسابُ أو يُقال لماذا لم يُحفظ.
      *
-     * @return array{ok: bool, message: string, connection: ?InstagramConnection}
+     * @return array{ok: bool, complete: bool, message: string, connection: ?InstagramConnection}
      */
     public static function connect(Business $business, User $user, ?string $state, ?string $code, ?string $error = null): array
     {
@@ -107,7 +137,7 @@ class InstagramLink
         $access = (string) ($exchanged['body']['access_token'] ?? '');
 
         if (! $exchanged['ok'] || $access === '') {
-            return self::refused(__('رفض إنستقرام الربط: :why', ['why' => $exchanged['error']]));
+            return self::refused(__('رفض إنستقرام الربط: :why', ['why' => InstagramGraph::why($exchanged)]));
         }
 
         // ‏‏ورمزٌ لا يقول `debug_token` إنّه من تطبيق أبعاد لا يُحفظ — ومنه تُقرأ الأذوناتُ الممنوحة
@@ -118,7 +148,7 @@ class InstagramLink
         $about = (array) ($debug['body']['data'] ?? []);
 
         if (! $debug['ok'] || ! ($about['is_valid'] ?? false) || (string) ($about['app_id'] ?? '') !== InstagramPlatform::appId()) {
-            return self::refused(__('رفض إنستقرام الربط: :why', ['why' => $debug['error'] ?: __('جواب ناقص')]));
+            return self::refused(__('رفض إنستقرام الربط: :why', ['why' => InstagramGraph::why($debug) ?: __('جواب ناقص')]));
         }
 
         $granted = self::permissions($about['scopes'] ?? array_column((array) ($about['granular_scopes'] ?? []), 'scope'));
@@ -128,7 +158,7 @@ class InstagramLink
         $accounts = array_values((array) ($assigned['body']['data'] ?? []));
 
         if (! $assigned['ok'] || $accounts === []) {
-            return self::refused(__('لم نقرأ حساب إنستقرام: :why', ['why' => $assigned['error'] ?: __('لم يُشارَك أي حساب')]));
+            return self::refused(__('لم نقرأ حساب إنستقرام: :why', ['why' => InstagramGraph::why($assigned) ?: __('لم يُشارَك أي حساب')]));
         }
 
         if (count($accounts) > 1) {
@@ -159,7 +189,8 @@ class InstagramLink
 
         $subscribed = self::subscribe($igUserId, $access);
 
-        $connection = DB::transaction(function () use ($business, $user, $account, $igUserId, $access, $expires, $granted, $subscribed) {
+        // ‏‏ومن اصطدم بفهرسٍ فريد (ربطان في اللحظة نفسها) يُعاد فيرى ما كُتب — ولا يُردّ بخطأ خادم
+        $connection = Contention::retry(function () use ($business, $user, $account, $igUserId, $access, $expires, $granted, $subscribed) {
             // ‏‏صفُّنا وصفوفُ غيرِنا بهذا الحساب تُقفل معًا بترتيبٍ واحد، وتُسأل حالُها ثانيةً تحت القفل
             $rows = InstagramConnection::where('business_id', $business->id)->orWhere('ig_user_id', $igUserId)->orderBy('id')->lockForUpdate()->get();
             [$mine, $others] = $rows->partition(fn (InstagramConnection $c) => (int) $c->business_id === (int) $business->id);
@@ -174,10 +205,16 @@ class InstagramLink
                     'business_id' => $stub->business_id,
                     'by' => 'النظام',
                 ]);
+                self::forgetPeople((int) $stub->business_id);
                 $stub->delete();
             }
 
             $row = $mine->first() ?? new InstagramConnection(['business_id' => $business->id]);
+
+            // ‏‏وحسابٌ آخر على الصفّ نفسِه: ما وصل للأوّل ومن كتب إليه يذهبان معه — ولا يُردّ عليهم برمز الثاني
+            if ($row->exists && (string) $row->ig_user_id !== $igUserId) {
+                self::forget($row);
+            }
 
             $row->forceFill([
                 'ig_user_id' => $igUserId,
@@ -212,7 +249,12 @@ class InstagramLink
 
         $missing = array_values(array_diff(self::SCOPES, $granted));
 
-        return ['ok' => true, 'connection' => $connection, 'message' => $missing === []
+        if (! $subscribed['ok']) {
+            return ['ok' => true, 'complete' => false, 'connection' => $connection,
+                'message' => __('رُبط @:name — لكن لم يكتمل الاشتراك في الإشعارات، فلن يصل منه شيء بعد. أعد الربط.', ['name' => $connection->username])];
+        }
+
+        return ['ok' => true, 'complete' => $missing === [], 'connection' => $connection, 'message' => $missing === []
             ? __('رُبط حساب إنستقرام @:name.', ['name' => $connection->username])
             : __('رُبط @:name — لكن لم تُمنح كل الأذونات، فلن تعمل الأتمتة كلها. أعد الربط واسمح بها.', ['name' => $connection->username])];
     }
@@ -222,25 +264,97 @@ class InstagramLink
         return __('حساب إنستقرام هذا مربوط بمتجر آخر في أبعاد — افصله من هناك أولًا.');
     }
 
-    /** ‏‏رمزٌ رفضته Meta — الوصلةُ «أعد الربط» بسببها، ولا يُرسل منها شيءٌ بعده */
+    /**
+     * ‏‏رمزٌ رفضته Meta — الوصلةُ «أعد الربط» بسببها، ولا يُرسل منها شيءٌ بعده.
+     *
+     * والرفضُ يخصّ الرمزَ الذي أُرسل به لا الصفّ: قد يصل بعد أن فُصل الحسابُ، أو أُعيد ربطُه برمزٍ جديد، أو بُدّل
+     * بحسابٍ آخر — فلا يُوقف ربطًا سليمًا، ولا يُعيد المفصولَ «يطلب الربط» فيحجزه عن غيره. ويُسأل تحت قفل الصفّ.
+     */
     public static function needsRelink(InstagramConnection $connection, string $error): void
     {
-        $connection->forceFill([
-            'status' => InstagramConnection::NEEDS_RELINK,
-            'last_error' => mb_substr(__('انتهى إذن إنستقرام — أعد ربط الحساب.').' ('.$error.')', 0, 255),
-        ])->save();
+        DB::transaction(function () use ($connection, $error) {
+            $row = InstagramConnection::whereKey($connection->id)->lockForUpdate()->first();
+
+            if ($row === null || $row->status === InstagramConnection::REVOKED || (string) $row->ig_user_id !== (string) $connection->ig_user_id
+                || ! hash_equals((string) $row->access_token, (string) $connection->access_token)) {
+                return;
+            }
+
+            $row->forceFill([
+                'status' => InstagramConnection::NEEDS_RELINK,
+                'last_error' => mb_substr(__('انتهى إذن إنستقرام — أعد ربط الحساب.').' ('.$error.')', 0, 255),
+            ])->save();
+        });
     }
 
     /**
-     * ‏‏يفصل التاجرُ حسابه — يُمحى الرمز، ويُطلب من Meta وقفُ الإشعارات (محاولةٌ لا شرط).
+     * ‏‏يفصل التاجرُ حسابه — يُمحى الرمزُ وما وصل من الحساب ومن كتب إليه، ثمّ يُطلب من Meta وقفُ الإشعارات (محاولةٌ لا شرط).
      */
     public static function disconnect(InstagramConnection $connection, ?User $by = null): void
     {
-        if (filled($connection->access_token)) {
-            InstagramGraph::delete('/'.$connection->ig_user_id.'/subscribed_apps', (string) $connection->access_token);
-        }
+        [$account, $token] = [(string) $connection->ig_user_id, (string) $connection->access_token];
 
-        self::revoke($connection, 'فُصل من أبعاد');
+        // ‏‏عندنا أوّلًا: انقطاعُ Meta أو بطؤها لا يُبقي رمزًا طلب صاحبُه محوَه
+        if (self::release($connection, 'فُصل من أبعاد') && $token !== '') {
+            InstagramGraph::delete('/'.$account.'/subscribed_apps', $token);
+        }
+    }
+
+    /**
+     * ‏‏يُلغى الحسابُ ويُنسى ما وصل منه معًا تحت قفل صفّه — من الفصل، أو من إلغاء الإذن في إنستقرام.
+     *
+     * و`false`: رُبط على الصفّ حسابٌ آخر قبل أن يُقفل، فلا يُمسّ.
+     */
+    public static function release(InstagramConnection $connection, string $why): bool
+    {
+        return DB::transaction(function () use ($connection, $why) {
+            $row = InstagramConnection::whereKey($connection->id)->lockForUpdate()->first();
+
+            if ($row === null || (string) $row->ig_user_id !== (string) $connection->ig_user_id) {
+                return false;
+            }
+
+            self::forget($row);
+            self::revoke($row, $why);
+
+            return true;
+        });
+    }
+
+    /** ‏‏أما زال هذا الحسابُ على صفّه يعمل؟ — يُسأل داخل معاملة، فيبقى الجوابُ صحيحًا حتى تنتهي */
+    public static function still(InstagramConnection $connection): bool
+    {
+        return InstagramConnection::whereKey($connection->id)->where('ig_user_id', $connection->ig_user_id)
+            ->where('status', InstagramConnection::ACTIVE)->sharedLock()->exists();
+    }
+
+    /** ‏‏ما وصل إلى هذا الصفّ من حسابه: إشعاراتُه الخامُ تُحذف، ومن كتبوا إليه يُنسون من سجلّ الردود */
+    private static function forget(InstagramConnection $row): void
+    {
+        InstagramEvent::where('instagram_connection_id', $row->id)->delete();
+        self::forgetPeople((int) $row->business_id);
+    }
+
+    /**
+     * ‏‏سجلُّ ردود إنستقرام بلا من وصله — والصفُّ يبقى.
+     *
+     * عدّاداتُ الأتمتة وحدُّ الساعة يعدّان الصفوف (`ChannelAutomations::view`، `InstagramAutomations::hourIsFull`
+     * ببادئة `ig:c:`)، فلا تُحذف: يُمحى معرّفُ الزبون ومعرّفُ تعليقه ورسالتِه. وما يُفقد مدّةُ الانتظار لمن رُدّ
+     * عليه قبل الفصل. وسجلُّ واتساب لا يُمسّ.
+     *
+     * @param  ?int  $businessId  متجرٌ بعينه، أو `null` لكلّ المتاجر (الجولةُ اليوميّة)
+     */
+    public static function forgetPeople(?int $businessId, ?\DateTimeInterface $before = null): int
+    {
+        return ChannelAutomationRun::where('channel', ChannelAutomations::INSTAGRAM)
+            ->when($businessId !== null, fn ($q) => $q->where('business_id', $businessId))
+            ->when($before !== null, fn ($q) => $q->where('created_at', '<', $before))
+            ->where(fn ($q) => $q->where('recipient', '!=', self::FORGOTTEN)->orWhereNotNull('message_id'))
+            ->update([
+                'recipient' => self::FORGOTTEN,
+                'message_id' => null,
+                'source_key' => DB::raw("case when source_key like 'ig:c:%' then 'ig:c:' else 'ig:m:' end || '".self::FORGOTTEN.":' || id"),
+            ]);
     }
 
     /** ‏‏يُعلَّم الحسابُ ملغيًّا ويُمحى رمزُه — من الفصل، أو من إلغاء الإذن في إنستقرام */
@@ -312,7 +426,7 @@ class InstagramLink
             return ['ok' => true, 'fields' => self::FIELDS, 'error' => null];
         }
 
-        return ['ok' => false, 'fields' => [], 'error' => $r['error'] ?: __('جواب غير متوقع')];
+        return ['ok' => false, 'fields' => [], 'error' => InstagramGraph::why($r) ?: __('جواب غير متوقع')];
     }
 
     /** @return list<string> */
@@ -328,9 +442,9 @@ class InstagramLink
         return 'instagram_oauth_state:'.hash('sha256', $state);
     }
 
-    /** @return array{ok: false, message: string, connection: null} */
+    /** @return array{ok: false, complete: false, message: string, connection: null} */
     private static function refused(string $message): array
     {
-        return ['ok' => false, 'message' => $message, 'connection' => null];
+        return ['ok' => false, 'complete' => false, 'message' => $message, 'connection' => null];
     }
 }

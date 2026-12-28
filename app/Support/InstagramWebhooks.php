@@ -66,7 +66,6 @@ class InstagramWebhooks
                 continue;
             }
 
-            $events = [];
             $listening = InstagramAutomations::listening((int) $connection->business_id);
             $changes = (array) ($entry['changes'] ?? []);
 
@@ -75,48 +74,77 @@ class InstagramWebhooks
                 $changes[] = ['field' => $entry['field'], 'value' => $entry['value'] ?? []];
             }
 
-            foreach ($changes as $change) {
-                $value = (array) ($change['value'] ?? []);
-                $field = (string) ($change['field'] ?? 'unknown');
-                $id = (string) ($value['id'] ?? $value['comment_id'] ?? '');
-                $events[] = [$field, 'c:'.$field.':'.($id !== '' ? $id : sha1(json_encode($value))), $change];
-            }
-
-            foreach ((array) ($entry['messaging'] ?? []) as $item) {
-                $item = (array) $item;
-                $field = match (true) {
-                    isset($item['postback']) => 'messaging_postbacks',
-                    (bool) ($item['message']['is_echo'] ?? false) => 'message_echoes',
-                    isset($item['message']) => 'messages',
-                    default => 'messaging',
-                };
-                $mid = (string) ($item['message']['mid'] ?? $item['postback']['mid'] ?? '');
-                $events[] = [$field, 'm:'.$field.':'.($mid !== '' ? $mid : sha1(json_encode($item))), $item];
-            }
-
-            foreach ($events as [$field, $key, $body]) {
-                $row = Contention::attempt(fn () => InstagramEvent::create([
-                    'business_id' => $connection->business_id,
-                    'instagram_connection_id' => $connection->id,
-                    'event_key' => mb_substr($key, 0, 191),
-                    'field' => mb_substr($field, 0, 40),
-                    'counterpart' => InstagramAutomations::counterpart($field, (array) $body),
-                    'payload' => ['account' => $account, 'time' => $entry['time'] ?? null] + (array) $body,
-                    'received_at' => now(),
-                ]));
-
-                if (! $row instanceof InstagramEvent) {
-                    continue;
+            foreach ([...array_map(fn ($c) => ['c', (array) $c], $changes), ...array_map(fn ($m) => ['m', (array) $m], (array) ($entry['messaging'] ?? []))] as [$kind, $body]) {
+                // ‏‏وحدثٌ معطوبٌ وحده يسقط — لا ما بعده في الدفعة
+                try {
+                    $saved += self::keep($connection, $account, $entry['time'] ?? null, $kind === 'c' ? self::change($body) : self::message($body), $listening) ? 1 : 0;
+                } catch (\Throwable $e) {
+                    report($e);
                 }
-
-                $saved++;
-                InstagramAutomations::queue($row, $listening);
             }
 
             $connection->forceFill(['last_webhook_at' => now()])->save();
         }
 
         return $saved;
+    }
+
+    /** @return array{0: string, 1: string, 2: array<string, mixed>} الحقلُ والمفتاحُ والحمولة */
+    private static function change(array $change): array
+    {
+        $value = (array) ($change['value'] ?? []);
+        $field = (string) ($change['field'] ?? 'unknown');
+        $id = (string) ($value['id'] ?? $value['comment_id'] ?? '');
+
+        return [$field, 'c:'.$field.':'.($id !== '' ? $id : sha1(json_encode($value))), $change];
+    }
+
+    /** @return array{0: string, 1: string, 2: array<string, mixed>} */
+    private static function message(array $item): array
+    {
+        $field = match (true) {
+            isset($item['postback']) => 'messaging_postbacks',
+            (bool) ($item['message']['is_echo'] ?? false) => 'message_echoes',
+            isset($item['message']) => 'messages',
+            default => 'messaging',
+        };
+        $mid = (string) ($item['message']['mid'] ?? $item['postback']['mid'] ?? '');
+
+        return [$field, 'm:'.$field.':'.($mid !== '' ? $mid : sha1(json_encode($item))), $item];
+    }
+
+    /**
+     * ‏‏يُحفظ الحدثُ ويُدفع إلى الطابور — والصفُّ مقفلٌ للقراءة ريثما يُكتب: حسابٌ فُصل الآن لا يُحفظ له بعد أن نُسي.
+     *
+     * @param  array{0: string, 1: string, 2: array<string, mixed>}  $event
+     */
+    private static function keep(InstagramConnection $connection, string $account, mixed $time, array $event, bool $listening): bool
+    {
+        [$field, $key, $body] = $event;
+
+        $row = Contention::attempt(function () use ($connection, $account, $time, $field, $key, $body) {
+            if (! InstagramLink::still($connection)) {
+                return null;
+            }
+
+            return InstagramEvent::create([
+                'business_id' => $connection->business_id,
+                'instagram_connection_id' => $connection->id,
+                'event_key' => mb_substr($key, 0, 191),
+                'field' => mb_substr($field, 0, 40),
+                'counterpart' => InstagramAutomations::counterpart($field, $body),
+                'payload' => ['account' => $account, 'time' => $time] + $body,
+                'received_at' => now(),
+            ]);
+        });
+
+        if (! $row instanceof InstagramEvent) {
+            return false;
+        }
+
+        InstagramAutomations::queue($row, $listening);
+
+        return true;
     }
 
     /**
@@ -186,9 +214,7 @@ class InstagramWebhooks
             return false;
         }
 
-        InstagramLink::revoke($connection, 'أُلغي إذن أبعاد من إنستقرام');
-
-        return true;
+        return InstagramLink::release($connection, 'أُلغي إذن أبعاد من إنستقرام');
     }
 
     /**
@@ -200,7 +226,10 @@ class InstagramWebhooks
     {
         return DB::transaction(function () use ($metaUserId) {
             $connection = self::connectionFor($metaUserId);
+            // ‏‏ويُقفل صفُّه قبل أن يُحذف ما تحته: إشعارٌ يصل الآن ينتظر، ثمّ لا يجد حسابًا
+            $connection = $connection === null ? null : InstagramConnection::whereKey($connection->id)->lockForUpdate()->first();
             $businessId = $connection?->business_id;
+            $accounts = array_values(array_unique(array_filter([$metaUserId, (string) $connection?->ig_user_id])));
 
             if ($connection !== null) {
                 InstagramEvent::where('instagram_connection_id', $connection->id)->delete();
@@ -213,6 +242,9 @@ class InstagramWebhooks
                 ]);
             }
 
+            $left = self::forgetLeftovers($accounts);
+            $businessId ??= $left;
+
             return InstagramDataDeletion::create([
                 'confirmation_code' => Str::upper(Str::random(12)),
                 'meta_user_id' => mb_substr($metaUserId, 0, 64),
@@ -221,6 +253,43 @@ class InstagramWebhooks
                 'completed_at' => now(),
             ]);
         });
+    }
+
+    /**
+     * ‏‏ما بقي من الحساب في غير صفّه — ربط المتجرُ حسابًا آخر مكانه، أو انتقل الحسابُ إلى متجرٍ آخر.
+     *
+     * الحدثُ يحمل حسابَه في حمولته (`account`) فيُعرف به أينما بقي. وسجلُّ الردود لا يحمله: فيُنسى في كلّ متجرٍ
+     * وُجد له حدث ما كان قبل ربط حسابه الحاليّ. وما لا حدثَ له مضى عليه `KEEP_DAYS` ونُسي في الجولة اليوميّة.
+     *
+     * @param  list<string>  $accounts
+     * @return ?int أوّلُ متجرٍ وُجد عنده شيء
+     */
+    private static function forgetLeftovers(array $accounts): ?int
+    {
+        if ($accounts === []) {
+            return null;
+        }
+
+        $left = fn () => InstagramEvent::whereIn('payload->account', $accounts);
+        $shops = $left()->distinct()->orderBy('business_id')->pluck('business_id');
+
+        foreach ($shops as $id) {
+            InstagramLink::forgetPeople((int) $id, InstagramLink::forBusiness((int) $id)?->connected_at);
+        }
+
+        $left()->delete();
+
+        return $shops->first();
+    }
+
+    /**
+     * ‏‏سجلُّ الردود القديم يُنسى من وصله، والصفُّ يبقى للعدّ — كم صفًّا.
+     *
+     * ويومًا قبل الأحداث: ردٌّ يُكتب بعد حدثه بيومٍ على الأكثر، فلا يبقى سطرٌ لا حدثَ له يدلّ عليه.
+     */
+    public static function forgetOldRuns(): int
+    {
+        return InstagramLink::forgetPeople(null, now()->subDays(self::KEEP_DAYS - 1));
     }
 
     /** ‏‏يُحذف ما مضت عليه `KEEP_DAYS` — كم صفًّا */

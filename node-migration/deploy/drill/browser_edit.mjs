@@ -12,6 +12,7 @@ const png = () => { const crc = (b) => { let c = ~0; for (const x of b) { c ^= x
 let bad = 0; const ok = (w, p, m = '') => { if (!p) bad++; console.log(`${p ? 'PASS' : 'FAIL'}  ${w}${p ? '' : '  ' + m}`) }
 const [p] = await q('select id, name, price from products where business_id = 1 and deleted_at is null order by id limit 1')
 const b = await chromium.launch({ args: ['--host-resolver-rules=MAP *.abaadapp.om 127.0.0.1'] })
+await q('delete from product_images where product_id = $1', [p.id]) // حدُّ الصور خمس
 for (const [who, start] of [['Laravel', '/login'], ['Node', new URL(process.env.TRY).pathname]]) {
   const x = await b.newContext({ ignoreHTTPSErrors: true, locale: 'ar' }), page = await x.newPage(), seen = []; let by = ''
   page.on('response', (r) => { if (r.request().method() !== 'GET') { seen.push(`${r.request().method()} ${new URL(r.url()).pathname} ${r.status()}`); by = r.headers()['x-request-id'] ? 'Node' : 'Laravel' } })

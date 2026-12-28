@@ -121,3 +121,7 @@ bash /opt/abaad-node/install.sh remove && rm -rf /opt/abaad-node /root/abaad-nod
 NEEDRESTART_SUSPEND=1 apt-get remove at-spi2-common libasound2-data libasound2t64 libatk1.0-0t64 libxi6 libatspi2.0-0t64 libatk-bridge2.0-0t64 libpciaccess0 libdrm-intel1 libllvm20 libx11-xcb1 libxcb-dri3-0 libxcb-present0 libxcb-randr0 libxcb-sync1 libxcb-xfixes0 libxshmfence1 mesa-libgallium libgbm1 libxcomposite1 libxdamage1 libxfixes3 libxrender1 libxrandr2
 ```
 وإعادةُ تشغيل الخادم لأيّ سببٍ تُبقي Node متوقّفًا وLaravel وحده.
+
+## 10. قراءةُ الصباح: 28 ديسمبر، بعد 10:00 بمسقط (شغّلها المالك)
+
+`active` منذ 27 ديسمبر 11:44:35 UTC بلا إعادة تشغيل (`NRestarts=0`)، ولا سطرَ `GUARD`، و0 «out of memory»، والنسخةُ `OK` في 23:00:11 UTC (3:00 بمسقط، 2,154,114 بايت)، والمتاحُ 403MB، وswap 268MB، و`MemoryPeak` ‏360MB، وPostgreSQL لم يُعَد تشغيلُه منذ 25 ديسمبر. **كلُّ شروط الليلة تحقّقت.** والإغلاقُ بكلمة المالك.

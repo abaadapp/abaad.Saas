@@ -1,0 +1,57 @@
+# المرحلتان 2 و3 على الخادم: ما يُشغَّل، ومتى، وكيف يُرجع عنه
+
+**لا سطرَ هنا يُشغَّل بلا موافقة المالك على جزئه.** الشروطُ في `docs/CUTOVER-AND-RETURN-PLAN.md` ولا يُخفَّف منها شيء. كلُّ أمرٍ في نافذة DigitalOcean إلّا النقلَ فمن الماك.
+
+| الجزء | ما يفعل | من يراه | الرجوع |
+|---|---|---|---|
+| أ | الحزمةُ الجديدة مكان القديمة، في الظلّ، والمقارنة | لا أحد | `mv` إلى القديمة |
+| ب | Node يكتب، ومتصفّحُ المالك وحده يصله | المالك | `switch.sh laravel` ثمّ `phase.sh shadow` |
+| ج | الجميعُ على Node | الجميع | `switch.sh laravel`: ثوانٍ |
+
+## قبل أ
+كلُّ الطلبات في `main` ومنشورة، والحزمةُ من ذلك الكود بعينه (`SOURCE_COMMIT`)، والتشغيلُ الشامل ناجح. ومن أوّل ب: **لا دمجَ في `main`** إلّا إصلاحًا عاجلًا يُنقل إلى النظامين.
+
+## أ. الحزمةُ الجديدة في الظلّ
+بعد نقلها إلى `/root/abaad-node.tgz` ومطابقة البصمة المكتوبة في رسالة التسليم:
+```bash
+cd /root && sha256sum abaad-node.tgz && mkdir -p /opt/new && tar xzf abaad-node.tgz -C /opt/new && cd /opt/new/abaad-node && sha256sum -c --quiet SHA256SUMS && echo FILES-OK
+```
+```bash
+systemctl stop abaad-node; bash /opt/abaad-node/install.sh remove; mv /opt/abaad-node /opt/abaad-node.old && mv /opt/new/abaad-node /opt/abaad-node && bash /opt/abaad-node/install.sh install && systemctl start abaad-node; sleep 8; curl -s -o /dev/null -w 'node %{http_code}\n' http://127.0.0.1:3333/login; curl -s -o /dev/null -w 'laravel %{http_code}\n' https://app.abaadapp.om/login; free -m
+```
+ثمّ المقارنة، بمدير التجريبيّ ثمّ الكاشير ثمّ متجر سعود. المطلوبُ 0 فرق في كلٍّ:
+```bash
+cd /opt/abaad-node && runtime/node tools/shadow.mjs --laravel https://app.abaadapp.om --node http://127.0.0.1:3333 --readonly --pdf
+```
+**الرجوع:** `systemctl stop abaad-node; bash /opt/abaad-node/install.sh remove; mv /opt/abaad-node /opt/abaad-node.bad; mv /opt/abaad-node.old /opt/abaad-node; bash /opt/abaad-node/install.sh install`
+
+## ب. متصفّحُ المالك وحده
+```bash
+bash /opt/abaad-node/phase.sh serve && bash /opt/abaad-node/nginx/switch.sh prepare && bash /opt/abaad-node/nginx/switch.sh try; free -m
+```
+يُطبع رابطٌ سرّيٌّ يُفتح مرّةً في متصفّح المالك **ولا يُرسل في محادثة**. ثمّ قائمةُ §4ب في الخطّة، ومنها ما لم يُجرَّب قطّ على Node: **الطباعة، وPaymob بوضع التجربة، وواتساب**. ثمّ المطابقة:
+```bash
+sudo -u postgres psql -d abaad -v days=1 -f /opt/abaad-node/tools/reconcile.sql
+```
+**الرجوع:** `bash /opt/abaad-node/nginx/switch.sh laravel && bash /opt/abaad-node/phase.sh shadow`
+
+## ج. الجميع
+بين 7:30 و9:30 صباحًا، وبعد نسخة 3:00 ناجحة، وفي يومٍ بعد يوم ب. العاملُ والمجدولُ يبقيان عند Laravel.
+```bash
+cat /var/log/abaad-backup.status; free -m; bash /opt/abaad-node/phase.sh show
+```
+```bash
+bash /opt/abaad-node/nginx/switch.sh node; bash /opt/abaad-node/nginx/switch.sh show
+```
+ثمّ فحصُ الدقائق العشر (الخطّة §4). **الرجوعُ في أيّ لحظة:**
+```bash
+bash /opt/abaad-node/nginx/switch.sh laravel
+```
+
+## الرجوعُ بلا يد
+إن توقّف Node وهو يخدم الجميع، بسقوطٍ أو بالحارس (المتاحُ دون 60MB قراءتين)، أعاد systemd الجميعَ إلى Laravel (`nginx/return.sh`)، ولا يعودون إلى Node إلّا بيد المالك. وكذلك `systemctl restart abaad-node`.
+
+جُرّب معزولًا على الحزمة نفسِها (28 ديسمبر): قُتل Node بـ`-9` تحت الطلبات فسقط 10 من 389 في 0.18 ثانية ثمّ خدم Laravel؛ وبقراءةِ ذاكرةٍ كاذبةٍ 50MB سقط 8 من 680 في 0.11 ثانية. **وحدةُ systemd نفسُها قُلّدت ولم تُجرَّب:** أوّلُ مرّةٍ تعمل فيها على الخادم هي ب، ويُتحقَّق منها بـ`systemctl cat abaad-node | grep ExecStopPost`.
+
+## ما يُرصد بعد ج
+`journalctl -u abaad-node --since today | grep -E 'GUARD|RETURN'`، و`free -m` كلَّ ساعةٍ في أوّل يوم، والمطابقةُ مساءً. وعلاماتُ الرجوع في الخطّة §5.

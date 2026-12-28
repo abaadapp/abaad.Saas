@@ -673,6 +673,8 @@ class PageController extends Controller
                 ->map(fn ($b) => ['value' => $b->id, 'label' => $b->name])->values()->all(),
             'jobTitles' => self::jobTitles(),
             'currentBranchName' => Demo::currentBranchName(),
+            // والكلمةُ الأولى يُصدرها صاحبُ النشاط وحده — انظر `PasswordPolicy`
+            'may_set_password' => PasswordPolicy::issuesFirst(auth()->user()),
             'sections' => Permissions::sectionLabels(),
             // وأفعالُ البوتيكات لمحلٍّ يُؤويها وحده — عرضٌ لا نزع (`Permissions::actionLabelsFor`)
             'actions' => Permissions::actionLabelsFor(auth()->user()?->business),

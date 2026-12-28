@@ -175,6 +175,44 @@ class PasswordsAreResetFromAboveOnlyTest extends TestCase
         $this->assertPassword($this->cashier, self::OLD);
     }
 
+    private function hire(array $more = []): array
+    {
+        return $more + ['name' => 'جديد', 'login_username' => 'new-one', 'job_title' => 'كاشير'];
+    }
+
+    public function test_a_manager_adds_an_employee_whose_first_password_the_owner_issues(): void
+    {
+        // المدير: الكلمةُ في الطلب تُردّ، ولا يُضاف أحد
+        $this->actingAs($this->manager)->post(route('admin.employees.store'), $this->hire(['password' => self::NEW]))->assertSessionHasErrors('password');
+        $this->assertDatabaseMissing('users', ['name' => 'جديد']);
+        $this->get(route('admin.employees.create'))->assertInertia(fn (AssertableInertia $page) => $page->where('may_set_password', false));
+
+        // وبلا كلمة: يُضاف، ولا تصل المولَّدةُ شاشتَه ولا جلستَه
+        $this->post(route('admin.employees.store'), $this->hire())->assertSessionHasNoErrors()->assertSessionMissing('issued_password');
+        $made = User::where('name', 'جديد')->sole();
+        $this->get(route('admin.employees.show', $made->id))->assertInertia(fn (AssertableInertia $page) => $page->where('flash.password', null)->where('may_reset_password', false));
+
+        // وصاحبُ النشاط يُصدرها، فيدخل بها الموظف
+        $this->actingAs($this->owner)->post(route('admin.employees.resetPassword', $made->id))->assertSessionHas('issued_password');
+        $issued = null;
+        $this->get(route('admin.employees.show', $made->id))->assertInertia(function (AssertableInertia $page) use (&$issued) {
+            $issued = $page->toArray()['props']['flash']['password'];
+        });
+        $this->post(route('logout'));
+        $this->post(route('login.attempt'), ['email' => $made->email, 'password' => $issued]);
+        $this->assertAuthenticatedAs($made);
+    }
+
+    public function test_a_narrowed_admin_does_not_issue_the_first_password_and_the_owner_still_does(): void
+    {
+        $narrowed = $this->user('narrowed', 'admin', $this->shop, ['dashboard', 'employees', 'pos']);
+        $this->actingAs($narrowed)->post(route('admin.employees.store'), $this->hire(['password' => self::NEW]))->assertSessionHasErrors('password');
+
+        $this->actingAs($this->owner)->post(route('admin.employees.store'), $this->hire(['password' => self::NEW]))->assertSessionHasNoErrors();
+        $this->assertPassword(User::where('name', 'جديد')->sole(), self::NEW);
+        $this->post(route('admin.employees.store'), $this->hire(['name' => 'آخر', 'login_username' => 'other-one']))->assertSessionHas('issued_password');
+    }
+
     public function test_the_platform_resets_merchants_and_staff_and_signs_them_out(): void
     {
         foreach ([$this->owner, $this->cashier] as $user) {

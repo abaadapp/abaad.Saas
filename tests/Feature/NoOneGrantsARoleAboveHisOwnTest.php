@@ -152,7 +152,7 @@ class NoOneGrantsARoleAboveHisOwnTest extends TestCase
     public function test_an_accountant_still_mints_what_his_role_reaches(): void
     {
         $this->actingAs($this->accountant)
-            ->post(route('admin.employees.store'), $this->form())
+            ->post(route('admin.employees.store'), $this->form(['password' => null])) // والكلمةُ الأولى لصاحب النشاط وحده (`PasswordPolicy`)
             ->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame('cashier', User::where('email', 'newone@abaadapp.om')->firstOrFail()->role);

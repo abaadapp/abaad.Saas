@@ -5393,6 +5393,8 @@
     "أبلغ الزبون مجددًا": "Notify the customer again",
     "استعادة كلمة المرور": "Password recovery",
     "نسي موظفٌ كلمته؟ أعد تعيينها من صفحته. ونسيتَ كلمتك أنت؟ راجع إدارة أبعاد.": "An employee forgot their password? Reset it from their page. Forgot yours? Contact Abaad support.",
+    "أُضيف الموظف — يدخل بعد أن يُصدر له صاحب النشاط كلمة مروره من هذه الصفحة": "Employee added. They can sign in once the business owner issues their password from this page",
+    "كلمة مروره يُصدرها صاحب النشاط من صفحة الموظف بعد إضافته — ولا يدخل قبلها.": "The business owner issues their password from the employee's page after they are added. They cannot sign in before that.",
     "كلمةُ المرور يعيد تعيينها صاحبُ النشاط أو إدارة أبعاد وحدهما.": "Only the business owner or Abaad can reset a password.",
     "استعادة كلمة المرور بالبريد غير مفعَّلة على هذا النظام.": "Password recovery by email is not enabled on this system.",
     "إدارة بياناتك الشخصية": "Manage your personal details",

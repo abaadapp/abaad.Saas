@@ -181,6 +181,10 @@ class EmployeeController extends Controller
          * فتُولَّد عشوائيّةً وتُعرض مرّةً واحدة في بطاقة الموظّف — البابُ
          * نفسُه الذي تسلكه «إعادة تعيين كلمة المرور» — ولا تُحفظ إلّا مُجزَّأة.
          */
+        $mayIssue = PasswordPolicy::issuesFirst(auth()->user());
+        if (! $mayIssue && filled($data['password'] ?? null)) {
+            throw ValidationException::withMessages(['password' => PasswordPolicy::refusal()]);
+        }
         $issued = filled($data['password'] ?? null) ? null : MerchantAccount::temporaryPassword();
         $password = $issued ?? $data['password'];
 
@@ -236,6 +240,12 @@ class EmployeeController extends Controller
         Activity::log('created', 'أضاف موظفًا: '.$data['name']);
         $this->logInboxGrant($employee, null, $inbox);
         $this->logMoneyGrant($employee, null, $dashboardMoney);
+
+        // ومن ليس صاحبَ النشاط لا تُعرض له ولا تُحفظ في جلسته: لا يعرفها أحد، فيُصدر صاحبُ النشاط غيرَها
+        if (! $mayIssue) {
+            return redirect()->route('admin.employees.show', $employee->id)
+                ->with('toast', ['msg' => __('أُضيف الموظف — يدخل بعد أن يُصدر له صاحب النشاط كلمة مروره من هذه الصفحة'), 'type' => 'success']);
+        }
 
         // والمولَّدةُ تُقرأ في بطاقته لا في القائمة: هناك وحدَه تُعرض — انظر `resetPassword`
         if ($issued !== null) {

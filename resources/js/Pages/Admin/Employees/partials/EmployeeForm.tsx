@@ -62,6 +62,8 @@ interface Props {
     jobTitles: string[];
     employee?: EmployeeFormValues;
     defaultBranch?: string | null;
+    /** عند الإضافة: أيكتب الفاعلُ الكلمةَ الأولى؟ صاحبُ النشاط وحده — `PasswordPolicy` */
+    maySetPassword?: boolean;
     /** مفتاح القسم → اسمه المعروض */
     sections?: Record<string, string>;
     /** أفعالٌ تُمنح بأسمائها — لا أقسامٌ تُفتح. انظر Permissions::ACTIONS */
@@ -158,6 +160,7 @@ export default function EmployeeForm({
     branchOptions = [],
     jobTitles,
     employee,
+    maySetPassword = true,
     defaultBranch,
     sections,
     actions,
@@ -618,7 +621,13 @@ export default function EmployeeForm({
                         فالمعروض هنا ما يُكتب الآن: يُكتب، ويُرى بالعين،
                         ثمّ يُملى على صاحبه.
                     */}
-                    {(!editing || employee?.may_set_password) && (
+                    {!editing && !maySetPassword && (
+                        <p className="self-end rounded-[10px] bg-[#fffbeb] p-3 text-[12px] leading-relaxed text-[#b45309]">
+                            {t('كلمة مروره يُصدرها صاحب النشاط من صفحة الموظف بعد إضافته — ولا يدخل قبلها.')}
+                        </p>
+                    )}
+
+                    {(editing ? employee?.may_set_password : maySetPassword) && (
                         <Field
                             label={editing ? 'كلمة مرور جديدة' : 'كلمة المرور'}
                             hint={

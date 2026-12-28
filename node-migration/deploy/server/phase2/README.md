@@ -32,15 +32,21 @@ cd /opt/abaad-node && runtime/node tools/shadow.mjs --laravel https://app.abaada
 [ -d /opt/abaad-node.e4ad ] && systemctl stop abaad-node && mv /opt/abaad-node /opt/abaad-node.bad && mv /opt/abaad-node.e4ad /opt/abaad-node && cp -p /root/abaad-node.service.e4ad /etc/systemd/system/abaad-node.service && systemctl daemon-reload && systemctl start abaad-node && { for i in $(seq 12); do curl -sf -o /dev/null -m 5 http://127.0.0.1:3333/login && break; sleep 5; done; } && curl -s -o /dev/null -w 'node %{http_code}\n' http://127.0.0.1:3333/login || echo STOP
 ```
 
-## ب. متصفّحُ المالك وحده
+## ب. متصفّحُ المالك وحده، والكتابةُ لمتجرٍ تجريبيٍّ واحد
+**وافق المالك («أوافق على بدء المرحلة الثانية الآن»، 28 ديسمبر) بشرط أن يحصر الخادمُ الكتابةَ في متجر العرض ويكون متجرُ سعود للمشاهدة.** الحزمةُ `8590d2d4e` لا تحصر، فلا تُفتح بها هذه المرحلة. `update.sh` (في `abaad-phase2.txz`) ينقلها إلى `238d8f985`: 13 ملفًّا، والباقي كما هو، والظلُّ يبقى ظلًّا.
+
+ما يفرضه الخادم (`server/app/t4/one_shop.ts`): PostgreSQL ترفض كلَّ كتابةٍ افتراضًا؛ وتُفتح لطلبِ مستخدم المتجر المسموح وحده؛ وقبل كلّ commit يُسأل عن كلّ صفٍّ كُتب لمن هو، فصفٌّ لغيره يردّ المعاملة؛ ومن عداه يرى ولا يكتب ولا يتّصل بخارج. و`switch.sh node` مرفوضٌ ما دام الحصرُ قائمًا، و`try` مرفوضٌ بلا حصر. **ودخولُ غيره من صفحة Node يُردّ:** يدخل من Laravel (`/try-off`) ثمّ يفتح الرابط. **وما لا يراه الفحصُ الأخير:** صفٌّ مُحي؛ تحكمه حدودُ المتجر المجرَّبة.
+
 ```bash
-bash /opt/abaad-node/phase.sh serve && bash /opt/abaad-node/nginx/switch.sh prepare && bash /opt/abaad-node/nginx/switch.sh try; free -m
+bash /opt/abaad-node/phase.sh serve 11 && bash /opt/abaad-node/nginx/switch.sh prepare && bash /opt/abaad-node/nginx/switch.sh try; bash /opt/abaad-node/phase.sh show; free -m
 ```
-يُطبع رابطٌ سرّيٌّ يُفتح مرّةً في متصفّح المالك **ولا يُرسل في محادثة**. ثمّ قائمةُ §4ب في الخطّة، ومنها ما لم يُجرَّب قطّ على Node: **الطباعة، وPaymob بوضع التجربة، وواتساب**. ثمّ المطابقة:
+يُطبع رابطٌ سرّيٌّ يُفتح مرّةً في متصفّح المالك **ولا يُرسل في محادثة**. ثمّ قائمةُ §4ب في الخطّة. ثمّ المطابقة:
 ```bash
 sudo -u postgres psql -d abaad -v days=1 -f /opt/abaad-node/tools/reconcile.sql
 ```
 **الرجوع:** `bash /opt/abaad-node/nginx/switch.sh laravel && bash /opt/abaad-node/phase.sh shadow`
+
+**المرحلةُ 3 بعدها:** `phase.sh shadow` ثمّ `phase.sh serve all`، بموافقةٍ أخرى.
 
 ## ج. الجميع
 بين 7:30 و9:30 صباحًا، وبعد نسخة 3:00 ناجحة، وفي يومٍ بعد يوم ب. العاملُ والمجدولُ يبقيان عند Laravel.

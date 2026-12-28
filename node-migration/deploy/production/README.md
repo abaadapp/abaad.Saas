@@ -9,7 +9,7 @@
 | `bash install.sh install` | يجهّز الخدمةَ متوقّفة |
 | `systemctl start abaad-node` / `stop` | الظلّ، ورجوعُه |
 | `runtime/node tools/shadow.mjs --laravel https://app.abaadapp.om --node http://127.0.0.1:3333` | الشاشاتُ جنبًا إلى جنب؛ لا يطبع قيمة. ومعه `--readonly` (محاولةُ كتابة) و`--pdf` (ثلاثةُ تقارير وأقلُّ متاحٍ معها؛ بحساب مدير) |
-| `bash phase.sh serve` / `shadow` | من القراءة وحدها إلى الخدمة، ورجوعُه. لا يمسّ nginx |
+| `bash phase.sh serve <shop>` / `shadow` | من القراءة وحدها إلى الخدمة، ورجوعُه. لا يمسّ nginx |
 | `bash nginx/switch.sh prepare` ثمّ `try` ثمّ `node`، و`laravel` للرجوع | المرحلتان 2 و3 |
 | `bash install.sh remove` | يزيل ما ركّبه وحده |
 

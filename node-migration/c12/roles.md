@@ -40,8 +40,8 @@
 | DELETE | `/businesses/{id}/purge` | 419 | 404 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/businesses/{id}/purge-status` | 302 → / | 404 | 403 | 403 | 403 | 403 | 403 | 403 |
 | DELETE | `/businesses/{id}/recovery-email` | 419 | 422 | 403 | 403 | 403 | 403 | 403 | 403 |
-| POST | `/businesses/{id}/recovery-email` | 419 | 422 | 403 | 403 | 403 | 403 | 403 | 403 |
-| POST | `/businesses/{id}/recovery-email/resend` | 419 | 422 | 403 | 403 | 403 | 403 | 403 | 403 |
+| POST | `/businesses/{id}/recovery-email` | 419 | 404 | 403 | 403 | 403 | 403 | 403 | 403 |
+| POST | `/businesses/{id}/recovery-email/resend` | 419 | 404 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/businesses/{id}/renew` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/businesses/{id}/upgrade` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/demo` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |

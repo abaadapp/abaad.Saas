@@ -32,7 +32,7 @@ const moment = (v) => { const days = fresh(Date.parse(v + '+04:00')); if (hourly
 /** ملفُّ PDF: يُقارَن صفُّه ومسارُه ووقتُه؛ وبصمتُه وحجمُه للمحرّك (mPDF أمام Chromium) */
 /** اسمُ أرشيف الحذف وقتُه وبصمتُه (والوقتُ داخله) */
 const ARCHIVE = (v) => v.replace(/(business-purges\/\d+)-\d{8}-\d{6}\.zip checksum [0-9a-f]{16}/, '$1-«وقت».zip checksum «بصمة»')
-const stable = (r) => { const row = 'reserved_at' in r && 'available_at' in r ? { ...r, available_at: '«unix»', created_at: '«unix»' } : r; return Object.fromEntries(Object.entries(row.mime === 'application/pdf' && row.kind ? { ...row, size: '«bytes»' } : row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) ? (k === 'last_login_at' && login(v)) || moment(v) : v])) }
+const stable = (r) => { const row = 'reserved_at' in r && 'available_at' in r ? { ...r, available_at: '«unix»', created_at: '«unix»' } : r; return Object.fromEntries(Object.entries(row.mime === 'application/pdf' && row.kind ? { ...row, size: '«bytes»' } : row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) ? ((k === 'last_login_at' || (/^(ordered|received)_at$/.test(k) && 'supplier_id' in row) /* أمرُ شراءٍ ‎now()->subDays(i % 20)‎ ووصولُه بعده بثلاثة (DemoStore.php:630)، لا موعدٌ مبذور */) && login(v)) || moment(v) : v])) }
 let jsonCols = null
 /** نصُّ أعمدة JSON كما كُتب (jsonb يُخفي ترتيب المفاتيح وصيغة الأعداد) */
 async function texts(delta) {

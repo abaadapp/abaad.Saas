@@ -33,10 +33,15 @@ const cron = (async () => { while (!quiet) { const d = new Date(), key = d.toISO
 const from = new Date(Date.now() + 4 * 36e5 + 60e3).toISOString().slice(0, 16).replace('T', ' '), crashed = []
 const step = async (what, cmd, want, ms) => { note(what); const r = await run(cmd), fine = want.test(r.out); console.log(r.out.trim().split('\n').map((l) => '        ' + l.slice(0, 160)).join('\n')); if (!fine) { bad++; console.log(`FAIL  ${what}`) } const s = await run(`${FULL} show`); if (!/ONE OWNER FOR EACH: yes/.test(s.out)) { bad++; console.log('FAIL  owners: ' + s.out) } await wait(ms) }; let bad = 0
 if (!/READY$/.test((await run(`${FULL} check`)).out.trim())) throw new Error('the copy is not ready')
-note('Laravel alone'); await wait(65e3)
+note('Laravel alone'); await wait(process.env.QUICK ? 5e3 : 65e3)
 // INSTALL='bash …/install.sh': حزمةٌ جديدةٌ وNode يخدم، والرجوعُ إلى السابقة (deploy/server/next). وإلّا فالتحويلُ نفسُه
 const I = process.env.INSTALL
-if (I) {
+if (I && process.env.QUICK) { // دون خمس دقائق
+  await step('go, the package before', `${FULL} go`, /FULL: Node serves everything/, 5e3)
+  await step('install', `${I} go`, /INSTALLED-OK/, 30e3)
+  await step('back to the package before', `${I} back`, /BACK-OK/, 15e3)
+  await step('back to Laravel', `${FULL} back`, /BACKGROUND: Laravel owns/, 5e3)
+} else if (I) {
   await step('go, the package before', `${FULL} go`, /FULL: Node serves everything/, 65e3)
   await step('install', `${I} go`, /INSTALLED-OK/, 95e3)
   await step('install again changes nothing', `${I} go`, /INSTALLED already/, 1e3)

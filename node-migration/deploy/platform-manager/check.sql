@@ -1,7 +1,7 @@
 -- قراءةٌ وحدها. قبل الترحيل وبعده: الأسطرُ الأولى لا تتغيّر. وبعد الاستعمال: أيعود الكودُ وحدَه بلا أثر؟
 \pset format unaligned
 \pset tuples_only on
-select 'businesses    ' || count(*) || ' ' || md5(string_agg(concat_ws('|', id, plan_id, sector_id, status, starts_at, ends_at, pricing_policy), ',' order by id)) from businesses where plan_id is distinct from (select id from plans where code = 'ecommerce_basic');
+select 'businesses    ' || count(*) || ' ' || md5(string_agg(concat_ws('|', id, plan_id, sector_id, status, starts_at, ends_at, pricing_policy), ',' order by id)) from businesses where plan_id is distinct from coalesce((select id from plans where code = 'ecommerce_basic'), 0);
 select 'subscriptions ' || count(*) || ' ' || md5(coalesce(string_agg(concat_ws('|', id, business_id, plan_id, amount, status, cycle, starts_at, ends_at), ',' order by id), '')) from subscriptions;
 select 'invoices      ' || count(*) || ' ' || md5(coalesce(string_agg(concat_ws('|', id, number, business_id, amount, status, kind), ',' order by id), '')) from invoices;
 select 'plans         ' || count(*) || ' ' || md5(string_agg(concat_ws('|', id, name, code, monthly_price, yearly_price, capabilities, max_branches, max_employees, max_products), ',' order by id)) from plans where code is distinct from 'ecommerce_basic';

@@ -38,7 +38,7 @@ bridge() { (cd "$A" && patch -p1 -s "$@" < "$P/db/laravel-return.patch"); }
 bridged() { if bridge -f --dry-run -R > /dev/null 2>&1; then echo yes; elif bridge -f --dry-run > /dev/null 2>&1; then echo no; else echo BAD; fi; }
 db_check() {
   [ -d "$P/db" ] || return 0; local b; b=$(bridged); [ "$b" != BAD ]; ck $? "the way back through Laravel: $([ "$b" = yes ] && echo "in place" || echo "8 files can be put ($b)")"
-  if up_done; then ck 0 "the database has what this package needs"; else [ "$(su_psql -AtX -c "select count(*) from plans where code = 'basic'")" = 1 ]; ck $? "the database can take what this package needs"; fi; }
+  if up_done; then ck 0 "the database has what this package needs"; else [ "$(su_psql -AtX -c "select (select count(*) from plans where code = 'basic') = 1 and has_schema_privilege(t.tableowner, 'public', 'CREATE') from pg_tables t where schemaname = 'public' and tablename = 'plans'")" = t ]; ck $? "the database can take what this package needs"; fi; }
 facts() { as_owner "$P/db/facts.sql"; }
 db_go() {
   [ -d "$P/db" ] || return 0; local a b i r; mkdir -p "$K/abaad-bridge-$TO"

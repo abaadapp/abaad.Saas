@@ -134,6 +134,32 @@ class ThePriceOfABillLeavesTheBankOnceFromEveryDoorTest extends TestCase
         $this->assertSame(899.875, $this->bank());
     }
 
+    /** وجدته المقارنةُ مع Node: نوعٌ اسمُه «مشتريات» بلا حسابٍ مربوط كان يمرّ من كلّ بابٍ بلا سؤال */
+    public function test_a_type_named_purchases_counts_as_purchases_and_an_unknown_one_is_warned(): void
+    {
+        $this->open(SupplierBillMode::DIRECT);
+        $bill = $this->bill(100.125);
+        $hit = fn (string $type, float $a = 100.125) => SupplierBillOverlap::suspects($this->shop->id, $type, $a, Carbon::parse('2027-02-08'));
+
+        foreach (['مشتريات', 'فواتير الموردين', 'شراء بضاعة', 'فاتورة مورّد', 'Purchases'] as $type) {
+            $this->assertTrue($hit($type)['strict'] ?? null, $type);
+        }
+        foreach (['', 'مصروف عام', 'فواتير الورد'] as $type) {
+            $this->assertSame(['unsorted', false], [$hit($type)['reason'] ?? null, $hit($type)['strict'] ?? null], $type);
+            $this->assertNull($hit($type, 100.126), 'بغير المبلغ لا سؤال');
+        }
+        // وما رُبط بحسابه يُعرف: إيجارٌ بقدر السند معاملةٌ مستقلّة
+        foreach (['إيجار', 'صيانة', 'كهرباء وماء'] as $type) {
+            $this->assertNull($hit($type), $type);
+        }
+
+        // والقيدُ يبقى حيث كان: الاسمُ للفحص وحده
+        $this->move(100.125, ['expense_type' => 'مشتريات'] + self::ACK)->assertSessionHasNoErrors();
+        $this->assertSame(100.125, Ledger::balance($this->shop->id, 'other_expenses'));
+        // وفي الاتّجاه الآخر: ما أُقرّ عنه لا يُسأل عنه عند السداد
+        $this->pay($bill)->assertSessionHasNoErrors();
+    }
+
     public function test_an_exact_match_goes_on_only_with_a_reason_and_is_kept_on_the_expense(): void
     {
         $this->open(SupplierBillMode::DIRECT);
@@ -281,7 +307,7 @@ class ThePriceOfABillLeavesTheBankOnceFromEveryDoorTest extends TestCase
         $this->assertSame(0.0, Ledger::balance($this->shop->id, 'cash'));
         $this->assertSame(0, Expense::where('business_id', $this->shop->id)->count());
 
-        Books::recordMovement($this->shop->id, ['kind' => 'expense', 'amount' => 12.6, 'side' => 'cash', 'expense_type' => null, 'client_uuid' => 'till-2'], $cashier->id);
+        Books::recordMovement($this->shop->id, ['kind' => 'expense', 'amount' => 12.6, 'side' => 'cash', 'expense_type' => 'صيانة', 'client_uuid' => 'till-2'], $cashier->id);
         $this->assertSame(-12.6, Ledger::balance($this->shop->id, 'cash'));
     }
 

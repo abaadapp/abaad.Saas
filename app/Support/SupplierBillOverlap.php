@@ -27,11 +27,13 @@ use Illuminate\Support\Collection;
  *
  * ═══ قاعدةُ الاشتباه (شهرُ `spent_at`، متجرُه، سنداتٌ معتمَدةٌ غيرُ ملغاة) — بالبيسة صحيحةً لا بالفاصلة ═══
  *
- *   ١) نوعُ المصروف «مشتريات» (حسابُه `direct_purchases`، لا اسمُه) ومبلغُه = إجماليُّ سندٍ بعينه.
+ *   ١) نوعُ المصروف «مشتريات» ومبلغُه = إجماليُّ سندٍ بعينه. والمشترياتُ ما حسابُه `direct_purchases`، أو ما لم يُربط
+ *      بحسابٍ (`other_expenses`) واسمُه يقولها («مشتريات»، «بضاعة»، «فواتير الموردين»…) — للفحص وحده، ولا يتغيّر قيدُه.
  *   ٢) أيُّ نوعٍ، ومبلغُه = إجماليُّ سندٍ **تشغيليٍّ من النوع نفسه** (كهرباء بكهرباء).
  *   ٣) أيُّ نوعٍ، ومبلغُه = **مجموعُ** سندين فأكثر: سندات الشهر كلِّها، أو مورّدٍ واحد، أو طبيعةٍ واحدة، أو
  *      إجماليُّ/مدفوعُ/متبقّي تسويةِ الشهر.
  *   ٤) نوعُ المصروف «مشتريات» ومبلغُه لا يتجاوز مجموعَ سندات الشهر.
+ *   ٥) نوعٌ لم يُربط بحسابٍ ولا يُعرف من اسمه، ومبلغُه = إجماليُّ سندٍ بعينه (`unsorted`): يُنبَّه ولا يُمنع.
  * ويُسأل عن سندات الشهر الذي قبله أيضًا — تُدفع مشترياتُ ديسمبر في يناير — بالمطابقة التامّة وحدها ولنوع المشتريات (أو
  * التشغيليّ بنوعه): المجموعُ طوالَ الشهر، والسندُ المفرد في أيّامه الأولى (`GRACE_DAYS`) — فمبلغٌ مفردٌ يتكرّر كلَّ شهرٍ مشروعًا.
  * ويُقابَل المبلغُ بالإجماليّ وبما قبل الضريبة: من يكتب المصروفَ صافيًا كتب الثمنَ نفسَه.
@@ -57,7 +59,10 @@ final class SupplierBillOverlap
     public const GRACE_DAYS = 7;
 
     /** أسبابُ المطابقة التامّة — وما سواها (`purchases_type`) اشتباهٌ */
-    private const EXACT = ['single', 'sum', 'settlement'];
+    private const EXACT = ['single', 'sum', 'settlement', 'unsorted'];
+
+    /** أسماءُ أنواعٍ تقول «مشتريات» وإن لم تُربط بحسابها — يكتبها التاجرُ بيده */
+    private const PURCHASE_WORDS = '/مشتريات|مشترى|بضاع|مور[ّ]?د|purchase|supplier/iu';
 
     /** أتُمنع المطابقةُ التامّة في هذا المتجر أم يُنبَّه فقط؟ */
     public static function blocks(int $businessId): bool
@@ -278,7 +283,10 @@ final class SupplierBillOverlap
 
     private static function isPurchases(string $type, int $businessId): bool
     {
-        return Books::expenseAccount($type, $businessId) === 'direct_purchases';
+        $account = Books::expenseAccount($type, $businessId);
+
+        return $account === 'direct_purchases'
+            || ($account === 'other_expenses' && preg_match(self::PURCHASE_WORDS, $type) === 1);
     }
 
     /** @return Collection<int, SupplierInvoice> سنداتُ الشهر المعتمَدة */
@@ -294,7 +302,7 @@ final class SupplierBillOverlap
     /** أتبلغ مطابقةٌ في سندات شهرٍ مصروفًا من الشهر الذي يليه؟ — ما لا يخصّ المشترياتِ مصادفة، والمفردُ في أيّام الشهر الأولى */
     private static function reaches(string $reason, bool $purchases, Carbon $spentAt): bool
     {
-        return $reason === 'single' ? $spentAt->day <= self::GRACE_DAYS : $purchases;
+        return in_array($reason, ['single', 'unsorted'], true) ? $spentAt->day <= self::GRACE_DAYS : $purchases;
     }
 
     /**
@@ -329,6 +337,15 @@ final class SupplierBillOverlap
 
             if ($in->isNotEmpty() && in_array($a, [self::baisa($row['total']), self::baisa($row['paid']), self::baisa($row['due'])], true)) {
                 return ['settlement', $in];
+            }
+        }
+
+        // ٥) ونوعٌ لا يُعرف ما هو («مصروف عام»، اسمٌ كتبه التاجر): مبلغُ سندٍ بعينه يُسأل عنه — تنبيهًا
+        if (! $purchases && Books::expenseAccount($type, $businessId) === 'other_expenses') {
+            $same = $bills->filter(fn (SupplierInvoice $i) => in_array($a, [self::baisa($i->total), self::baisa($i->subtotal)], true));
+
+            if ($same->isNotEmpty()) {
+                return ['unsorted', $same];
             }
         }
 

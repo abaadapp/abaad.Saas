@@ -14,7 +14,7 @@ By the owner, 2026-12-28, until Node.js is stable **and** the owner says so: no 
 
 ## Now
 
-- **Node.js serves everything since 2026-12-29 07:47 UTC**, switched by the owner. Laravel stays installed as the way back. Not called stable yet: Paymob, WhatsApp and printing are still to be tried on it. State: `node-migration/progress/SESSION-STATE-C13.md` on `migration/integration`.
+- **Node.js serves everything since 2026-12-29 07:47 UTC**, switched by the owner. Laravel stays installed as the way back. The owner, the same day: nearly everything is fine on it. A real Paymob payment and WhatsApp conversations passed (C13). Not tried yet: printing, a refund through Paymob, an order-status template of WhatsApp. The freeze is not lifted yet. State: `node-migration/progress/SESSION-STATE-C13.md` on `migration/integration`.
 - **No merge into `main` while Node serves**, until C13 and the owner lift it: a deploy of Laravel touches the server that Node runs on.
 - **This way of working** (`engineering/claude-workflow`): preparation accepted by the owner on 2026-12-28, not merged; its merge, the periodic passes and any repository setting each wait for the owner's word. Its merge is a deploy and moves `main` under the requests above, because `.claude/` is not on the documents-only list. So after them.
 
@@ -23,7 +23,7 @@ By the owner, 2026-12-28, until Node.js is stable **and** the owner says so: no 
 `CLAUDE.md`, the rules (the places of each on Node found and named; that they behave alike rests on C13's comparison, they were not read again line by line; `node.md` is new), the skills, and the skill `verify` with `where`, `node` and `node-setup.sh`.
 
 Left, in this order:
-1. Paymob, WhatsApp and printing tried on Node; then the owner calls it stable and the freeze ends.
+1. Printing tried on Node; then the owner calls it stable and the freeze ends.
 2. The work that waits with C13, in both halves.
 3. Speed: first baseline on Node at the size of a real shop.
 4. To the owner, each at its own word: merge of this branch, protection of `main`, the daily pass.

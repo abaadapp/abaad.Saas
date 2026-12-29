@@ -109,3 +109,5 @@ To have the 350 MB the check asks for, three services nobody uses were stopped (
 
 **29 December, 14:32 Muscat: Paymob proven on Node with a real payment.** Shop 5, a live link of 20.000 made 14:30:59, paid 14:31:52, collected 20.000, one notice answered 200; reconcile all 0, one owner for each. Refund through Paymob: not tried. Left: WhatsApp, print.
 The finance fixes and the guard against counting a purchase twice (`claude/gifted-keller-ebqgf5`, `789f30388`) are being ported on `migration/bill-overlap`, local until the round is done; no merge, no deploy.
+
+**29 December, 14:56 Muscat: WhatsApp conversations proven on Node.** Shop 5: a message in (Meta to Node, 6 notices, all 200), the automatic reply sent, an employee's reply from the panel delivered within a second; the owner confirms each arrived once. No WhatsApp error in Node's log. Not seen yet: an order-status template message, a campaign. Left: print.

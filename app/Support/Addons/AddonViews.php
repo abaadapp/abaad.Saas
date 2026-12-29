@@ -135,7 +135,7 @@ final class AddonViews
             'orders' => AddonOrder::with(['addon:id,name,pricing,unit,kind', 'invoice:id,number,status'])
                 ->where('business_id', $business->id)->latest('id')->limit(50)->get()
                 ->map(fn (AddonOrder $o) => self::orderRow($o))->all(),
-            'grantable' => SubscriptionAddon::orderBy('sort')->get(['id', 'code', 'name', 'unit', 'kind', 'capability', 'app_status'])
+            'grantable' => SubscriptionAddon::orderBy('sort')->orderBy('id')->get(['id', 'code', 'name', 'unit', 'kind', 'capability', 'app_status'])
                 // ما لم يُنفَّذ وما هو لكلّ الباقات لا يُمنح: منحةٌ لا تفتح شيئًا وعدٌ لا يُوفى
                 ->reject(fn ($a) => in_array(IntegrationApps::technical($a), [IntegrationApps::PLANNED, IntegrationApps::OPEN], true))
                 ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'kind' => $a->kind, 'counted' => Catalog::counted($a->unit)])->values()->all(),
@@ -144,7 +144,7 @@ final class AddonViews
              * سياسة الإضافات وحده (`AddonOrders::orderFor` يحكم بها هو أيضًا).
              */
             'orderable' => PricingPolicy::isAddons($business) && $business->plan_id
-                ? SubscriptionAddon::where('for_sale', true)->orderBy('sort')->get()
+                ? SubscriptionAddon::where('for_sale', true)->orderBy('sort')->orderBy('id')->get()
                     ->filter(fn (SubscriptionAddon $a) => AddonOrders::modeFor($business, $a) === Catalog::ELIGIBLE && AddonOrders::offeredTo($business, $a))
                     ->map(fn (SubscriptionAddon $a) => [
                         'id' => $a->id,

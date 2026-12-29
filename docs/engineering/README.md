@@ -4,7 +4,7 @@
 
 | الموضوع | المكان |
 |---|---|
-| استراتيجية المنتج، والبنية، وNode.js وTypeScript | `docs/engineering/ARCHITECTURE.md`، `.claude/rules/node-migration.md` |
+| استراتيجية المنتج، والبنية، وNode.js وTypeScript | `docs/engineering/ARCHITECTURE.md`، `.claude/rules/node.md` |
 | الواجهات والهوية البصرية | `.claude/rules/ui-design.md` |
 | الأمان والخصوصية والصلاحيات وعزل التجار | `.claude/rules/tenancy-security.md` |
 | المحاسبة والمالية | `.claude/rules/accounting.md`، `.claude/rules/boutiques-loyalty.md` |

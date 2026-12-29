@@ -3,6 +3,7 @@ paths:
   - "tests/**"
   - "phpunit.xml"
   - "vitest.config.ts"
+  - "node-migration/**/scenarios/**"
 ---
 # Tests: adopted rules
 
@@ -17,3 +18,11 @@ Commands: `.claude/skills/verify/reference/commands.md`.
 - Fake every outside call and call `Http::preventStrayRequests()`.
 
 Causes of flaky tests met here; look for them first: rows compared without `orderBy`; an id written by hand (PostgreSQL sequences do not go back; shop 5 is Saud's); ids or trigger names sorted as text past 99999; random numbers that collide; "now" against a seeded date, a minute or a second that turns; a limit left on the process by an earlier test.
+
+## On Node
+
+Node has no unit tests of its own. Its proof is comparison: the same requests to Laravel and to Node from the same snapshot, then status, headers, page and **every row written** compared. `verify.py node <domain>`; tools in `node-migration/docs/FOUNDATION-HOWTO.md`.
+- A fault that Laravel has too passes the comparison. So the rule is still proven by the PHP test, and Node by being equal to it.
+- What differs by nature (a random password, an encrypted flash, the clock) is masked by name in its scenario, with the reason; never a whole row or table.
+- A scenario of two requests at once may end two ways in Laravel as well: accept Node's end only if Laravel was seen to reach it.
+- Known to be unsteady under load: c16 at the turn of a minute, c15's time limit, c11's order of two log lines.

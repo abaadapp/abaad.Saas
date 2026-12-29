@@ -15,6 +15,23 @@ Tried in a Claude Code cloud session on 2026-12-28 (Ubuntu 24.04, 4 cores, main 
 
 The scripts are in `.claude/skills/verify/scripts/`. The whole suite runs only in CI: 4 SQLite parts, 13 PostgreSQL parts, Vitest, types and build.
 
+## Node
+
+Tried on 2026-12-29 at `2e7137b77`.
+
+| | |
+|---|---|
+| Prepare both systems | `node-setup.sh [branch or commit]`: 2 minutes; a clone in `/home/abaad/work/verify`, Laravel 8000, Node 3333, PostgreSQL 54329 |
+| Compare a domain | `verify.py node purchasing` (its suites are in `domains.json`) |
+| Places of a rule | `verify.py where BoutiqueMoney` |
+| One section's scenarios | `harness 'cd ~/work/verify && export ABAAD_POC_DB=abaad_verify && node node-migration/c12/writes.mjs --only demo/'` |
+| Types | `harness 'cd ~/work/verify/node-migration/server && npx tsc --noEmit'` |
+| Generated = source | `harness 'cd ~/work/verify && bash node-migration/c16/gen/generate.sh --check'` |
+| After a change in `server/` | commit it, run `node-setup.sh` again with that commit: the server does not reload by itself |
+| Stop | `harness 'cd ~/work/verify && bash node-migration/servers.sh stop'` |
+
+The whole round is C13's: hours on five copies. Two suites never run at once in one copy.
+
 ## Limits here, not faults of the product
 
 - The image has PHP 8.3; the project needs 8.4.1 or later. Without `cloud-setup.sh` nothing in PHP runs.

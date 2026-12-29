@@ -7,8 +7,12 @@ paths:
   - "database/migrations/**"
   - "routes/console.php"
   - "app/Console/**"
+  - "node-migration/deploy/**"
+  - "node-migration/server/app/console/**"
 ---
 # Deploy, rollback, migrations, schedule: adopted rules
+
+**Since 2026-12-29 Node serves the shops (`.claude/rules/node.md`, "Going live"). Until the owner and C13 lift it, nothing is merged into `main`.** What follows is Laravel's road, which stays for the way back.
 
 Reference: `DEPLOYMENT.md`. Some of it is old: `deploy/APPROVAL.md` describes a gate that is not installed, the schedule has far more than "4 tasks", `abaad:test-store` is gone.
 
@@ -21,3 +25,7 @@ Reference: `DEPLOYMENT.md`. Some of it is old: `deploy/APPROVAL.md` describes a 
 - Every scheduled task runs `onOneServer`; `app/Support/ScheduleOwnership.php` can hand one to Node.
 - Tags are made by Deploy Main, never by hand.
 - Sessions have no way to the server. What needs it is a command for the owner, read-only first; backups through the `/backup` skill.
+
+## On Node
+
+Commands and jobs: `N/console/`; who owns a scheduled task: `N/console/serve_schedule.ts` reads `SCHEDULE_OWNED_BY_NODE`, the list Laravel reads too, so each has one owner. One worker for the queue at any moment. If the screens stop, nginx sends everyone back to Laravel by itself; the jobs stay with Node until `full.sh back`. After a restart of the server the screens are Laravel's.

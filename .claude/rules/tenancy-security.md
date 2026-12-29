@@ -6,11 +6,11 @@ paths:
   - "app/Support/{Demo,Tenancy,TenantTables,TenantExportGuard,Permissions,Roles,UserSessions,SafeAttachment,Refusal,Recovery*}.php"
   - "app/Support/{Purge,Session,Exports}/**"
   - "database/migrations/**"
-  - "node-migration/server/app/{controllers,middleware,t4,shell,platform_accounts}/**"
+  - "node-migration/server/app/{controllers,middleware,t4,shell,settings,core}/**"
 ---
 # Isolation, permissions, privacy: adopted rules
 
-`S/…` is a file in app/Support, `T:…` a test class without "Test". Verify: domains `tenancy access`.
+`S/…` is a file in app/Support, `N/…` one in node-migration/server/app, `T:…` a test class without "Test". Verify: domains `tenancy access`.
 
 - **There is no global scope on `business_id`.** Every query on a tenant table filters by hand, normally with `S/Demo.php::bid`. Every id that comes from a request is looked up inside the shop, and every `exists`/`unique` rule carries the shop.
 - Public store pages have no session: the shop comes from the address, never from the signed-in user.
@@ -24,3 +24,8 @@ paths:
 - Purge is off by default. Retention periods in `docs/PURGE_RETENTION.md` are for review, not adopted.
 
 **The repository is public.** No customer data, phone number, key, server detail or unfixed weakness in code, comments, documents, commits, issues or pull requests. A weakness is told to the owner in the session, and written here only after its fix is live.
+
+## On Node
+
+No global scope here either: raw SQL with `business_id = $n` in every query. Session and who is signed in: `N/t4/session.ts`; writing it: `N/t4/session_write.ts`. Blocked shops and support sessions: `N/t4/tenancy.ts`. Permissions: `N/t4/permissions.ts` (`isOwner`, `may`, `allows`). Passwords: `N/settings/password_policy.ts`; ending sessions: `N/shell/user_sessions.ts`. Tenant tables for backup and restore: `N/shell/tenant_tables.ts`. Security headers: `N/settings/headers.ts`. Attachments are checked in **four** places (`verify.py where SafeAttachment`).
+A new door needs CSRF, headers, permission and plan as its neighbours have them: copy the neighbour, then run the domain `access`.

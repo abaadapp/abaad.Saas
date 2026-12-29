@@ -1,6 +1,6 @@
 # Status
 
-Written 2026-12-28 from `main` at v6.774. **It ages: read the live state first.**
+Written 2026-12-29, Laravel at v6.785, Node at `2dcfcad96`. **It ages: read the live state first.**
 
 ```bash
 gh api 'repos/abaadapp/abaad.Saas/pulls?state=open&per_page=100' --jq '.[]|"\(.number) \(.head.ref) draft=\(.draft) \(.title)"'
@@ -18,17 +18,16 @@ By the owner, 2026-12-28, until Node.js is stable **and** the owner says so: no 
 - **No merge into `main` while Node serves**, until C13 and the owner lift it: a deploy of Laravel touches the server that Node runs on.
 - **This way of working** (`engineering/claude-workflow`): preparation accepted by the owner on 2026-12-28, not merged; its merge, the periodic passes and any repository setting each wait for the owner's word. Its merge is a deploy and moves `main` under the requests above, because `.claude/` is not on the documents-only list. So after them.
 
-## When Node.js is stable
+## Brought to Node on 2026-12-29, at the owner's word
 
-Starts only when the owner says that Node is stable; C13 tells the workflow session. On `engineering/claude-workflow`, updated from the newest `main`:
+`CLAUDE.md`, the rules (the places of each on Node found and named; that they behave alike rests on C13's comparison, they were not read again line by line; `node.md` is new), the skills, and the skill `verify` with `where`, `node` and `node-setup.sh`.
 
-1. `CLAUDE.md`, `docs/engineering/ARCHITECTURE.md`: Node as the system in production, Laravel as the way back for as long as it is kept.
-2. `.claude/rules/`: each rule checked against its Node module; paths, class and test names replaced; `node-migration.md` retired. A rule whose proof cannot be found in Node is reported, not copied.
-3. Skill `verify`: `domains.json` to the Node files and tests; `verify.py` to their runner; `cloud-setup.sh` and `demo-server.sh` to Node 24; `verify.py check` extended to Node paths. All domains run once on the new base.
-4. `operations.md` and `sales-pos-printing.md`: deploy, way back, schedule and PDF as they are on Node.
-5. Speed: first baseline at the size of a real shop.
-6. DEC-005 (passwords): C13 holds its code, on its own branches; here only the rules and tests are brought up to date with it.
-7. Then to the owner: merge, the daily pass, and the open choices.
+Left, in this order:
+1. Paymob, WhatsApp and printing tried on Node; then the owner calls it stable and the freeze ends.
+2. The work that waits with C13, in both halves.
+3. Speed: first baseline on Node at the size of a real shop.
+4. To the owner, each at its own word: merge of this branch, protection of `main`, the daily pass.
+5. Proposal to write: life after Laravel. Tests that stand alone on Node, one home for each rule, an own road to production.
 
 ## Waiting for the owner or accountant
 

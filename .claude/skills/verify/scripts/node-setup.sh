@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Prepares the comparison of Node with Laravel in a cloud session: both systems side by side on invented data, no way out to
+# any provider. About three minutes the first time. Idempotent.
+#
+#   bash .claude/skills/verify/scripts/node-setup.sh [branch or commit]     default: origin/migration/integration
+#
+# A clone of its own (/home/abaad/work/verify), so nothing is written into this checkout or into a migration branch.
+# It uses the migration's own tools: deploy/cloud-bootstrap.sh, setup.sh, servers.sh, run-all.sh. One slot: cluster 54329,
+# Laravel 8000, Node 3333. Where another slot already runs on this machine, stop: node-migration/README.md has the way.
+set -euo pipefail
+[ "$(uname -s)" = Linux ] && [ "$(id -u)" = 0 ] || { echo "Cloud session (Linux, root) only."; exit 1; }
+cd "$(git rev-parse --show-toplevel)"
+REF=${1:-origin/migration/integration}; W=/home/abaad/work/verify
+[ $# -gt 0 ] || git fetch -q origin migration/integration
+C=$(git rev-parse --verify "$REF^{commit}")
+git show "$C:node-migration/deploy/cloud-bootstrap.sh" > /tmp/abaad-bootstrap.sh && bash /tmp/abaad-bootstrap.sh | tail -1; rm -f /tmp/abaad-bootstrap.sh
+if [ ! -d "$W/.git" ]; then git clone -q --no-checkout "$PWD" "$W"; fi
+git update-ref refs/heads/local/verify-node "$C"                 # the clone fetches a branch; never pushed
+chown -R abaad:abaad "$W"
+harness "cd $W && git fetch -q origin local/verify-node && git checkout -q --detach -f FETCH_HEAD"
+harness "cd $W && export ABAAD_POC_DB=\${ABAAD_POC_DB:-abaad_verify} && setup > /tmp/abaad-node-setup.log 2>&1 || { tail -15 /tmp/abaad-node-setup.log; exit 1; }"
+harness "cd $W && bash node-migration/servers.sh start | tail -1"
+echo "ready at $(git rev-parse --short "$C"): python3 .claude/skills/verify/scripts/verify.py node <domain>"
+echo "stop: harness 'cd $W && bash node-migration/servers.sh stop'"

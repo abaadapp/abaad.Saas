@@ -13,7 +13,7 @@ Alone by default. An agent only for reading widely (several areas at once, three
 
 ## Cloud
 
-Everything except the server, real devices and real accounts can be done in a cloud session: `.claude/skills/verify/scripts/cloud-setup.sh` prepares it. The disk is temporary. Heavy runs take turns with C13's while it works.
+Everything except the server, real devices and real accounts can be done in a cloud session: `.claude/skills/verify/scripts/cloud-setup.sh` prepares Laravel, `.claude/skills/verify/scripts/node-setup.sh` both systems side by side. The disk is temporary. Heavy runs take turns with C13's while it works.
 
 ## Limits, and what holds them
 

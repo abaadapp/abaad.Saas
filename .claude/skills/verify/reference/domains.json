@@ -1,5 +1,5 @@
 {
-  "_": "Domain -> files that belong to it (globs from the repository root), its core tests (<name>Test.php in tests/Feature or tests/Unit), Vitest files (tests/js/<name>.test.ts[x]) and screens. Read by scripts/verify.py; `verify.py check` fails when a name here no longer exists.",
+  "_": "Domain -> files that belong to it (globs from the repository root), its core tests (<name>Test.php in tests/Feature or tests/Unit), Vitest files (tests/js/<name>.test.ts[x]) and screens; `node` = its hand-written files on Node, `suites` = the steps of node-migration/run-all.sh that compare it with Laravel. Read by scripts/verify.py; `verify.py check` fails when a name here no longer exists.",
   "accounting": {
     "title": "Ledger, VAT, invoices, receivables, banks, expenses, payroll",
     "files": [
@@ -62,7 +62,22 @@
       "/admin/finance/receivables"
     ],
     "pg": true,
-    "sensitive": true
+    "sensitive": true,
+    "node": [
+      "node-migration/server/app/finance/**",
+      "node-migration/server/app/invoices/**",
+      "node-migration/server/app/purchases/expenses/**",
+      "node-migration/server/app/console/support/**",
+      "node-migration/server/app/t2/**",
+      "node-migration/server/app/t3d/**"
+    ],
+    "suites": [
+      "t2",
+      "t3c",
+      "t3d",
+      "c6",
+      "c7"
+    ]
   },
   "inventory": {
     "title": "Stock, cost, stocktake, transfers",
@@ -97,7 +112,20 @@
       "/admin/inventory"
     ],
     "pg": true,
-    "sensitive": true
+    "sensitive": true,
+    "node": [
+      "node-migration/server/app/products/**",
+      "node-migration/server/app/t5/**",
+      "node-migration/server/app/t5b/**",
+      "node-migration/server/app/t5f/**"
+    ],
+    "suites": [
+      "t5-0",
+      "t5a",
+      "t5b",
+      "c14",
+      "auto-scn"
+    ]
   },
   "purchasing": {
     "title": "Purchase orders, goods receipts, supplier bills and settlements",
@@ -128,7 +156,13 @@
       "/admin/purchases"
     ],
     "pg": true,
-    "sensitive": true
+    "sensitive": true,
+    "node": [
+      "node-migration/server/app/purchases/**"
+    ],
+    "suites": [
+      "c11"
+    ]
   },
   "sales-pos": {
     "title": "Till, orders, numbering, corrections",
@@ -170,7 +204,20 @@
       "/admin/orders"
     ],
     "pg": true,
-    "sensitive": true
+    "sensitive": true,
+    "node": [
+      "node-migration/server/app/pos/**",
+      "node-migration/server/app/orders/**",
+      "node-migration/server/app/t3/**",
+      "node-migration/server/app/t3c/**"
+    ],
+    "suites": [
+      "t3",
+      "t3c",
+      "t3d",
+      "c5",
+      "c8"
+    ]
   },
   "printing": {
     "title": "Receipts, papers, PDF, print jobs",
@@ -201,7 +248,16 @@
     ],
     "screens": [],
     "pg": false,
-    "sensitive": false
+    "sensitive": false,
+    "node": [
+      "node-migration/server/app/pdf/**",
+      "node-migration/server/app/orders/support/print_jobs.ts",
+      "node-migration/server/app/pos/support/print_jobs.ts",
+      "node-migration/server/app/invoices/render/**"
+    ],
+    "suites": [
+      "c15"
+    ]
   },
   "boutiques-loyalty": {
     "title": "Consignment boutiques and loyalty points",
@@ -234,7 +290,22 @@
     ],
     "screens": [],
     "pg": true,
-    "sensitive": true
+    "sensitive": true,
+    "node": [
+      "node-migration/server/app/products/boutiques.ts",
+      "node-migration/server/app/products/support/boutique_*.ts",
+      "node-migration/server/app/pos/support/boutique_item.ts",
+      "node-migration/server/app/pos/support/dues.ts",
+      "node-migration/server/app/pos/support/loyalty.ts",
+      "node-migration/server/app/t3/loyalty.ts",
+      "node-migration/server/app/invoices/boutique.ts",
+      "node-migration/server/app/purchases/expenses/sheets.ts"
+    ],
+    "suites": [
+      "t3b",
+      "c5",
+      "c14"
+    ]
   },
   "tenancy": {
     "title": "Isolation between shops and branches, backup and restore",
@@ -269,7 +340,21 @@
     "js": [],
     "screens": [],
     "pg": true,
-    "sensitive": true
+    "sensitive": true,
+    "node": [
+      "node-migration/server/app/t4/**",
+      "node-migration/server/app/middleware/**",
+      "node-migration/server/app/shell/tenant_tables.ts",
+      "node-migration/server/app/shell/backup*.ts",
+      "node-migration/server/app/controllers/**"
+    ],
+    "suites": [
+      "t4",
+      "t4b",
+      "t4c",
+      "c10",
+      "c13groups"
+    ]
   },
   "access": {
     "title": "Sign-in, employees, roles, permissions, sessions, secrets, uploads",
@@ -308,7 +393,27 @@
       "/admin/employees"
     ],
     "pg": true,
-    "sensitive": true
+    "sensitive": true,
+    "node": [
+      "node-migration/server/app/t4/**",
+      "node-migration/server/app/shell/**",
+      "node-migration/server/app/settings/**",
+      "node-migration/server/app/core/**",
+      "node-migration/server/app/middleware/**"
+    ],
+    "suites": [
+      "t4b",
+      "t4c",
+      "c1",
+      "c4",
+      "c10",
+      "c13door",
+      "c13hdr",
+      "c13origin",
+      "c13limits",
+      "c13guest",
+      "c13safety"
+    ]
   },
   "plans": {
     "title": "Plans, add-ons, subscriptions, entitlements",
@@ -346,7 +451,21 @@
     "js": [],
     "screens": [],
     "pg": true,
-    "sensitive": true
+    "sensitive": true,
+    "node": [
+      "node-migration/server/app/platform_accounts/**",
+      "node-migration/server/app/settings/business.ts",
+      "node-migration/server/app/shell/addon*.ts",
+      "node-migration/server/app/t5/plan.ts",
+      "node-migration/server/app/t12/**",
+      "node-migration/server/app/crm/**"
+    ],
+    "suites": [
+      "c12",
+      "c13plan",
+      "c13pol",
+      "c13closed"
+    ]
   },
   "saud": {
     "title": "Saud's shop (RIBBON, business 5) and other per-shop lists",
@@ -375,7 +494,19 @@
     "js": [],
     "screens": [],
     "pg": true,
-    "sensitive": true
+    "sensitive": true,
+    "node": [
+      "node-migration/server/app/orders/customer_portal.ts",
+      "node-migration/server/app/orders/portal_admin.ts",
+      "node-migration/server/app/purchases/expenses/supplier_purchases.ts",
+      "node-migration/server/app/website/**"
+    ],
+    "suites": [
+      "c8",
+      "c9",
+      "c11",
+      "c13domains"
+    ]
   },
   "whatsapp": {
     "title": "WhatsApp API and WhatsApp Business",
@@ -406,7 +537,17 @@
     "js": [],
     "screens": [],
     "pg": true,
-    "sensitive": true
+    "sensitive": true,
+    "node": [
+      "node-migration/server/app/t11/**",
+      "node-migration/server/app/shell/whatsapp_news.ts",
+      "node-migration/server/app/pos/support/whatsapp.ts"
+    ],
+    "suites": [
+      "t11",
+      "c16",
+      "c14conv"
+    ]
   },
   "instagram-paymob-google": {
     "title": "Instagram, Paymob, Google",
@@ -438,7 +579,20 @@
       "/admin/integrations"
     ],
     "pg": true,
-    "sensitive": true
+    "sensitive": true,
+    "node": [
+      "node-migration/server/app/t11/**",
+      "node-migration/server/app/invoices/paymob_webhook.ts",
+      "node-migration/server/app/invoices/store_intents.ts",
+      "node-migration/server/app/finance/payment_links.ts",
+      "node-migration/server/app/finance/support/paymob_settlements.ts",
+      "node-migration/server/app/website/google_*.ts"
+    ],
+    "suites": [
+      "c6",
+      "c9",
+      "c16"
+    ]
   },
   "website": {
     "title": "Website builder, online store, domains, checkout",
@@ -471,7 +625,14 @@
     "js": [],
     "screens": [],
     "pg": true,
-    "sensitive": true
+    "sensitive": true,
+    "node": [
+      "node-migration/server/app/website/**"
+    ],
+    "suites": [
+      "c9",
+      "c13domains"
+    ]
   },
   "ui": {
     "title": "Screens, components, words, numerals",
@@ -491,7 +652,14 @@
       "/admin/customers"
     ],
     "pg": false,
-    "sensitive": false
+    "sensitive": false,
+    "node": [
+      "node-migration/server/app/t5/lang.ts"
+    ],
+    "suites": [
+      "t5lang",
+      "auto-get"
+    ]
   },
   "performance": {
     "title": "Query counts and cheap polling",
@@ -510,7 +678,15 @@
     "js": [],
     "screens": [],
     "pg": true,
-    "sensitive": false
+    "sensitive": false,
+    "node": [
+      "node-migration/server/app/reports/**",
+      "node-migration/server/app/products/reads.ts"
+    ],
+    "suites": [
+      "c2",
+      "auto-get"
+    ]
   },
   "operations": {
     "title": "Deploy, migrations, schedule, health",
@@ -538,6 +714,18 @@
     "js": [],
     "screens": [],
     "pg": true,
-    "sensitive": true
+    "sensitive": true,
+    "node": [
+      "node-migration/server/app/console/**",
+      "node-migration/server/app/t4/db_gone.ts",
+      "node-migration/server/app/t4/server_env.ts",
+      "node-migration/deploy/**"
+    ],
+    "suites": [
+      "c3",
+      "c13worker",
+      "c13lock",
+      "c13gone"
+    ]
   }
 }

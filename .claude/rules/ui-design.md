@@ -16,3 +16,7 @@ The reference is `design-system/IMPLEMENTATION_GUIDE.md`, then `design-system/CO
 - Figures are Latin digits; Arabic digits typed by a user are converted: `resources/js/lib/numerals.ts`. Money through `resources/js/lib/format.ts`, 3 decimals for OMR.
 - Every action has its loading, empty, error and disabled state, and shows the server's refusal.
 - Behaviour that lives in the browser is proven by a render in `tests/js/`, not by reading the source (DEC-002).
+
+## On Node
+
+The same React files, served through Inertia by Node: there is no second copy to change. A screen's props are written on both sides, so a new prop needs both. `lang/en.json` is built into Node's package: a word added in the sources reaches the shops with the next package.

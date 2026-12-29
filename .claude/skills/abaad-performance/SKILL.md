@@ -18,4 +18,9 @@ Target from the owner (2026-12-28): ordinary pages answer in under **500 ms** wh
 
 A cache is the last choice: it needs a rule for when it is emptied, per shop, and never holds a balance or a stock figure. Load tests (`ops/loadtest/`) run on an isolated server only. On the server nothing is measured by a session; prepare a read-only command for the owner.
 
-While Node is replacing Laravel: measure and record freely, but a change of running code waits for the owner's word, and C13 must be told.
+## On Node
+
+Measure Node: it is what answers now. The same fault usually lives in both, because Node repeats Laravel's queries: fix the query in Laravel, then its Node places. Speed that is Node's own is in its runtime, the session read of each request, and Chromium for papers (memory first: the server has 1 GB).
+- Queries of a screen: on the isolated cluster (54329) set `log_statement = 'all'` or `pg_stat_statements`, open the screen once at 127.0.0.1:3333, group by text.
+- Node and Laravel side by side on the same rows: `node-migration/deploy/production/tools/shadow.mjs`. Reads from the real server were 143 to 176 ms on Node against 222 to 413 on Laravel (C13, 2026-12-27).
+Until the owner calls Node stable: measure and record freely; a change of running code waits for the owner's word and goes through C13.

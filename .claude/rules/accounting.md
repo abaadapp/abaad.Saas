@@ -4,11 +4,13 @@ paths:
   - "app/Support/{Payroll,Expense,CustomerPayment,CreditNote,Settlement}*.php"
   - "app/Http/Controllers/Admin/{Finance,Payroll}/**"
   - "resources/js/Pages/Admin/{Finance,CustomerInvoices,Payroll,Expenses}/**"
-  - "node-migration/server/app/{finance,invoices,orders,runtime,t2,t3,t3c,t3d}/**"
+  - "node-migration/server/app/{finance,invoices,t2,t3d}/**"
+  - "node-migration/server/app/purchases/expenses/**"
+  - "node-migration/server/app/console/support/**"
 ---
 # Accounting and finance: adopted rules
 
-`S/…` is a file in app/Support, `T:…` a test class without "Test". All of these are enforced in code. Verify: domain `accounting`, also with `--pg`.
+`S/…` is a file in app/Support, `N/…` one in node-migration/server/app, `T:…` a test class without "Test". All of these are enforced in code. Verify: domain `accounting`, also with `--pg`.
 
 - **One door:** entries are written by `S/Ledger.php::post` (two lines or more, balanced, each line debit or credit only) and undone only by `reverse`, once. A posted entry is never edited or deleted: `T:TheLedgerIsNeverErased`.
 - An entry points only at a document of the same shop: `T:AJournalEntryNeverPointsAtAnotherShopsDocument`.
@@ -26,3 +28,8 @@ paths:
 
 `S/AccountingPolicies.php` holds the switches. All but `boutique_line_rounding` have `available => false` until the accountant and the owner decide (invoice corrections, expense accrual and prepaid, payroll proration, EOSB, social protection…). No migration may flip one: `T:NoMigrationFlipsAFinancialPolicy`. Coupon rounding stays as it is (owner, 2026-12-19).
 An accounting treatment that is not written here or in code is a question for the owner, not a choice.
+
+## On Node
+
+The ledger's door is `N/console/support/ledger.ts::post` and `N/console/support/ledger_reverse.ts::reverse`; the till writes through its own, `N/t3/sale.ts::post`. Closed periods: `N/console/support/ledger.ts::assertOpen`, `N/t3d/period.ts`. Baisa and VAT per line: `N/t3/money.ts`. Finance, banks, payroll: `N/finance/`; invoices: `N/invoices/`; expenses: `N/purchases/expenses/`. The switches are generated from `AccountingPolicies`: a policy that is closed in Laravel answers the same refusal here, and its open state is **not ported** (22 routes): port it before the owner opens it.
+Amounts are doubles rounded as PHP rounds, on purpose: do not "improve" one side.

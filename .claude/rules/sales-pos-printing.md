@@ -8,11 +8,11 @@ paths:
   - "resources/js/Pages/Admin/Orders/**"
   - "resources/views/**"
   - "mobile/**"
-  - "node-migration/server/app/{pos,orders,pdf}/**"
+  - "node-migration/server/app/{pos,orders,pdf,t3,t3c}/**"
 ---
 # Till, orders, printing: adopted rules
 
-`S/…` is a file in app/Support, `T:…` a test class without "Test". Verify: domains `sales-pos printing`, the first also with `--pg`.
+`S/…` is a file in app/Support, `N/…` one in node-migration/server/app, `T:…` a test class without "Test". Verify: domains `sales-pos printing`, the first also with `--pg`.
 
 - One idempotency key gives one sale, held by the database: `T:SaleHappensOnce`.
 - Till and website share one number sequence per shop: `S/OrderNumbers.php`. An invoice draft takes no number; a cancelled number is never used again.
@@ -25,3 +25,8 @@ paths:
 - Papers are drawn by mpdf on the server: a good preview in a browser proves nothing about the PDF. Figures on paper are Western digits. A paper prints in its customer's language.
 - What the till shows is what the server writes; both compute, and tests compare them (`T:PosTaxParity`).
 - Native printing contract: `mobile/PROTOCOL.md`. A real printer can only be checked by the owner; say so.
+
+## On Node
+
+A sale is `N/t3/sale.ts`; the till's screens and corrections `N/pos/`; orders, customers, preparation `N/orders/`. Print jobs: `N/pos/support/print_jobs.ts` and `N/orders/support/print_jobs.ts`.
+Papers are drawn by Chromium, not mpdf: HTML generated from the same templates (`N/pdf/generated`), engine in `N/pdf/engine/`. HTML is equal byte for byte; page breaks may differ from mpdf (accepted by the owner). It is the heaviest use of memory on the server. **Printing on a real printer was not tried on Node before the switch.**

@@ -25,4 +25,4 @@ Target: `$ARGUMENTS`, or the current branch against `origin/main`. Green CI is a
 - **Words:** Arabic and English, no database text, no secret, nothing private in this public repository.
 - **Tests:** would they fail without the change? Do they check the result, or that a line of source exists?
 - **Speed:** queries inside a loop, a list without a limit, a new index needed.
-- **Node:** which module repeats this, and was C13 told?
+- **Node:** `verify.py where <Class>`: did every generated copy and every hand-written port move with it? Was a generated file edited by hand? Did the comparison run, and what did a mask or an accepted difference hide? Is the way back to Laravel still true with this change?

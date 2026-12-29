@@ -7,7 +7,7 @@ argument-hint: "[domain… | nothing = what the change touches]"
 
 A task is complete when its **result was seen**, and the evidence is written. Tests passing is part of that, not all of it. Requested: `$ARGUMENTS`.
 
-`V` below is `python3 .claude/skills/verify/scripts/verify.py`. On a branch with `node-migration/`, that code has its own tools: `.claude/rules/node-migration.md`.
+`V` below is `python3 .claude/skills/verify/scripts/verify.py`. **Node serves the shops, Laravel is its reference** (`.claude/rules/node.md`): a change of behaviour is proven on Laravel by its tests, then on Node by comparison. One without the other is not done.
 
 1. **Scope:** `V plan` lists the domains the change touches, their tests and screens, and whether an independent review is due. Use the domains named by the owner if any. Never the whole suite here: that is CI's work, on the pull request.
 2. **Prepare once per cloud session:** `bash .claude/skills/verify/scripts/cloud-setup.sh --pg` (under a minute; PHP 8.4, dependencies, build, PostgreSQL).
@@ -16,6 +16,7 @@ A task is complete when its **result was seen**, and the evidence is written. Te
    - `V run <domains> --pg` when the domain is money, stock, points, numbering, locks, sessions, a migration, or raw SQL. Production is PostgreSQL. `SKIP` in the output means nothing was proven.
    - The tests that name the class you changed: `grep -rl <Class> tests`.
    - `npx tsc --noEmit` and the Vitest files of the screen, for anything in `resources/js`; `vendor/bin/pint --test <files>` for PHP.
+   - Node: once per session `bash .claude/skills/verify/scripts/node-setup.sh <your branch>` (two minutes), then `V node <domains>`. `V where <PhpClass>` first: every copy of the rule must have moved. Name the suites that ran and what they do not cover.
 4. **The result itself, by its kind** (table below). For a fix: reproduce the fault first, on the old code, then show it gone.
 5. **What must not have moved:** another shop, a closed policy, an existing subscription, shop 5. Name what you compared.
 6. **Independent review** if `plan` says SENSITIVE: skill `abaad-review`.
@@ -31,6 +32,7 @@ A task is complete when its **result was seen**, and the evidence is written. Te
 | Plans, add-ons | Old shop, new shop, with and without the add-on. No price or right changed |
 | WhatsApp, Instagram, Paymob | Fakes with real-shaped payloads: signed, badly signed, repeated, out of order, provider down. The real account: the owner |
 | Website, store | Phone first; order with and without payment; the address of another shop |
+| Behaviour on Node | The same act on both systems and the database compared; then the screen itself at Node's address (127.0.0.1:3333) in a browser |
 | Speed | Skill `abaad-performance`: number of queries and time, before and after |
 
 Commands, demo accounts, limits of this environment: [reference/commands.md](reference/commands.md). Domains, files and tests: [reference/domains.json](reference/domains.json); add a new core test there, then `V check`.
@@ -45,7 +47,7 @@ Commands, demo accounts, limits of this environment: [reference/commands.md](ref
 
 ```
 Verified on <commit>, <date>
-Domains: …            Commands and results: … (counts, engine)
+Domains: …            Laravel: …   Node suites: …   Commands and results: … (counts, engine)
 Seen: …               (screens, rows, amounts; pictures for a screen)
 Fault before / after: …
 Unchanged, compared: …

@@ -10,4 +10,5 @@ What the repository already does; no new policy.
 - History of a document is derived from the document, not stored beside it (DEC-004).
 - User-visible words: Arabic key, English in `lang/en.json`.
 - No drive-by refactoring; no new dependency when a few lines do. A dependency is a decision written in the request.
+- On Node the hand-written code names, in a comment, the Laravel class it repeats (`/** BranchStock::refuseOverdraw */`): keep that line, `verify.py where` finds the places by it. ESLint and Prettier from `node-migration/server/package.json`.
 - Dead code is removed only after routes, views, commands, schedule, strings, tests and Node were searched, in a request of its own.

@@ -7,6 +7,7 @@ use App\Models\Plan;
 use App\Models\SubscriptionAgreement;
 use App\Support\Addons\Catalog;
 use App\Support\Addons\Entitlements;
+use App\Support\Addons\Modules;
 use App\Support\Addons\PricingPolicy;
 use App\Support\PlanFeatures;
 use Illuminate\Validation\ValidationException;
@@ -57,6 +58,18 @@ final class Agreement
     public static function customizable(): array
     {
         return array_values(array_unique([...PlanFeatures::keys(), Catalog::POS]));
+    }
+
+    /** كلُّ مفتاحٍ يُكتب في الاتفاق — المزايا، وأقسامُ النظام التي تُغلق لشركةٍ وحدها (`Addons\Modules`) */
+    public static function writable(): array
+    {
+        return [...self::customizable(), ...Modules::keys()];
+    }
+
+    /** أأغلق اتفاقُ الشركة هذا القسم؟ — وبلا سطرٍ: مفتوح */
+    public static function closed(?Business $business, string $module): bool
+    {
+        return (self::of($business)?->features[$module] ?? true) === false;
     }
 
     public static function of(?Business $business): ?SubscriptionAgreement
@@ -136,7 +149,7 @@ final class Agreement
     public static function planGives(?Plan $plan, string $key, string $policy): bool
     {
         if ($key === Catalog::POS) {
-            if ($plan === null || $plan->code === Plan::CODE_BASIC) {
+            if ($plan === null || $plan->isBasic()) {
                 return false;
             }
 
@@ -170,6 +183,13 @@ final class Agreement
                 [$features[$key], $sources[$key]] = [$customFeatures[$key], self::CUSTOM];
             } else {
                 [$features[$key], $sources[$key]] = [self::planGives($plan, $key, $policy), self::PLAN];
+            }
+        }
+
+        // أقسامُ النظام مفتوحةٌ أصلًا: لا يُكتب منها إلّا ما أُغلق
+        foreach (Modules::keys() as $key) {
+            if (($customFeatures[$key] ?? null) === false) {
+                [$features[$key], $sources[$key]] = [false, self::CUSTOM];
             }
         }
 
@@ -208,7 +228,7 @@ final class Agreement
         $errors = [];
 
         foreach ($features as $key => $value) {
-            if (! in_array($key, self::customizable(), true)) {
+            if (! in_array($key, self::writable(), true)) {
                 $errors["$field.features.$key"] = __('«:k» ليست ميزةً قابلةً للتخصيص.', ['k' => $key]);
             } elseif (! is_bool($value)) {
                 $errors["$field.features.$key"] = __('قيمةُ الميزة نعم أو لا.');

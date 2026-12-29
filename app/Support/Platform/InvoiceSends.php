@@ -65,7 +65,7 @@ final class InvoiceSends
     /** محادثةُ هذه الشركة على خطّ أبعاد — من طلب تسجيلها، أو من تحويلها، أو برقمها */
     public static function lead(Business $business): ?CrmLead
     {
-        $viaRequest = SignupRequest::where('business_id', $business->id)->whereNotNull('crm_lead_id')->latest('id')->value('crm_lead_id');
+        $viaRequest = SignupRequest::where(fn ($q) => $q->where('business_id', $business->id)->orWhere('converts_business_id', $business->id))->whereNotNull('crm_lead_id')->latest('id')->value('crm_lead_id');
         $phone = self::phone($business);
 
         return ($viaRequest ? CrmLead::find($viaRequest) : null)

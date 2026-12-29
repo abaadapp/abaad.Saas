@@ -148,6 +148,7 @@ use App\Http\Controllers\SuperAdmin\DocumentController;
 use App\Http\Controllers\SuperAdmin\DocumentTemplateController;
 use App\Http\Controllers\SuperAdmin\ImpersonationController;
 use App\Http\Controllers\SuperAdmin\InstagramPlatformController;
+use App\Http\Controllers\SuperAdmin\IntegrationAppController;
 use App\Http\Controllers\SuperAdmin\InvoiceCorrectionsSwitchController;
 use App\Http\Controllers\SuperAdmin\PageController as SuperAdminPageController;
 use App\Http\Controllers\SuperAdmin\PayrollExpenseSwitchController;
@@ -162,6 +163,7 @@ use App\Http\Controllers\SuperAdmin\SignupRequestController;
 use App\Http\Controllers\SuperAdmin\SubscriptionController;
 use App\Http\Controllers\SuperAdmin\SubscriptionFileController;
 use App\Http\Controllers\SuperAdmin\TillCatalogSwitchController;
+use App\Http\Controllers\SuperAdmin\TrialController;
 use App\Http\Controllers\SuperAdmin\UnifiedAgreementController;
 use App\Http\Controllers\SuperAdmin\UserController;
 use App\Http\Controllers\SuperAdmin\WhatsAppBillingController;
@@ -534,6 +536,9 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::post('/businesses/{business}/invoices/{invoice}/link/revoke', [SubscriptionFileController::class, 'revokeLink'])->whereNumber(['business', 'invoice'])->middleware('throttle:20,1')->name('businesses.invoice-link.revoke');
     Route::post('/businesses/{business}/invoices/{invoice}/link/reissue', [SubscriptionFileController::class, 'reissueLink'])->whereNumber(['business', 'invoice'])->middleware('throttle:20,1')->name('businesses.invoice-link.reissue');
     Route::post('/businesses/{business}/invoices/{invoice}/addendum', [SubscriptionFileController::class, 'addendum'])->whereNumber(['business', 'invoice'])->middleware('throttle:20,1')->name('businesses.invoice-addendum');
+    // شعارُ المسوّدة، وترقيةُ شركةٍ قائمةٍ في حسابها — لا اسمَ مستخدمٍ ولا كلمةَ مرور
+    Route::post('/signup-requests/{id}/logo', [SignupRequestController::class, 'logo'])->whereNumber('id')->middleware('throttle:30,1')->name('signup-requests.logo');
+    Route::post('/signup-requests/{id}/convert', [SignupRequestController::class, 'convert'])->whereNumber('id')->middleware('throttle:10,1')->name('signup-requests.convert');
     Route::post('/signup-requests/{id}/account', [SignupRequestController::class, 'createAccount'])->whereNumber('id')->middleware('throttle:10,1')->name('signup-requests.account');
     Route::get('/signup-requests/{id}/documents/{docId}/pdf', [SignupRequestController::class, 'pdf'])->whereNumber(['id', 'docId'])->name('signup-requests.pdf');
     Route::post('/signup-requests/{id}/documents/{docId}/archive', [SignupRequestController::class, 'archive'])->whereNumber(['id', 'docId'])->middleware('throttle:20,1')->name('signup-requests.archive');
@@ -548,6 +553,8 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::delete('/platform-attachments/{attachment}', [PlatformAttachmentController::class, 'destroy'])->whereNumber('attachment')->name('platform-attachments.destroy');
     Route::get('/businesses/{id}', [SuperAdminPageController::class, 'businessesShow'])->name('businesses.show');
     Route::get('/businesses/{id}/edit', [SuperAdminPageController::class, 'businessesEdit'])->name('businesses.edit');
+    // قطاعُها ونوعُ نشاطها من ملفّها — تصنيفٌ لا يمسّ باقةً ولا ميزة
+    Route::put('/businesses/{id}/classification', [BusinessController::class, 'classify'])->name('businesses.classify');
     Route::put('/businesses/{id}', [BusinessController::class, 'update'])->name('businesses.update');
     Route::delete('/businesses/{id}', [BusinessController::class, 'destroy'])->name('businesses.destroy');
     /*
@@ -640,6 +647,19 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
      * وإطلاقُ السياسة الجديدة وسعرُ الباقة فيها. والسدادُ نفسُه في `invoices.pay`.
      */
     Route::get('/subscriptions/addons', [SubscriptionAddonCatalogController::class, 'index'])->name('subscriptions.addons');
+
+    /*
+     * التطبيقاتُ التكامليّة — استحقاقُها التجاريّ وحدَه. والربطُ التقنيّ (Meta وPaymob) في «الإعدادات» وفي
+     * لوحة التاجر كما هو: لا بابَ هنا يحفظ رمزًا ولا ينادي مزوّدًا.
+     */
+    Route::get('/integrations', [IntegrationAppController::class, 'index'])->name('integrations.index');
+    Route::post('/integrations', [IntegrationAppController::class, 'store'])->name('integrations.store');
+    Route::put('/integrations/{id}', [IntegrationAppController::class, 'update'])->whereNumber('id')->name('integrations.update');
+
+    // التجاربُ المجّانيّة: قائمتُها، وتمديدُها بسبب، وترقيتُها في الحساب نفسِه
+    Route::get('/trials', [TrialController::class, 'index'])->name('trials.index');
+    Route::post('/businesses/{id}/trial/extend', [TrialController::class, 'extend'])->name('trials.extend');
+    Route::post('/businesses/{id}/trial/convert', [TrialController::class, 'convert'])->name('trials.convert');
     Route::post('/subscriptions/addons', [SubscriptionAddonCatalogController::class, 'store'])->name('addons.store');
     Route::post('/subscriptions/addons/launch', [SubscriptionAddonCatalogController::class, 'launch'])->name('addons.launch');
     Route::put('/subscriptions/addons/{id}', [SubscriptionAddonCatalogController::class, 'update'])->whereNumber('id')->name('addons.update');

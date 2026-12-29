@@ -18,7 +18,9 @@ class SubscriptionAddon extends Model
 
     protected $casts = [
         'monthly_price' => 'decimal:3',
+        'semiannual_price' => 'decimal:3',
         'yearly_price' => 'decimal:3',
+        'setup_fee' => 'decimal:3',
         'for_sale' => 'boolean',
         'for_new_merchants' => 'boolean',
     ];
@@ -41,6 +43,17 @@ class SubscriptionAddon extends Model
     public function plans(): BelongsToMany
     {
         return $this->belongsToMany(Plan::class, 'subscription_addon_plans')->withPivot('mode')->withTimestamps();
+    }
+
+    /** القطاعاتُ التي تُباع فيها — وبلا صفٍّ: كلُّها */
+    public function sectors(): BelongsToMany
+    {
+        return $this->belongsToMany(Sector::class, 'subscription_addon_sectors')->withTimestamps();
+    }
+
+    public function isIntegration(): bool
+    {
+        return $this->kind === Catalog::KIND_INTEGRATION;
     }
 
     public function entitlements(): HasMany

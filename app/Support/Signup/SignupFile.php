@@ -60,7 +60,8 @@ final class SignupFile
             'status' => $r->status, 'approval_status' => $r->approval_status, 'payment_status' => $r->payment_status,
             'document_status' => $r->document_status, 'send_status' => $r->send_status,
             'total' => $r->total !== null ? (float) $r->total : null,
-            'business_id' => $r->business_id, 'crm_lead_id' => $r->crm_lead_id, 'cancel_reason' => $r->cancel_reason,
+            'business_id' => $r->business_id ?? ($r->status === SignupRequests::COMPLETED ? $r->converts_business_id : null),
+            'converts_business_id' => $r->converts_business_id, 'source' => $r->source, 'crm_lead_id' => $r->crm_lead_id, 'cancel_reason' => $r->cancel_reason,
             'payment' => $r->paid_at ? [
                 'amount' => (float) $r->paid_amount, 'method' => $r->payment_method, 'reference' => $r->payment_reference,
                 'at' => $r->paid_at?->toIso8601String(), 'overpaid' => $r->overpaid_amount !== null ? (float) $r->overpaid_amount : null,
@@ -93,7 +94,9 @@ final class SignupFile
      */
     public static function forBusiness(Business $business, callable $routes): array
     {
-        $request = SignupRequest::where('business_id', $business->id)->first();
+        // طلبُ ترقية تجربتها يغلب طلبَ إنشائها: عليه وثيقةُ الاشتراك وسدادُه
+        $request = SignupRequest::where('converts_business_id', $business->id)->where('status', SignupRequests::COMPLETED)->latest('id')->first()
+            ?? SignupRequest::where('business_id', $business->id)->first();
         $subs = Subscription::where('business_id', $business->id)->whereNotNull('invoice_id')->get()->keyBy('invoice_id');
 
         $invoices = Invoice::where('business_id', $business->id)->orderByDesc('id')->limit(200)->get()

@@ -134,7 +134,7 @@ class BusinessController extends Controller
         }
 
         try {
-            $data = array_merge($data, \App\Support\NewMerchantSubscription::shape($subscription, $data['plan_id'] ?? null));
+            $data = array_merge($data, \App\Support\NewMerchantSubscription::shape($subscription, $data['plan_id'] ?? null, [(int) $data['sector_id']]));
         } catch (\DomainException $e) {
             return back()->withInput()->withErrors(['subscription_mode' => $e->getMessage()]);
         }
@@ -359,6 +359,34 @@ class BusinessController extends Controller
         \App\Support\Activity::log('updated', 'عدّل الشركة: ' . $business->name, ['business_id' => null, 'subject_id' => $business->id]);
 
         return redirect()->route('super-admin.businesses.index')->with('toast', ['msg' => __('تم تحديث الشركة بنجاح') . $extra, 'type' => 'success']);
+    }
+
+    /**
+     * قطاعاتُ الشركة ونوعُ نشاطها — تصنيفٌ وحدَه: لا باقةَ تتبدّل ولا ميزةَ تُفتح ولا فاتورةَ تصدر.
+     *
+     * وقطاعُ باقتها يبقى بينها: الشركةُ لا تخرج من قطاع باقتها إلّا بترقيةٍ إلى باقةٍ من غيره.
+     */
+    public function classify(Request $request, int $id)
+    {
+        $business = Business::with('plan')->findOrFail($id);
+        $data = $request->validate([
+            'type' => ['required', 'string', 'max:100'],
+            'sector_ids' => ['required', 'array', 'min:1', 'max:10'],
+            'sector_ids.*' => ['integer', 'distinct', 'exists:sectors,id'],
+        ], [], ['type' => __('نوع النشاط'), 'sector_ids' => __('القطاع')]);
+
+        $ids = array_map('intval', $data['sector_ids']);
+        if ($business->plan && ! in_array((int) $business->plan->sector_id, $ids, true)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['sector_ids' => __('باقة الشركة «:p» من قطاعٍ لم تختره — أبقِه أو غيّر باقتها أوّلًا.', ['p' => $business->plan->name])]);
+        }
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($business, $data, $ids) {
+            $business->update(['type' => trim($data['type']), 'sector_id' => \App\Support\Sectors::primary($ids, $business->plan_id)]);
+            \App\Support\Sectors::sync($business, $ids);
+            \App\Support\Activity::log('updated', 'عدّل قطاع «'.$business->name.'» ونوع نشاطها — الباقة والمزايا كما هي', ['business_id' => null, 'subject_id' => $business->id, 'subject_type' => 'business']);
+        });
+
+        return back()->with('toast', ['msg' => __('حُفظ القطاع ونوع النشاط'), 'type' => 'success']);
     }
 
     public function destroy($id)

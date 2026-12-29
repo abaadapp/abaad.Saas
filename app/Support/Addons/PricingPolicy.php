@@ -10,6 +10,7 @@ use App\Models\SubscriptionAddon;
 use App\Support\Activity;
 use App\Support\Tenancy;
 use DomainException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -168,19 +169,19 @@ final class PricingPolicy
     }
 
     /** يعتمد سعرَ باقةٍ في سياسة — والفواتيرُ الصادرة قبله بمبالغها */
-    public static function setPlanPrice(Plan $plan, string $policy, float $monthly, float $yearly): PlanPolicyPrice
+    public static function setPlanPrice(Plan $plan, string $policy, float $monthly, float $yearly, ?float $semiannual = null, bool $applyToExisting = false): PlanPolicyPrice
     {
         if ($policy !== self::ADDONS) {
             throw new DomainException(__('سعر السياسة السابقة هو سعر الباقة نفسها — يُعدَّل من شاشة الباقات.'));
         }
-        if ($monthly <= 0 || $yearly <= 0) {
+        if ($monthly <= 0 || $yearly <= 0 || ($semiannual !== null && $semiannual <= 0)) {
             throw new DomainException(__('السعر الشهريّ والسنويّ أكبر من صفر.'));
         }
 
-        $row = PlanPolicyPrice::updateOrCreate(
+        $row = self::repricing($plan, $applyToExisting, fn () => PlanPolicyPrice::updateOrCreate(
             ['plan_id' => $plan->id, 'policy' => $policy],
-            ['monthly_price' => round($monthly, 3), 'yearly_price' => round($yearly, 3)],
-        );
+            ['monthly_price' => round($monthly, 3), 'semiannual_price' => $semiannual === null ? null : round($semiannual, 3), 'yearly_price' => round($yearly, 3)],
+        ));
 
         Activity::log('updated', 'اعتمد سعر «'.$plan->name.'» في سياسة الإضافات: '.number_format($monthly, 3).' شهريًّا — '.number_format($yearly, 3).' سنويًّا', ['business_id' => null, 'subject_id' => $plan->id]);
 
@@ -211,23 +212,93 @@ final class PricingPolicy
             return 0.0;
         }
 
-        [$monthly, $yearly] = [(float) $plan->monthly_price, (float) $plan->yearly_price];
+        // سعرُ مشتركٍ قائمٍ ثُبّت له حين تغيّر سعرُ باقته للجديد — لا يتبع الكتالوج
+        if ($business->exists && ($lock = self::lockOf($business, $plan))) {
+            return $lock[$cycle] ?? $lock['monthly'];
+        }
 
-        if (self::isAddons($business)) {
-            $row = self::price($plan, self::ADDONS);
+        $prices = self::catalogPrices($plan, self::of($business));
+        if ($prices === null) {
+            throw new DomainException(__('سعر الباقة الأساسيّة في السياسة الجديدة لم يُعتمد — لا تُصدر فاتورة قبل اعتماده.'));
+        }
 
-            if ($row) {
-                [$monthly, $yearly] = [(float) $row->monthly_price, (float) $row->yearly_price];
-            } elseif ($plan->code === Plan::CODE_BASIC) {
-                throw new DomainException(__('سعر الباقة الأساسيّة في السياسة الجديدة لم يُعتمد — لا تُصدر فاتورة قبل اعتماده.'));
+        return $prices[$cycle] ?? $prices['monthly'];
+    }
+
+    /**
+     * أسعارُ باقةٍ في سياسةٍ كما هي في الكتالوج الآن — أو `null` للأساسيّة بلا سعرٍ معتمد.
+     *
+     * @return array{monthly: float, semiannual: float, yearly: float}|null
+     */
+    public static function catalogPrices(Plan $plan, string $policy): ?array
+    {
+        if ($policy === self::ADDONS) {
+            if ($row = self::price($plan, self::ADDONS)) {
+                return Plan::cyclePrices($row->monthly_price, $row->semiannual_price, $row->yearly_price);
+            }
+            if ($plan->code === Plan::CODE_BASIC) {
+                return null;
             }
         }
 
-        return match ($cycle) {
-            'yearly' => $yearly,
-            'semiannual' => round($monthly * 6, 3),
-            default => $monthly,
-        };
+        return Plan::cyclePrices($plan->monthly_price, $plan->semiannual_price, $plan->yearly_price);
+    }
+
+    /** السعرُ المثبَّت لهذه الشركة على هذه الباقة — إن ثُبّت */
+    public static function lockOf(Business $business, Plan $plan): ?array
+    {
+        $row = DB::table('plan_price_locks')->where('business_id', $business->id)->where('plan_id', $plan->id)->first();
+
+        return $row ? Plan::cyclePrices($row->monthly_price, $row->semiannual_price, $row->yearly_price) : null;
+    }
+
+    /**
+     * ═══ تغييرُ سعر الباقة للجديد لا يمسّ من اشترك ═══
+     *
+     * التجديدُ يقرأ سعرَ الباقة يومَ يصدر، فتعديلُه كان يرفع تجديدَ كلّ مشتركٍ في صمت. فيُثبَّت لكلّ
+     * شركةٍ على هذه الباقة سعرُها **قبل** التعديل (`plan_price_locks`)، ثمّ يُكتب الجديد. ومن ثُبّت له
+     * سعرٌ من قبل يبقى على الأوّل. و`$applyToExisting` قرارٌ صريحٌ بالعكس: يُرفع القفلُ فيتبع الجميعُ السعر.
+     *
+     * والمثبَّتُ للشركة ولباقتها: من رُقّيت إلى باقةٍ أخرى تدفع سعرَ تلك اليوم. وما اتُّفق عليه في
+     * اتفاقها (`Billing::price`) يسبق هذا وذاك.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $change
+     * @return T
+     */
+    public static function repricing(Plan $plan, bool $applyToExisting, callable $change): mixed
+    {
+        return DB::transaction(function () use ($plan, $applyToExisting, $change) {
+            $plan = Plan::whereKey($plan->id)->lockForUpdate()->firstOrFail();
+            $before = array_map(fn (string $policy) => self::catalogPrices($plan, $policy), array_combine(self::POLICIES, self::POLICIES));
+
+            $result = $change();
+
+            $plan->refresh();
+            foreach (self::POLICIES as $policy) {
+                if ($before[$policy] === null || $before[$policy] === self::catalogPrices($plan, $policy)) {
+                    continue;
+                }
+
+                $shops = Business::where('plan_id', $plan->id)->where('pricing_policy', $policy);
+                if ($applyToExisting) {
+                    DB::table('plan_price_locks')->where('plan_id', $plan->id)->whereIn('business_id', $shops->select('id'))->delete();
+
+                    continue;
+                }
+
+                $shops->select('id')->orderBy('id')->chunkById(500, function ($rows) use ($plan, $before, $policy) {
+                    DB::table('plan_price_locks')->insertOrIgnore($rows->map(fn ($b) => [
+                        'business_id' => $b->id, 'plan_id' => $plan->id,
+                        'monthly_price' => $before[$policy]['monthly'], 'semiannual_price' => $before[$policy]['semiannual'],
+                        'yearly_price' => $before[$policy]['yearly'], 'created_at' => now(), 'updated_at' => now(),
+                    ])->all());
+                });
+            }
+
+            return $result;
+        });
     }
 
     /**

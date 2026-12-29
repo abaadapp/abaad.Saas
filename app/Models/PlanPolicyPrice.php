@@ -14,7 +14,7 @@ class PlanPolicyPrice extends Model
 {
     protected $guarded = [];
 
-    protected $casts = ['monthly_price' => 'decimal:3', 'yearly_price' => 'decimal:3'];
+    protected $casts = ['monthly_price' => 'decimal:3', 'semiannual_price' => 'decimal:3', 'yearly_price' => 'decimal:3'];
 
     public function plan(): BelongsTo
     {

@@ -329,7 +329,12 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
         // والتجديدُ بالسعر المتَّفق عليه — ولو تغيّر سعرُ الباقة العامّ بعدها؛ وشركةٌ أخرى بسعر الكتالوج
         PricingPolicy::setPlanPrice($this->plans['basic'], PricingPolicy::ADDONS, 77.000, 770.000);
         $this->assertEquals(6.5, Billing::price($b->fresh(), 'monthly'));
-        $this->assertEquals(770.0, Billing::price($b->fresh(), 'yearly'), 'another cycle is a new agreement');
+        // ودورةٌ غيرُ دورة الاتفاق بسعر باقته يومَ اشترك: رفعُ السعر للجديد لا يمسّ من اشترك (قرارُ المالك 2026-12-29)
+        $this->assertEquals(49.0, Billing::price($b->fresh(), 'yearly'), 'a new price is for new subscriptions');
+        // إلّا بقرارٍ صريحٍ أن يسري على المشتركين — وسعرُ دورته المتَّفق يبقى له ولو قُرِّر
+        PricingPolicy::setPlanPrice($this->plans['basic'], PricingPolicy::ADDONS, 77.000, 771.000, null, true);
+        $this->assertEquals(771.0, Billing::price($b->fresh(), 'yearly'), 'another cycle is a new agreement');
+        $this->assertEquals(6.5, Billing::price($b->fresh(), 'monthly'));
         [$other] = $this->shop('basic', 'other@x.om');
         $this->assertEquals(77.0, Billing::price($other, 'monthly'));
         $renewal = Billing::renew($b->fresh(), 'monthly');

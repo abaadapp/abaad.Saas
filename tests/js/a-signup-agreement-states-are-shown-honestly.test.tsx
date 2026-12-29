@@ -132,6 +132,9 @@ const CATALOG = {
     addons: [
         {
             id: 7,
+            kind: "integration",
+            technical: "live",
+            sellable: true,
             name: "واتساب API",
             capability: "whatsapp_api",
             pricing: "quote",
@@ -196,7 +199,7 @@ describe("معالج طلب التسجيل — الحالاتُ بصدق", () =>
 
         await user.click(screen.getAllByRole("tab")[3]);
         expect(
-            await screen.findByText("تكاملات مدفوعة مستقلّة"),
+            await screen.findByTestId("standalone-addons"),
         ).toBeInTheDocument();
 
         const box = within7().getByRole("checkbox");
@@ -248,7 +251,7 @@ describe("معالج طلب التسجيل — الحالاتُ بصدق", () =>
                   : { status: 200, data: DETAIL };
         render(<Wizard />);
 
-        await user.click(screen.getAllByRole("tab")[5]);
+        await user.click(screen.getAllByRole("tab")[6]);
         await user.click(
             await screen.findByRole("button", {
                 name: /إرسال الرابط عبر واتساب/,
@@ -275,7 +278,7 @@ describe("معالج طلب التسجيل — الحالاتُ بصدق", () =>
         const user = userEvent.setup();
         render(<Wizard />);
 
-        await user.click(screen.getAllByRole("tab")[5]);
+        await user.click(screen.getAllByRole("tab")[6]);
         expect(await screen.findByTestId("outdated-warning")).toHaveTextContent(
             "الاعتمادُ السابق سقط",
         );
@@ -322,7 +325,7 @@ describe("معالج طلب التسجيل — الحالاتُ بصدق", () =>
                   : { status: 200, data: DETAIL };
         render(<Wizard />);
 
-        await user.click(screen.getAllByRole("tab")[5]);
+        await user.click(screen.getAllByRole("tab")[6]);
         const amount = await screen.findByPlaceholderText("4.900");
         await user.type(amount, "9");
         await user.click(screen.getByRole("button", { name: "تسجيل السداد" }));
@@ -363,7 +366,7 @@ describe("معالج طلب التسجيل — الحالاتُ بصدق", () =>
         const user = userEvent.setup();
         render(<Wizard />);
 
-        await user.click(screen.getAllByRole("tab")[5]);
+        await user.click(screen.getAllByRole("tab")[6]);
         expect(await screen.findByTestId("payment-waived")).toHaveTextContent(
             "لا مبلغَ مستحقّ",
         );
@@ -392,7 +395,7 @@ describe("معالج طلب التسجيل — الحالاتُ بصدق", () =>
         const step = await screen.findByTestId("step-plan");
         expect(step).not.toHaveTextContent("مدّة الاشتراك");
         await user.click(
-            screen.getByRole("checkbox", { name: /تتبع المنحةَ دورةٌ مدفوعة/ }),
+            screen.getByRole("switch", { name: /تتبع المنحةَ دورةٌ مدفوعة/ }),
         );
         expect(await screen.findByTestId("step-plan")).toHaveTextContent(
             "مدّة الاشتراك",

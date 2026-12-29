@@ -10,15 +10,19 @@ use App\Models\Business;
 use App\Models\GoogleBusinessAccount;
 use App\Models\Invoice;
 use App\Models\Plan;
+use App\Models\PlanPolicyPrice;
 use App\Models\PurgeRun;
 use App\Models\Sector;
 use App\Models\Setting;
+use App\Models\SignupRequest;
 use App\Models\Subscription;
+use App\Models\SubscriptionAddon;
 use App\Models\User;
 use App\Models\WhatsAppConnection;
 use App\Support\Activity;
 use App\Support\Addons\AddonViews;
 use App\Support\Addons\AdminGrants;
+use App\Support\Addons\IntegrationApps;
 use App\Support\Addons\PricingPolicy;
 use App\Support\Agreements\AgreementEditor;
 use App\Support\Billing;
@@ -46,6 +50,7 @@ use App\Support\PlanLimits;
 use App\Support\PlatformBilling;
 use App\Support\PlatformConfig;
 use App\Support\PlatformMetrics;
+use App\Support\Platform\PlatformInsights;
 use App\Support\Purge\Offsite;
 use App\Support\Purge\Stages;
 use App\Support\Purge\Vault;
@@ -53,6 +58,7 @@ use App\Support\Roles;
 use App\Support\Search;
 use App\Support\Sectors;
 use App\Support\Signup\SignupFile;
+use App\Support\Signup\SignupRequests;
 use App\Support\SupportWhatsApp;
 use App\Support\TillCatalogSwitch;
 use App\Support\WhatsAppCampaignsSwitch;
@@ -137,7 +143,12 @@ class PageController extends Controller
     public function dashboard(): Response
     {
         // البطاقاتُ والرسمان من اللقطة التي تُحدِّثها النبضة — انظر `PlatformMetrics`
+        $request = request();
+        $period = PlatformInsights::period($request->query('period'), $request->query('from'), $request->query('to'));
+
         return $this->page('Platform/Dashboard', PlatformMetrics::dashboard() + [
+            // أرقامُ المنصّة بفترتها — من جداول المنصّة وحدَها لا من مبيعات التجّار (`PlatformInsights`)
+            'insights' => PlatformInsights::build($period),
             'latestBusinesses' => array_slice(Demo::businesses(), 0, 6),
             'activities' => Demo::activities(),
             'expiringSubscriptions' => array_slice(Demo::subscriptions(), 0, 5),
@@ -265,7 +276,7 @@ class PageController extends Controller
                  * كلّ باقةٍ في سياسة المتجر. تُفوتَر الآن وتسري بالسداد (`Billing::upgrade`).
                  */
                 // ومن قطاع المتجر وحده — والخادمُ يردّ غيرَها (`Sectors::assertPlanFits`)
-                'upgrades' => Plan::where('id', '!=', (int) $model->plan_id)->where('sector_id', $model->sector_id)->orderBy('monthly_price')->get()
+                'upgrades' => Plan::offered()->where('id', '!=', (int) $model->plan_id)->where('sector_id', $model->sector_id)->orderBy('monthly_price')->get()
                     ->map(fn (Plan $p) => ['id' => $p->id, 'name' => $p->name, 'prices' => self::upgradePrices($model, $p)])
                     ->values()->all(),
                 /*
@@ -307,6 +318,22 @@ class PageController extends Controller
              * مستندٌ جديد والشركةُ مختارةٌ في نافذته.
              */
             'documents' => DocumentController::forCompany($model->id),
+            // قطاعاتُها ونشاطُها، وهل هي في تجربةٍ تُرقّى أو تُمدَّد من هنا
+            'classification' => [
+                'type' => $model->type,
+                'sector_ids' => Sectors::of($model),
+                'plan_sector_id' => $model->plan?->sector_id,
+                'sectors' => Sector::orderBy('sort')->orderBy('id')->get(['id', 'name', 'name_en', 'icon', 'active'])->all(),
+            ],
+            'trial' => [
+                'on' => IntegrationApps::onTrial($model),
+                'subscribed' => IntegrationApps::subscribed($model),
+                'blocker' => SignupRequests::conversionBlocker($model),
+                'open_request' => SignupRequest::where('converts_business_id', $model->id)->whereNotIn('status', [SignupRequests::COMPLETED, SignupRequests::CANCELLED])->value('id'),
+                'interests' => SubscriptionAddon::whereIn('id', (array) (SignupRequest::where('business_id', $model->id)->first()?->payload['interests']['addons'] ?? []))->pluck('name')->all(),
+            ],
+            // التطبيقاتُ المتاحةُ لها بحالتها — والاستحقاقاتُ نفسُها في `addons`
+            'apps' => collect(IntegrationApps::rows())->map(fn ($a) => array_diff_key($a, ['companies' => 1, 'subscribers' => 1]) + ['mode' => $a['plans'][(string) $model->plan_id] ?? null])->all(),
             // اتفاقُ الشركة كما يحكم به النظام: لكلّ ميزةٍ مصدرُها، ولكلّ حدٍّ سقفُه، وسجلُّ نسخه (`AgreementEditor`)
             'agreement' => AgreementEditor::state($model),
             // ملفُّها الماليّ: طلبُ تسجيلها ووثائقُه، فواتيرُها ومدفوعاتُها، مرفقاتُها وسجلُّ نشاطها
@@ -455,12 +482,26 @@ class PageController extends Controller
      */
     public static function planCards(Collection $plans): array
     {
+        // سعرُ الاشتراك الجديد حين يُفتح نظامُ الإضافات — وسعرُ الصفّ يبقى لمتاجر السياسة السابقة
+        $new = PlanPolicyPrice::whereIn('plan_id', $plans->pluck('id'))->where('policy', PricingPolicy::ADDONS)->get()->keyBy('plan_id');
+        $addons = PricingPolicy::forNewMerchant() === PricingPolicy::ADDONS;
+        $shops = Business::real()->whereIn('plan_id', $plans->pluck('id'))->selectRaw('plan_id, COUNT(*) as n')->groupBy('plan_id')->pluck('n', 'plan_id');
+
         return $plans->map(fn (Plan $p) => [
             'id' => $p->id,
             'name' => $p->name,
             'name_en' => $p->name_en,
+            'code' => $p->code,
             'monthly' => (float) $p->monthly_price,
+            'semiannual' => $p->semiannual_price === null ? null : (float) $p->semiannual_price,
             'yearly' => (float) $p->yearly_price,
+            'addons_policy' => $addons,
+            'new_price' => ($r = $new->get($p->id)) ? [
+                'monthly' => (float) $r->monthly_price, 'semiannual' => $r->semiannual_price === null ? null : (float) $r->semiannual_price, 'yearly' => (float) $r->yearly_price,
+            ] : null,
+            'businesses' => (int) ($shops[$p->id] ?? 0),
+            'offered' => (bool) $p->for_new_subscriptions,
+            'combined' => (bool) $p->for_combined,
             'color' => $p->color,
             'popular' => (bool) $p->is_popular,
             'features' => $p->features ?? [],
@@ -620,6 +661,7 @@ class PageController extends Controller
             'revenueSeries' => Demo::revenueSeries(),
             'planDistribution' => $dist,
             'planSummary' => $this->planSummary(),
+            'insights' => PlatformInsights::build(PlatformInsights::period(request()->query('period'), request()->query('from'), request()->query('to'))),
             // والعملةُ كما يضيفها `page` — فالنبضةُ تُرسل ما تُرسله الصفحة
             'currency' => Demo::displayCurrency(),
         ];
@@ -999,7 +1041,7 @@ class PageController extends Controller
             'plans' => SubscriptionController::planOptions(),
             // والقطاعاتُ النشطة — والباقاتُ تُعرض من قطاع الشركة وحده (`Sectors`)
             'sectors' => Sectors::active()
-                ->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'name_en' => $s->name_en, 'icon' => $s->icon])
+                ->map(fn ($s) => ['id' => $s->id, 'code' => $s->code, 'name' => $s->name, 'name_en' => $s->name_en, 'icon' => $s->icon])
                 ->values()->all(),
             // وطرقُ فتح الاشتراك لمتجرٍ جديد: السياسةُ والأسعارُ بدوراتها والإضافات
             'subscription' => NewMerchantSubscription::options(),

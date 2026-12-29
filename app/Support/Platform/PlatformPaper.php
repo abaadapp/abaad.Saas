@@ -204,7 +204,8 @@ final class PlatformPaper
         ]));
 
         $partyLines = array_values(array_filter([
-            $c['company'] ?? null,
+            // الورقةُ الإنجليزيّة باسم الشركة الإنجليزيّ إن كُتب
+            app()->getLocale() === 'en' && filled($c['company_en'] ?? null) ? $c['company_en'] : ($c['company'] ?? null),
             ($c['owner'] ?? null),
             filled($c['vat_number'] ?? null) ? __('الرقم الضريبي').': '.$c['vat_number'] : null,
             filled($c['cr'] ?? null) ? __('السجل التجاري').': '.$c['cr'] : null,

@@ -26,7 +26,38 @@ class Plan extends Model
      */
     public const CODE_ENTERPRISE = 'enterprise';
 
+    /** باقةُ قطاع التجارة الإلكترونيّة — أساسيّةٌ مثلُها، بسعرها ومزاياها هي (`EcommerceOffer`) */
+    public const CODE_ECOMMERCE = 'ecommerce_basic';
+
+    /** الباقاتُ الأساسيّة: نقطةُ البيع فيها تُشترى ولا تُشمل */
+    public const BASIC_CODES = [self::CODE_BASIC, self::CODE_ECOMMERCE];
+
     protected $guarded = [];
+
+    public function isBasic(): bool
+    {
+        return in_array($this->code, self::BASIC_CODES, true);
+    }
+
+    /** ما يُعرض للاشتراك الجديد — والموقوفةُ يبقى عليها مشتركوها */
+    public function scopeOffered($query)
+    {
+        return $query->where('for_new_subscriptions', true);
+    }
+
+    /**
+     * أسعارُ دوراتٍ ثلاث — ونصفُ السنة بلا سعرٍ خاصٍّ ستّةُ أشهرٍ بسعر الشهر، كما كان دائمًا.
+     *
+     * @return array{monthly: float, semiannual: float, yearly: float}
+     */
+    public static function cyclePrices(mixed $monthly, mixed $semiannual, mixed $yearly): array
+    {
+        return [
+            'monthly' => (float) $monthly,
+            'semiannual' => $semiannual === null ? round((float) $monthly * 6, 3) : (float) $semiannual,
+            'yearly' => (float) $yearly,
+        ];
+    }
 
     /**
      * اسمُ الباقة بلغة الورقة — الإنجليزيّ إن وُجد، وإلّا العربيّ.
@@ -40,7 +71,7 @@ class Plan extends Model
         return $language === 'en' && $en !== '' ? $en : (string) $this->name;
     }
 
-    protected $casts = ['features' => 'array', 'capabilities' => 'array', 'is_popular' => 'boolean', 'monthly_price' => 'decimal:3', 'yearly_price' => 'decimal:3'];
+    protected $casts = ['features' => 'array', 'capabilities' => 'array', 'is_popular' => 'boolean', 'monthly_price' => 'decimal:3', 'semiannual_price' => 'decimal:3', 'yearly_price' => 'decimal:3', 'for_new_subscriptions' => 'boolean', 'for_combined' => 'boolean'];
 
     /**
      * قطاعُ الباقة يُختم عند إنشائها ولا يتبدّل وعليها شركات.

@@ -404,11 +404,11 @@ export function QuoteTable({ quote }: { quote: Quote }) {
                         >
                             <td className="py-2">{l.name}</td>
                             <td className="py-2 ps-4 text-end">{l.quantity}</td>
-                            <td className="py-2 ps-4 text-end" dir="ltr">
-                                {money(l.unit, currency)}
+                            <td className="py-2 ps-4 text-end">
+                                <span dir="ltr">{money(l.unit, currency)}</span>
                             </td>
-                            <td className="py-2 ps-4 text-end" dir="ltr">
-                                {money(l.total, currency)}
+                            <td className="py-2 ps-4 text-end">
+                                <span dir="ltr">{money(l.total, currency)}</span>
                             </td>
                         </tr>
                     ))}
@@ -419,8 +419,8 @@ export function QuoteTable({ quote }: { quote: Quote }) {
                             <td colSpan={3} className="py-1.5">
                                 {t("الضريبة")} ({quote.tax.rate}%)
                             </td>
-                            <td className="py-1.5 ps-4 text-end" dir="ltr">
-                                {money(quote.tax.amount, currency)}
+                            <td className="py-1.5 ps-4 text-end">
+                                <span dir="ltr">{money(quote.tax.amount, currency)}</span>
                             </td>
                         </tr>
                     )}
@@ -428,17 +428,17 @@ export function QuoteTable({ quote }: { quote: Quote }) {
                         <td colSpan={3} className="py-2">
                             {t("الإجمالي المستحق")}
                         </td>
-                        <td className="py-2 ps-4 text-end" dir="ltr">
-                            {money(quote.total, currency)}
-                        </td>
+                        <td className="py-2 ps-4 text-end">
+                                <span dir="ltr">{money(quote.total, currency)}</span>
+                            </td>
                     </tr>
                     <tr className="text-[#6b7280]">
                         <td colSpan={3} className="py-1.5">
                             {t("مبلغ التجديد القادم")}
                         </td>
-                        <td className="py-1.5 ps-4 text-end" dir="ltr">
-                            {money(quote.renewal, currency)}
-                        </td>
+                        <td className="py-1.5 ps-4 text-end">
+                                <span dir="ltr">{money(quote.renewal, currency)}</span>
+                            </td>
                     </tr>
                 </tfoot>
             </table>

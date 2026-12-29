@@ -6,7 +6,7 @@ paths:
 
 AdonisJS 7, TypeScript 6, Node 24, in `node-migration/server/` on branch `migration/integration`. `N/…` in these rules is a file in `node-migration/server/app` there. Owner: session **C13**; its state is `node-migration/progress/SESSION-STATE-C13.md`. Another session works on a branch of its own and tells C13; it never pushes to `migration/*`.
 
-**Who does what now.** Node: every screen, the webhooks, the queue, 30 of 36 scheduled commands. Laravel stays installed: it is the way back, the **reference** Node is compared with, and it still runs `backup:run`, `trash:purge`, `purge:check`, `pos:printing-watch`, `images:optimize`. Same database, files, sessions and `APP_KEY`. The React screens and `lang/` are the same files for both.
+**Who does what now.** Node: every screen, the webhooks, the queue, 30 of 36 scheduled commands. Laravel stays installed: it is the way back, the **reference** Node is compared with, and cron still runs six of its entries, on purpose: `backup:run`, `trash:purge`, `purge:check`, `pos:printing-watch`, `images:optimize` twice. Same database, files, sessions and `APP_KEY`. The React screens and `lang/` are the same files for both.
 
 ## Three kinds of code
 
@@ -38,4 +38,5 @@ A difference that is right is written in `node-migration/docs/LARAVEL-DIFFERENCE
 
 ## Open
 
+- Where Node's code and its road to production live after the seven clean days: not decided, not yet put to the owner (C13, 2026-12-29). Until then the code stays on `migration/integration` and packages are installed by hand.
 - When Laravel is retired, the reference goes with it. Then: tests that stand alone on Node, one home for each rule, and the generators frozen. Not planned yet; the owner decides when.

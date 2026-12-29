@@ -14,6 +14,9 @@ REF=${1:-origin/migration/integration}; W=/home/abaad/work/verify
 [ $# -gt 0 ] || git fetch -q origin migration/integration
 C=$(git rev-parse --verify "$REF^{commit}")
 git show "$C:node-migration/deploy/cloud-bootstrap.sh" > /tmp/abaad-bootstrap.sh && bash /tmp/abaad-bootstrap.sh | tail -1; rm -f /tmp/abaad-bootstrap.sh
+# What some suites need and the image lacks: a clock that can be turned (c11), PDF readers (c9, c14, c15, c16)
+[ -f /usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 ] || { apt-get install -y -qq libfaketime > /dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq libfaketime > /dev/null; }; }
+[ -x /home/abaad/venv/bin/python ] || { python3 -m venv /home/abaad/venv && /home/abaad/venv/bin/pip install -q pymupdf pypdf numpy pillow fonttools && chown -R abaad:abaad /home/abaad/venv; }
 if [ ! -d "$W/.git" ]; then git clone -q --no-checkout "$PWD" "$W"; fi
 git update-ref refs/heads/local/verify-node "$C"                 # the clone fetches a branch; never pushed
 chown -R abaad:abaad "$W"

@@ -135,6 +135,8 @@ async function bill(name, who, body, files) {
 const settle = (who, what, name, body) => laravel(who, 'POST', `/admin/purchases/invoices/${id[name]}/${what}`, { acknowledge_overlap: 1, overlap_reason: 'بذرة', ...body })
 
 async function seed() {
+  // مصروفاتُ بذورٍ أخرى قد تساوي سندًا من سندات القسم صدفةً: تُبعَد فلا تحجب ما كُتب له السيناريو (والاشتباهُ نفسُه في scenarios_overlap)
+  await q("update expenses set spent_at = spent_at - interval '2 years', created_at = created_at - interval '2 years'")
   const [me] = await q("select * from users where email = 'admin_a@poc.test'")
   const at = '2026-02-03 04:05:06'
   for (const [key, role, extra] of PEOPLE) id[key] = await put('users', { business_id: 1, name: `موظف ${key}`, email: `${key}@poc.test`, role, status: 'نشط', password: me.password, permissions_known: KNOWN, created_at: at, updated_at: at, ...extra })

@@ -624,6 +624,11 @@ final class CustomerPayments
                 return $payment;
             }
 
+            // وشيكٌ دخل البنكَ لا يُلغى قبل أن يخرج منه: عكسُ القبض وحده يعيد الذمّةَ ويُبقي المالَ في البنك (`Cheques::unclear`)
+            if (Cheques::isCheque((string) $payment->method) && Cheques::clearingEntry($payment) !== null) {
+                throw new RuntimeException(__('هذا الشيك سُجّل صرفُه في البنك — أعِده إلى التحصيل من شاشة «الشيكات» أوّلًا، ثم ألغِه أو سجّل ارتداده.'));
+            }
+
             $entry = JournalEntry::where('business_id', $payment->business_id)
                 ->where('sourceable_type', CustomerPayment::class)
                 ->where('sourceable_id', $payment->id)

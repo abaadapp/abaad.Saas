@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Business;
 use App\Models\CustomerPayment;
 use App\Models\JournalEntry;
 use Illuminate\Support\Carbon;
@@ -237,6 +238,65 @@ final class Cheques
 
             return $payment->fresh();
         });
+    }
+
+    /**
+     * صرفٌ سُجّل ولم يثبت — يعود الشيكُ «تحت التحصيل» بعكس قيد صرفه.
+     *
+     * ═══ ولمَ بابٌ له ═══
+     *
+     * كان إلغاءُ تحصيلِ شيكٍ مصروفٍ يعكس قيدَ القبض وحده: تعود الذمّةُ على العميل ويبقى المالُ في البنك، وتصير «شيكات
+     * تحت التحصيل» سالبة. فصار الإلغاءُ يُردّ ما دام الصرفُ قائمًا (`CustomerPayments::cancel`)، ومن هنا يُعاد الشيكُ
+     * خطوةً: سُجّل صرفُه خطأً ← يُعاد ثمّ يُلغى أو يُصرف من جديد؛ وأعاده البنكُ بعد صرفه ← يُعاد ثمّ يُسجَّل ارتدادُه.
+     *
+     * والعكسُ بقيد الصرف نفسِه (`Ledger::reverse`): إلى الورقة التي دخلها المالُ وبإشارتها، مرّةً واحدة.
+     */
+    public static function unclear(CustomerPayment $payment, string $reason, ?int $userId = null): CustomerPayment
+    {
+        self::guard($payment, self::CLEARED, __('لا يُعاد إلى التحصيل إلّا شيكٌ سُجّل صرفُه.'));
+
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            throw new RuntimeException(__('اكتب سبب إعادة الشيك إلى التحصيل.'));
+        }
+
+        return DB::transaction(function () use ($payment, $reason, $userId) {
+            // المتجرُ قبل الصفّ — ترتيبُ الأقفال الواحد (`Ledger::post` يطلب المتجر)
+            Business::whereKey($payment->business_id)->lockForUpdate()->first();
+            $fresh = CustomerPayment::whereKey($payment->id)->lockForUpdate()->first()
+                ?? throw new RuntimeException(__('لم يعد هذا التحصيل موجودًا.'));
+
+            self::guard($fresh, self::CLEARED, __('لا يُعاد إلى التحصيل إلّا شيكٌ سُجّل صرفُه.'));
+
+            $entry = self::clearingEntry($fresh)
+                ?? throw new RuntimeException(__('لا قيدَ صرفٍ قائمًا لهذا الشيك — راجع المحاسب.'));
+
+            Ledger::reverse($entry, now(), $userId, $reason);
+
+            $fresh->forceFill(['cheque_status' => self::PENDING, 'cheque_settled_at' => null])->save();
+
+            // وصفُّه في «الحركة المالية» كان دخلًا يومَ صرفه — ولم يعد
+            CollectionRows::withdraw($fresh);
+            BoutiqueInvoiceDues::syncPayment($fresh);
+
+            Activity::log('updated', 'أعاد الشيك '.$payment->number.' إلى التحصيل — '.$reason, [
+                'subject_id' => $payment->id, 'subject_type' => 'customer_payment',
+            ]);
+
+            return $payment->fresh();
+        });
+    }
+
+    /** قيدُ صرف الشيك القائم — ما لم يُعكس */
+    public static function clearingEntry(CustomerPayment $payment): ?JournalEntry
+    {
+        return JournalEntry::where('business_id', $payment->business_id)
+            ->where('sourceable_type', CustomerPayment::class)
+            ->where('sourceable_id', $payment->id)
+            ->where('source', self::SOURCE_CLEAR)
+            ->whereNull('reverses_id')->whereNull('reversed_at')
+            ->latest('id')->first();
     }
 
     /**

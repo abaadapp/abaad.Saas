@@ -141,6 +141,28 @@ class ChequeController extends Controller
         ]);
     }
 
+    /** إعادةُ شيكٍ مصروفٍ إلى التحصيل — بفعل الإلغاء كالارتداد: يُخرج من البنك مالًا دخله */
+    public function unclear(Request $request, int|string $id)
+    {
+        abort_unless(auth()->user()?->may(Permissions::CUSTOMER_PAYMENT_CANCEL), 403);
+
+        $data = $request->validate(['reason' => ['required', 'string', 'max:200']]);
+
+        // وخارج `try` كذلك — انظر `clear`
+        $cheque = $this->cheque($id);
+
+        try {
+            $cheque = Cheques::unclear($cheque, $data['reason'], auth()->id());
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['reason' => Refusal::message($e)]);
+        }
+
+        return back()->with('toast', [
+            'msg' => __('عاد الشيك :n إلى التحصيل وخرج مبلغه من البنك في الدفتر', ['n' => $cheque->number]),
+            'type' => 'warning',
+        ]);
+    }
+
     public function bounce(Request $request, int|string $id)
     {
         /*

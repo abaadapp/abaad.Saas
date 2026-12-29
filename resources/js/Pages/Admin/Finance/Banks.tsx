@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Check, Landmark, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import BookBalanceNote from '@/Components/BookBalanceNote';
+import OpeningConfirm from '@/Components/OpeningConfirm';
 import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { FINANCE_TABS } from '@/Components/SectionTabs';
 import ExportMenu from '@/Components/ExportMenu';
@@ -37,11 +39,13 @@ interface BankRow {
     account_code: string | null;
     lines: number;
     matched: number;
+    /** آخرُ يومٍ في كشفٍ استُورد — وبلا كشفٍ `null` */
+    statement_until?: string | null;
 }
 
 interface Props {
     accounts: BankRow[];
-    summary: { count: number; balance: number };
+    summary: { count: number; balance: number; /** ما قُبض عبر Paymob ولم تُسجَّل تسويتُه */ paymob_waiting?: number };
     today: string;
 }
 
@@ -53,6 +57,7 @@ const blank = (today: string) => ({
     opening_balance: '0',
     opening_date: today,
     active: true as boolean,
+    confirm_opening: false as boolean,
 });
 
 export default function Banks() {
@@ -63,6 +68,7 @@ export default function Banks() {
         interval: 30000,
     });
     const t = useTranslate();
+    const waiting = summary.paymob_waiting ?? 0;
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
     const m = (v: number) => money(v, context!.currency);
@@ -95,8 +101,10 @@ export default function Banks() {
                   account_name: row.account_name ?? '',
                   iban: row.iban ?? '',
                   opening_balance: String(row.opening_balance ?? 0),
-                  opening_date: row.opening_date ?? today,
+                  // وحسابٌ بلا تاريخٍ لا يُملأ باليوم — انظر `Statement`
+                  opening_date: row.opening_date ?? '',
                   active: row.active,
+                  confirm_opening: false,
               }
             : blank(today);
 
@@ -148,9 +156,13 @@ export default function Banks() {
 
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.index" />
 
-            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2">
+            <div className={cn('mb-6 grid grid-cols-1 gap-4 sm:auto-rows-fr sm:grid-cols-2', waiting > 0 && 'lg:grid-cols-3')}>
                 <StatCard stat={{ label: t('حسابات مفعّلة'), value: number(summary.count), hint: 'رصيد حالي', icon: 'landmark', color: 'info' }} index={0} />
-                <StatCard stat={{ label: t('مجموع الأرصدة'), value: m(summary.balance), hint: 'رصيد حالي', icon: 'wallet', color: 'primary' }} index={1} />
+                <StatCard stat={{ label: t('مجموع الأرصدة الدفترية'), value: m(summary.balance), hint: 'رصيد حالي', icon: 'wallet', color: 'primary' }} index={1} />
+                {/* وما عند Paymob وحده لا يُجمع مع البنك: لم يصله بعد، وتخرج منه الرسوم */}
+                {waiting > 0 && (
+                    <StatCard stat={{ label: t('عند Paymob ولم يصل البنك'), value: m(waiting), hint: 'قبل الرسوم — سجّل تسويته عند وصوله', icon: 'hourglass', color: 'warning' }} index={2} />
+                )}
             </div>
             <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-5" />
 
@@ -196,7 +208,7 @@ export default function Banks() {
 
                             <div className="mt-4 flex items-end justify-between gap-3">
                                 <div>
-                                    <p className="text-[12px] text-[#9ca3af]">{t('الرصيد')}</p>
+                                    <p className="text-[12px] text-[#9ca3af]">{t('الرصيد الدفتري')}</p>
                                     <p
                                         className={cn(
                                             'text-[20px] font-bold tabular-nums tracking-tight',
@@ -215,6 +227,8 @@ export default function Banks() {
                                     )}
                                 </div>
                             </div>
+
+                            <BookBalanceNote balance={a.balance} lines={a.lines} matched={a.matched} until={a.statement_until ?? null} />
 
                             <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--ui-border,#e8e8e8)] pt-4">
                                 <Button variant="outline" size="sm" asChild>
@@ -305,7 +319,7 @@ export default function Banks() {
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <Field
                                 label="الرصيد الافتتاحي"
-                                hint="رصيد ما قبل النظام — لا يدخل الدفتر فلا يُقرأ إيرادًا"
+                                hint="رصيد كشف البنك في أول يوم الاستخدام — لا يُقرأ إيرادًا"
                                 error={form.errors.opening_balance}
                             >
                                 <Input
@@ -320,11 +334,18 @@ export default function Banks() {
                                 <Input
                                     type="date"
                                     dir="ltr"
+                                    max={today}
                                     value={form.data.opening_date}
                                     onChange={(e) => form.setData('opening_date', e.target.value)}
                                 />
                             </Field>
                         </div>
+
+                        <OpeningConfirm
+                            message={(form.errors as Record<string, string>).opening_confirm}
+                            checked={form.data.confirm_opening}
+                            onChange={(v) => form.setData('confirm_opening', v)}
+                        />
 
                         {editing !== 0 && (
                             <label className="flex cursor-pointer items-center gap-2 text-sm text-[#374151]">

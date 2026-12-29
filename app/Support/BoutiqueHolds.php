@@ -227,10 +227,12 @@ final class BoutiqueHolds
 
     private static function why(?CustomerPayment $payment): string
     {
-        // والشيكُ لا يرتدّ بعد صرفه (`Cheques::bounce`)، وقبله لا تكتمل به فاتورة: الإلغاءُ وحده يفتح تعليقًا
-        return mb_substr($payment?->cancelled_at !== null
-            ? __('أُلغي سند القبض :number', ['number' => $payment->number])
-            : __('لم يعد تحصيل الفاتورة مكتملًا'), 0, 255);
+        // والشيكُ لا يرتدّ بعد صرفه (`Cheques::bounce`)، وقبله لا تكتمل به فاتورة: يفتح التعليقَ إلغاءٌ، أو شيكٌ أُعيد إلى التحصيل (`Cheques::unclear`)
+        return mb_substr(match (true) {
+            $payment?->cancelled_at !== null => __('أُلغي سند القبض :number', ['number' => $payment->number]),
+            $payment !== null && Cheques::isCheque((string) $payment->method) && $payment->cheque_status === Cheques::PENDING => __('أُعيد الشيك :number إلى التحصيل', ['number' => $payment->number]),
+            default => __('لم يعد تحصيل الفاتورة مكتملًا'),
+        }, 0, 255);
     }
 
     /* ═══════════ ٢. كم هو معلَّق الآن؟ ═══════════ */

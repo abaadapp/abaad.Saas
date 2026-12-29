@@ -124,6 +124,10 @@ export class BooksPeriod {
     const at = when(date)!
     return (await C3.openOr(new Within(), Number(bid), at)) === at ? date : Carbon.now()
   }
+  static async closedThrough(bid: any): Promise<any> {
+    const x = new Within(), all = [await C3.booksClosedThrough(x, Number(bid)), await C3.filedThrough(x, Number(bid))].filter((d) => d !== null)
+    return all.length ? Carbon.parse(all.reduce((a, b) => (b > a ? b : a)).toFormat('yyyy-MM-dd HH:mm:ss')) : null
+  }
   static fit(head: any, tail: any = null, max: any = 255): string {
     const end = tail !== null && s(tail) !== '' ? ' — ' + s(tail) : '', cut = (v: string, n: number) => [...v].slice(0, n).join('')
     return cut(cut(s(head), Math.max(0, Number(max) - [...end].length)) + end, Number(max))

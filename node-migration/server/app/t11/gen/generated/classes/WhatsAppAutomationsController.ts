@@ -17,7 +17,7 @@ return ChannelAutomations.WHATSAPP;
 
   async extra($business: any): Promise<any> {
 
-return R.m(["campaigns", (await WhatsAppCampaigns.available($business))], ["home", (await WhatsAppBusinessApp.home($business, R.call(F.request(), "query", ["app"])))]);
+return R.m(["campaigns", (await WhatsAppCampaigns.available($business))], ["home", (await WhatsAppBusinessApp.home($business, R.call(F.request(), "query", ["app"])))], ["lines", (await WhatsAppBusinessApp.lines($business))]);
   }
 
   async open($business: any): Promise<any> {

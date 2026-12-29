@@ -35,6 +35,11 @@ return (((!R.t($hasApi) || ($from === "business")) && R.t((await WhatsAppBusines
 return (await WhatsAppConnections.forBusinessKind(R.int(R.prop($business, "id")), WhatsAppConnection.KIND_BUSINESS_APP));
   }
 
+  static async lines($business: any): Promise<any> {
+
+return R.call(R.call(R.call(R.call(R.call((await WhatsAppConnections.allForBusiness(R.int(R.prop($business, "id")))), "where", ["status", "!=", WhatsAppConnection.INACTIVE]), "unique", [(($c: any): any => R.call($c, "kind", []))]), "map", [(($c: any): any => R.m(["kind", R.call($c, "kind", [])], ["number", R.prop($c, "display_phone_number")]))]), "values", []), "all", []);
+  }
+
   static urlFor($line: any): any {
 
 return F.route((R.same(R.call($line, "kind", [], true), WhatsAppConnection.KIND_BUSINESS_APP) ? "admin.integrations.whatsapp.business" : "admin.integrations.whatsapp"));

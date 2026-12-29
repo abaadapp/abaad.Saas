@@ -1,6 +1,6 @@
 {
     "generated_by": "c1/inventory.php",
-    "laravel_commit": "54d5d1636544917cc10f754bf4828c4c8edafdb4",
+    "laravel_commit": "7712f97e4f02fa7bee103783b4783799372ab17b",
     "sites": [
         {
             "id": "Admin\\AccountingPolicyController@update#1",

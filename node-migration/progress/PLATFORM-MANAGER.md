@@ -11,4 +11,6 @@
 | فحصُ «إثبات الشجرة المختبَرة» لطلبٍ وجهتُه ليست `main` | تمّ: يُقارَن بالفرع الذي يُدمج فيه الطلب. `main` كما كان. `APullRequestIsProvenAgainstItsOwnBranchTest` |
 | التنسيقُ مع C13 (`session_01GB3NQXcf3ZoCgYad34hte8`) | أُرسلت الرسالةُ الأولى |
 
+**قرارُ المالك 2026-12-29:** «أدخل إصلاح الأسعار» — وحدَه في حزمة Node القادمة، قبل بقيّة #517. جاهزٌ على `claude/youthful-keller-lrxutl` (`7b3c45bf1` فوق `81b7a7139`، ملفّان)، وأُبلغت C13 لتأخذه. ولم يُدفع إلى `migration/integration` من هنا.
+
 الخطّةُ والترحيل: `node-migration/deploy/platform-manager/`. الوصف: `docs/platform-manager-customizable-subscriptions.md`.

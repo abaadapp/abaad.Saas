@@ -49,7 +49,7 @@
 | POST | `/admin/customer-invoices/{invoice}/delivery-notes` | admin.deliveryNotes.store | Admin\DeliveryNoteController@store | **كتابة ماليّة** | `InvoiceDeliveries::create` `Refusal::message` `Demo::bid` | 11 (Account Activity Bank BooksPeriod Demo DocumentPaper DocumentSequence InvoiceDeliveries Ledger Refusal StockLedger) | C6 |
 | POST | `/admin/customer-payments` | admin.customerPayments.store | Admin\CustomerInvoiceController@pay | **كتابة ماليّة** | `CustomerPayments::record` `Refusal::message` `Demo::bid` | 18 (Account Activity Baisa Bank BooksPeriod BoutiqueHolds BoutiqueInvoiceDues Cheques CollectionRows Contention CustomerInvoicePreparations CustomerPayments …) | C6 |
 | GET | `/admin/customer-payments/{id}` | admin.customerPayments.show | Admin\CustomerInvoiceController@paymentShow | قراءة | `Money::of` `DocumentRenderer::generic` `DocumentPaper::forCustomerReceipt` `Demo::bid` | 14 (Branding Contention Demo Digits DocumentPaper DocumentRenderer DocumentTemplates Money Paper PaperSize PublicDocument Snapshot …) | C6 |
-| POST | `/admin/customer-payments/{id}/cancel` | admin.customerPayments.cancel | Admin\CustomerInvoiceController@cancelPayment | **كتابة ماليّة** | `CustomerPayments::cancel` `Demo::bid` | 11 (Account Activity Bank BooksPeriod BoutiqueHolds BoutiqueInvoiceDues CustomerPayments Demo InvoiceLoyalty Ledger Loyalty) | C6 |
+| POST | `/admin/customer-payments/{id}/cancel` | admin.customerPayments.cancel | Admin\CustomerInvoiceController@cancelPayment | **كتابة ماليّة** | `CustomerPayments::cancel` `Demo::bid` | 12 (Account Activity Bank BooksPeriod BoutiqueHolds BoutiqueInvoiceDues Cheques CustomerPayments Demo InvoiceLoyalty Ledger Loyalty) | C6 |
 | GET | `/admin/customer-payments/{id}/pdf` | admin.customerPayments.pdf | Admin\DocumentPrintController@customerReceipt | قراءة | `Activity::log` `DocumentRenderer::pdf` `DocumentRenderer::generic` `DocumentPaper::forCustomerReceipt` `Demo::bid` | 16 (Activity Branding Contention Demo Digits DocumentPaper DocumentRenderer DocumentTemplates Money Paper PaperSize Pdf …) | 501 مسمّى (PDF) |
 | POST | `/admin/customers/{id}/payment-link` | admin.customers.paymentLink | Admin\PaymentRequestController@forCustomer | كتابة | `PaymentLinks::create` `Refusal::message` `PaymentLinks::row` `Demo::bid` | 9 (Activity Amount Demo Money PaymentLinks PaymobRefunds PaymobSettings QuickLink Refusal) | C6 |
 | GET | `/admin/delivery-notes` | admin.deliveryNotes.index | Admin\DeliveryNoteController@index | قراءة | `Search::match` `Search::term` `Search::any` `Pagination::meta` `Demo::bid` | 3 (Demo Pagination Search) | C6 |
@@ -189,7 +189,7 @@
 | BoutiqueInvoiceDues | 969 | 11 |
 | Contention | 95 | 10 |
 | PaymentLinks | 882 | 10 |
-| Bank | 390 | 9 |
+| Bank | 442 | 9 |
 | CustomerInvoiceEdits | 1886 | 9 |
 | FinancialCorrections | 802 | 9 |
 | Loyalty | 611 | 9 |
@@ -213,7 +213,7 @@
 | WhatsAppPhone | 62 | 6 |
 | AddonStock | 109 | 5 |
 | BoutiqueDues | 1228 | 5 |
-| BoutiqueHolds | 647 | 5 |
+| BoutiqueHolds | 649 | 5 |
 | BoutiqueSwitches | 54 | 5 |
 | CustomerFlags | 228 | 5 |
 | DocumentPaper | 1194 | 5 |
@@ -233,11 +233,12 @@
 | SalesRegister | 797 | 5 |
 | WhatsAppOrders | 1070 | 5 |
 | Amount | 51 | 4 |
-| Books | 1333 | 4 |
+| Books | 1345 | 4 |
 | Boutiques | 1416 | 4 |
 | Branding | 219 | 4 |
+| Cheques | 380 | 4 |
 | CreditNoteOrders | 254 | 4 |
-| CustomerPayments | 663 | 4 |
+| CustomerPayments | 668 | 4 |
 | DocumentRenderer | 646 | 4 |
 | PaymobRefunds | 242 | 4 |
 | PlanFeatures | 328 | 4 |
@@ -247,8 +248,7 @@
 | Version | 82 | 4 |
 | BoutiqueAmountCap | 248 | 3 |
 | BoutiquePartialReturns | 629 | 3 |
-| Cheques | 320 | 3 |
-| CollectionRows | 170 | 3 |
+| CollectionRows | 186 | 3 |
 | CustomArrangement | 826 | 3 |
 | Customers | 239 | 3 |
 | EarnedPointsOnReturn | 246 | 3 |

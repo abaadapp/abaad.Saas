@@ -99,6 +99,7 @@ export const SITES: Record<string, [() => Promise<any>, string]> = {
     'updateAddon',
   ],
   'Admin\\ChequeController@clear#1': [() => import('./admin_cheque_controller.js'), 'clear'],
+  'Admin\\ChequeController@unclear#1': [() => import('./admin_cheque_controller.js'), 'unclear'],
   'Admin\\ChequeController@bounce#1': [() => import('./admin_cheque_controller.js'), 'bounce'],
   'Admin\\CollectOnDeliveryController@store#1': [
     () => import('./admin_collect_on_delivery_controller.js'),

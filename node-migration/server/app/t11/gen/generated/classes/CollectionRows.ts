@@ -47,6 +47,10 @@ return null;
 }
 $existing = (await R.call(R.call(Transaction.query().withTrashed(), "where", ["customer_payment_id", R.prop($payment, "id")]), "first", []));
 if (R.t($existing)) {
+if ((R.t(R.call($existing, "trashed", [])) && R.t(Cheques.isCheque(R.s(R.prop($payment, "method")))))) {
+R.call($existing, "restore", []);
+(await R.call($existing, "update", [R.m(["occurred_at", ($at ?? (R.prop($payment, "cheque_settled_at") ?? F.now()))], ["bank_account_id", R.prop($payment, "bank_account_id")], ["journal_entry_id", R.prop(($entry ?? (await CollectionRows.entryOf($payment))), "id")])]));
+}
 return $existing;
 }
 $amount = (await CollectionRows.incomeOf($payment));

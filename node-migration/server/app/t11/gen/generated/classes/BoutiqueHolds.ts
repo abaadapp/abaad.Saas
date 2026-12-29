@@ -13,6 +13,7 @@ import { BoutiqueComponentDue } from './BoutiqueComponentDue.js'
 import { BoutiqueReturns } from './BoutiqueReturns.js'
 import { BoutiqueInvoiceLine } from './BoutiqueInvoiceLine.js'
 import { OrderItem } from './OrderItem.js'
+import { Cheques } from './Cheques.js'
 import { R, F, DB } from '../../runtime/index.js'
 
 export class BoutiqueHolds {
@@ -158,7 +159,7 @@ return (((R.prop($hold, "boutique_invoice_line_id") != null)) ? R.m(["boutique_i
 
   static why($payment: any): any {
 
-return F.mb_substr(((R.prop($payment, "cancelled_at") != null) ? F.__("أُلغي سند القبض :number", R.m(["number", R.prop($payment, "number")])) : F.__("لم يعد تحصيل الفاتورة مكتملًا")), 0, 255);
+return F.mb_substr((((R.prop($payment, "cancelled_at") != null)) ? F.__("أُلغي سند القبض :number", R.m(["number", R.prop($payment, "number")])) : (((($payment != null) && R.t(Cheques.isCheque(R.s(R.prop($payment, "method"))))) && R.same(R.prop($payment, "cheque_status"), Cheques.PENDING))) ? F.__("أُعيد الشيك :number إلى التحصيل", R.m(["number", R.prop($payment, "number")])) : F.__("لم يعد تحصيل الفاتورة مكتملًا")), 0, 255);
   }
 }
 R.register(BoutiqueHolds)

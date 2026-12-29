@@ -1,6 +1,6 @@
 {
     "generated_by": "c1/inventory.php",
-    "laravel_commit": "8e3bdaf75a2d9d45ac05b52d403068913cfbf43d",
+    "laravel_commit": "fbed6bf762f5e3bf8602700e37099a343cc0ca87",
     "sites": [
         {
             "id": "Admin\\AccountingPolicyController@update#1",
@@ -3628,8 +3628,30 @@
             ]
         },
         {
+            "id": "Admin\\ChequeController@unclear#1",
+            "at": "app/Http/Controllers/Admin/ChequeController.php:149",
+            "in": "App\\Http\\Controllers\\Admin\\ChequeController@unclear",
+            "kind": "request",
+            "source": "['reason' => ['required', 'string', 'max:200']]",
+            "sets": [
+                {
+                    "context": "default",
+                    "rules": [
+                        [
+                            "reason",
+                            [
+                                "required",
+                                "string",
+                                "max:200"
+                            ]
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
             "id": "Admin\\ChequeController@bounce#1",
-            "at": "app/Http/Controllers/Admin/ChequeController.php:158",
+            "at": "app/Http/Controllers/Admin/ChequeController.php:180",
             "in": "App\\Http\\Controllers\\Admin\\ChequeController@bounce",
             "kind": "request",
             "source": "[\n            'reason' => ['required', 'string', 'max:200'],\n        ]",
@@ -9423,10 +9445,10 @@
         },
         {
             "id": "Admin\\Finance\\BankAccountController@rules#1",
-            "at": "app/Http/Controllers/Admin/Finance/BankAccountController.php:276",
+            "at": "app/Http/Controllers/Admin/Finance/BankAccountController.php:317",
             "in": "App\\Http\\Controllers\\Admin\\Finance\\BankAccountController@rules",
             "kind": "request",
-            "source": "[\n            'label' => ['nullable', 'string', 'max:255'],\n            'bank_name' => ['nullable', 'string', 'max:255'],\n            'account_name' => ['nullable', 'string', 'max:255'],\n            'iban' => ['nullable', 'string', 'max:64'],\n            'opening_balance' => ['nullable', 'numeric'],\n            'opening_date' => ['nullable', 'date'],\n            'active' => ['nullable', 'boolean'],\n        ]",
+            "source": "[\n            'label' => ['nullable', 'string', 'max:255'],\n            'bank_name' => ['nullable', 'string', 'max:255'],\n            'account_name' => ['nullable', 'string', 'max:255'],\n            'iban' => ['nullable', 'string', 'max:64'],\n            'opening_balance' => ['nullable', 'numeric'],\n            // رصيدٌ افتتاحيٌّ بتاريخٍ لم يأتِ يُخفي كلَّ ما قبله من الكشف وهو في الدفتر\n            'opening_date' => ['nullable', 'date', 'before_or_equal:today'],\n            'active' => ['nullable', 'boolean'],\n        ], ['opening_date.before_or_equal' => __('تاريخ الرصيد الافتتاحي لا يكون بعد اليوم.')]",
             "sets": [
                 {
                     "context": "default",
@@ -9474,7 +9496,8 @@
                             "opening_date",
                             [
                                 "nullable",
-                                "date"
+                                "date",
+                                "before_or_equal:today"
                             ]
                         ],
                         [
@@ -9484,7 +9507,21 @@
                                 "boolean"
                             ]
                         ]
-                    ]
+                    ],
+                    "messages": {
+                        "ar": [
+                            [
+                                "opening_date.before_or_equal",
+                                "تاريخ الرصيد الافتتاحي لا يكون بعد اليوم."
+                            ]
+                        ],
+                        "en": [
+                            [
+                                "opening_date.before_or_equal",
+                                "The opening balance date cannot be after today."
+                            ]
+                        ]
+                    }
                 }
             ]
         },
@@ -37566,9 +37603,9 @@
     ],
     "rule_counts": {
         "nullable": 1324,
-        "max": 1067,
-        "string": 869,
-        "required": 634,
+        "max": 1068,
+        "string": 870,
+        "required": 635,
         "min": 369,
         "integer": 327,
         "boolean": 256,
@@ -37609,6 +37646,7 @@
         "decimal": 3,
         "lte": 2,
         "prohibited_unless": 2,
+        "before_or_equal": 2,
         "before": 2,
         "size": 2,
         "digits": 2,
@@ -37620,8 +37658,7 @@
         "{PrinterAddress}": 1,
         "current_password": 1,
         "exclude_unless": 1,
-        "after": 1,
-        "before_or_equal": 1
+        "after": 1
     },
     "custom_rule_classes": [
         "App\\Rules\\PlatformEmailDomain",

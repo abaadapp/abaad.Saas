@@ -9,7 +9,14 @@ export const clear = (): RuleSet => ({
   },
 })
 
-/** Admin\ChequeController@bounce#1 — app/Http/Controllers/Admin/ChequeController.php:158 */
+/** Admin\ChequeController@unclear#1 — app/Http/Controllers/Admin/ChequeController.php:149 */
+export const unclear = (): RuleSet => ({
+  rules: {
+    reason: ['required', 'string', 'max:200'],
+  },
+})
+
+/** Admin\ChequeController@bounce#1 — app/Http/Controllers/Admin/ChequeController.php:180 */
 export const bounce = (): RuleSet => ({
   rules: {
     reason: ['required', 'string', 'max:200'],

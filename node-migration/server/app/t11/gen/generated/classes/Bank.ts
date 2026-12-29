@@ -4,7 +4,7 @@ import { BankAccount } from './BankAccount.js'
 import { PosDevice } from './PosDevice.js'
 import { Books } from './Books.js'
 import { R, F, Carbon, DB } from '../../runtime/index.js'
-import { Ledger } from '../../native/ledger.js'
+import { BooksPeriod, Ledger } from '../../native/ledger.js'
 
 export class Bank {
   static fqcn = "App\\Support\\Bank"
@@ -29,8 +29,8 @@ $leaf = (await R.prop($account, "account"));
 return ((R.t($leaf) && R.t((await R.call($leaf, "isPostable", [])))) ? $leaf : null);
   }
 
-  static async syncOpening($account: any, $userId: any = null): Promise<any> {
-let $wanted: any, $leaf: any, $live: any, $posted: any, $inPlace: any; if ($userId != null) $userId = R.int($userId); 
+  static async syncOpening($account: any, $userId: any = null, $dateMoved: any = false): Promise<any> {
+let $wanted: any, $leaf: any, $live: any, $posted: any, $inPlace: any; if ($userId != null) $userId = R.int($userId); $dateMoved = R.t($dateMoved); 
 $wanted = F.round(R.num(R.prop($account, "opening_balance")), 3);
 $leaf = (await Bank.leaf(R.int(R.prop($account, "business_id")), R.prop($account, "id")));
 if (!R.t($leaf)) {
@@ -39,10 +39,12 @@ return null;
 $live = (await R.call((await Books.liveEntriesFor($account)), "load", ["lines"]));
 $posted = F.round(R.num((await R.call($live, "sum", [(async ($e: any) => (R.num((await R.call(R.call((await R.prop($e, "lines")), "where", ["account_id", R.prop($leaf, "id")]), "sum", ["debit"]))) - R.num((await R.call(R.call((await R.prop($e, "lines")), "where", ["account_id", R.prop($leaf, "id")]), "sum", ["credit"])))))]))), 3);
 $inPlace = (await R.call($live, "every", [(async ($e: any) => R.call((await R.prop($e, "lines")), "contains", ["account_id", R.prop($leaf, "id")]))]));
-if ((R.t($inPlace) && (F.abs((R.num($posted) - R.num($wanted))) < 0.0005))) {
+if (((R.t($inPlace) && !R.t($dateMoved)) && (F.abs((R.num($posted) - R.num($wanted))) < 0.0005))) {
 return null;
 }
-(await DB.transaction((async () => { let $equity: any, $side: any; (await R.call($live, "each", [(async ($e: any) => (await Ledger.reverse($e, null, $userId, F.__("تصحيح الرصيد الافتتاحي"))))]));
+(await DB.transaction((async () => { let $closed: any, $equity: any, $side: any; $closed = BooksPeriod.closedThrough(R.int(R.prop($account, "business_id")));
+(await R.call($live, "each", [(async ($e: any) => { let $on: any; $on = Carbon.parse(R.prop($e, "entry_date"));
+(await Ledger.reverse($e, ((R.t($closed) && R.t(R.call($on, "lte", [$closed]))) ? (await R.call(R.call(R.call($closed, "copy", []), "addDay", []), "min", [F.now()])) : $on), $userId, F.__("تصحيح الرصيد الافتتاحي"))); })]));
 if ((F.abs($wanted) < 0.0005)) {
 return null;
 }

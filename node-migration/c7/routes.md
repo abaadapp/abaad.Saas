@@ -5,7 +5,7 @@
 | DELETE /admin/bank/clear | admin.bank.clear | may:bank.reconcile | Admin/BankStatementController@clear | Activity، Bank | كتابة · مال | منقول |
 | POST /admin/bank/import | admin.bank.import | may:bank.reconcile | Admin/BankStatementController@import | Activity، Bank، Sheet | كتابة | منقول |
 | POST /admin/bank/rematch | admin.bank.rematch | may:bank.reconcile | Admin/BankStatementController@rematch | Bank | كتابة | منقول |
-| GET /admin/finance | admin.finance.index | — | Admin/Finance/BankAccountController@index | Bank، Ledger | قراءة | منقول |
+| GET /admin/finance | admin.finance.index | — | Admin/Finance/BankAccountController@index | Bank، Ledger، PaymobSettlements | قراءة | منقول |
 | GET /admin/finance/assets | admin.finance.assets | — | Admin/Finance/FixedAssetController@index | AssetCategories، Ledger | قراءة | منقول |
 | POST /admin/finance/assets | admin.finance.assets.store | — | Admin/Finance/FixedAssetController@store | Activity، AssetCategories، BooksPeriod، Ledger، Refusal | كتابة · مال | منقول |
 | DELETE /admin/finance/assets/categories | admin.finance.assets.categories.destroy | — | Admin/Finance/FixedAssetController@hideCategory | Activity، AssetCategories، Ledger | كتابة | منقول |
@@ -13,10 +13,10 @@
 | DELETE /admin/finance/assets/{id} | admin.finance.assets.destroy | — | Admin/Finance/FixedAssetController@destroy | Activity، AssetCategories، Ledger | كتابة | منقول |
 | POST /admin/finance/assets/{id}/dispose | admin.finance.assets.dispose | — | Admin/Finance/FixedAssetController@dispose | Activity، AssetCategories، Ledger، Refusal | كتابة · مال | منقول |
 | GET /admin/finance/balance-sheet | admin.finance.balanceSheet | — | Admin/Finance/OverviewController@balanceSheet | Ledger | قراءة | منقول |
-| POST /admin/finance/banks | admin.finance.banks.store | — | Admin/Finance/BankAccountController@store | Bank، Ledger | كتابة · مال | منقول |
-| DELETE /admin/finance/banks/{id} | admin.finance.banks.destroy | — | Admin/Finance/BankAccountController@destroy | Bank، Ledger | كتابة · مال | منقول |
-| PUT /admin/finance/banks/{id} | admin.finance.banks.update | — | Admin/Finance/BankAccountController@update | Bank، Ledger | كتابة · مال | منقول |
-| POST /admin/finance/banks/{id}/primary | admin.finance.banks.primary | — | Admin/Finance/BankAccountController@primary | Bank، Ledger | كتابة · مال | منقول |
+| POST /admin/finance/banks | admin.finance.banks.store | — | Admin/Finance/BankAccountController@store | Bank، Ledger، PaymobSettlements | كتابة · مال | منقول |
+| DELETE /admin/finance/banks/{id} | admin.finance.banks.destroy | — | Admin/Finance/BankAccountController@destroy | Bank، Ledger، PaymobSettlements | كتابة · مال | منقول |
+| PUT /admin/finance/banks/{id} | admin.finance.banks.update | — | Admin/Finance/BankAccountController@update | Bank، Ledger، PaymobSettlements | كتابة · مال | منقول |
+| POST /admin/finance/banks/{id}/primary | admin.finance.banks.primary | — | Admin/Finance/BankAccountController@primary | Bank، Ledger، PaymobSettlements | كتابة · مال | منقول |
 | GET /admin/finance/chart | admin.finance.chart | — | Admin/Finance/ChartController@index | Ledger | قراءة | منقول |
 | POST /admin/finance/chart | admin.finance.chart.store | — | Admin/Finance/ChartController@store | — | كتابة | منقول |
 | DELETE /admin/finance/chart/{id} | admin.finance.chart.destroy | — | Admin/Finance/ChartController@destroy | — | كتابة | منقول |
@@ -25,6 +25,7 @@
 | GET /admin/finance/cheques | admin.finance.cheques | — | Admin/ChequeController@index | Cheques | قراءة | منقول |
 | POST /admin/finance/cheques/{id}/bounce | admin.finance.cheques.bounce | — | Admin/ChequeController@bounce | Cheques، Refusal | كتابة · مال | منقول |
 | POST /admin/finance/cheques/{id}/clear | admin.finance.cheques.clear | — | Admin/ChequeController@clear | Cheques، Refusal | كتابة · مال | منقول |
+| POST /admin/finance/cheques/{id}/unclear | admin.finance.cheques.unclear | — | Admin/ChequeController@unclear | Cheques، Refusal | كتابة · مال | منقول |
 | GET /admin/finance/dues | admin.finance.dues | — | Admin/Finance/OverviewController@dues | BoutiqueHolds، BoutiqueInvoiceDues، BoutiqueReturns، BoutiqueSaleAccrual، Receivables | قراءة | منقول |
 | GET /admin/finance/journal | admin.finance.journal | — | Admin/Finance/JournalController@index | Ledger، Pagination، Search، Sort | قراءة | منقول |
 | POST /admin/finance/journal | admin.finance.journal.store | — | Admin/Finance/JournalController@store | Activity، Ledger، Refusal | كتابة · مال | منقول |
@@ -51,10 +52,10 @@
 | PUT /admin/finance/receivables/{customer}/credit | admin.finance.customerCredit | — | Admin/ReceivablesController@credit | Activity، CreditSales | كتابة · مال | منقول |
 | GET /admin/finance/receivables/{customer}/statement | admin.finance.customerStatement | — | Admin/ReceivablesController@statement | CreditSales، Receivables | قراءة | منقول |
 | GET /admin/finance/receivables/{customer}/statement/pdf | admin.finance.customerStatement.pdf | — | PdfController@customerAccountStatement | Activity، Pdf، Receivables، TenantExportGuard | قراءة | منقولٌ في C15 (`routes_c15.ts`) |
-| GET /admin/finance/statement/{id?} | admin.finance.statement | — | Admin/Finance/BankAccountController@statement | Bank، Ledger | قراءة | منقول |
+| GET /admin/finance/statement/{id?} | admin.finance.statement | — | Admin/Finance/BankAccountController@statement | Bank، Ledger، PaymobSettlements | قراءة | منقول |
 | GET /admin/finance/summary | admin.finance.summary | — | Admin/Finance/OverviewController@summary | Bank، BoutiqueHolds، BoutiqueReturns، Ledger، Receivables، ReportingPeriod، Settlements، SupplierInvoices | قراءة | منقول |
 | GET /admin/finance/transactions | admin.finance.transactions | — | Admin/FinanceController@index | Books، Pagination، Sort، TransactionsList | قراءة | منقول |
-| POST /admin/finance/transactions | admin.finance.store | — | Admin/FinanceController@store | Books، Refusal | كتابة · مال | منقول |
+| POST /admin/finance/transactions | admin.finance.store | — | Admin/FinanceController@store | Books، OverlapAck، Refusal | كتابة · مال | منقول |
 | GET /admin/finance/transactions/{id}/paper | admin.finance.transactionPaper | — | Admin/FinanceController@paper | — | قراءة | منقول |
 | GET /admin/finance/uncollected | admin.finance.uncollected | may:receivables.uncollected.view | Admin/UncollectedController@index | Receivables، UncollectedList | قراءة | منقول |
 | GET /admin/finance/xlsx | admin.finance.xlsx | — | Admin/ReportExportController@financeXlsx | Activity، Exports، TransactionsList | قراءة | منقولٌ في C2 (`routes_c2.ts`) |
@@ -76,4 +77,4 @@
 | POST /admin/payroll/{id}/lines | admin.payroll.lines.add | — | Admin/Payroll/PayrollRunController@addLine | PayrollAccruals | كتابة · مال | منقول |
 | POST /admin/payroll/{id}/pay | admin.payroll.pay | — | Admin/Payroll/PayrollPaymentController@pay | Bank، Books، CustomerPayments، Ledger، PayrollSwitches، Refusal | كتابة · مال | منقول |
 
-المجموع 73: منقول 70 · منقولٌ في C15 (`routes_c15.ts`) 2 · منقولٌ في C2 (`routes_c2.ts`) 1. وسلسلةُ اللوحة لكلّها: web ← auth ← export.tenant ← tenant ← business ← panel ← ability ← plan.
+المجموع 74: منقول 71 · منقولٌ في C15 (`routes_c15.ts`) 2 · منقولٌ في C2 (`routes_c2.ts`) 1. وسلسلةُ اللوحة لكلّها: web ← auth ← export.tenant ← tenant ← business ← panel ← ability ← plan.

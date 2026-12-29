@@ -256,7 +256,7 @@ final class SupplierSettlements
      *
      * @throws AuthorizationException|RuntimeException
      */
-    public static function pay(int $businessId, int $settlementId, array $in, ?User $by, ?bool &$replayed = null): SupplierSettlementPayment
+    public static function pay(int $businessId, int $settlementId, array $in, ?User $by, ?bool &$replayed = null, ?OverlapAck $ack = null): SupplierSettlementPayment
     {
         // الاعتمادُ لا يخصم من بنكٍ ولا صندوق — السدادُ فعلٌ مستقلّ بصلاحيّته
         if (! $by?->may(Permissions::INVOICE_PAY)) {
@@ -294,7 +294,7 @@ final class SupplierSettlements
             $custom === null ? 'oldest' : json_encode($custom),
         ]));
 
-        $out = DB::transaction(function () use ($businessId, $settlementId, $amount, $key, $from, $bank, $paidAt, $custom, $fingerprint, $by, &$replayed) {
+        $out = DB::transaction(function () use ($businessId, $settlementId, $amount, $key, $from, $bank, $paidAt, $custom, $fingerprint, $by, $ack, &$replayed) {
             Business::whereKey($businessId)->lockForUpdate()->firstOrFail();
 
             $prior = SupplierSettlementPayment::where('business_id', $businessId)->where('request_key', $key)->first();
@@ -329,7 +329,7 @@ final class SupplierSettlements
             foreach ($parts as $invoiceId => $part) {
                 $invoice = $members->firstWhere('id', $invoiceId);
                 $entry = SupplierPayments::postPayment($invoice, $part, $paidAt, $from, $bank?->id, $by,
-                    self::lineKey($key, $invoiceId), $fingerprint);
+                    self::lineKey($key, $invoiceId), $fingerprint, $ack);
 
                 SupplierSettlementPaymentLine::create([
                     'payment_id' => $payment->id, 'supplier_invoice_id' => $invoiceId,

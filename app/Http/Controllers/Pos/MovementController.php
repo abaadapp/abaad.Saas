@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Pos;
 
+use App\Exceptions\OverlapRefused;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\ExpenseType;
 use App\Support\Activity;
 use App\Support\Books;
 use App\Support\Demo;
+use App\Support\OverlapAck;
 use App\Support\Permissions;
 use App\Support\PosCashier;
 use App\Support\Refusal;
@@ -74,10 +76,13 @@ class MovementController extends Controller
                     'expense_type' => $data['expense_type'] ?? null,
                     'client_uuid' => $data['client_uuid'] ?? null,
                     'branch_id' => $branchId,
+                    'overlap' => OverlapAck::from($request),
                 ],
                 PosCashier::id(),
                 PosCashier::name(),
             );
+        } catch (OverlapRefused $e) {
+            return back()->withErrors(['overlap' => $e->getMessage()]);
         } catch (RuntimeException $e) {
             return back()->withErrors(['amount' => Refusal::message($e)]);
         }

@@ -2173,6 +2173,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
      */
     Route::get('/finance/cheques', [ChequeController::class, 'index'])->name('finance.cheques');
     Route::post('/finance/cheques/{id}/clear', [ChequeController::class, 'clear'])->name('finance.cheques.clear');
+    Route::post('/finance/cheques/{id}/unclear', [ChequeController::class, 'unclear'])->name('finance.cheques.unclear');
     Route::post('/finance/cheques/{id}/bounce', [ChequeController::class, 'bounce'])->name('finance.cheques.bounce');
 
     /*

@@ -100,6 +100,16 @@ final class CollectionRows
         $existing = Transaction::withTrashed()->where('customer_payment_id', $payment->id)->first();
 
         if ($existing) {
+            // شيكٌ أُعيد إلى التحصيل ثمّ صُرف: صفُّه نفسُه يعود بيوم صرفه الجديد وحسابه وقيده (`withdraw`)
+            if ($existing->trashed() && Cheques::isCheque((string) $payment->method)) {
+                $existing->restore();
+                $existing->update([
+                    'occurred_at' => $at ?? $payment->cheque_settled_at ?? now(),
+                    'bank_account_id' => $payment->bank_account_id,
+                    'journal_entry_id' => ($entry ?? self::entryOf($payment))?->id,
+                ]);
+            }
+
             return $existing;
         }
 
@@ -145,6 +155,12 @@ final class CollectionRows
             // صفُّ الأولى شاهدُ الاصطدام؛ وبلا صفٍّ فالاصطدامُ بفهرسٍ آخر — يُرمى كما هو
             fn (UniqueConstraintViolationException $e) => Transaction::withTrashed()->where('customer_payment_id', $payment->id)->first() ?? throw $e,
         );
+    }
+
+    /** شيكٌ أُعيد إلى التحصيل: صفُّه يُخفى ولا يُمحى — المالُ لم يصل البنك */
+    public static function withdraw(CustomerPayment $payment): void
+    {
+        Transaction::where('customer_payment_id', $payment->id)->first()?->delete();
     }
 
     private static function insert(CustomerPayment $payment, float $amount, string $description, string $method, Carbon $when, ?JournalEntry $entry): Transaction

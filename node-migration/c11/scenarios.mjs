@@ -2,6 +2,7 @@
 import { PDF, PNG, T } from './world.mjs'
 import { xlsx } from './samples.mjs'
 import expenses from './scenarios_expenses.mjs'
+import overlap from './scenarios_overlap.mjs'
 import saud from './scenarios_saud.mjs'
 import { book } from './samples_limits.mjs'
 import { gnumeric, ods, xls, xml2003 } from './samples_formats.mjs'
@@ -31,8 +32,11 @@ export default function scenarios(id) {
   const receive = (name, k, items, extra = {}) => { const { body, as = 'admin_a', ...rest } = extra; return one('receive/' + name, as, `${P}/${id[k]}/receive`, { ...(items ? { items: items.map(([i, quantity]) => ({ id: (id[k + '_items'] ?? [])[i] ?? 999, quantity })) } : {}), ...body }, rest) }
   const grn = (name, k, what = 'approve', extra = {}) => { const { as = 'admin_a', body, ...rest } = extra; return one(`${what}-grn/${name}`, as, `/admin/inventory/receipts/${id[k] ?? 999999}/${what}`, body, rest) }
   const bill = (o = {}) => ({ supplier_id: id.s1, supplier_ref: 'NEW-1', issued_at: T.today, subtotal: '12.345', ...o })
-  const create = (name, as, body, extra) => one('bill/' + name, as, INV, body, extra)
-  const act = (what, name, as, k, body, extra) => one(`${what}/${name}`, as, `${INV}/${id[k] ?? 999999}/${what}`, body, extra)
+  // المتجر 2 اختار طريقتَه: سندُه يُعتمد بطبيعته، وغيابُها في scenarios_overlap
+  const create = (name, as, body, extra) => one('bill/' + name, as, INV, body.approve_now && !('purchase_nature' in body) && ['admin_b', 'c11_nopay2', 'c11_boss2'].includes(as) ? { ...body, purchase_nature: 'direct_nonstock' } : okay(as, body, extra), extra)
+  // مصروفٌ في عالم الاختبار نفسِه بمبلغ السند صدفةً: يُقرّ عنه حيث يُنتظر بلوغُ فرعٍ بعده
+  const okay = (as, body, extra) => (as === 'admin_a' && extra?.says ? { acknowledge_overlap: 1, overlap_reason: 'غيرُه', ...body } : body)
+  const act = (what, name, as, k, body, extra) => one(`${what}/${name}`, as, `${INV}/${id[k] ?? 999999}/${what}`, what === 'approve' || what === 'pay' ? okay(as, body, extra) : body, extra)
   const pay = (o = {}) => ({ amount: '2', paid_at: T.today, from: 'cash', request_key: 'k-1', ...o })
   const set_ = (what, name, as, k, body, extra) => one(`settle-${what}/${name}`, as, `${P}/settlements/${id[k] ?? 999999}/${what}`, body, extra)
   const stock = (o = {}) => ({ supplier_id: id.s2b, branch_id: 3, supplier_ref: 'ST-1', issued_at: T.today, items: [{ product_id: 11, quantity: 5, cost: '2.125' }], ...o })
@@ -195,7 +199,7 @@ export default function scenarios(id) {
         create('مخزونيٌّ على أمرٍ ومعه صنفٌ له تكلفة', 'admin_b', { ...bill(), supplier_id: id.s2b, purchase_order_id: id.po_d2, purchase_nature: 'stock', branch_id: 3, product_id: 11 }, { before: `delete from supplier_invoices where id = ${id.d2}` }),
         seq('approve/مخزونيٌّ استُلم ثمّ سُدّد', 'admin_b', [{ path: `${INV}/${id.d2}/approve`, body: { override_reason: 'س' } }, { path: `${INV}/${id.d2}/pay`, body: pay() }], { says: 'سُجّل السداد' }),
         seq('approve-grn/غُطّي أوّلُه وحده', 'admin_a', [{ path: INV, body: bill({ supplier_id: id.s2, purchase_order_id: id.po_reject, subtotal: '3', approve_now: 1, override_reason: 'م' }) }, { path: `${P}/${id.po_reject}/receive`, body: { items: [{ id: id.po_reject_items?.[0], quantity: 2 }] } }, { path: `/admin/inventory/receipts/${id.grn_e + 1}/approve`, body: {} }, { path: `${P}/${id.po_reject}/receive`, body: {} }, { path: `/admin/inventory/receipts/${id.grn_e + 2}/approve`, body: {} }]),
-        ...[['5', '3'], ['10', '20'], ['4', '11.5']].map(([a, b]) => seq(`cancel/سندان غطّيا أمرًا ${a} و${b}`, 'admin_a', [{ path: `${INV}/${id.inv_wait}/approve`, body: { override_reason: 'م' } }, { path: `${INV}/${id.inv_no}/approve`, body: { override_reason: 'م' } }, { path: `${P}/${id.po_reject}/receive`, body: {} }, { path: `/admin/inventory/receipts/${id.grn_e + 1}/approve`, body: {} }, { path: `${INV}/${id.inv_wait}/cancel`, body: { reason: 'س' } }], { says: 'أُلغي السند', before: [[id.inv_wait, a], [id.inv_no, b]].map(([i, v]) => `update supplier_invoices set approval_status = 'بانتظار الاعتماد', rejected_at = null, rejected_by = null, rejection_reason = null, purchase_order_id = ${id.po_reject}, supplier_id = ${id.s2}, subtotal = ${v}, tax = 0, total = ${v} where id = ${i}`).concat(`update purchase_orders set supplier_name = 'اسمٌ قديم' where id = ${id.po_reject}`) })),
+        ...[['5', '3'], ['10', '20'], ['4', '11.5']].map(([a, b]) => seq(`cancel/سندان غطّيا أمرًا ${a} و${b}`, 'admin_a', [{ path: `${INV}/${id.inv_wait}/approve`, body: { override_reason: 'م', acknowledge_overlap: 1, overlap_reason: 'غيرُه' } }, { path: `${INV}/${id.inv_no}/approve`, body: { override_reason: 'م', acknowledge_overlap: 1, overlap_reason: 'غيرُه' } }, { path: `${P}/${id.po_reject}/receive`, body: {} }, { path: `/admin/inventory/receipts/${id.grn_e + 1}/approve`, body: {} }, { path: `${INV}/${id.inv_wait}/cancel`, body: { reason: 'س' } }], { says: 'أُلغي السند', before: [[id.inv_wait, a], [id.inv_no, b]].map(([i, v]) => `update supplier_invoices set approval_status = 'بانتظار الاعتماد', rejected_at = null, rejected_by = null, rejection_reason = null, purchase_order_id = ${id.po_reject}, supplier_id = ${id.s2}, subtotal = ${v}, tax = 0, total = ${v} where id = ${i}`).concat(`update purchase_orders set supplier_name = 'اسمٌ قديم' where id = ${id.po_reject}`) })),
         act('cancel', 'قيدٌ طويلُ الوصف', 'admin_a', 'inv_done', { reason: 'ط'.repeat(150) }, { before: `update journal_entries set description = repeat('و', 200) where sourceable_id = ${id.inv_done} and source = 'سند مورّد'` }),
         act('approve', 'بلا سدادٍ ومفتاحٌ مستعمل', 'admin_e', 'e1', { request_key: 'seed-e2' }), seq('pay/نقدًا ثمّ يُقرأ إنجليزيًّا', 'admin_b', [{ path: `${INV}/${id.d3}/pay`, body: pay() }, { path: `${INV}/${id.d3}`, method: 'GET', xhr: false }], { before: `update users set locale = 'en' where id = ${id.admin_b}` }), see('دفعةٌ من حسابٍ بلا بنك', 'admin_b', `${INV}/${id.d3}`, `update bank_accounts set account_id = null where id = ${id.bank2}`),
         ...[['بلا اسم وحدة', { unit: '  ' }], ['وحدةٌ فارغة', { unit: '' }]].map(([n, b]) => one('unit/' + n, 'admin_a', P + '/units', b, { method: 'DELETE' })), order('سطورٌ بلا كمّيّة', po({ items: [item({ product_id: '', quantity: 1 }), item({ product_id: 0 }), item({ product_id: 11 }), item({ product_id: 999999 }), item({ purchase_unit: '', units_per_purchase_unit: '-1' })] })),
@@ -281,7 +285,7 @@ export default function scenarios(id) {
       ]
     })(),
     ...saud(id, { seq, set, drop, pay, mode }),
-    ...expenses(id, { one, seq, set, drop, closed, png, pdf, JSON_ }),
+    ...expenses(id, { one, seq, set, drop, closed, png, pdf, JSON_ }), ...overlap(id, { one, seq, set, mode, closed }),
   ]
 }
 export const actorsOf = (defs) => [...new Set(defs.flatMap((d) => [d.as, ...d.steps.flatMap((s) => (s.parallel ?? [s]).map((x) => x.as))]).filter(Boolean))]

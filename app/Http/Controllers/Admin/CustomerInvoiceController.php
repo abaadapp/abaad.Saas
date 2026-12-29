@@ -2862,7 +2862,13 @@ class CustomerInvoiceController extends Controller
         $data = $request->validate(['reason' => ['required', 'string', 'max:200']]);
 
         $payment = CustomerPayment::where('business_id', $this->bid())->whereKey($id)->firstOrFail();
-        CustomerPayments::cancel($payment, $data['reason'], auth()->id());
+
+        try {
+            CustomerPayments::cancel($payment, $data['reason'], auth()->id());
+        } catch (RuntimeException $e) {
+            // شيكٌ سُجّل صرفُه، أو فترةٌ مقفلة: السببُ يُقال في النافذة لا صفحةَ خطأ
+            return back()->withErrors(['reason' => Refusal::message($e)]);
+        }
 
         return back()->with('toast', ['msg' => __('أُلغي التحصيل'), 'type' => 'success']);
     }

@@ -8,6 +8,7 @@ import { columnDate, DateTime, float, lockShop, now, num, notFound, PERM, phpTri
 import { assertNature, chosen } from './bill_mode.js'
 import * as Receipts from './goods_receipts.js'
 import { INVOICE, reverse } from './ledger.js'
+import { type Ack, clearBill, deskOf, NO_ACK } from './overlap.js'
 import { openFor } from './settlement_open.js'
 import { vatEnabled } from './settings.js'
 
@@ -97,7 +98,7 @@ export async function match(x: Tx, invoice: Row): Promise<{ status: string; note
   return { status: blocked ? BLOCKED : notes.length ? WARNING : MATCHED, notes }
 }
 
-export async function approve(x: Tx, given: Row, overrideReason: string | null): Promise<Row> {
+export async function approve(x: Tx, given: Row, overrideReason: string | null, ack: Ack = NO_ACK): Promise<Row> {
   return x.tx(async () => {
     await lockShop(x)
     const i = await lock(x, given.id)
@@ -108,6 +109,8 @@ export async function approve(x: Tx, given: Row, overrideReason: string | null):
     if (total <= 0) throw new Refused(x.__('السند بلا مبلغ لا يُعتمد'))
     const nature = i.purchase_nature
     await assertNature(x, i)
+    // مصروفٌ يدويٌّ سبقه بالثمن نفسِه: اعتمادُه يكتب التكلفةَ ثانيةً
+    await clearBill(deskOf(x), i, ack)
     const found = await match(x, i)
     if (found.status === BLOCKED) {
       const reason = phpTrim(overrideReason)

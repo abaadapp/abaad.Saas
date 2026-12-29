@@ -2,14 +2,14 @@
 import { automationButtonUrl, automationImage } from '../app_rules.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** Admin\AutomationsController@status#1 — app/Http/Controllers/Admin/AutomationsController.php:89 */
+/** Admin\AutomationsController@status#1 — app/Http/Controllers/Admin/AutomationsController.php:90 */
 export const status = (): RuleSet => ({
   rules: {
     status: ['required', 'in:"published","paused"'],
   },
 })
 
-/** Admin\AutomationsController@validated#1 — app/Http/Controllers/Admin/AutomationsController.php:119
+/** Admin\AutomationsController@validated#1 — app/Http/Controllers/Admin/AutomationsController.php:120
  * في المصدر: $this->channel، $request->input، ChannelAutomations::maxButtons، $business->id */
 export const validated = (p: {
   context: 'instagram-comment' | 'instagram' | 'whatsapp-comment' | 'whatsapp'

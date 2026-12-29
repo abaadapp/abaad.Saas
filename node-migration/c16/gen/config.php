@@ -23,7 +23,7 @@ $c['stubs'] = [...$c['stubs'], ...require __DIR__.'/stubs.php'];
 array_push($c['asyncStatics'], ...array_map(fn ($m) => "Illuminate\\Support\\Facades\\Cache::$m", ['add', 'pull']));
 array_push($c['asyncRuntime'], 'block', 'release');
 // دالّةٌ أصليّةٌ غيرُ متزامنة لا يعرفها المولّد تُنادى بلا await: يحرسها c16/lint.mjs
-array_push($c['asyncStatics'], 'App\Support\Ledger::post', 'App\Support\BooksPeriod::assertOpen', 'App\Support\BooksPeriod::openOr', 'Illuminate\Support\Facades\Schema::getTableListing',
+array_push($c['asyncStatics'], 'App\Support\Ledger::post', 'App\Support\BooksPeriod::assertOpen', 'App\Support\BooksPeriod::openOr', 'App\Support\BooksPeriod::closedThrough', 'Illuminate\Support\Facades\Schema::getTableListing',
     ...array_map(fn ($m) => "App\\Support\\Ledger::$m", ['seedChart', 'ensureSystemAccounts', 'account', 'reverse', 'balance']));
 // C13: ما تحمله كلُّ شاشة (HandleInertiaRequests::share)
 $c['externals']['Inertia\\Middleware'] = 'InertiaMiddleware';

@@ -2,6 +2,7 @@
 import * as rules from '../core/validation/generated/admin_purchasing_supplier_settlement_controller.js'
 import { find, float, int, PERM, type Row, type Tx } from './ctx.js'
 import { Abort, allow, back, refusal, type LaravelRequest, type Reply } from './http.js'
+import { ackFrom, OverlapRefused } from './support/overlap.js'
 import * as Settlements from './support/settlements.js'
 import { bankOptions } from './support/supplier_payments.js'
 
@@ -51,6 +52,7 @@ export async function pay(x: Tx, request: LaravelRequest): Promise<Reply> {
   const s = await one(x)
   const data = await request.validateSet(rules.pay({ bid: x.bid }))
   const allocations = new Map<number, number>((data.allocations ?? []).map((a: Row) => [int(a.invoice_id), float(a.amount)]))
+  const ack = await ackFrom(request)
   try {
     const { replayed } = await Settlements.pay(x, Number(s.id), {
       amount: data.amount,
@@ -59,12 +61,12 @@ export async function pay(x: Tx, request: LaravelRequest): Promise<Reply> {
       bank_account_id: data.bank_account_id,
       paid_at: data.paid_at,
       allocations,
-    })
+    }, ack)
     return back(
       replayed ? { msg: x.__('هذا السداد سُجّل من قبل — لم يُقيَّد ثانيةً.'), type: 'info' } : { msg: x.__('سُجّل السداد'), type: 'success' }
     )
   } catch (e) {
-    return refusal(x, 'amount', e)
+    return refusal(x, e instanceof OverlapRefused ? 'overlap' : 'amount', e)
   }
 }
 export async function reverse(x: Tx, request: LaravelRequest): Promise<Reply> {

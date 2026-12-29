@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { ArrowRight, Landmark, RefreshCw, Save, Trash2, Upload, UploadCloud } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import OpeningConfirm from '@/Components/OpeningConfirm';
 import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { FINANCE_TABS } from '@/Components/SectionTabs';
 import Tabs from '@/Components/Tabs';
@@ -120,7 +121,9 @@ export default function FinanceStatement() {
         account_name: account.account_name ?? '',
         iban: account.iban ?? '',
         opening_balance: String(account.opening_balance ?? 0),
-        opening_date: account.opening_date ?? today,
+        // وحسابٌ بلا تاريخٍ لا يُملأ باليوم: تصحيحُ آيبانه كان يُخفي كلَّ ما سبق من كشفه
+        opening_date: account.opening_date ?? '',
+        confirm_opening: false as boolean,
     });
 
     /*
@@ -459,18 +462,25 @@ export default function FinanceStatement() {
                                     step="0.001"
                                     dir="ltr"
                                     value={accountForm.data.opening_balance}
-                                    onChange={(e) => accountForm.setData('opening_balance', e.target.value)}
+                                    onChange={(e) => accountForm.setData((d) => ({ ...d, opening_balance: e.target.value, confirm_opening: false }))}
                                 />
                             </Field>
                             <Field label="تاريخ الرصيد الافتتاحي" error={accountForm.errors.opening_date}>
                                 <Input
                                     type="date"
                                     dir="ltr"
+                                    max={today}
                                     value={accountForm.data.opening_date}
-                                    onChange={(e) => accountForm.setData('opening_date', e.target.value)}
+                                    onChange={(e) => accountForm.setData((d) => ({ ...d, opening_date: e.target.value, confirm_opening: false }))}
                                 />
                             </Field>
                         </div>
+
+                        <OpeningConfirm
+                            message={(accountForm.errors as Record<string, string>).opening_confirm}
+                            checked={accountForm.data.confirm_opening}
+                            onChange={(v) => accountForm.setData('confirm_opening', v)}
+                        />
 
                         <div className="flex justify-end">
                             <Button type="submit" loading={accountForm.processing}>

@@ -55,8 +55,8 @@ export default function IntegrationsWhatsappBusiness() {
                 actions={<StatusPill state={app.sends ? 'ready' : linked ? 'progress' : 'off'} label={app.sends ? t('مربوط') : linked ? t('لم يكتمل') : t('غير مربوط')} connected={app.sends} />}
             />
             <SettingsPage>
-                {/* ‏‏الحملاتُ والقوالبُ والردودُ التلقائيّة مشتركةٌ بين الرقمين: الردُّ يخرج من الرقم الذي راسله العميل */}
-                <WhatsappTabs active="settings" campaigns={app.campaigns} automations={app.automations} home="business" />
+                {/* ‏‏الحملاتُ والقوالبُ والردودُ التلقائيّة مشتركةٌ بين الرقمين. وقبل ربط هذا الرقم لا تُرسم: ما تفتحه يخرج من رقم API */}
+                {linked && <WhatsappTabs active="settings" campaigns={app.campaigns} automations={app.automations} home="business" />}
                 <SettingsSection
                     title="ما هذا؟"
                     description="تبقى تردّ من تطبيق واتساب للأعمال على هاتفك كما اعتدت، ويصل أبعاد ما يصل الرقم فتظهر محادثاتُه في صندوق المحادثات."

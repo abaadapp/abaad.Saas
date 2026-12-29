@@ -1,6 +1,6 @@
 {
     "generated_by": "c1/inventory.php",
-    "laravel_commit": "82b9c3bff1889eb5726488928b1487afbe49db40",
+    "laravel_commit": "7712f97e4f02fa7bee103783b4783799372ab17b",
     "sites": [
         {
             "id": "Admin\\AccountingPolicyController@update#1",
@@ -88,7 +88,7 @@
         },
         {
             "id": "Admin\\AutomationsController@status#1",
-            "at": "app/Http/Controllers/Admin/AutomationsController.php:89",
+            "at": "app/Http/Controllers/Admin/AutomationsController.php:90",
             "in": "App\\Http\\Controllers\\Admin\\AutomationsController@status",
             "kind": "request",
             "source": "['status' => ['required', Rule::in([ChannelAutomation::PUBLISHED, ChannelAutomation::PAUSED])]]",
@@ -109,7 +109,7 @@
         },
         {
             "id": "Admin\\AutomationsController@validated#1",
-            "at": "app/Http/Controllers/Admin/AutomationsController.php:119",
+            "at": "app/Http/Controllers/Admin/AutomationsController.php:120",
             "in": "App\\Http\\Controllers\\Admin\\AutomationsController@validated",
             "kind": "request",
             "source": "[\n            'name' => ['required', 'string', 'max:'.ChannelAutomations::MAX_NAME],\n            'template' => ['nullable', 'string', 'max:40'],\n            'trigger' => ['nullable', Rule::in(ChannelAutomations::TRIGGERS[$this->channel()])],\n            'posts' => ['nullable', 'array', 'max:'.ChannelAutomations::MAX_POSTS],\n            'posts.*.id' => ['required', 'string', 'regex:'.ChannelAutomations::POST_ID],\n            'posts.*.caption' => ['nullable', 'string', 'max:120'],\n            'public_replies' => ['nullable', 'array', 'max:'.ChannelAutomations::MAX_PUBLIC],\n            'public_replies.*' => ['nullable', 'string', 'max:'.InstagramMessenger::COMMENT_TEXT],\n            'match' => ['required', Rule::in($request->input('trigger') === InstagramAutomations::COMMENT ? [...KeywordMatch::MODES, KeywordMatch::ANY] : KeywordMatch::MODES)],\n            'keywords' => ['array', 'max:'.ChannelAutomations::MAX_KEYWORDS],\n            'keywords.*' => ['string', 'max:'.ChannelAutomations::MAX_KEYWORD],\n            'excluded' => ['nullable', 'array', 'max:'.ChannelAutomations::MAX_KEYWORDS],\n            'excluded.*' => ['string', 'max:'.ChannelAutomations::MAX_KEYWORD],\n            'reply_ar' => ['nullable', 'string', 'max:'.ChannelAutomations::MAX_TEXT],\n            'reply_en' => ['nullable', 'string', 'max:'.ChannelAutomations::MAX_TEXT],\n            'buttons' => ['nullable', 'array', 'max:'.ChannelAutomations::maxButtons($this->channel())],\n            'buttons.*.type' => ['required', Rule::in([ChannelAutomations::BUTTON_REPLY, ChannelAutomations::BUTTON_LINK])],\n            'buttons.*.title' => ['required', 'string', 'max:'.ChannelAutomations::BUTTON_TITLE_MAX],\n            'buttons.*.url' => ['nullable', 'string', 'max:500', function ($attribute, $value, $fail) {\n                $v = trim((string) $value);\n\n                if ($v !== '' && ! in_array($v, [...ChannelAutomations::VARIABLES['store_link'], ...ChannelAutomations::VARIABLES['product_link']], true)\n                    && ! preg_match('~^https://[^\\s]+$~i', $v)) {\n                    $fail(__('رابط الزر يبدأ بـ https:// أو يكون {رابط_المتجر} أو {رابط_المنتج}.'));\n                }\n            }],\n            // ‏‏صورةٌ أو PDF — لواتساب وحدها، وبسقف Meta للصور\n            'attachment' => $this->channel() === ChannelAutomations::WHATSAPP\n                ? ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:'.WhatsAppMedia::MAX_KB, function ($attribute, $value, $fail) {\n                    if ($value instanceof UploadedFile && str_starts_with((string) $value->getMimeType(), 'image/') && $value->getSize() > WhatsAppMedia::IMAGE_MAX_KB * 1024) {\n                        $fail(__('الصورةُ أكبرُ من :n ميجابايت — وهو حدُّ واتساب للصور.', ['n' => (int) (WhatsAppMedia::IMAGE_MAX_KB / 1024)]));\n                    }\n                }]\n                : ['prohibited'],\n            'remove_attachment' => ['nullable', 'boolean'],\n            'product_id' => ['nullable', 'integer', Rule::exists('products', 'id')->where('business_id', $business->id)],\n            'cooldown_minutes' => ['required', 'integer', 'min:1', 'max:'.ChannelAutomations::COOLDOWN_MAX],\n            'status' => ['required', Rule::in([ChannelAutomation::DRAFT, ChannelAutomation::PUBLISHED])],\n        ], [], [\n            'name' => __('اسم الأتمتة'),\n            'trigger' => __('ما يشغّل الأتمتة'),\n            'posts' => __('المنشورات'),\n            'posts.*.id' => __('المنشور'),\n            'posts.*.caption' => __('المنشور'),\n            'public_replies' => __('الردود العلنية'),\n            'public_replies.*' => __('الرد العلني'),\n            'match' => __('طريقة المطابقة'),\n            'keywords' => __('الكلمات'),\n            'keywords.*' => __('الكلمة'),\n            'excluded' => __('الكلمات المستثناة'),\n            'excluded.*' => __('الكلمة المستثناة'),\n            'reply_ar' => __('نص الرد بالعربية'),\n            'reply_en' => __('نص الرد بالإنجليزية'),\n            'buttons' => __('الأزرار'),\n            'buttons.*.type' => __('نوع الزر'),\n            'buttons.*.title' => __('عنوان الزر'),\n            'buttons.*.url' => __('رابط الزر'),\n            'attachment' => __('المرفق'),\n            'remove_attachment' => __('إزالة المرفق'),\n            'product_id' => __('المنتج'),\n            'cooldown_minutes' => __('مدة الانتظار'),\n        ]",
@@ -3628,8 +3628,30 @@
             ]
         },
         {
+            "id": "Admin\\ChequeController@unclear#1",
+            "at": "app/Http/Controllers/Admin/ChequeController.php:149",
+            "in": "App\\Http\\Controllers\\Admin\\ChequeController@unclear",
+            "kind": "request",
+            "source": "['reason' => ['required', 'string', 'max:200']]",
+            "sets": [
+                {
+                    "context": "default",
+                    "rules": [
+                        [
+                            "reason",
+                            [
+                                "required",
+                                "string",
+                                "max:200"
+                            ]
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
             "id": "Admin\\ChequeController@bounce#1",
-            "at": "app/Http/Controllers/Admin/ChequeController.php:158",
+            "at": "app/Http/Controllers/Admin/ChequeController.php:180",
             "in": "App\\Http\\Controllers\\Admin\\ChequeController@bounce",
             "kind": "request",
             "source": "[\n            'reason' => ['required', 'string', 'max:200'],\n        ]",
@@ -7831,7 +7853,7 @@
         },
         {
             "id": "Admin\\CustomerInvoiceController@savePreparation#1",
-            "at": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2891",
+            "at": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2897",
             "in": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@savePreparation",
             "kind": "request",
             "source": "CustomerInvoicePreparations::rules($this->bid()), [], CustomerInvoicePreparations::attributes()",
@@ -8160,7 +8182,7 @@
         },
         {
             "id": "Admin\\EmployeeController@store#1",
-            "at": "app/Http/Controllers/Admin/EmployeeController.php:35",
+            "at": "app/Http/Controllers/Admin/EmployeeController.php:36",
             "in": "App\\Http\\Controllers\\Admin\\EmployeeController@store",
             "kind": "request",
             "source": "[\n            'name' => ['required', 'string', 'max:255'],\n            /*\n             * اسمُ الدخول وحده يُكتب، والنطاق يُلحق على الخادم.\n             *\n             * والبريد إلزاميّ: هو الباب الوحيد. كان اختياريًّا لأن الكاشير\n             * يدخل بأربعة أرقام؛ ولمّا رُفع الدخول بالرمز صار الحسابُ بلا\n             * بريدٍ حسابًا بلا باب — يُحفظ بنجاح ثمّ يقف صاحبه أمام الشاشة\n             * ولا يجد ما يدخل به.\n             *\n             * وكان يُكتب كاملًا بيد المدير، فتخرج عناوين على أشكال: `.com`\n             * مكان `.om`، ومسافةٌ في الآخر، وحرفٌ عربيّ سقط من لوحةٍ لم\n             * تُبدَّل. ثمّ لا يدخل الموظف ولا يعرف أحدٌ لماذا.\n             *\n             * وتفرّده على مستوى المنصة يبقى: هو معرّف الدخول لا بيان اتصال.\n             */\n            'login_username' => array_merge(['required'], MerchantAccount::usernameRules()),\n            'phone' => ['nullable', 'string', 'max:50'],\n            'job_title' => ['required', 'string', 'max:100'],\n            'branch' => ['nullable', 'string', 'max:100'],\n            /*\n             * فروع العمل: قائمة معرّفات، والفارغة تعني «كل فروع المتجر».\n             *\n             * كان `branch` نصًّا حرًّا لا يُقارن بشيء ولا يُفحص عند الدخول —\n             * فكاشير الخوير يدخل على جهاز السيب ويبيع. وهذه القائمة هي مصدر\n             * الإذن الآن (انظر User::worksAt).\n             */\n            'branches' => ['nullable', 'array'],\n            'branches.*' => ['integer'],\n            /*\n             * ═══ وقفلُ الموظّف قفلُ صاحب المتجر نفسُه ═══\n             *\n             * كانت `min:4`: أربعةُ أحرفٍ بلا شرطٍ على حسابٍ يفتح نقطة البيع،\n             * ويبيع باسم المتجر، ويقرأ أسماء الزبائن وأرقامهم — ويُصحّح\n             * فاتورةً صدرت إن مُنح ذلك.\n             *\n             * وبابُ الدخول واحدٌ للجميع على الإنترنت العامّ: الموظّفُ يدخل من\n             * صفحة الدخول نفسِها التي يدخل منها صاحبُ المتجر، لا من لوحة\n             * أرقامٍ على الجهاز. وأربعةٌ بلا شرطٍ تعني `1234` و`0000` وسنةَ\n             * ميلاد — وهي أوّلُ ما يُجرَّب.\n             *\n             * ولا تشتري راحةً تُذكر: كلمةُ المرور تُكتب **مرّةً في الوردية**\n             * لا مرّةً في كلّ بيعة — ومبدّلُ الكاشير في نقطة البيع لا يسألها\n             * أصلًا (`PosCashier`: لافتةٌ لا بوّابة).\n             *\n             * ومن لا يريد أن يخترعها يتركها فارغةً فتُولَّد عشرةَ أحرفٍ\n             * وتُعرض مرّةً (`MerchantAccount::temporaryPassword`) — وهي أقوى\n             * ممّا يكتبه أحدٌ بيده.\n             *\n             * وما كُتب من كلماتٍ قديمة لا يُمسّ: الشرطُ على ما يُكتب بعده.\n             */\n            'password' => ['nullable', 'string', 'min:8', 'max:72',\n                'regex:/[A-Za-z]/', 'regex:/[0-9]/'],\n            /*\n             * الراتب وبدلاته — مصدرُ مسيرة الشهر.\n             *\n             * بلا حقلٍ يُدخلان منه كانت المسيرة تُفتح على أصفار: يفتحها\n             * التاجر فيجد كلّ موظّفيه بلا راتب ولا يعرف من أين يُدخلها.\n             */\n            'basic_salary' => ['nullable', 'numeric', 'min:0'],\n            'allowances' => ['nullable', 'numeric', 'min:0'],\n            // تاريخا التعيين والمغادرة: منهما تُحسب حصّةُ الشهر الجزئيّ حين يُفعَّل `payroll_proration`\n            'hired_on' => ['nullable', 'date'],\n            'left_on' => array_filter(['nullable', 'date', $request->filled('hired_on') ? 'after_or_equal:hired_on' : null]),\n            // مشمولٌ بمكافأة م61 (غير المنتفعين بالحماية الاجتماعية) ومشمولٌ بالحماية الاجتماعية — الافتراض: لا (ولا يُكتبان إلا لمن يقرأ الرواتب)\n            'covered_by_art61' => ['sometimes', 'boolean'],\n            'social_protection_covered' => ['sometimes', 'boolean'],\n            /*\n             * الصلاحيات إلزامية: قسمٌ واحد على الأقل. موظفٌ بلا صلاحية حسابٌ\n             * يدخل ولا يجد شيئًا — يُحفظ بنجاح ثمّ يُكتشف عطله عند أوّل دخول.\n             *\n             * ═══ و«حين تُخصَّص» لا «حين يُرسل العلم» ═══\n             *\n             * كانت `required_with` — وهي تعمل على **حضور** الحقل لا على قيمته.\n             * والنموذج يرسل `manual_permissions` في كلّ حفظة، فاختيارُ «اتبع\n             * صلاحيات الوظيفة» (`0`) كان يُردّ بـ«حدّد صلاحيات الموظف» — وهو\n             * لم يُطلَب منه أن يحدّد شيئًا.\n             *\n             * وثمنُه أنّ الرجوعَ عن التخصيص لم يكن يقع أصلًا: المتحكّم يعالج\n             * `null` بعنايةٍ — «اتبع الدور»، تتغيّر صلاحياته مع وظيفته — وبابُه\n             * مسدود. فمن خُصّصت صلاحياتُه مرّةً بقي عليها أبدًا.\n             *\n             * و`min:1` رُفعت لأنّها تكرارٌ: `required` تردّ المصفوفة الفارغة\n             * أصلًا. وببقائها كانت تردّ `[]` حتى حين لا تخصيص — أي تردّ الحال\n             * نفسَها من بابٍ ثانٍ.\n             *\n             * ═══ و«المقبولة» لا «تساوي ١»: العلمُ يصل منطقيًّا لا نصًّا ═══\n             *\n             * `required_if:…,1` تقارن قيمةَ العلم بالنصّ `'1'` — و`in_array`\n             * تقارن المنطقيَّ مقارنةً صارمة. وInertia ترسل جسمًا JSON، فيصل\n             * `true` منطقيًّا لا `'1'` — فالشرطُ لا يتحقّق أبدًا والقاعدةُ\n             * **ميّتةٌ من الشاشة**: قائمةٌ فارغةٌ تمرّ فيُحفظ موظّفٌ لا يفتح\n             * شيئًا. ولم يكشفها اختبارٌ لأنّ اختباراتنا تُرسل القائمةَ مملوءةً\n             * دائمًا — ومن أرسل `true` منها سلك الطريقَ الميّتَ نفسَه.\n             *\n             * و`required_if_accepted` تقرأ `true` و`'1'` و`'on'` و`'yes'` —\n             * وهي القراءةُ نفسُها التي يقرأ بها `$request->boolean()` أدناه،\n             * فلا يفترق الشرطُ عمّا يُكتب في الصفّ.\n             */\n            'permissions' => ['required_if_accepted:manual_permissions', 'array'],\n            // والأفعالُ تُمنح من القائمة نفسها — انظر Permissions::ACTIONS\n            'permissions.*' => ['string', Rule::in([...Permissions::sections(), ...Permissions::actions()])],\n        ], [\n            'permissions.required_if_accepted' => __('حدّد صلاحيات الموظف — قسمٌ واحد على الأقل.'),\n            'login_username.required' => __('اسم المستخدم مطلوب — وبه يدخل الموظف إلى النظام.'),\n            'password.regex' => __('كلمة المرور تحتاج حرفًا ورقمًا على الأقل.'),\n            'password.min' => __('كلمة المرور ثمانية أحرف على الأقل.'),\n        ] + MerchantAccount::messages()",
@@ -8549,7 +8571,7 @@
         },
         {
             "id": "Admin\\EmployeeController@update#1",
-            "at": "app/Http/Controllers/Admin/EmployeeController.php:633",
+            "at": "app/Http/Controllers/Admin/EmployeeController.php:646",
             "in": "App\\Http\\Controllers\\Admin\\EmployeeController@update",
             "kind": "request",
             "source": "[\n            'name' => ['required', 'string', 'max:255'],\n            /*\n             * الاسم اختياريّ هنا وحده — والفارغ يعني «أبقِ عنوانه».\n             *\n             * حساباتٌ قديمة أُنشئت قبل توحيد النطاق تحمل عناوين خارجه. ولو\n             * فُرض الاسم على كلّ حفظ لَنُقلت في صمت: يُصحَّح رقم هاتفٍ فيتبدّل\n             * بريدُ الدخول، ويقف صاحبه غدًا أمام الشاشة بعنوانٍ لا يعرفه.\n             * فالنقل يقع بطلبٍ صريح من الشاشة لا كأثرٍ جانبيّ لحفظ.\n             */\n            'login_username' => array_merge(['nullable'], MerchantAccount::usernameRules()),\n            'phone' => ['nullable', 'string', 'max:50'],\n            'job_title' => ['required', 'string', 'max:100'],\n            'branch' => ['nullable', 'string', 'max:100'],\n            /*\n             * فروع العمل: قائمة معرّفات، والفارغة تعني «كل فروع المتجر».\n             *\n             * كان `branch` نصًّا حرًّا لا يُقارن بشيء ولا يُفحص عند الدخول —\n             * فكاشير الخوير يدخل على جهاز السيب ويبيع. وهذه القائمة هي مصدر\n             * الإذن الآن (انظر User::worksAt).\n             */\n            'branches' => ['nullable', 'array'],\n            'branches.*' => ['integer'],\n            // كان النموذج يعرض حقل كلمة مرور والتحقق لا يقبله: كل محاولة\n            // تغيير كانت تُبتلع بصمت ويظنّ المدير أنه غيّرها.\n            // والشرطُ شرطُ الإنشاء نفسُه — انظره هناك موضَّحًا\n            'password' => ['nullable', 'string', 'min:8', 'max:72',\n                'regex:/[A-Za-z]/', 'regex:/[0-9]/'],\n            'status' => ['nullable', 'boolean'],\n            /*\n             * ولا `commission_rate` معه — رُفع الحقل.\n             *\n             * كان يُدخَل ويُحفظ ولا يُصرف منه شيء: لا مسيرةَ رواتبَ تقرؤه ولا\n             * كشفَ عمولةٍ يُبنى عليه. مقبضٌ لا يُدير شيئًا، ولافتتُه («الهدف\n             * والعمولة») تُوهم أنّه يُدير. والعمود يبقى بما فيه حتى تُحذفه\n             * مهاجرةٌ صريحة — انظر `User`.\n             */\n            'monthly_target' => ['nullable', 'numeric', 'min:0'],\n            /*\n             * الراتب وبدلاته — مصدرُ مسيرة الشهر.\n             *\n             * بلا حقلٍ يُدخلان منه كانت المسيرة تُفتح على أصفار: يفتحها\n             * التاجر فيجد كلّ موظّفيه بلا راتب ولا يعرف من أين يُدخلها.\n             */\n            'basic_salary' => ['nullable', 'numeric', 'min:0'],\n            'allowances' => ['nullable', 'numeric', 'min:0'],\n            // تاريخا التعيين والمغادرة: منهما تُحسب حصّةُ الشهر الجزئيّ حين يُفعَّل `payroll_proration`\n            'hired_on' => ['nullable', 'date'],\n            'left_on' => array_filter(['nullable', 'date', $request->filled('hired_on') ? 'after_or_equal:hired_on' : null]),\n            // مشمولٌ بمكافأة م61 (غير المنتفعين بالحماية الاجتماعية) ومشمولٌ بالحماية الاجتماعية — الافتراض: لا (ولا يُكتبان إلا لمن يقرأ الرواتب)\n            'covered_by_art61' => ['sometimes', 'boolean'],\n            'social_protection_covered' => ['sometimes', 'boolean'],\n            /*\n             * الصلاحيات إلزامية: قسمٌ واحد على الأقل. موظفٌ بلا صلاحية حسابٌ\n             * يدخل ولا يجد شيئًا — يُحفظ بنجاح ثمّ يُكتشف عطله عند أوّل دخول.\n             *\n             * ═══ و«حين تُخصَّص» لا «حين يُرسل العلم» ═══\n             *\n             * كانت `required_with` — وهي تعمل على **حضور** الحقل لا على قيمته.\n             * والنموذج يرسل `manual_permissions` في كلّ حفظة، فاختيارُ «اتبع\n             * صلاحيات الوظيفة» (`0`) كان يُردّ بـ«حدّد صلاحيات الموظف» — وهو\n             * لم يُطلَب منه أن يحدّد شيئًا.\n             *\n             * وثمنُه أنّ الرجوعَ عن التخصيص لم يكن يقع أصلًا: المتحكّم يعالج\n             * `null` بعنايةٍ — «اتبع الدور»، تتغيّر صلاحياته مع وظيفته — وبابُه\n             * مسدود. فمن خُصّصت صلاحياتُه مرّةً بقي عليها أبدًا.\n             *\n             * و`min:1` رُفعت لأنّها تكرارٌ: `required` تردّ المصفوفة الفارغة\n             * أصلًا. وببقائها كانت تردّ `[]` حتى حين لا تخصيص — أي تردّ الحال\n             * نفسَها من بابٍ ثانٍ.\n             *\n             * ═══ و«المقبولة» لا «تساوي ١»: العلمُ يصل منطقيًّا لا نصًّا ═══\n             *\n             * `required_if:…,1` تقارن قيمةَ العلم بالنصّ `'1'` — و`in_array`\n             * تقارن المنطقيَّ مقارنةً صارمة. وInertia ترسل جسمًا JSON، فيصل\n             * `true` منطقيًّا لا `'1'` — فالشرطُ لا يتحقّق أبدًا والقاعدةُ\n             * **ميّتةٌ من الشاشة**: قائمةٌ فارغةٌ تمرّ فيُحفظ موظّفٌ لا يفتح\n             * شيئًا. ولم يكشفها اختبارٌ لأنّ اختباراتنا تُرسل القائمةَ مملوءةً\n             * دائمًا — ومن أرسل `true` منها سلك الطريقَ الميّتَ نفسَه.\n             *\n             * و`required_if_accepted` تقرأ `true` و`'1'` و`'on'` و`'yes'` —\n             * وهي القراءةُ نفسُها التي يقرأ بها `$request->boolean()` أدناه،\n             * فلا يفترق الشرطُ عمّا يُكتب في الصفّ.\n             */\n            'permissions' => ['required_if_accepted:manual_permissions', 'array'],\n            // والأفعالُ تُمنح من القائمة نفسها — انظر Permissions::ACTIONS\n            'permissions.*' => ['string', Rule::in([...Permissions::sections(), ...Permissions::actions()])],\n        ], [\n            'permissions.required_if_accepted' => __('حدّد صلاحيات الموظف — قسمٌ واحد على الأقل.'),\n            'password.regex' => __('كلمة المرور تحتاج حرفًا ورقمًا على الأقل.'),\n            'password.min' => __('كلمة المرور ثمانية أحرف على الأقل.'),\n        ] + MerchantAccount::messages()",
@@ -8952,7 +8974,7 @@
         },
         {
             "id": "Admin\\EmployeeController@inboxGrant#1",
-            "at": "app/Http/Controllers/Admin/EmployeeController.php:988",
+            "at": "app/Http/Controllers/Admin/EmployeeController.php:1007",
             "in": "App\\Http\\Controllers\\Admin\\EmployeeController@inboxGrant",
             "kind": "request",
             "source": "[\n            'whatsapp_inbox' => ['nullable', 'string', Rule::in(['none', ...WhatsAppInbox::LEVELS])],\n        ]",
@@ -8974,7 +8996,7 @@
         },
         {
             "id": "Admin\\EmployeeController@moneyGrant#1",
-            "at": "app/Http/Controllers/Admin/EmployeeController.php:1043",
+            "at": "app/Http/Controllers/Admin/EmployeeController.php:1062",
             "in": "App\\Http\\Controllers\\Admin\\EmployeeController@moneyGrant",
             "kind": "request",
             "source": "['dashboard_money' => ['boolean']]",
@@ -8994,7 +9016,7 @@
         },
         {
             "id": "Admin\\EmployeeController@inboxAccess#1",
-            "at": "app/Http/Controllers/Admin/EmployeeController.php:1190",
+            "at": "app/Http/Controllers/Admin/EmployeeController.php:1209",
             "in": "App\\Http\\Controllers\\Admin\\EmployeeController@inboxAccess",
             "kind": "request",
             "source": "[\n            'levels' => ['required', 'array', 'max:500'],\n            'levels.*' => ['required', 'string', Rule::in(['none', ...WhatsAppInbox::LEVELS])],\n        ]",
@@ -9024,10 +9046,10 @@
         },
         {
             "id": "Admin\\ExpenseController@store#1",
-            "at": "app/Http/Controllers/Admin/ExpenseController.php:229",
+            "at": "app/Http/Controllers/Admin/ExpenseController.php:232",
             "in": "App\\Http\\Controllers\\Admin\\ExpenseController@store",
             "kind": "request",
-            "source": "[\n            'type' => ['required', 'string', 'max:255'],\n            'description' => ['nullable', 'string', 'max:255'],\n            'amount' => ['required', 'numeric', 'min:0'],\n            'method' => ['nullable', 'string', 'max:50'],\n            'spent_at' => ['nullable', 'date'],\n            // كان عمودًا يُعرض في الجدول ويُرشَّح به ولا سبيل لإدخاله: النموذج\n            // لا يرسله والخادم لا يقبله، فيقول «—» إلى الأبد\n            'due_date' => ['nullable', 'date'],\n            'status' => ['nullable', 'string', 'max:50'],\n            // مصروفٌ دُفع لأشهر (إيجار سنوي…): يُحرَّر على أشهره — بسياسة `expense_prepaid` فقط\n            'prepaid_months' => ['nullable', 'integer', 'min:2', 'max:60'],\n            // البنكُ الذي خرج منه المال — بسياسة `outflow_bank_choice` فقط، وفارغُه البنكُ الأساسيّ\n            'bank_account_id' => ['nullable', 'integer'],\n            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \\App\\Rules\\RealAttachment],\n            // إقرارُ من نُبِّه أنّ مصروفه قد يغطّي سندات مورّدين سُجّلت — انظر `SupplierBillOverlap`\n            'acknowledge_overlap' => ['nullable', 'boolean'],\n            'overlap_reason' => ['nullable', 'string', 'max:255'],\n            /*\n             * ومفتاحُ المحاولة — يولّده النموذجُ ويبقى معه حتّى يُرى النجاح (`lib/collection-attempt`).\n             *\n             * ضغطةٌ ثانية، أو إعادةُ إرسالٍ بعد ردٍّ ضاع، تحمله نفسَه: فيُردّ المصروفُ الأوّل ولا يُكتب غيرُه.\n             * وليس إلزاميًّا: طلبٌ بلا مفتاح (تكاملٌ أو عميلٌ قديم) يُكتب كما كان. وشكلُه يُتحقَّق منه ولا يُعرض.\n             */\n            'request_key' => ['nullable', 'string', 'min:8', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],\n        ], [\n            'attachment.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),\n            'attachment.max' => __('أقصى حجم للمرفق 10 ميجابايت.'),\n        ], ['attachment' => __('المرفق')]",
+            "source": "[\n            'type' => ['required', 'string', 'max:255'],\n            'description' => ['nullable', 'string', 'max:255'],\n            'amount' => ['required', 'numeric', 'min:0'],\n            'method' => ['nullable', 'string', 'max:50'],\n            'spent_at' => ['nullable', 'date'],\n            // كان عمودًا يُعرض في الجدول ويُرشَّح به ولا سبيل لإدخاله: النموذج\n            // لا يرسله والخادم لا يقبله، فيقول «—» إلى الأبد\n            'due_date' => ['nullable', 'date'],\n            'status' => ['nullable', 'string', 'max:50'],\n            // مصروفٌ دُفع لأشهر (إيجار سنوي…): يُحرَّر على أشهره — بسياسة `expense_prepaid` فقط\n            'prepaid_months' => ['nullable', 'integer', 'min:2', 'max:60'],\n            // البنكُ الذي خرج منه المال — بسياسة `outflow_bank_choice` فقط، وفارغُه البنكُ الأساسيّ\n            'bank_account_id' => ['nullable', 'integer'],\n            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \\App\\Rules\\RealAttachment],\n            // إقرارُ من نُبِّه أنّ مصروفه قد يغطّي سندات مورّدين سُجّلت — انظر `SupplierBillOverlap`\n            ...OverlapAck::RULES,\n            /*\n             * ومفتاحُ المحاولة — يولّده النموذجُ ويبقى معه حتّى يُرى النجاح (`lib/collection-attempt`).\n             *\n             * ضغطةٌ ثانية، أو إعادةُ إرسالٍ بعد ردٍّ ضاع، تحمله نفسَه: فيُردّ المصروفُ الأوّل ولا يُكتب غيرُه.\n             * وليس إلزاميًّا: طلبٌ بلا مفتاح (تكاملٌ أو عميلٌ قديم) يُكتب كما كان. وشكلُه يُتحقَّق منه ولا يُعرض.\n             */\n            'request_key' => ['nullable', 'string', 'min:8', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],\n        ], [\n            'attachment.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),\n            'attachment.max' => __('أقصى حجم للمرفق 10 ميجابايت.'),\n        ], ['attachment' => __('المرفق')]",
             "sets": [
                 {
                     "context": "default",
@@ -9182,7 +9204,7 @@
         },
         {
             "id": "Admin\\ExpenseController@markPaid#1",
-            "at": "app/Http/Controllers/Admin/ExpenseController.php:717",
+            "at": "app/Http/Controllers/Admin/ExpenseController.php:723",
             "in": "App\\Http\\Controllers\\Admin\\ExpenseController@markPaid",
             "kind": "request",
             "source": "[\n            'method' => ['nullable', 'string', Rule::in(PaymentMethods::ALL)],\n            'bank_account_id' => ['nullable', 'integer'],\n        ]",
@@ -9211,7 +9233,7 @@
         },
         {
             "id": "Admin\\ExpenseController@correction#1",
-            "at": "app/Http/Controllers/Admin/ExpenseController.php:922",
+            "at": "app/Http/Controllers/Admin/ExpenseController.php:942",
             "in": "App\\Http\\Controllers\\Admin\\ExpenseController@correction",
             "kind": "request",
             "source": "[\n            'correction' => ['nullable', 'string', Rule::in(BooksPeriod::MODES)],\n            'correction_reason' => ['nullable', 'string', 'max:'.BooksPeriod::REASON_MAX],\n        ]",
@@ -9423,10 +9445,10 @@
         },
         {
             "id": "Admin\\Finance\\BankAccountController@rules#1",
-            "at": "app/Http/Controllers/Admin/Finance/BankAccountController.php:276",
+            "at": "app/Http/Controllers/Admin/Finance/BankAccountController.php:320",
             "in": "App\\Http\\Controllers\\Admin\\Finance\\BankAccountController@rules",
             "kind": "request",
-            "source": "[\n            'label' => ['nullable', 'string', 'max:255'],\n            'bank_name' => ['nullable', 'string', 'max:255'],\n            'account_name' => ['nullable', 'string', 'max:255'],\n            'iban' => ['nullable', 'string', 'max:64'],\n            'opening_balance' => ['nullable', 'numeric'],\n            'opening_date' => ['nullable', 'date'],\n            'active' => ['nullable', 'boolean'],\n        ]",
+            "source": "[\n            'label' => ['nullable', 'string', 'max:255'],\n            'bank_name' => ['nullable', 'string', 'max:255'],\n            'account_name' => ['nullable', 'string', 'max:255'],\n            'iban' => ['nullable', 'string', 'max:64'],\n            'opening_balance' => ['nullable', 'numeric'],\n            // رصيدٌ افتتاحيٌّ بتاريخٍ لم يأتِ يُخفي كلَّ ما قبله من الكشف وهو في الدفتر\n            'opening_date' => ['nullable', 'date', 'before_or_equal:today'],\n            'active' => ['nullable', 'boolean'],\n        ], ['opening_date.before_or_equal' => __('تاريخ الرصيد الافتتاحي لا يكون بعد اليوم.')]",
             "sets": [
                 {
                     "context": "default",
@@ -9474,7 +9496,8 @@
                             "opening_date",
                             [
                                 "nullable",
-                                "date"
+                                "date",
+                                "before_or_equal:today"
                             ]
                         ],
                         [
@@ -9484,7 +9507,21 @@
                                 "boolean"
                             ]
                         ]
-                    ]
+                    ],
+                    "messages": {
+                        "ar": [
+                            [
+                                "opening_date.before_or_equal",
+                                "تاريخ الرصيد الافتتاحي لا يكون بعد اليوم."
+                            ]
+                        ],
+                        "en": [
+                            [
+                                "opening_date.before_or_equal",
+                                "The opening balance date cannot be after today."
+                            ]
+                        ]
+                    }
                 }
             ]
         },
@@ -10385,7 +10422,7 @@
         },
         {
             "id": "Admin\\FinanceController@store#1",
-            "at": "app/Http/Controllers/Admin/FinanceController.php:132",
+            "at": "app/Http/Controllers/Admin/FinanceController.php:134",
             "in": "App\\Http\\Controllers\\Admin\\FinanceController@store",
             "kind": "request",
             "source": "[\n            'kind' => ['required', Rule::in(Books::manualKinds())],\n            // حركةٌ بصفر صفٌّ في الدفتر لا يغيّر رصيدًا ولا يُصحَّح\n            'amount' => ['required', 'numeric', 'min:0.001'],\n            'side' => ['nullable', Rule::in([Books::CASH, Books::BANK])],\n            'description' => ['nullable', 'string', 'max:255'],\n            'expense_type' => ['nullable', 'string', 'max:255'],\n            'occurred_at' => ['nullable', 'date'],\n            // معرّف المتصفّح: ضغطتان على «حفظ» لا تُخرجان المال مرّتين\n            'client_uuid' => ['nullable', 'string', 'max:64'],\n        ], [\n            'kind.in' => __('اختر نوع الحركة — ومبيعات نقطة البيع تُسجَّل من نقطة البيع لا من هنا.'),\n            'amount.min' => __('المبلغ يجب أن يكون أكبر من صفر'),\n        ]",
@@ -17421,7 +17458,7 @@
         },
         {
             "id": "Admin\\Purchasing\\SupplierInvoiceController@store#1",
-            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:396",
+            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:401",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@store",
             "kind": "request",
             "source": "[\n            'supplier_id' => ['required', Rule::exists('suppliers', 'id')->where('business_id', $bid)],\n            /*\n             * وأمرُ الشراء يكون لهذا المورّد، ولا يكون مفوتَرًا من قبل.\n             *\n             * القائمة في الشاشة تعرض غير المفوتَر وحده — والتحقّق كان يقبل أيّ\n             * رقم. فسندان على أمرٍ واحد يعدّان الشراء مرّتين: دَينٌ مضاعف على\n             * المتجر في حساب الموردين، وتكلفةٌ مضاعفة في المخزون بالدفتر.\n             * وأمرُ مورّدٍ آخر يُعلَّق على سند هذا فيختلط الحسابان.\n             */\n            'purchase_order_id' => [\n                'nullable',\n                Rule::exists('purchase_orders', 'id')->where('business_id', $bid)\n                    ->where(fn ($q) => $q->where('supplier_id', $request->input('supplier_id'))),\n                Rule::unique('supplier_invoices', 'purchase_order_id')->where('business_id', $bid),\n            ],\n            'supplier_ref' => ['required', 'string', 'max:60'],\n            'issued_at' => ['required', 'date'],\n            'due_at' => ['nullable', 'date', 'after_or_equal:issued_at'],\n            'subtotal' => ['required', 'numeric', 'min:0'],\n            'tax' => ['nullable', 'numeric', 'min:0'],\n            'notes' => ['nullable', 'string', 'max:1000'],\n            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \\App\\Rules\\RealAttachment],\n            'approve_now' => ['nullable', 'boolean'],\n            'override_reason' => ['nullable', 'string', 'max:200'],\n        ] + $this->natureRules($bid), [\n            'purchase_order_id.exists' => __('أمر الشراء ليس لهذا المورّد'),\n            'purchase_order_id.unique' => __('هذا الأمر مفوتَرٌ بسندٍ سابق'),\n        ]",
@@ -17746,7 +17783,7 @@
         },
         {
             "id": "Admin\\Purchasing\\SupplierInvoiceController@storeStock#1",
-            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:531",
+            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:542",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@storeStock",
             "kind": "request",
             "source": "[\n            'supplier_id' => ['required', 'integer'],\n            'branch_id' => ['required', 'integer'],\n            'supplier_ref' => ['required', 'string', 'max:60'],\n            'issued_at' => ['required', 'date'],\n            'due_at' => ['nullable', 'date', 'after_or_equal:issued_at'],\n            'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],\n            'notes' => ['nullable', 'string', 'max:1000'],\n            'items' => ['required', 'array', 'min:1', 'max:200'],\n            'items.*.product_id' => ['required', 'integer'],\n            'items.*.quantity' => ['required', 'integer', 'min:1'],\n            'items.*.cost' => ['required', 'numeric', 'min:0.001'],\n            'items.*.discount' => ['nullable', 'numeric', 'min:0'],\n        ], [\n            'items.required' => __('أضف صنفًا واحدًا على الأقل'),\n            'items.min' => __('أضف صنفًا واحدًا على الأقل'),\n            'items.*.quantity.min' => __('الكمية يجب أن تكون أكبر من صفر'),\n        ], [\n            'items.*.quantity' => __('الكمية'),\n            'items.*.cost' => __('تكلفة الوحدة'),\n            'items.*.discount' => __('خصم البند'),\n        ]",
@@ -17914,7 +17951,7 @@
         },
         {
             "id": "Admin\\Purchasing\\SupplierInvoiceController@approve#1",
-            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:613",
+            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:629",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@approve",
             "kind": "request",
             "source": "['override_reason' => ['nullable', 'string', 'max:200']] + $this->natureRules($this->bid())",
@@ -17965,7 +18002,7 @@
         },
         {
             "id": "Admin\\Purchasing\\SupplierInvoiceController@reject#1",
-            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:675",
+            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:703",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@reject",
             "kind": "request",
             "source": "['reason' => ['required', 'string', 'max:200']], [], [\n            'reason' => __('سبب الرفض'),\n        ]",
@@ -18001,7 +18038,7 @@
         },
         {
             "id": "Admin\\Purchasing\\SupplierInvoiceController@cancel#1",
-            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:697",
+            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:725",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@cancel",
             "kind": "request",
             "source": "['reason' => ['required', 'string', 'max:200']], [], [\n            'reason' => __('سبب الإلغاء'),\n        ]",
@@ -18037,7 +18074,7 @@
         },
         {
             "id": "Admin\\Purchasing\\SupplierInvoiceController@pay#1",
-            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:756",
+            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:784",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@pay",
             "kind": "request",
             "source": "[\n            'amount' => ['required', 'numeric', 'min:0.001'],\n            'paid_at' => ['required', 'date'],\n            'from' => ['required', Rule::in(['cash', 'bank'])],\n            // مفتاحُ المحاولة من نافذة السداد — بلا مفتاحٍ لا سداد (`written`)\n            'request_key' => ['required', 'string', 'max:64'],\n        ], [\n            'request_key.required' => __('حدّث الصفحة ثم أعد تسجيل السداد.'),\n        ]",
@@ -18095,7 +18132,7 @@
         },
         {
             "id": "Admin\\Purchasing\\SupplierInvoiceController@pay#2",
-            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:778",
+            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:807",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@pay",
             "kind": "request",
             "source": "['bank_account_id' => ['nullable', 'integer']]",
@@ -18116,7 +18153,7 @@
         },
         {
             "id": "Admin\\Purchasing\\SupplierInvoiceController@reversePayment#1",
-            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:944",
+            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:980",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@reversePayment",
             "kind": "request",
             "source": "['reason' => ['required', 'string', 'max:200']], [], [\n            'reason' => __('سبب العكس'),\n        ]",
@@ -18152,7 +18189,7 @@
         },
         {
             "id": "Admin\\Purchasing\\SupplierInvoiceController@saudPayAtApproval#1",
-            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:966",
+            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:1002",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@saudPayAtApproval",
             "kind": "request",
             "source": "[\n            'pay_now' => ['nullable', 'boolean'],\n            'pay_from' => ['nullable', Rule::in(['cash', 'bank'])],\n            'bank_account_id' => ['nullable', 'integer'],\n            'pay_amount' => ['nullable', 'numeric', 'min:0.001'],\n            'request_key' => ['nullable', 'string', 'max:64'],\n            'pay_at' => ['nullable', 'date'],\n        ]",
@@ -18210,7 +18247,7 @@
         },
         {
             "id": "Admin\\Purchasing\\SupplierSettlementController@pay#1",
-            "at": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:93",
+            "at": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:95",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierSettlementController@pay",
             "kind": "request",
             "source": "[\n            'amount' => ['required', 'numeric', 'min:0.001'],\n            'paid_at' => ['nullable', 'date'],\n            'from' => ['required', Rule::in(['cash', 'bank'])],\n            'bank_account_id' => ['nullable', 'integer', Rule::exists('bank_accounts', 'id')->where('business_id', $bid)],\n            // مفتاحُ المحاولة من نافذة السداد — بلا مفتاحٍ لا سداد\n            'request_key' => ['required', 'string', 'max:64'],\n            'allocations' => ['nullable', 'array'],\n            'allocations.*.invoice_id' => ['required', 'integer', 'distinct'],\n            'allocations.*.amount' => ['required', 'numeric', 'min:0.001'],\n        ], [\n            'request_key.required' => __('حدّث الصفحة ثم أعد تسجيل السداد.'),\n        ]",
@@ -18313,7 +18350,7 @@
         },
         {
             "id": "Admin\\Purchasing\\SupplierSettlementController@reverse#1",
-            "at": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:131",
+            "at": "app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:135",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierSettlementController@reverse",
             "kind": "request",
             "source": "['reason' => ['required', 'string', 'max:200']], [], ['reason' => __('سبب العكس')]",
@@ -18727,7 +18764,7 @@
         },
         {
             "id": "Admin\\RecoveryEmailController@confirm#1",
-            "at": "app/Http/Controllers/Admin/RecoveryEmailController.php:117",
+            "at": "app/Http/Controllers/Admin/RecoveryEmailController.php:119",
             "in": "App\\Http\\Controllers\\Admin\\RecoveryEmailController@confirm",
             "kind": "request",
             "source": "[\n            'code' => ['required', 'string', 'max:12'],\n        ]",
@@ -21587,7 +21624,7 @@
         },
         {
             "id": "Admin\\TrashController@restoreExpense#1",
-            "at": "app/Http/Controllers/Admin/TrashController.php:694",
+            "at": "app/Http/Controllers/Admin/TrashController.php:696",
             "in": "App\\Http\\Controllers\\Admin\\TrashController@restoreExpense",
             "kind": "request",
             "source": "[\n            'correction' => ['nullable', 'string', Rule::in(BooksPeriod::MODES)],\n            'correction_reason' => ['nullable', 'string', 'max:'.BooksPeriod::REASON_MAX],\n        ]",
@@ -22512,7 +22549,7 @@
         },
         {
             "id": "Admin\\WhatsAppController@mode#1",
-            "at": "app/Http/Controllers/Admin/WhatsAppController.php:270",
+            "at": "app/Http/Controllers/Admin/WhatsAppController.php:267",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppController@mode",
             "kind": "request",
             "source": "[\n            'mode' => ['required', Rule::in(WhatsAppMode::ALL)],\n        ]",
@@ -22533,7 +22570,7 @@
         },
         {
             "id": "Admin\\WhatsAppController@connect#1",
-            "at": "app/Http/Controllers/Admin/WhatsAppController.php:385",
+            "at": "app/Http/Controllers/Admin/WhatsAppController.php:382",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppController@connect",
             "kind": "request",
             "source": "[\n                'app_id' => ['required', 'string', 'regex:/^[0-9]{5,25}$/'],\n                'app_secret' => ['nullable', 'string', 'min:16', 'max:200'],\n                'waba_id' => ['required', 'string', 'regex:/^[0-9]{5,25}$/'],\n                'phone_number_id' => ['required', 'string', 'regex:/^[0-9]{5,25}$/'],\n                'access_token' => ['nullable', 'string', 'min:20', 'max:1000'],\n                // والتاجرُ يُقرّ أنّ رسوم ميتا ووسيلةَ دفعها عليه — لا على أبعاد\n                'billing_ack' => ['accepted'],\n            ]",
@@ -22595,7 +22632,7 @@
         },
         {
             "id": "Admin\\WhatsAppController@connect#2",
-            "at": "app/Http/Controllers/Admin/WhatsAppController.php:404",
+            "at": "app/Http/Controllers/Admin/WhatsAppController.php:401",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppController@connect",
             "kind": "request",
             "source": "[\n            'phone_number_id' => ['required', 'string', 'max:100'],\n            'waba_id' => ['nullable', 'string', 'max:100'],\n            'display_phone_number' => ['nullable', 'string', 'max:32'],\n            'access_token' => ['required', 'string', 'min:20', 'max:1000'],\n        ]",
@@ -22642,7 +22679,7 @@
         },
         {
             "id": "Admin\\WhatsAppController@numbers#1",
-            "at": "app/Http/Controllers/Admin/WhatsAppController.php:562",
+            "at": "app/Http/Controllers/Admin/WhatsAppController.php:559",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppController@numbers",
             "kind": "request",
             "source": "[\n            'notifications' => ['nullable', Rule::in(WhatsAppNumberChoice::KINDS)],\n            'campaigns' => ['nullable', Rule::in(WhatsAppNumberChoice::KINDS)],\n        ]",
@@ -23100,7 +23137,7 @@
         },
         {
             "id": "Auth\\PasswordResetController@store#1",
-            "at": "app/Http/Controllers/Auth/PasswordResetController.php:139",
+            "at": "app/Http/Controllers/Auth/PasswordResetController.php:143",
             "in": "App\\Http\\Controllers\\Auth\\PasswordResetController@store",
             "kind": "request",
             "source": "[\n            'token' => ['required'],\n            'email' => ['required', 'email'],\n            'password' => ['required', 'confirmed', PasswordRule::min(8)],\n        ], [\n            'password.confirmed' => __('كلمتا المرور غير متطابقتين.'),\n            'password.min' => __('كلمة المرور ثمانية أحرف على الأقل.'),\n        ]",
@@ -23934,7 +23971,7 @@
         },
         {
             "id": "Pos\\MovementController@store#1",
-            "at": "app/Http/Controllers/Pos/MovementController.php:50",
+            "at": "app/Http/Controllers/Pos/MovementController.php:52",
             "in": "App\\Http\\Controllers\\Pos\\MovementController@store",
             "kind": "request",
             "source": "[\n            'kind' => ['required', Rule::in(Books::manualKinds())],\n            'amount' => ['required', 'numeric', 'min:0.001', 'max:99999999'],\n            'description' => ['nullable', 'string', 'max:255'],\n            // من أنواع مصروفات المتجر وحدها — القائمةُ نفسُها التي تعرضها النافذة\n            'expense_type' => ['nullable', 'string', Rule::in(self::expenseTypes($bid))],\n            // معرّف النافذة: ضغطتان على «حفظ» لا تُخرجان المالَ من الدرج مرّتين\n            'client_uuid' => ['nullable', 'string', 'max:64'],\n        ], [\n            'kind.in' => __('اختر ما حدث.'),\n            'amount.min' => __('المبلغ يجب أن يكون أكبر من صفر'),\n        ]",
@@ -26047,7 +26084,7 @@
         },
         {
             "id": "ProfileController@update#1",
-            "at": "app/Http/Controllers/ProfileController.php:60",
+            "at": "app/Http/Controllers/ProfileController.php:65",
             "in": "App\\Http\\Controllers\\ProfileController@update",
             "kind": "request",
             "source": "[\n                'phone' => ['nullable', 'string', 'max:50'],\n                'avatar' => ['nullable', 'image', 'max:2048'],\n            ]",
@@ -26077,7 +26114,7 @@
         },
         {
             "id": "ProfileController@update#2",
-            "at": "app/Http/Controllers/ProfileController.php:76",
+            "at": "app/Http/Controllers/ProfileController.php:85",
             "in": "App\\Http\\Controllers\\ProfileController@update",
             "kind": "request",
             "source": "[\n            'name' => ['required', 'string', 'max:255'],\n            /*\n             * الرسالة تُكتب هنا لا تُترك للافتراضية: المستخدم يرى «ما تغيّر\n             * شيء» حين يضع عنوانًا يملكه حسابٌ آخر، لأن النصّ الافتراضي لا\n             * يقول أين ذهب العنوان ولا ماذا يفعل.\n             */\n            'email' => [\n                'required',\n                'email',\n                Rule::unique('users', 'email')->ignore($user->id),\n                /*\n                 * النطاق يُفرض على العنوان الجديد وحده.\n                 *\n                 * لو فُرض على كل حفظ لصار مدير المنصة القائم — وبريده خارج\n                 * النطاق — عاجزًا عن تعديل اسمه أو صورته أو كلمة مروره: يضغط\n                 * «حفظ» فيُرفض بسبب حقلٍ لم يلمسه. القاعدة تمنع الانتقال إلى\n                 * الخارج، لا تعاقب من كان هناك قبلها.\n                 */\n                Rule::when(\n                    $user->usesCrm() && $request->input('email') !== $user->email,\n                    [new \\App\\Rules\\PlatformEmailDomain],\n                ),\n            ],\n            'phone' => ['nullable', 'string', 'max:50'],\n            'avatar' => ['nullable', 'image', 'max:2048'],\n            'current_password' => ['nullable', 'required_with:password', 'current_password'],\n            /*\n             * ═══ وقفلُ هذا الباب قفلُ باب التسجيل نفسُه ═══\n             *\n             * كانت هنا `min:6` وحدها: لا حرفَ يُشترط ولا رقم. وبابُ التسجيل\n             * يشترط ثمانيةً فيها حرفٌ ورقم (`RegisterController`) — فصاحبُ\n             * النشاط يسجّل بكلمةٍ قويّة كما فُرض عليه، ثمّ يفتح ملفَّه\n             * الشخصيّ ويضعها `123456` بضغطتين. **والحسابُ هو هو.**\n             *\n             * فالشرطُ الأقوى كان يُلتفّ عليه من داخل النظام لا من خارجه: بابٌ\n             * يُقفل وآخرُ إلى الغرفة نفسِها مفتوح.\n             *\n             * وليست سياسةً جديدة تُخترع هنا — هي سياسةُ المستودع المعلنة\n             * تُطبَّق على البابين: ثمانيةٌ، وحرفٌ، ورقم، و٧٢ حدًّا أعلى\n             * (bcrypt يقطع ما بعدها، فكلمةٌ أطول تُقبل ثمّ تُبتر صامتة).\n             *\n             * وما كُتب من كلماتٍ قديمة لا يُمسّ: الشرطُ على ما يُكتب بعده.\n             */\n            'password' => ['nullable', 'confirmed', 'string', 'min:8', 'max:72',\n                'regex:/[A-Za-z]/', 'regex:/[0-9]/'],\n        ], [\n            'current_password.current_password' => __('كلمة المرور الحالية غير صحيحة.'),\n            'email.unique' => __('هذا البريد مستعمل في حساب آخر — اختر غيره.'),\n            // وبنصّ الشاشة نفسِه في التسجيل: شرطٌ يُفرض ولا يُقال يجعله يجرّب ويُردّ\n            'password.regex' => __('كلمة المرور تحتاج حرفًا ورقمًا على الأقل.'),\n            'password.min' => __('كلمة المرور ثمانية أحرف على الأقل.'),\n        ]",
@@ -27432,7 +27469,7 @@
         },
         {
             "id": "SuperAdmin\\BusinessController@validateAccount#1",
-            "at": "app/Http/Controllers/SuperAdmin/BusinessController.php:686",
+            "at": "app/Http/Controllers/SuperAdmin/BusinessController.php:690",
             "in": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@validateAccount",
             "kind": "request",
             "source": "[\n            'login_username' => array_merge(['required'], \\App\\Support\\MerchantAccount::usernameRules()),\n            'login_password' => ['required', 'string', 'min:8'],\n        ], \\App\\Support\\MerchantAccount::messages(), [\n            'login_username' => __('اسم المستخدم'),\n            'login_password' => __('كلمة المرور'),\n        ]",
@@ -27508,7 +27545,7 @@
         },
         {
             "id": "SuperAdmin\\BusinessController@validateData#1",
-            "at": "app/Http/Controllers/SuperAdmin/BusinessController.php:730",
+            "at": "app/Http/Controllers/SuperAdmin/BusinessController.php:734",
             "in": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@validateData",
             "kind": "request",
             "source": "[\n            'name' => ['required', 'string', 'max:255'],\n            // النوع والحالة عمودان NOT NULL لهما قيم افتراضية؛ إرسال null صراحةً\n            // يتخطّى الافتراضي ويكسر القيد بخطأ 500 بدل رسالة حقل مفقود.\n            'type' => ['required', 'string', 'max:100'],\n            'owner_name' => ['nullable', 'string', 'max:255'],\n            'phone' => ['nullable', 'string', 'max:50'],\n            'email' => ['nullable', 'email'],\n            'country' => ['nullable', 'string', 'max:100'],\n            'city' => ['nullable', 'string', 'max:100'],\n            'address' => ['nullable', 'string', 'max:255'],\n            /*\n             * الباقة تُتحقَّق من وجودها.\n             *\n             * `integer` وحدها كانت تقبل رقمًا لا باقةَ له، فيصير\n             * `$business->plan` فارغًا — و`PlanLimits::cap` تقرأ الفراغ\n             * «لا سقف». فمتجرٌ بباقةٍ وهميّة يفتح ما شاء من الفروع\n             * والموظفين، وهو عكس ما يُقصَد من إسناد باقة.\n             */\n            'plan_id' => ['nullable', 'integer', 'exists:plans,id'],\n            // والقطاعُ — تصنيفٌ إداريٌّ فوق نوع النشاط، والباقةُ من قطاعه (`Sectors`)\n            'sector_id' => ['nullable', 'integer', 'exists:sectors,id'],\n            'logo' => ['nullable', 'image', 'max:2048'],\n            // لا يُحفظ في العمود — يُقرأ في update ويُستبعد هنا\n            'remove_logo' => ['nullable', 'boolean'],\n            // من القائمة التي تعرضها الشاشة لا نصًّا حرًّا — انظر `PageController::STATUSES`\n            'status' => ['required', Rule::in(PageController::STATUSES)],\n            'starts_at' => ['nullable', 'date'],\n            'ends_at' => ['nullable', 'date'],\n            // الفئةُ والواجهةُ الخاصّة — من قائمةٍ مغلقة، وفراغُهما «كسائر المتاجر»\n            'tier' => ['nullable', Rule::in(\\App\\Models\\Business::TIERS)],\n            'storefront_theme' => ['nullable', Rule::in(\\App\\Models\\Business::THEMES)],\n            /*\n             * وأيُؤوي بوتيكاتٍ تبيع تحت سقفه؟\n             *\n             * مفتاحٌ يفتحه مديرُ المنصّة لمن طلبه — وليس قدرةَ باقةٍ تُشترى:\n             * محلٌّ يُؤجّر أركانَه صفةُ محلٍّ لا درجةُ اشتراك. ومن لم يُفتح\n             * له لا يرى تبويبًا ولا حقلًا، ولا يُكتب على بنوده شيء.\n             */\n            'boutiques_enabled' => ['nullable', 'boolean'],\n            /*\n             * ومستحقّاتُ البوتيك عن مكوّنات الباقات — مفتاحٌ ثانٍ تحت الأوّل،\n             * مطفأٌ لكلّ متجر. لا يُفتح لمتجرٍ يحتسب الضريبة حتى تُعتمد\n             * معالجتُها (`BoutiqueDues::refusal`)، ولا لمن لا يُؤوي بوتيكات.\n             */\n            'boutique_components_enabled' => ['nullable', 'boolean'],\n            /*\n             * والإهداءُ في المتجر الإلكترونيّ — مفتاحٌ يفتحه مديرُ المنصّة لمن\n             * طلبه، كالبوتيكات (`Store\\GiftOrders::on`). لا يفتحه التاجرُ من\n             * إعدادات موقعه، ولا يُكتب إلّا من هذا الباب.\n             */\n            'gift_orders_enabled' => ['nullable', 'boolean'],\n            // وملاحظاتُ العميل وتعديلُ أصناف الفاتورة بعد صدورها (`NotesAndEdits::on`)\n            'order_notes_and_edits_enabled' => ['nullable', 'boolean'],\n            /*\n             * وسندُ التسليم على شريط الصندوق لطلبات الموقع (`DeliveryPaper::thermalOn`)\n             * — يفتحه مديرُ المنصّة لمن طلبه، ولا يفتحه التاجرُ من إعداداته.\n             */\n            'thermal_delivery_note_enabled' => ['nullable', 'boolean'],\n            /*\n             * وتجهيزُ فواتير العملاء بعد الدفع (`CustomerInvoicePreparations::on`)\n             * — يفتحه مديرُ المنصّة لنشاطٍ بعينه، ولا يفتحه التاجرُ لنفسه.\n             */\n            'customer_invoice_preparation_enabled' => ['nullable', 'boolean'],\n        ]",
@@ -29995,7 +30032,7 @@
         },
         {
             "id": "SuperAdmin\\RecoveryController@setEmail#1",
-            "at": "app/Http/Controllers/SuperAdmin/RecoveryController.php:54",
+            "at": "app/Http/Controllers/SuperAdmin/RecoveryController.php:57",
             "in": "App\\Http\\Controllers\\SuperAdmin\\RecoveryController@setEmail",
             "kind": "request",
             "source": "[\n            'recovery_email' => RecoveryEmail::rules(),\n        ], RecoveryEmail::messages()",
@@ -33272,6 +33309,35 @@
                             [
                                 "required",
                                 "digits:6"
+                            ]
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "Support\\OverlapAck@from#1",
+            "at": "app/Support/OverlapAck.php:20",
+            "in": "App\\Support\\OverlapAck@from",
+            "kind": "request",
+            "source": "self::RULES",
+            "sets": [
+                {
+                    "context": "default",
+                    "rules": [
+                        [
+                            "acknowledge_overlap",
+                            [
+                                "nullable",
+                                "boolean"
+                            ]
+                        ],
+                        [
+                            "overlap_reason",
+                            [
+                                "nullable",
+                                "string",
+                                "max:255"
                             ]
                         ]
                     ]
@@ -37536,13 +37602,13 @@
         }
     ],
     "rule_counts": {
-        "nullable": 1322,
-        "max": 1066,
-        "string": 868,
-        "required": 634,
+        "nullable": 1324,
+        "max": 1068,
+        "string": 870,
+        "required": 635,
         "min": 369,
         "integer": 327,
-        "boolean": 255,
+        "boolean": 256,
         "in": 244,
         "numeric": 185,
         "sometimes": 165,
@@ -37580,6 +37646,7 @@
         "decimal": 3,
         "lte": 2,
         "prohibited_unless": 2,
+        "before_or_equal": 2,
         "before": 2,
         "size": 2,
         "digits": 2,
@@ -37591,8 +37658,7 @@
         "{PrinterAddress}": 1,
         "current_password": 1,
         "exclude_unless": 1,
-        "after": 1,
-        "before_or_equal": 1
+        "after": 1
     },
     "custom_rule_classes": [
         "App\\Rules\\PlatformEmailDomain",

@@ -3,6 +3,7 @@
 import { Business } from './Business.js'
 import { SupplierInvoice } from './SupplierInvoice.js'
 import { SupplierBillNature } from './SupplierBillNature.js'
+import { SupplierBillOverlap } from './SupplierBillOverlap.js'
 import { Permissions } from './Permissions.js'
 import { Activity } from './Activity.js'
 import { Vat } from './Vat.js'
@@ -25,7 +26,7 @@ export class SupplierInvoices {
   static get MATCHED(): any { return R.once(this, 'MATCHED', () => "مطابق") }
   static get WARNING(): any { return R.once(this, 'WARNING', () => "تنبيه") }
 
-  static async approve($invoice: any, $by: any = null, $overrideReason: any = null): Promise<any> {
+  static async approve($invoice: any, $by: any = null, $overrideReason: any = null, $ack: any = null): Promise<any> {
 if ($overrideReason != null) $overrideReason = R.s($overrideReason); 
 return (await DB.transaction((async () => { let $locked: any, $total: any, $nature: any, $match: any, $reason: any, $tax: any, $registered: any, $cost: any, $waiting: any, $clear: any, $lines: any, $mode: any; (await R.call(R.call(Business.query().whereKey(R.prop($invoice, "business_id")), "lockForUpdate", []), "firstOrFail", []));
 $locked = (await R.call(R.call(SupplierInvoice.query().where("business_id", R.prop($invoice, "business_id")), "lockForUpdate", []), "findOrFail", [R.prop($invoice, "id")]));
@@ -44,6 +45,7 @@ R.raise(new RuntimeException(F.__("السند بلا مبلغ لا يُعتمد"
 }
 $nature = R.prop($locked, "purchase_nature");
 (await SupplierBillNature.assertValid(R.int(R.prop($locked, "business_id")), R.m(["purchase_nature", $nature], ["expense_type", R.prop($locked, "expense_type")], ["purchase_order_id", R.prop($locked, "purchase_order_id")], ["product_id", R.prop($locked, "product_id")], ["branch_id", R.prop($locked, "branch_id")])));
+(await SupplierBillOverlap.clearBill($locked, $by, $ack));
 $match = (await SupplierInvoices.match($locked));
 if (R.same(R.at($match, "status"), SupplierInvoices.BLOCKED)) {
 $reason = F.trim(R.s($overrideReason));

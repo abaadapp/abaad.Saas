@@ -1,4 +1,4 @@
-import { WhatsappTabs } from '@/Components/ChannelTabs';
+import { openedFromApp, whatsappAppName, whatsappSettingsRoute, WhatsappTabs } from '@/Components/ChannelTabs';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, BellOff, ListChecks, Megaphone, MessageSquareText, Pause, Play, Plus, RefreshCw, Send, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -426,7 +426,7 @@ export function CampaignsScreen({ view, section }: { view: CampaignsView; sectio
 
             {view.number && view.number_kind && (
                 <p className="text-[13px] text-[#374151]" data-testid="campaigns-from">
-                    {t('تخرج الحملات من')}: {view.number_kind === 'business_app' ? t('رقم تطبيق واتساب للأعمال') : t('رقم API')} <span dir="ltr">{view.number}</span>
+                    {t('تخرج الحملات من رقم')}: {t(whatsappAppName(view.number_kind === 'business_app' ? 'business' : 'api'))} <span dir="ltr">{view.number}</span>
                 </p>
             )}
 
@@ -588,13 +588,16 @@ export default function MarketingWhatsappCampaigns() {
     const { view, automations, home = 'api' } = page.props;
     const section = page.url?.includes('tab=templates') ? 'templates' : 'campaigns';
     const t = useTranslate();
+    // ‏‏من جاء من بطاقة تطبيقه يعود إليها، ومن جاء من التسويق يعود إليه
+    const from = openedFromApp(page.url);
+    const back = from ? { route: whatsappSettingsRoute(home), label: whatsappAppName(home) } : { route: 'admin.marketing.whatsapp', label: 'إشعارات واتساب' };
 
     return (
         <AdminLayout title="حملات واتساب">
-            <BackLink routeName="admin.marketing.whatsapp" href={route('admin.marketing.whatsapp')} label="إشعارات واتساب" />
+            <BackLink routeName={back.route} href={route(back.route)} label={back.label} />
             <PageHeader title="حملات واتساب" subtitle={t('عرض يصل عملاءك من رقم متجرك — بقالب يعتمده واتساب')} />
             <SettingsPage width="wide">
-                <WhatsappTabs active={section} campaigns automations={automations === true} home={home} />
+                <WhatsappTabs active={section} campaigns automations={automations === true} home={home} from={from} />
                 <CampaignsScreen view={view} section={section} />
             </SettingsPage>
         </AdminLayout>

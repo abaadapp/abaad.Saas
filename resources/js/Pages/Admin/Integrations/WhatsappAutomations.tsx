@@ -1,4 +1,4 @@
-import { whatsappSettingsRoute, WhatsappTabs } from '@/Components/ChannelTabs';
+import { whatsappAppName, whatsappSettingsRoute, WhatsappTabs } from '@/Components/ChannelTabs';
 import { usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
@@ -11,7 +11,9 @@ import type { PageProps } from '@/types';
 export { AutomationsScreen, type AutomationsView } from '@/Pages/Admin/Integrations/partials/AutomationsScreen';
 
 export default function IntegrationsWhatsappAutomations() {
-    const { view, campaigns, home = 'api' } = usePage<PageProps<{ view: AutomationsView; campaigns?: boolean; home?: 'api' | 'business' }>>().props;
+    const { view, campaigns, home = 'api', lines = [] } = usePage<
+        PageProps<{ view: AutomationsView; campaigns?: boolean; home?: 'api' | 'business'; lines?: { kind: 'api' | 'business_app'; number: string | null }[] }>
+    >().props;
     const t = useTranslate();
 
     return (
@@ -20,11 +22,22 @@ export default function IntegrationsWhatsappAutomations() {
             <BackLink
                 routeName={whatsappSettingsRoute(home)}
                 href={route(whatsappSettingsRoute(home))}
-                label={home === 'business' ? 'واتساب بزنس' : 'واتساب API'}
+                label={whatsappAppName(home)}
             />
             <PageHeader title="أتمتة واتساب" subtitle={t('ردود تخرج وحدها حين يكتب زبونك كلمة تحددها')} />
             <SettingsPage width="wide">
-                <WhatsappTabs active="automations" campaigns={campaigns === true} automations home={home} />
+                <WhatsappTabs active="automations" campaigns={campaigns === true} automations home={home} from />
+                {/* ‏‏ومن أيّ رقمٍ يخرج الردّ — لمن فتحها من بطاقة تطبيقٍ لم يربطه بعد */}
+                {lines.length > 0 && (
+                    <p className="text-[13px] text-[#374151]" data-testid="automations-from">
+                        {lines.length > 1 ? t('يخرج الرد من الرقم الذي كتب إليه الزبون') : t('تخرج الردود من رقم')}
+                        {lines.length === 1 && (
+                            <>
+                                : {t(whatsappAppName(lines[0].kind === 'business_app' ? 'business' : 'api'))} {lines[0].number && <span dir="ltr">{lines[0].number}</span>}
+                            </>
+                        )}
+                    </p>
+                )}
                 <AutomationsScreen view={view} home={home} />
             </SettingsPage>
         </AdminLayout>

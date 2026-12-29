@@ -8,6 +8,7 @@ import { K } from '../constants.js'
 import { type DateTime, float, int, key as idKey, lockShop, now, num, parseDate, PERM, phpTrim, Refused, type Row, type Tx } from '../ctx.js'
 import { canReversePayments, paysFromChosenAccount, unreceivedStock } from './bill_mode.js'
 import { INVOICE, reverse } from './ledger.js'
+import { type Ack, clearBill, deskOf, NO_ACK } from './overlap.js'
 import * as Invoices from './supplier_invoices.js'
 
 export const SOURCE = K.SUPPLIER_SOURCE
@@ -55,7 +56,7 @@ const stale = (x: Tx) => new Refused(x.__('حدّث الصفحة ثم أعد ت�
 
 export type PayNow = { now?: boolean; from?: string; bank_account_id?: number | null; amount?: string | null; request_key?: string | null; paid_at?: unknown }
 /** اعتمادُ السند ومعه سدادُه إن طُلب، في معاملةٍ واحدة */
-export async function approve(x: Tx, invoice: Row, overrideReason: string | null, pay: PayNow = {}): Promise<{ invoice: Row; replayed: boolean }> {
+export async function approve(x: Tx, invoice: Row, overrideReason: string | null, pay: PayNow = {}, ack: Ack = NO_ACK): Promise<{ invoice: Row; replayed: boolean }> {
   if (!(await paysFromChosenAccount(x))) throw new Refused(x.__('هذا الباب ليس لمتجرك.'))
   const from: From = (pay.from ?? 'bank') === 'cash' ? 'cash' : 'bank'
   const settle = Boolean(pay.now)
@@ -69,9 +70,9 @@ export async function approve(x: Tx, invoice: Row, overrideReason: string | null
     const prior = await replayed(x, requestKey, fingerprint(x.bid, invoice.id, amount, paidAt, from, bank?.id ?? null))
     if (prior === false) throw stale(x)
     if (prior) return { invoice, replayed: true }
-    const approved = await Invoices.approve(x, invoice, overrideReason)
+    const approved = await Invoices.approve(x, invoice, overrideReason, ack)
     await Invoices.update(x, approved, { paid_from: settle ? from : bank ? 'bank' : null, ...(bank ? { bank_account_id: bank.id } : {}) })
-    if (settle) await payInvoice(x, approved, amount, paidAt, from, bank?.id ?? null, requestKey)
+    if (settle) await payInvoice(x, approved, amount, paidAt, from, bank?.id ?? null, requestKey, ack)
     return { invoice: approved, replayed: false }
   })
 }
@@ -82,7 +83,7 @@ export async function assertPayable(x: Tx, invoice: Row): Promise<void> {
 }
 export const tooMuch = (x: Tx, invoice: Row) => new Refused(x.__('المستحقّ على هذا السند :v فقط', { v: amount3(Invoices.outstanding(invoice)) }))
 
-export async function payInvoice(x: Tx, invoice: Row, given_: number, paidAt: DateTime, from: From, bankId: unknown, requestKey: string | null): Promise<{ entry: Row; replayed: boolean }> {
+export async function payInvoice(x: Tx, invoice: Row, given_: number, paidAt: DateTime, from: From, bankId: unknown, requestKey: string | null, ack: Ack = NO_ACK): Promise<{ entry: Row; replayed: boolean }> {
   if (!(await paysFromChosenAccount(x))) throw new Refused(x.__('هذا الباب ليس لمتجرك.'))
   const amount = round3(given_)
   if (amount <= 0) throw new Refused(x.__('مبلغ السداد يجب أن يكون أكبر من صفر'))
@@ -94,15 +95,17 @@ export async function payInvoice(x: Tx, invoice: Row, given_: number, paidAt: Da
     const prior = await replayed(x, name, print)
     if (prior === false) throw stale(x)
     if (prior) return { entry: prior, replayed: true }
-    return { entry: await postPayment(x, locked, amount, paidAt, from, bankId, name, print), replayed: false }
+    return { entry: await postPayment(x, locked, amount, paidAt, from, bankId, name, print, ack), replayed: false }
   })
 }
 
 /** قيدُ السداد على سندٍ مقفل، وصفُّه في «المعاملات» */
-export async function postPayment(x: Tx, i: Row, amount: number, paidAt: DateTime, from: From, bankId: unknown, requestKey: string | null, print: string): Promise<Row> {
+export async function postPayment(x: Tx, i: Row, amount: number, paidAt: DateTime, from: From, bankId: unknown, requestKey: string | null, print: string, ack: Ack = NO_ACK): Promise<Row> {
   if (i.approval_status !== K.INVOICES.APPROVED) throw new Refused(x.__('لا يُسدَّد سندٌ لم يُعتمد — اعتمده أوّلًا.'))
   await assertPayable(x, i)
   if (amount - Invoices.outstanding(i) > 0.0005) throw tooMuch(x, i)
+  // مصروفٌ يدويٌّ أخرج الثمنَ من قبل: هذا السدادُ يُخرجه ثانيةً
+  await clearBill(deskOf(x), i, ack)
   const bank = from === 'cash' ? null : await bankAccount(x, bankId ?? i.bank_account_id)
   const leaf = bank && (await bankLeaf(x, x.bid, bank.id))
   if (bank && !leaf) throw new Refused(x.__('البنك المختار بلا حسابٍ في الدفتر — لا يُرحَّل إلى بنكٍ آخر بصمت. راجع حسابات البنوك.'))

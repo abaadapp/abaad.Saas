@@ -1504,6 +1504,10 @@ export class Model {
   trashed() {
     return this.getAttribute('deleted_at') != null
   }
+  async restore(): Promise<boolean> {
+    this.setAttribute('deleted_at', null)
+    return this.save()
+  }
   /** ‎Authenticatable‎: البصمةُ المحفوظة */
   getAuthPassword() {
     return this.getAttribute('password')

@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Admin\Purchasing;
 
+use App\Exceptions\OverlapRefused;
 use App\Http\Controllers\Controller;
 use App\Models\SupplierSettlement;
 use App\Support\Demo;
+use App\Support\OverlapAck;
 use App\Support\Permissions;
 use App\Support\Refusal;
 use App\Support\SupplierPayments;
@@ -108,9 +110,11 @@ class SupplierSettlementController extends Controller
             ->mapWithKeys(fn ($a) => [(int) $a['invoice_id'] => (float) $a['amount']])->all();
 
         try {
-            SupplierSettlements::pay($bid, (int) $id, $data, auth()->user(), $replayed);
+            SupplierSettlements::pay($bid, (int) $id, $data, auth()->user(), $replayed, OverlapAck::from($request));
         } catch (AuthorizationException) {
             abort(403);
+        } catch (OverlapRefused $e) {
+            return back()->withErrors(['overlap' => $e->getMessage()]);
         } catch (RuntimeException $e) {
             return back()->withErrors(['amount' => Refusal::message($e)]);
         }

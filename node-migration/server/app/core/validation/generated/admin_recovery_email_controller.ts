@@ -22,7 +22,7 @@ export const start = (): RuleSet => ({
   },
 })
 
-/** Admin\RecoveryEmailController@confirm#1 — app/Http/Controllers/Admin/RecoveryEmailController.php:117 */
+/** Admin\RecoveryEmailController@confirm#1 — app/Http/Controllers/Admin/RecoveryEmailController.php:119 */
 export const confirm = (): RuleSet => ({
   rules: {
     code: ['required', 'string', 'max:12'],

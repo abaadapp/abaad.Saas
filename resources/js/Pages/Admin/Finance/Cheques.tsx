@@ -97,6 +97,8 @@ export default function Cheques() {
 
     const [clearing, setClearing] = useState<Cheque | null>(null);
     const [bouncing, setBouncing] = useState<Cheque | null>(null);
+    const [returning, setReturning] = useState<Cheque | null>(null);
+    const returnForm = useForm({ reason: "" });
 
     const clearForm = useForm({
         cleared_on: new Date().toISOString().slice(0, 10),
@@ -284,6 +286,21 @@ export default function Cheques() {
                                                 {c.note}
                                             </p>
                                         )}
+                                        {c.status === "محصَّل" && mayBounce && (
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                className="mt-1"
+                                                onClick={() => {
+                                                    returnForm.reset();
+                                                    returnForm.clearErrors();
+                                                    setReturning(c);
+                                                }}
+                                            >
+                                                <Undo2 />
+                                                {t("أعده إلى التحصيل")}
+                                            </Button>
+                                        )}
                                     </TableCell>
                                 )}
                             </TableRow>
@@ -291,6 +308,43 @@ export default function Cheques() {
                     </TableBody>
                 </Table>
             </Card>
+
+            {/* ═══════════ أُعيد إلى التحصيل ═══════════ */}
+            <Dialog open={returning !== null} onOpenChange={(o) => !o && setReturning(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{t("إعادة الشيك إلى التحصيل")}</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-3 px-5 pb-5">
+                        <p className="text-[13px] text-[#6b7280]">
+                            {t("يخرج مبلغه من البنك في الدفتر بقيد عكسي. إن أعاده البنك فسجّل ارتداده بعد ذلك.")}
+                        </p>
+                        <label className="block text-[13px]">
+                            {t("السبب")}
+                            <Input value={returnForm.data.reason} onChange={(e) => returnForm.setData("reason", e.target.value)} maxLength={200} />
+                        </label>
+                        {returnForm.errors.reason && <p className="text-[12px] text-[#b91c1c]">{returnForm.errors.reason}</p>}
+                        <div className="flex justify-end gap-2">
+                            <Button variant="outline" onClick={() => setReturning(null)}>
+                                {t("إلغاء")}
+                            </Button>
+                            <Button
+                                variant="danger"
+                                loading={returnForm.processing}
+                                disabled={returnForm.data.reason.trim() === ""}
+                                onClick={() =>
+                                    returnForm.post(route("admin.finance.cheques.unclear", returning!.id), {
+                                        preserveScroll: true,
+                                        onSuccess: () => setReturning(null),
+                                    })
+                                }
+                            >
+                                {t("أعده إلى التحصيل")}
+                            </Button>
+                        </div>
+                    </div>
+                </DialogContent>
+            </Dialog>
 
             {/* ═══════════ صُرِف ═══════════ */}
             <Dialog

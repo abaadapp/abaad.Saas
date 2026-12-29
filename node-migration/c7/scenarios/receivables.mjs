@@ -11,7 +11,7 @@ const S = (name, ...steps) => ({ name: 'receivables/' + name, actor: 'admin_a', 
 const as = (actor, s) => ({ ...s, actor, name: `${s.name}@${actor}` })
 const T = '/admin/finance/transactions', C = '/admin/finance/cheques', R = '/admin/finance/receivables'
 const move = (b, o) => step('POST', T, b, { referer: T, ...o })
-const clear = (c, b = {}) => step('POST', `${C}/{{${c}}}/clear`, b), bounce = (c, b = { reason: 'بلا رصيد' }) => step('POST', `${C}/{{${c}}}/bounce`, b)
+const clear = (c, b = {}) => step('POST', `${C}/{{${c}}}/clear`, b), unclear = (c, b = { reason: 'أعاده البنك' }, o) => step('POST', `${C}/{{${c}}}/unclear`, b, o), cancel = (c, b = { reason: 'خطأ' }) => step('POST', `/admin/customer-payments/{{${c}}}/cancel`, b, { referer: R }), bounce = (c, b = { reason: 'بلا رصيد' }) => step('POST', `${C}/{{${c}}}/bounce`, b)
 const credit = (c, b) => step('PUT', `${R}/{{${c}}}/credit`, b, { referer: R })
 const exp = { kind: 'expense', amount: '12.345', side: 'cash', expense_type: 'إيجار', description: 'إيجار مخزن', occurred_at: '2026-12-15', client_uuid: 'c7-uuid-1' }
 // مفتاحٌ كُتب به مصروفٌ ولا تجده الحركات: الفهرسُ الفريد يردّ الكتابة، فيُجاب بما سبق إن بقيت حركتُه وإلّا فالخطأ
@@ -52,6 +52,15 @@ export default [
   S('شيك/تحصيل-سيّئ', clear('c60', { cleared_on: 'لا', bank_account_id: 'x' })),
   S('شيك/تحصيل-غير-موجود', step('POST', `${C}/999999/clear`, {})),
   S('شيك/تحصيل-تزامن', { parallel: [1, 2, 3].map(() => clear('c60', { cleared_on: '2026-12-20' })) }),
+  // ── الإعادةُ إلى التحصيل: يخرج من البنك، ثمّ يُلغى أو يُصرف من جديد أو يرتدّ
+  S('شيك/إعادة', unclear('cleared')), S('شيك/صرفٌ-ثمّ-إعادة', clear('c60', { cleared_on: '2026-12-20' }), unclear('c60', { reason: '  سجّلته خطأً ' })), S('شيك/إعادةٌ-ثمّ-ثانية', unclear('cleared'), unclear('cleared')),
+  S('شيك/إعادةٌ-ثمّ-صرفٌ-إلى-بنكٍ-آخر', clear('c60', { cleared_on: '2026-12-20' }), unclear('c60'), clear('c60', { cleared_on: '2026-12-22', bank_account_id: '{{b2}}' })), S('شيك/إعادةٌ-ثمّ-صرفُ-اليوم-ثمّ-إعادة', clear('c50'), unclear('c50'), clear('c50', { cleared_on: TODAY }), unclear('c50', { reason: 'ثانيةً' })),
+  S('شيك/إعادةٌ-ثمّ-ارتداد', clear('c50', { bank_account_id: '{{b2}}' }), unclear('c50'), bounce('c50')), S('شيك/إعادةٌ-ثمّ-إلغاء', clear('c105', { cleared_on: '2026-12-20' }), cancel('c105'), unclear('c105'), cancel('c105')), S('شيك/إلغاءُ-محصَّل', cancel('cleared')), S('شيك/إلغاءُ-ما-تحت-التحصيل', cancel('c60')), S('شيك/إلغاءُ-مرتجع', cancel('bounced')),
+  S('شيك/إعادةُ-ما-تحت-التحصيل', unclear('c60')), S('شيك/إعادةُ-مرتجع', unclear('bounced')), S('شيك/إعادةُ-ما-ليس-شيكًا', unclear('notCheque')), S('شيك/إعادةٌ-غيرُ-موجود', step('POST', `${C}/999999/unclear`, { reason: 'x' })), S('شيك/إعادةٌ-بلا-صفٍّ-في-الحركة', clear('c7'), unclear('c7'), clear('c7')),
+  S('شيك/إعادةٌ-بلا-سبب', unclear('cleared', {}), unclear('cleared', { reason: '   ' }), unclear('cleared', { reason: 'س'.repeat(201) }), unclear('cleared', { reason: ['x'] })), S('شيك/إعادةٌ-JSON', unclear('c60', { reason: 'x' }, { headers: { Accept: 'application/json' }, xhr: false })),
+  S('شيك/إعادةٌ-تزامن', { parallel: [1, 2, 3].map(() => unclear('cleared')) }), S('شيك/إعادةٌ-وإلغاءٌ-معًا', { parallel: [unclear('cleared')], }, cancel('cleared')), as('sales_a', S('شيك/إعادة', unclear('cleared'))), as('cashier_a', S('شيك/إعادة', unclear('cleared'))), as('admin_b', S('شيك/إعادةُ-الجار', unclear('cleared'))),
+  { ...S('شيك/إعادةٌ-بلا-قيد', unclear('cleared')), prep: ["update journal_entries set source = 'x' where source = 'تحصيل شيك'"] }, { ...S('شيك/إعادةٌ-واليومُ-مقفل', unclear('cleared')), prep: ["delete from settings where business_id = 1 and key = 'books_closed_through'", "insert into settings (business_id, key, value) values (1, 'books_closed_through', '2099-01-01')"] },
+  { ...S('شيك/إعادةٌ-إنجليزيّة', unclear('cleared'), unclear('cleared')), prep: ["update users set locale = 'en' where business_id = 1"] },
   S('شيك/ارتداد', bounce('c60')),
   S('شيك/ارتداد-ثمّ-ثانية', bounce('c50', { reason: ' سببٌ طويل ' }), bounce('c50')),
   S('شيك/ارتداد-بلا-سبب', bounce('c50', {}), bounce('c50', { reason: 'س'.repeat(201) })),

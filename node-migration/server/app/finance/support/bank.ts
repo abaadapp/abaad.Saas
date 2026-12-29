@@ -1,7 +1,7 @@
 /** C7 — App\Support\Bank وقراءاتُ الكشف في Demo (bankAccount / bankStatement / bankLines / reconciliationSummary) */
 import { num, type Row } from '../../console/ctx.js'
-import { parse } from '../../console/clock.js'
-import { account, bankLeaf, post, postable } from '../../console/support/ledger.js'
+import { now, parse } from '../../console/clock.js'
+import { account, bankLeaf, booksClosedThrough, post, postable, filedThrough } from '../../console/support/ledger.js'
 import { round3 } from '../../t3/money.js'
 import type { X } from '../core.js'
 import { balanceOf, balancesFor, liveEntriesFor, reverse } from './ledger.js'
@@ -32,8 +32,8 @@ export async function total(x: X, bid: number): Promise<number> {
   if (system && !rows.some((r) => r.account_id === system.id)) sum += await balanceOf(x, system)
   return round3(sum)
 }
-/** Bank::syncOpening — القيدُ الافتتاحيّ يطابق الحقل: يُعكس القديمُ ويُرحَّل الجديد */
-export async function syncOpening(x: X, a: Row, userId: number | null): Promise<void> {
+/** Bank::syncOpening — القيدُ الافتتاحيّ يطابق الحقل مبلغًا وتاريخًا: يُعكس القديمُ ويُرحَّل الجديد */
+export async function syncOpening(x: X, a: Row, userId: number | null, dateMoved = false): Promise<void> {
   const wanted = round3(num(a.opening_balance))
   const leaf = await bankLeaf(x, a.business_id, a.id)
   if (!leaf) return
@@ -45,9 +45,16 @@ export async function syncOpening(x: X, a: Row, userId: number | null): Promise<
     sum += num(r.d) - num(r.c)
     if (Number(r.n) === 0) inPlace = false
   }
-  if (inPlace && Math.abs(round3(sum) - wanted) < 0.0005) return
+  if (inPlace && !dateMoved && Math.abs(round3(sum) - wanted) < 0.0005) return
   await x.tx(async () => {
-    for (const e of live) await reverse(x, e.id, null, userId, x.__('تصحيح الرصيد الافتتاحي'))
+    // العكسُ بيوم القيد الذي يعكسه، أو أوّلَ يومٍ مفتوحٍ إن أُقفلت فترتُه: فلا تقرأ ميزانيةُ يومٍ بينهما الافتتاحيَّ مرّتين
+    const ends = [await booksClosedThrough(x, a.business_id), await filedThrough(x, a.business_id)].filter((d) => d !== null)
+    const closed = ends.length ? ends.reduce((p, q) => (q > p ? q : p)) : null
+    for (const e of live) {
+      const on = parse(e.entry_date)
+      const open = closed?.plus({ days: 1 }) ?? null
+      await reverse(x, e.id, closed && on <= closed ? (open! < now() ? open : now()) : on, userId, x.__('تصحيح الرصيد الافتتاحي'))
+    }
     if (Math.abs(wanted) < 0.0005) return
     const equity = await account(x, a.business_id, 'opening_balance_equity')
     if (!equity || !(await postable(x, equity))) return
@@ -65,6 +72,24 @@ export async function syncOpening(x: X, a: Row, userId: number | null): Promise<
       from: { type: BANK, id: a.id, business_id: a.business_id },
     })
   })
+}
+/** Bank::beforeOpening — ما في الدفتر على الحساب قبل تاريخ رصيده الافتتاحيّ، وما سيقوله الدفترُ والكشفُ لو حُفظ */
+export async function beforeOpening(x: X, bid: number, a: Row | null, opening: number, date: string | null): Promise<{ count: number; net: number; ledger: number; statement: number } | null> {
+  // أوّلُ حسابٍ يأخذ ورقةَ «البنك» بما فيها
+  const leaf =
+    (a?.account_id && (await x.one('select id from accounts where id = $1', [a.account_id]))) ||
+    ((await x.has('select 1 from bank_accounts where business_id = $1 and account_id is not null limit 1', [bid]))
+      ? null
+      : await x.one(`select id from accounts where business_id = $1 and system_key = 'bank' limit 1`, [bid]))
+  if (!leaf || date === null) return null
+  const from = `from journal_lines l join journal_entries e on e.id = l.journal_entry_id
+    where e.business_id = $1 and l.account_id = $2 and (e.sourceable_type is null or e.sourceable_type != $3 or e.sourceable_id != $4)`
+  const base = [bid, leaf.id, BANK, a?.id ?? 0]
+  const before = (await x.one(`select count(*) as n, coalesce(sum(l.debit - l.credit), 0) as net ${from} and e.entry_date < $5`, [...base, date]))!
+  if (Number(before.n) === 0) return null
+  const all = num(await x.value(`select sum(l.debit - l.credit) ${from}`, base))
+  const net = num(before.net)
+  return { count: Number(before.n), net: round3(net), ledger: round3(opening + all), statement: round3(opening + all - net) }
 }
 /** BankAccountController::leafFor — ورقةُ الحساب في الشجرة: «البنك» لأوّل حساب، وأختٌ له لما بعده */
 export async function leafFor(x: X, bid: number, a: Row, free: (code: string) => Promise<string>): Promise<Row> {

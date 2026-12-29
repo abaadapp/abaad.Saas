@@ -10,6 +10,8 @@ interface Props {
     /** ما يُعرض حين لا يكون الحقل قيد التحرير */
     display: string;
     className?: string;
+    /** يُقال للصفحة إنّ خليّةً مفتوحة — فلا تُحدّث صفوفَها تحت يد من يكتب */
+    onEditing?: (open: boolean) => void;
 }
 
 /**
@@ -21,7 +23,7 @@ interface Props {
  * ولا يُرسَل شيء إن لم تتغيّر القيمة: نقرةٌ بالخطأ ثم خروجٌ لا تكتب سطرًا في
  * سجلّ النشاط ولا تُحدّث الصفحة.
  */
-export default function QuickCell({ id, field, value, display, className }: Props) {
+export default function QuickCell({ id, field, value, display, className, onEditing }: Props) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(String(value));
     const input = useRef<HTMLInputElement>(null);
@@ -43,6 +45,27 @@ export default function QuickCell({ id, field, value, display, className }: Prop
      */
     const sent = useRef(false);
 
+    /*
+     * والمقارنةُ بما فُتحت عليه الخليّة لا بما صار إليه الرقم.
+     *
+     * فُتحت على 5 وبيعت واحدةٌ فصار 4 والحقلُ مفتوح: من خرج بلا أن يكتب شيئًا
+     * كان «5 ≠ 4» يحفظ الخمسة — تسويةٌ تمحو البيعة من الرفّ ولم يطلبها أحد.
+     */
+    const opened = useRef(value);
+
+    const open = () => {
+        opened.current = value;
+        setDraft(String(value));
+        setEditing(true);
+    };
+
+    // تُقال للصفحة بابًا واحدًا: خليّةٌ تختفي وهي مفتوحة (تنقّلٌ، حذفُ الصنف) كخليّةٍ أُغلقت
+    useEffect(() => {
+        if (!editing) return;
+        onEditing?.(true);
+
+        return () => onEditing?.(false);
+    }, [editing, onEditing]);
 
     useEffect(() => {
         if (editing) {
@@ -66,7 +89,7 @@ export default function QuickCell({ id, field, value, display, className }: Prop
         setEditing(false);
         const next = Number(draft);
 
-        if (!Number.isFinite(next) || next < 0 || next === value) {
+        if (!Number.isFinite(next) || next < 0 || next === opened.current) {
             setDraft(String(value));
 
             return;
@@ -83,7 +106,7 @@ export default function QuickCell({ id, field, value, display, className }: Prop
         return (
             <button
                 type="button"
-                onClick={() => setEditing(true)}
+                onClick={open}
                 className={cn(
                     'rounded-[6px] px-1.5 py-0.5 tabular-nums transition-colors hover:bg-[#f2f2f0]',
                     className,

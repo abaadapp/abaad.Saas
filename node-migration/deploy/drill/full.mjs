@@ -34,6 +34,16 @@ const from = new Date(Date.now() + 4 * 36e5 + 60e3).toISOString().slice(0, 16).r
 const step = async (what, cmd, want, ms) => { note(what); const r = await run(cmd), fine = want.test(r.out); console.log(r.out.trim().split('\n').map((l) => '        ' + l.slice(0, 160)).join('\n')); if (!fine) { bad++; console.log(`FAIL  ${what}`) } const s = await run(`${FULL} show`); if (!/ONE OWNER FOR EACH: yes/.test(s.out)) { bad++; console.log('FAIL  owners: ' + s.out) } await wait(ms) }; let bad = 0
 if (!/READY$/.test((await run(`${FULL} check`)).out.trim())) throw new Error('the copy is not ready')
 note('Laravel alone'); await wait(65e3)
+// INSTALL='bash …/install.sh': حزمةٌ جديدةٌ وNode يخدم، والرجوعُ إلى السابقة (deploy/server/next). وإلّا فالتحويلُ نفسُه
+const I = process.env.INSTALL
+if (I) {
+  await step('go, the package before', `${FULL} go`, /FULL: Node serves everything/, 65e3)
+  await step('install', `${I} go`, /INSTALLED-OK/, 95e3)
+  await step('install again changes nothing', `${I} go`, /INSTALLED already/, 1e3)
+  await step('back to the package before', `${I} back`, /BACK-OK/, 65e3)
+  await step('install, second', `${I} go`, /INSTALLED-OK/, 65e3)
+  await step('back to Laravel, from the new one', `${FULL} back`, /BACKGROUND: Laravel owns/, 20e3)
+} else {
 await step('go', `${FULL} go`, /FULL: Node serves everything/, 130e3)
 await step('back', `${FULL} back`, /BACKGROUND: Laravel owns/, 70e3)
 await step('go again', `${FULL} go`, /FULL: Node serves everything/, 65e3)
@@ -43,6 +53,7 @@ await step('go, third', `${FULL} go`, /FULL: Node serves everything/, 65e3)
 crashed.push(new Date(Date.now() + 4 * 36e5).toISOString().slice(0, 16).replace('T', ' '))
 await step('Node’s worker killed, and what systemd does then', `${process.env.KILL_BG}; sleep 1; ${FULL} background-back`, /BACKGROUND: Laravel owns/, 65e3)
 await step('back, last', `${FULL} back`, /screens: +laravel/, 5e3)
+}
 over = true; await Promise.all([...selling, writing, posting]); const to = new Date(Date.now() + 4 * 36e5 - 60e3).toISOString().slice(0, 16).replace('T', ' ')
 for (let i = 0; i < 120 && (await n('select count(*) n from jobs where available_at <= extract(epoch from now())')) > 0; i++) await wait(1000)
 quiet = true; await cron; await wait(8000)
@@ -53,7 +64,9 @@ const twice = Object.entries(seen).filter(([, k]) => k > 1), lost = mails.filter
 const due = {}; for (const [m, x] of cronlog) (due[`${m} ${x}`] ??= []).push('laravel'); for (const l of nodeLog.split('\n')) { let j; try { j = JSON.parse(l) } catch { continue } if (j.event === 'schedule' && j.result === 'ran' && j.due >= from) (due[`${j.due} ${j.command}`] ??= []).push('node') }
 const doubled = Object.entries(due).filter(([, v]) => v.length > 1), EVERY = ['whatsapp:run-campaigns'], gaps = []; let minutes = 0
 for (let t = Date.parse(from.replace(' ', 'T') + ':00Z'); t <= Date.parse(to.replace(' ', 'T') + ':00Z'); t += 6e4) { minutes++; const m = new Date(t).toISOString().slice(0, 16).replace('T', ' '); for (const x of EVERY) if (!due[`${m} ${x}`]) gaps.push(`${m} ${x}`) }
-const owners = Object.values(due).flat().reduce((a, x) => ({ ...a, [x]: (a[x] ?? 0) + 1 }), {}), late = gaps.filter((g) => !crashed.some((m) => g.startsWith(m) || g.startsWith(new Date(Date.parse(m.replace(' ', 'T') + ':00Z') + 6e4).toISOString().slice(0, 16).replace('T', ' '))))
+// التشغيلُ الذي بدأ قبل الدقيقة بلحظةٍ يعمل لها ويُنسب هنا إلى التي قبلها: فالحكمُ لصفّ المطالبة في القاعدة، يتركه من شغّل الموعد أيًّا كان
+const claimed = new Set((await q("select right(key, 4) hm from cache_locks where key ~ 'framework/schedule-[0-9a-f]{40}[0-9]{4}$' and substr(key, position('schedule-' in key), 49) = (select substr(key, position('schedule-' in key), 49) from cache_locks where key ~ 'framework/schedule-[0-9a-f]{40}[0-9]{4}$' group by 1 order by count(*) desc limit 1)")).map((r) => r.hm))
+const owners = Object.values(due).flat().reduce((a, x) => ({ ...a, [x]: (a[x] ?? 0) + 1 }), {}), late = gaps.filter((g) => !claimed.has(g.slice(11, 16).replace(':', '')) && !crashed.some((m) => g.startsWith(m) || g.startsWith(new Date(Date.parse(m.replace(' ', 'T') + ':00Z') + 6e4).toISOString().slice(0, 16).replace('T', ' '))))
 const [o] = await q('select count(*)::int n, count(distinct client_uuid)::int uuids, count(distinct number)::int numbers from orders where id > $1', [top])
 const got = { sales: uuids.length, orders: o.n, uuids: o.uuids, numbers: o.numbers, stockTaken: before - await stock(), withoutEntry: await n("select count(*) n from orders o where o.id > $1 and not exists (select 1 from journal_entries j where j.sourceable_id = o.id and j.sourceable_type = 'App\\Models\\Order')", [top]), sameEntryTwice: await n("select count(*) n from (select sourceable_id, source from journal_entries where sourceable_type = 'App\\Models\\Order' and sourceable_id > $1 and reverses_id is null group by 1, 2 having count(*) > 1) x", [top]), unbalanced: await n('select count(*) n from (select e.id from journal_entries e join journal_lines l on l.journal_entry_id = e.id group by e.id having round(sum(debit) - sum(credit), 3) <> 0) x'),
   messages: wamids.length, stored: await n('select count(*) n from whatsapp_inbound_messages where wamid = any($1)', [wamids]), mails: mails.length, mailsSentTwice: twice.length, mailsLost: lost.length, jobsLeft: await n('select count(*) n from jobs where available_at <= extract(epoch from now())'), jobsFailed: (await n('select count(*) n from failed_jobs')) - failed0, dueMinutes: minutes, tasksRunTwice: doubled.length, minutesNobodyRan: late.length, locksLeft: await n("select count(*) n from cache_locks where key ~ 'framework/schedule-[0-9a-f]{40}$' and expiration > extract(epoch from now())") }

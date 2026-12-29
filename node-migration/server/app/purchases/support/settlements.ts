@@ -6,6 +6,7 @@ import { K } from '../constants.js'
 import { columnDate, float, Forbidden, int, key as idKey, lockShop, notFound, now, num, parseDate, PERM, phpTrim, Refused, type Row, type Tx } from '../ctx.js'
 import { hasSettlements, unreceivedStock } from './bill_mode.js'
 import { reverse } from './ledger.js'
+import { type Ack, NO_ACK } from './overlap.js'
 import * as Invoices from './supplier_invoices.js'
 import { bankAccount, bankOptions, displayName, milli, postPayment, sameHash, sha256 } from './supplier_payments.js'
 
@@ -117,7 +118,7 @@ export const lineKey = (key: string, invoiceId: number) =>
   `${Buffer.byteLength(key) <= 40 ? key : createHash('sha256').update(key).digest('hex').slice(0, 40)}:${invoiceId}`
 
 export type PayInput = { amount: unknown; request_key: unknown; from?: unknown; bank_account_id?: unknown; paid_at?: unknown; allocations: Map<number, number> }
-export async function pay(x: Tx, settlementId: number, input: PayInput): Promise<{ replayed: boolean }> {
+export async function pay(x: Tx, settlementId: number, input: PayInput, ack: Ack = NO_ACK): Promise<{ replayed: boolean }> {
   if (!x.may(PERM.INVOICE_PAY)) throw new Forbidden(x.__('السداد يحتاج صلاحية سداد السندات.'))
   const amount = round3(float(input.amount))
   if (amount <= 0) throw new Refused(x.__('مبلغ السداد يجب أن يكون أكبر من صفر'))
@@ -158,7 +159,7 @@ export async function pay(x: Tx, settlementId: number, input: PayInput): Promise
     })
     for (const [id, part] of parts) {
       const i = m.find((r) => Number(r.id) === id)!
-      const entry = await postPayment(x, i, part, paidAt, from, bank?.id ?? null, lineKey(key, id), print)
+      const entry = await postPayment(x, i, part, paidAt, from, bank?.id ?? null, lineKey(key, id), print, ack)
       await x.insert('supplier_settlement_payment_lines', { payment_id: payment.id, supplier_invoice_id: id, journal_entry_id: entry.id, amount: part })
     }
     await x.log('updated', `سدّد ${float14(amount)} من تسوية سندات الموردين ${s.month}${bank ? ' من ' + displayName(x, bank) : ' نقدًا'} على ${parts.size} سندًا`, subject(s))

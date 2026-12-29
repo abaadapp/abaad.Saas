@@ -39,6 +39,7 @@
 | POST /admin/finance/receivables/{customer}/bill | 419 | 302 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 302 /subscription-expired | 302 / | 302 | 302 | 403 | 403 | 403 | 403 |
 | GET /admin/finance/cheques | 302 / | 200 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 200 | 403 | 200 |
 | POST /admin/finance/cheques/{id}/clear | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 403 | 403 | 403 |
+| POST /admin/finance/cheques/{id}/unclear | 419 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 302 /subscription-expired | 302 / | 302 | 302 | 403 | 403 | 403 | 403 |
 | POST /admin/finance/cheques/{id}/bounce | 419 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 302 /subscription-expired | 302 / | 302 | 302 | 403 | 403 | 403 | 403 |
 | GET /admin/finance/uncollected | 302 / | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 403 | 403 | 200 |
 | GET /admin/finance/payment-links | 302 / | 200 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 200 | 403 | 200 |

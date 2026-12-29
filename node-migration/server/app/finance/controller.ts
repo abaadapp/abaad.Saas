@@ -59,6 +59,7 @@ export default class FinanceController {
   customerCredit = fin(receivables.credit)
   chequesIndex = fin(cheques.index)
   chequesClear = fin(cheques.clear)
+  chequesUnclear = fin(cheques.unclear)
   chequesBounce = fin(cheques.bounce)
   uncollected = fin(uncollected.index, 'receivables.uncollected.view')
 

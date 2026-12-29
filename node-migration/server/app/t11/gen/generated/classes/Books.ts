@@ -4,6 +4,7 @@ import { Transaction } from './Transaction.js'
 import { Product } from './Product.js'
 import { ExpenseType } from './ExpenseType.js'
 import { Expense } from './Expense.js'
+import { SupplierBillOverlap } from './SupplierBillOverlap.js'
 import { JournalEntry } from './JournalEntry.js'
 import { JournalLine } from './JournalLine.js'
 import { BoutiqueSaleAccrual } from './BoutiqueSaleAccrual.js'
@@ -21,6 +22,7 @@ import { ExpenseScope } from './ExpenseScope.js'
 import { Contention } from './Contention.js'
 import { Business } from './Business.js'
 import { ExpensePrepaidRelease } from './ExpensePrepaidRelease.js'
+import { User } from './User.js'
 import { BoutiqueDues } from './BoutiqueDues.js'
 import { R, F, Carbon, RuntimeException, DB } from '../../runtime/index.js'
 import { Ledger, BooksPeriod } from '../../native/ledger.js'
@@ -73,9 +75,12 @@ return $chosen;
 return (R.at(Books.TYPE_ACCOUNTS, $name) ?? "other_expenses");
   }
 
-  static async expenseFor($transaction: any, $data: any, $employee: any, $fingerprint: any = null): Promise<any> {
-let _t1: any; if ($employee != null) $employee = R.s($employee); if ($fingerprint != null) $fingerprint = R.s($fingerprint); 
-(await Expense.query().create(R.m(["business_id", R.prop($transaction, "business_id")], ["reference", (await Books.nextExpenseReference(R.prop($transaction, "business_id")))], ["type", (R.t(_t1 = F.trim(R.s((R.at($data, "expense_type") ?? "")))) ? _t1 : F.__("مصروف عام"))], ["description", R.prop($transaction, "description")], ["amount", R.prop($transaction, "amount")], ["method", R.prop($transaction, "method")], ["employee_name", $employee], ["spent_at", R.call(Carbon.parse(R.prop($transaction, "occurred_at")), "toDateString", [])], ["transaction_id", R.prop($transaction, "id")], ["request_key", (($fingerprint == null) ? null : R.at($data, "client_uuid"))], ["request_fingerprint", $fingerprint], ["branch_id", R.prop($transaction, "branch_id")])));
+  static async expenseFor($transaction: any, $data: any, $employee: any, $fingerprint: any = null, $acknowledged: any = null): Promise<any> {
+let _t1: any, $expense: any; if ($employee != null) $employee = R.s($employee); if ($fingerprint != null) $fingerprint = R.s($fingerprint); 
+$expense = (await Expense.query().create(R.m(["overlap_ack", $acknowledged], ["business_id", R.prop($transaction, "business_id")], ["reference", (await Books.nextExpenseReference(R.prop($transaction, "business_id")))], ["type", (R.t(_t1 = F.trim(R.s((R.at($data, "expense_type") ?? "")))) ? _t1 : F.__("مصروف عام"))], ["description", R.prop($transaction, "description")], ["amount", R.prop($transaction, "amount")], ["method", R.prop($transaction, "method")], ["employee_name", $employee], ["spent_at", R.call(Carbon.parse(R.prop($transaction, "occurred_at")), "toDateString", [])], ["transaction_id", R.prop($transaction, "id")], ["request_key", (($fingerprint == null) ? null : R.at($data, "client_uuid"))], ["request_fingerprint", $fingerprint], ["branch_id", R.prop($transaction, "branch_id")])));
+if (($acknowledged != null)) {
+(await SupplierBillOverlap.log(("المصروف " + R.s(R.prop($expense, "reference"))), $acknowledged, $expense));
+}
   }
 
   static async expenseOf($businessId: any, $key: any): Promise<any> {
@@ -315,16 +320,17 @@ $amount = (R.same($i, (R.num($n) - 1)) ? F.round((R.num($total) - (R.num($each) 
 
   static async writeMovement($businessId: any, $kind: any, $recipe: any, $amount: any, $side: any, $occurredAt: any, $method: any, $description: any, $data: any, $userId: any, $employee: any, $fingerprint: any): Promise<any> {
 $businessId = R.int($businessId); $kind = R.s($kind); $amount = R.num($amount); if ($side != null) $side = R.s($side); $method = R.s($method); $description = R.s($description); if ($userId != null) $userId = R.int($userId); if ($employee != null) $employee = R.s($employee); if ($fingerprint != null) $fingerprint = R.s($fingerprint); 
-return (await DB.transaction((async () => { let $existing: any, $transaction: any; (await R.call(R.call(Business.query().whereKey($businessId), "lockForUpdate", []), "first", []));
+return (await DB.transaction((async () => { let $existing: any, $acknowledged: any, $transaction: any; (await R.call(R.call(Business.query().whereKey($businessId), "lockForUpdate", []), "first", []));
 if (!!R.t(R.at($data, "client_uuid"))) {
 $existing = (await R.call(R.call(R.call(Transaction.query().where("business_id", $businessId), "where", ["client_uuid", R.at($data, "client_uuid")]), "lockForUpdate", []), "first", []));
 if (R.t($existing)) {
 return (await Books.replayedExpenseOrRefuse($existing, $fingerprint));
 }
 }
+$acknowledged = (($kind === "expense") ? (await SupplierBillOverlap.clearExpense($businessId, F.trim(R.s((R.at($data, "expense_type") ?? ""))), $amount, $occurredAt, (R.t($userId) ? (await User.query().find($userId)) : null), (R.at($data, "overlap") ?? null))) : null);
 $transaction = (await Transaction.query().create(R.m(["business_id", $businessId], ["branch_id", (R.at($data, "branch_id") ?? null)], ["reference", (await Transaction.nextReference($businessId))], ["client_uuid", (R.at($data, "client_uuid") ?? null)], ["description", $description], ["method", $method], ["type", R.at($recipe, "direction")], ["kind", $kind], ["amount", $amount], ["employee_name", $employee], ["occurred_at", $occurredAt])));
 if (($kind === "expense")) {
-(await Books.expenseFor($transaction, $data, $employee, $fingerprint));
+(await Books.expenseFor($transaction, $data, $employee, $fingerprint, $acknowledged));
 }
 (await Books.postMovement($transaction, $recipe, $side, $userId, (R.at($data, "expense_type") ?? null)));
 return (await R.call($transaction, "fresh", [])); })));

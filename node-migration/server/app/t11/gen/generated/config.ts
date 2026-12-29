@@ -59,6 +59,7 @@ export const configs: Record<string, () => any> = {
   "storefront.ribbon_free_gift_card_message_businesses": () => { return R.l() },
   "storefront.ribbon_shelf_order_businesses": () => { return R.l(5) },
   "storefront.supplier_bill_modes_enabled": () => { return true },
+  "storefront.saud_purchases_expense_link_businesses": () => { return R.l(5) },
   "services.google_business.client_id": () => { return F.env("GOOGLE_BUSINESS_CLIENT_ID") },
   "services.google_business.client_secret": () => { return F.env("GOOGLE_BUSINESS_CLIENT_SECRET") },
   "services.google_business.redirect": () => { return F.env("GOOGLE_BUSINESS_REDIRECT") },

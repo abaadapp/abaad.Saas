@@ -77,15 +77,15 @@ async function chequeOf(f: F): Promise<Row> {
   if (!p) throw new Abort(404, 'No query results for model [App\\Models\\CustomerPayment].')
   return p
 }
-function guard(f: F, p: Row, message: string) {
+function guard(f: F, p: Row, message: string, expected = PENDING) {
   if (trim(p.method) !== METHOD) throw new LedgerRefused(f.t('هذا التحصيل ليس شيكًا.'))
   if (p.cancelled_at !== null) throw new LedgerRefused(f.t('هذا التحصيل ملغًى.'))
-  if (p.cheque_status !== PENDING) throw new LedgerRefused(message)
+  if (p.cheque_status !== expected) throw new LedgerRefused(message)
 }
-async function lock(f: F, p: Row, message: string): Promise<Row> {
+async function lock(f: F, p: Row, message: string, expected = PENDING): Promise<Row> {
   const fresh = await f.x.one('select * from customer_payments where id = $1 limit 1 for update', [p.id])
   if (!fresh) throw new LedgerRefused(f.t('لم يعد هذا التحصيل موجودًا.'))
-  guard(f, fresh, message)
+  guard(f, fresh, message, expected)
   return fresh
 }
 const SUBJECT = 'customer_payment'
@@ -134,7 +134,15 @@ async function ownBank(f: F, asked: unknown): Promise<number> {
 /** CollectionRows::record — صفُّ الدخل لفواتيرَ لا طلباتِ وراءها، مرّةً واحدة */
 export async function recordCollection(f: F, p: Row, entryId: number, at: DateTime): Promise<void> {
   const { x, bid } = f
-  if (await x.has('select 1 from transactions where customer_payment_id = $1 limit 1', [p.id])) return
+  const existing = await x.one('select * from transactions where customer_payment_id = $1 limit 1', [p.id])
+  if (existing) {
+    // شيكٌ أُعيد إلى التحصيل ثمّ صُرف: صفُّه نفسُه يعود بيوم صرفه الجديد وحسابه وقيده
+    if (existing.deleted_at !== null) {
+      await x.update('transactions', existing, { deleted_at: null })
+      await x.update('transactions', existing, { occurred_at: stamp(at), bank_account_id: p.bank_account_id, journal_entry_id: entryId }, { occurred_at: 'datetime' })
+    }
+    return
+  }
   const from = `from customer_payment_allocations a join customer_invoices i on i.id = a.customer_invoice_id where a.customer_payment_id = $1 and not exists (select 1 from customer_invoice_orders o where o.customer_invoice_id = i.id)`
   const income = round3(Math.max(0, Math.min(num(await x.value(`select sum(a.amount) ${from} and i.business_id = $2`, [p.id, bid])), num(p.amount))))
   if (income <= 0) return
@@ -157,6 +165,41 @@ export async function recordCollection(f: F, p: Row, entryId: number, at: DateTi
     occurred_at: stamp(midnight ? now() : at),
     journal_entry_id: entryId,
   })
+}
+const CLEARING = 'تحصيل شيك'
+/** Cheques::clearingEntry — قيدُ صرف الشيك القائم ما لم يُعكس */
+export const clearingEntry = (x: Pick<F['x'], 'one'>, bid: number, paymentId: number): Promise<Row | null> =>
+  x.one(
+    'select id from journal_entries where business_id = $1 and sourceable_type = $2 and sourceable_id = $3 and source = $4 and reverses_id is null and reversed_at is null order by id desc limit 1',
+    [bid, PAYMENT, paymentId, CLEARING]
+  )
+/** Cheques::unclear — صرفٌ سُجّل ولم يثبت: يعود الشيكُ «تحت التحصيل» بعكس قيد صرفه، وصفُّه في الحركة يُخفى ولا يُمحى */
+export async function unclear(f: F): Promise<Reply> {
+  if (!f.may(PAYMENT_CANCEL)) throw new Abort(403)
+  const { x, bid } = f
+  const data = await f.r.validateSet(rules.unclear())
+  const p = await chequeOf(f)
+  const message = f.t('لا يُعاد إلى التحصيل إلّا شيكٌ سُجّل صرفُه.')
+  try {
+    guard(f, p, message, CLEARED)
+    const reason = trim(data.reason)
+    if (reason === '') throw new LedgerRefused(f.t('اكتب سبب إعادة الشيك إلى التحصيل.'))
+    await x.tx(async () => {
+      await x.q('select id from businesses where id = $1 for update', [bid])
+      const fresh = await lock(f, p, message, CLEARED)
+      const entry = await clearingEntry(x, bid, p.id)
+      if (!entry) throw new LedgerRefused(f.t('لا قيدَ صرفٍ قائمًا لهذا الشيك — راجع المحاسب.'))
+      await reverse(x, entry.id, now(), f.uid, reason)
+      await x.update('customer_payments', fresh, { cheque_status: PENDING, cheque_settled_at: null })
+      const row = await x.one('select * from transactions where customer_payment_id = $1 and deleted_at is null limit 1', [p.id])
+      if (row) await x.update('transactions', row, { deleted_at: stamp() })
+      await assertNoWaiting(x, p.id)
+      await x.log('updated', `أعاد الشيك ${p.number} إلى التحصيل — ${reason}`, { subjectId: p.id, subjectType: SUBJECT })
+    })
+  } catch (e) {
+    throw refuse(f, 'reason', e)
+  }
+  return toast(f.t('عاد الشيك :n إلى التحصيل وخرج مبلغه من البنك في الدفتر', { n: p.number }), 'warning')
 }
 export async function bounce(f: F): Promise<Reply> {
   if (!f.may(PAYMENT_CANCEL)) throw new Abort(403)

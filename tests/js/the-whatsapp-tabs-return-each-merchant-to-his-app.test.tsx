@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { WhatsappTabs } from '@/Components/ChannelTabs';
+import { describe, expect, it, vi } from 'vitest';
+import { openedFromApp, WhatsappTabs } from '@/Components/ChannelTabs';
 
 /** (WA-LAUNCH) تبويباتُ واتساب مشتركةٌ بين التطبيقين: «الإعدادات» تعود إلى تطبيق التاجر — API أو بزنس. */
 
@@ -31,5 +31,28 @@ describe('تبويبُ «الإعدادات»', () => {
         expect(screen.queryByText('الحملات')).toBeNull();
         expect(screen.queryByText('القوالب')).toBeNull();
         expect(screen.queryByText('الردود التلقائية')).toBeNull();
+    });
+});
+
+/** قرارُ المالك 2026-12-29: من فتحها من بطاقة تطبيقه يبقى عندها — والعلامةُ في العنوان وحده. */
+describe('من أين فُتحت الصفحةُ المشتركة', () => {
+    it('من بطاقة API: الروابطُ تحمل علامتها، ومن التسويق لا تحملها', () => {
+        const spy = vi.spyOn(globalThis as unknown as { route: (...a: unknown[]) => string }, 'route');
+
+        render(<WhatsappTabs active="campaigns" campaigns automations home="api" from />);
+        expect(spy).toHaveBeenCalledWith('admin.marketing.whatsapp.campaigns', { app: 'api' });
+        expect(spy).toHaveBeenCalledWith('admin.marketing.whatsapp.campaigns', { tab: 'templates', app: 'api' });
+        expect(spy).toHaveBeenCalledWith('admin.integrations.whatsapp.automations', { app: 'api' });
+
+        spy.mockClear();
+        render(<WhatsappTabs active="campaigns" campaigns automations home="api" from={false} />);
+        expect(spy).toHaveBeenCalledWith('admin.marketing.whatsapp.campaigns');
+        spy.mockRestore();
+    });
+
+    it('العلامةُ لا تُقرأ إلّا بقيمتيها', () => {
+        expect(openedFromApp('/admin/marketing/whatsapp/campaigns?tab=templates&app=business')).toBe(true);
+        expect(openedFromApp('/admin/marketing/whatsapp/campaigns?app=api')).toBe(true);
+        for (const url of [undefined, '/admin/marketing/whatsapp/campaigns', '/x?app=apix', '/x?myapp=api', '/x?app=']) expect(openedFromApp(url)).toBe(false);
     });
 });

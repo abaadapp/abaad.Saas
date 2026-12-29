@@ -1,7 +1,7 @@
 /** C7 — الحركاتُ الماليّة: Admin\FinanceController وTransactionsList وBooks::recordMovement */
 import { createHash } from 'node:crypto'
 import * as rules from '../core/validation/generated/admin_finance_controller.js'
-import { str, trim } from '../core/validation/php.js'
+import { jsonEncode, str, trim } from '../core/validation/php.js'
 import { num, type Row } from '../console/ctx.js'
 import { now, stamp, type DateTime } from '../console/clock.js'
 import { expenseAccount } from '../console/support/books.js'
@@ -13,6 +13,8 @@ import { Period } from '../reports/period.js'
 import type { Reply } from '../settings/http.js'
 import { AUTOMATIC, MOVEMENTS } from './constants.js'
 import { branchId, carbon, given, jsonUnicode, only, orderBy, paginate, perPage, query, runtimeMessage, sortParams, term, toast, today, type F } from './core.js'
+import { PERM } from '../purchases/ctx.js'
+import { type Ack, ackFrom, clearExpense, type Desk, log as logOverlap, OverlapRefused } from '../purchases/support/overlap.js'
 import { cut, ensureSystemAccounts, post } from './support/ledger.js'
 import { periodOf, screen } from './support/reports.js'
 
@@ -86,11 +88,13 @@ export async function store(f: F): Promise<Reply> {
   const kind = data.kind as Kind
   const asks = MOVEMENTS[kind].asks !== null
   if (asks && !given(data.side ?? null)) return { back: true, errors: { side: f.t('اختر: من الصندوق أم من البنك؟') } }
+  const ack = await ackFrom(f.r)
   let row: Row
   let replayed: boolean
   try {
-    ;({ row, replayed } = await recordMovement(f, data, asks))
+    ;({ row, replayed } = await recordMovement(f, data, asks, ack))
   } catch (e) {
+    if (e instanceof OverlapRefused) return { back: true, errors: { overlap: e.message } }
     return { back: true, errors: { amount: runtimeMessage(e, f.t) } }
   }
   if (replayed) return toast(f.t('هذه الحركة سُجّلت من قبل (:n) — ولم تُكتب ثانيةً.', { n: row.reference }), 'info')
@@ -98,7 +102,7 @@ export async function store(f: F): Promise<Reply> {
   return toast(f.t('سُجّلت الحركة ورُحّلت إلى الدفتر'))
 }
 /** Books::recordMovement — بمفتاح المحاولة لا تُكتب الحركةُ مرّتين، وللمصروف بصمةٌ تردّ مفتاحًا أُعيد لغير ما كُتب به */
-async function recordMovement(f: F, data: Row, asks: boolean): Promise<{ row: Row; replayed: boolean }> {
+async function recordMovement(f: F, data: Row, asks: boolean, ack: Ack): Promise<{ row: Row; replayed: boolean }> {
   const { x, bid } = f
   const kind = data.kind as Kind
   const amount = round3(num(data.amount))
@@ -135,7 +139,7 @@ async function recordMovement(f: F, data: Row, asks: boolean): Promise<{ row: Ro
       )
       .digest('hex')
   try {
-    return await x.tx(() => write(f, m))
+    return await x.tx(() => write(f, m, ack))
   } catch (e) {
     // السباقُ على المفتاح نفسه: الفهرسُ الفريد يردّ الثاني فيُجاب بما كتبه الأوّل
     if ((e as any)?.code !== '23505' || m.fingerprint === null) throw e
@@ -151,7 +155,7 @@ async function replay(f: F, existing: Row, fingerprint: string, given_: Row | nu
     throw new LedgerRefused(f.t('معرّف هذه الحركة استُعمل لحركةٍ بتفاصيل أخرى — لم يُكتب شيء. افتح النموذج من جديد.'))
   return { row: existing, replayed: true }
 }
-async function write(f: F, m: Move): Promise<{ row: Row; replayed: boolean }> {
+async function write(f: F, m: Move, ack: Ack): Promise<{ row: Row; replayed: boolean }> {
   const { x, bid } = f
   await x.q('select id from businesses where id = $1 for update', [bid])
   if (m.uuid) {
@@ -159,6 +163,14 @@ async function write(f: F, m: Move): Promise<{ row: Row; replayed: boolean }> {
     if (existing) return m.fingerprint === null ? { row: existing, replayed: false } : replay(f, existing, m.fingerprint, null)
   }
   const recipe = MOVEMENTS[m.kind]
+  const desk: Desk = {
+    x,
+    bid,
+    by: { id: f.uid, overrides: f.may(PERM.INVOICE_OVERRIDE) },
+    log: (description, id) => x.log('created', description, { subjectId: id, subjectType: 'expense' }),
+  }
+  // مصروفٌ من هذا الباب كمصروف شاشته: قد يغطّي سندات مورّدين سُجّلت — تحت القفل وبعد سؤال الإعادة
+  const overlap = m.kind === 'expense' ? await clearExpense(desk, trim(m.expenseType ?? ''), m.amount, m.at.toFormat('yyyy-MM-dd'), ack) : null
   const last = await x.value(`select reference from transactions where business_id = $1 and reference like 'TRX-%' order by id desc limit 1`, [bid])
   const row = await x.insert('transactions', {
     business_id: bid,
@@ -177,7 +189,8 @@ async function write(f: F, m: Move): Promise<{ row: Row; replayed: boolean }> {
     const previous = await x.value('select reference from expenses where business_id = $1 and reference is not null order by id desc limit 1', [bid])
     const digits = previous ? /(\d+)\n?$/.exec(previous) : null
     const type = trim(m.expenseType ?? '')
-    await x.insert('expenses', {
+    const expense = await x.insert('expenses', {
+      overlap_ack: overlap && jsonEncode(overlap),
       business_id: bid,
       reference: 'EXP-' + (digits ? Number(digits[1]) + 1 : 1001),
       type: given(type) ? type : f.t('مصروف عام'),
@@ -191,6 +204,7 @@ async function write(f: F, m: Move): Promise<{ row: Row; replayed: boolean }> {
       request_fingerprint: m.fingerprint,
       branch_id: m.branch,
     })
+    if (overlap) await logOverlap(desk, `المصروف ${expense.reference}`, overlap, Number(expense.id))
   }
   const account = async (key: string) => (key === '@side' ? (m.side ?? 'cash') : key === '@expense' ? expenseAccount(x, m.expenseType, bid) : key)
   const entry = await post(x, {

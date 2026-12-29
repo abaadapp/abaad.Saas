@@ -13,6 +13,8 @@ import { isPaid, isPayroll, paysSheets } from './index.js'
 import * as Posting from './posting.js'
 import * as Scope from './scope.js'
 import * as Sheets from './sheets.js'
+import { ackFrom, clearExpense, deskOf, log as logOverlap, OverlapRefused, suspects } from '../support/overlap.js'
+import { jsonEncode } from '../../core/validation/php.js'
 
 const E = K.EXPENSES
 /** رفضٌ بسببه: يُعرض ولا يُسجَّل عطبًا */
@@ -66,6 +68,7 @@ export async function pay(x: Tx, request: LaravelRequest): Promise<Reply> {
   if (isPayroll(expense)) return refused({ pay: payrollRefusal(x), method: payrollRefusal(x) })
   if (!paysSheets(x) && (await Sheets.sheetOf(x, expense))) throw new Abort(403, x.__('ليس لديك صلاحية على مال البوتيكات.'))
   const data = await request.validateSet(rules.markPaid())
+  const ack = await ackFrom(request)
   const method: string | null = data.method ?? null
   let bank: number | null = null
   if (data.bank_account_id && (E.BANK_METHODS as readonly string[]).includes(phpTrim(method ?? expense.method)) && (await policyOn(x, x.bid, E.BANK_CHOICE))) {
@@ -80,6 +83,14 @@ export async function pay(x: Tx, request: LaravelRequest): Promise<Reply> {
       const e = await locked(x)
       if (isPaid(e)) return false
       const sheet = await Sheets.sheetOf(x, e)
+      // مصروفٌ آجلٌ قد يغطّي سندات سُجّلت بعده أو قبله — وما أُقرّ عنه عند كتابته لا يُسأل عنه ثانيةً
+      if (e.overlap_ack === null && !sheet) {
+        const given = await clearExpense(deskOf(x), String(e.type), num(e.amount), String(e.spent_at ?? today()).slice(0, 10), ack)
+        if (given) {
+          await x.update('expenses', e, { overlap_ack: jsonEncode(given) })
+          await logOverlap(deskOf(x), `سداد المصروف ${e.reference ?? ''}`, given, Number(e.id))
+        }
+      }
       if (sheet) {
         const [held, amount] = [await Sheets.heldOn(x, sheet.id), await Sheets.payNow(x, e, sheet.id)]
         if (held > 0 && amount <= 0)
@@ -96,6 +107,7 @@ export async function pay(x: Tx, request: LaravelRequest): Promise<Reply> {
     })
   } catch (e) {
     if (pass(e)) throw e
+    if (e instanceof OverlapRefused) return refused({ overlap: e.message })
     if (e instanceof SettlementRefused) return refused({ pay: e.message, method: e.message })
     return refused({ pay: await failed(x, e) })
   }
@@ -191,6 +203,9 @@ export async function restore(x: Tx, request: LaravelRequest): Promise<Reply> {
       const posting = await Posting.restorePosting(x, e)
       if (e.method === E.LOSS_METHOD && posting.reversed)
         throw new Invalid('expense', x.__('هذا هالكُ مخزونٍ عُكس قيدُه في الدفتر، فلا يُعاد من هنا: قيدُه على المخزون لا على الصندوق، واستعادتُه من المصروفات تكتبه على الصندوق.'))
+      // مصروفٌ أُلغي لأنّ سنداتِ الموردين غطّته لا يعود من السلّة فيُخصم ثمنُها ثانيةً
+      if (posting.at && e.overlap_ack === null && (await suspects(deskOf(x), String(e.type), num(e.amount), String(e.spent_at ?? today()).slice(0, 10)))?.strict)
+        throw new Invalid('expense', x.__('هذا المصروف يطابق سندات موردين مسجّلة — استعادته تخصم الثمن مرتين. إن كان عملية أخرى فسجّله من جديد بسببه.'))
       const at = posting.at && (await resolve(x, posting.at, correction))
       const text = reason(x, plain, posting.at, at, correction.reason)
       await x.q('update expenses set deleted_at = null, updated_at = $2 where id = $1', [e.id, stamp()])

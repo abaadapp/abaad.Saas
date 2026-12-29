@@ -3,9 +3,12 @@ import * as rules from '../core/validation/generated/admin_finance_bank_account_
 import { stamp } from '../console/clock.js'
 import { num, type Row } from '../console/ctx.js'
 import { ClosedPeriod } from '../console/support/ledger.js'
+import { ValidationException } from '../core/validation/index.js'
+import { amount3, round3 } from '../t3/money.js'
 import { routeUrl, type Reply } from '../settings/http.js'
 import { dateColumn, findOrFail, id, toast, today, type F } from './core.js'
 import * as Bank from './support/bank.js'
+import { clearing } from './support/paymob_settlements.js'
 import { balancesFor, ensureSystemAccounts, freeCode } from './support/ledger.js'
 
 const PRIMARY_FIRST = 'select * from bank_accounts where business_id = $1 order by is_primary desc, id asc'
@@ -30,7 +33,7 @@ export async function index(f: F): Promise<Reply> {
   const accounts = await x.q(PRIMARY_FIRST, [bid])
   const codes = new Map((await x.q('select id, code from accounts where id = any($1)', [accounts.map((a) => a.account_id).filter(Boolean)])).map((a) => [a.id, a.code]))
   const counts = new Map(
-    (await x.q('select bank_account_id, count(*) as total, sum(case when match_status = $2 then 1 else 0 end) as matched from bank_statement_lines where business_id = $1 group by bank_account_id', [bid, Bank.MATCHED])).map((r) => [r.bank_account_id, r])
+    (await x.q('select bank_account_id, count(*) as total, max(date) as until, sum(case when match_status = $2 then 1 else 0 end) as matched from bank_statement_lines where business_id = $1 group by bank_account_id', [bid, Bank.MATCHED])).map((r) => [r.bank_account_id, r])
   )
   const balances = await balancesFor(x, accounts.map((a) => a.account_id))
   return {
@@ -50,11 +53,31 @@ export async function index(f: F): Promise<Reply> {
         account_code: codes.get(a.account_id) ?? null,
         lines: Number(counts.get(a.id)?.total ?? 0),
         matched: Number(counts.get(a.id)?.matched ?? 0),
+        statement_until: counts.get(a.id)?.until?.slice(0, 10) ?? null,
       })),
-      summary: { count: accounts.filter((a) => a.active).length, balance: await Bank.total(x, bid) },
+      summary: { count: accounts.filter((a) => a.active).length, balance: await Bank.total(x, bid), paymob_waiting: await clearing(f) },
       today: today(),
     },
   }
+}
+/** رصيدٌ افتتاحيٌّ بعد حركاتٍ في الدفتر يُؤكَّد بالرقمين قبل حفظه؛ ومن لم يغيّر مبلغًا ولا تاريخًا لا يُسأل */
+async function confirmOpening(f: F, a: Row | null, data: Row): Promise<void> {
+  // حقلٌ لم يُرسَل ليس حقلًا مُسح: يبقى التاريخُ المحفوظ
+  const date: string | null = ('opening_date' in data ? data.opening_date : a?.opening_date) ?? null
+  const opening = round3(num(data.opening_balance))
+  const same = a !== null && Math.abs(round3(num(a.opening_balance)) - opening) < 0.0005 && (a.opening_date ?? null) === date
+  const no = (key: string, message: string) => ValidationException.withMessages({ [key]: message }, f.c.locale)
+  if (!same && date === null && Math.abs(opening) >= 0.0005) throw no('opening_date', f.t('اكتب تاريخ الرصيد الافتتاحي — رصيدٌ بلا تاريخ لا يُعرف ما يسبقه.'))
+  if (same || f.r.boolean('confirm_opening')) return
+  const hit = await Bank.beforeOpening(f.x, f.bid, a, opening, date)
+  if (!hit) return
+  throw no(
+    'opening_confirm',
+    f.t(
+      'في الدفتر :count حركة على هذا الحساب قبل :date، صافيها :net. بعد الحفظ يصير رصيده في الدفتر :ledger وفي كشف الحساب :statement. الأصحّ أن يسبق التاريخُ أوّلَ حركة، برصيد كشف البنك في ذلك اليوم.',
+      { count: hit.count, date: date!, net: amount3(hit.net), ledger: amount3(hit.ledger), statement: amount3(hit.statement) }
+    )
+  )
 }
 async function input(f: F): Promise<Row> {
   const data = await f.r.validateSet(rules.rules())
@@ -65,6 +88,7 @@ async function input(f: F): Promise<Row> {
 export async function store(f: F): Promise<Reply> {
   const { x, bid } = f
   const data = await input(f)
+  await confirmOpening(f, null, data)
   await x.tx(async () => {
     await x.q('select id from businesses where id = $1 for update', [bid])
     const a = await x.insert('bank_accounts', {
@@ -82,12 +106,15 @@ export async function update(f: F): Promise<Reply> {
   const { x } = f
   const a = await findOrFail(f, 'BankAccount', id(f))
   const data = await input(f)
+  await confirmOpening(f, a, data)
+  const was = a.opening_date
   await x.tx(async () => {
     await x.update('bank_accounts', a, data, CASTS)
+    const dateMoved = a.opening_date !== was
     const leaf = a.account_id && (await x.one('select * from accounts where id = $1', [a.account_id]))
     if (leaf && !leaf.system_key) await x.update('accounts', leaf, { name: f.t('البنك: ') + Bank.displayName(x, await fresh(f, a.id)) })
     else if (!leaf) await x.update('bank_accounts', a, { account_id: (await leafFor(f, await fresh(f, a.id))).id })
-    await Bank.syncOpening(x, await fresh(f, a.id), f.uid)
+    await Bank.syncOpening(x, await fresh(f, a.id), f.uid, dateMoved)
   })
   return toast(f.t('حُفظ الحساب البنكي'))
 }

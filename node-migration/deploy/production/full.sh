@@ -36,7 +36,7 @@ check() {
   [ "$(val CACHE_STORE)" = database ]; ck $? "both share one place for locks (CACHE_STORE=database)"
   case "$(val SESSION_MERGE)" in true|1) false;; *) true;; esac; ck $? "SESSION_MERGE is off"
   [ ! -e "$A/.deploy-hold" ]; ck $? "no deploy is running"
-  M=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo); [ "$M" -ge "${NEED_MB:-350}" ]; ck $? "memory available: $M MB (350 needed)"
+  M=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo); [ "$M" -ge "${NEED_MB:-350}" ]; ck $? "memory available: $M MB (${NEED_MB:-350} needed)"
   n=$(find "${BACKUPS:-/var/backups/abaad}" -name 'abaad-*.dump.cms' -mmin -120 2>/dev/null | count); [ "$n" -gt 0 ]; ck $? "a backup of the last two hours (abaad-backup create)"
   j=$(ask jobs); [ "${j%% *}" = 0 ]; ck $? "no long job is in the middle of its work (over a minute, all: ${j:-?})"
   L=$(list); [ "$(echo "$L" | tr ',' '\n' | count)" -ge 20 ]; ck $? "the schedule was read: $(echo "$L" | tr ',' '\n' | count) tasks go to Node, $(ask schedule | grep -cE "^($KEEP)( |\$)") stay with Laravel"

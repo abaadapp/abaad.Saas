@@ -26,6 +26,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'super-admin.trials.extend': GENERATED,
   'super-admin.trials.convert': GENERATED,
   'super-admin.sectors.index': GENERATED,
+  'super-admin.sectors.show': GENERATED,
   'super-admin.businesses.classify': GENERATED,
   'super-admin.dashboard': GENERATED,
   'super-admin.businesses.show': GENERATED,

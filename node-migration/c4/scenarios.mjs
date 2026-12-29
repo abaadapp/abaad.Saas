@@ -18,7 +18,7 @@ const zip = (entries) => {
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length / 2, 8); end.writeUInt16LE(central.length / 2, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16)
   return Buffer.concat([...local, dir, end])
 }
-const FP = { ownerToManual: P.permissionsPlan({ id: 0, role: 'admin', permissions: null, permissions_known: '2027-01', flags: { inboxAvailable: true, boutiquesHold: false } }, 'admin', true, ['dashboard']).fingerprint, salesToCashier: P.permissionsChangeFingerprint(P.roleGrants('sales'), P.roleGrants('cashier')) }
+const FP = { ownerToManual: P.permissionsPlan({ id: 0, role: 'admin', permissions: null, permissions_known: '2027-01', flags: { inboxAvailable: true, boutiquesHold: false, closed: [] } }, 'admin', true, ['dashboard']).fingerprint, salesToCashier: P.permissionsChangeFingerprint(P.roleGrants('sales'), P.roleGrants('cashier')) }
 const PASSWORD = readFileSync(resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()
 const SESSIONS = (uid) => `select count(*)::int as sessions from sessions where user_id = ${uid}`
 const addonOf = (capability, code) => [`insert into subscription_addons (code, name, capability) values ('${code}', '${code}', '${capability}') on conflict do nothing`, `insert into business_addons (business_id, subscription_addon_id, quantity, source, starts_at) select 1, id, 2, 'grant', '2026-01-01' from subscription_addons where capability = '${capability}' order by id limit 1`]

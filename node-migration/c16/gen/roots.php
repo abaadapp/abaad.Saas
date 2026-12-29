@@ -17,7 +17,7 @@ return [
         ...array_map(fn ($m) => $C.'Admin\\WhatsAppAutomationsController::'.$m, ['channel', 'page', 'extra', 'open']), ...array_map(fn ($m) => $C.'Admin\\InstagramAutomationsController::'.$m, ['channel', 'page', 'open']),
         // مديرُ المنصّة: القطاعاتُ والباقاتُ والتطبيقاتُ والتجاربُ وطلباتُ الاشتراك (platform_accounts/support/generated.ts)
         ...array_merge(...array_map(fn ($c) => $own($C.'SuperAdmin\\'.$c), ['IntegrationAppController', 'TrialController', 'SignupRequestController'])),
-        $C.'SuperAdmin\\BusinessController::classify', ...array_map(fn ($m) => $C."SuperAdmin\\PlanController::$m", ['store', 'update']), ...array_map(fn ($m) => $C."SuperAdmin\\AddonController::$m", ['index', 'store', 'update', 'plans', 'planPrice']), $C.'SuperAdmin\\SectorController::index',
+        $C.'SuperAdmin\\BusinessController::classify', ...array_map(fn ($m) => $C."SuperAdmin\\PlanController::$m", ['store', 'update']), ...array_map(fn ($m) => $C."SuperAdmin\\AddonController::$m", ['index', 'store', 'update', 'plans', 'planPrice']), $C.'SuperAdmin\\SectorController::index', $C.'SuperAdmin\\SectorController::show',
         ...array_map(fn ($m) => $C."SuperAdmin\\PageController::$m", ['dashboard', 'businessesShow', 'businessesCreate', 'businessesEdit', 'subscriptionsIndex', 'plans', 'reports', 'reportsFeed']),
         ...array_map(fn ($m) => $C."SuperAdmin\\BusinessAgreementController::$m", ['preview', 'update']), $C.'SuperAdmin\\PlatformPaperController::previewPaper', 'App\\Support\\Search::words', 'App\\Support\\Search::any', // ‎match‎ في stubs.php
         ...$own($C.'SuperAdmin\\UnifiedAgreementController'),

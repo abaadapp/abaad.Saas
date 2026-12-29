@@ -11,7 +11,6 @@ registerFromManifest({
   'super-admin.businesses.index': [T12Controller, 'businessesIndex'],
   'super-admin.users.index': [T12Controller, 'usersIndex'],
   'super-admin.users.show': [T12Controller, 'usersShow'],
-  'super-admin.sectors.show': [T12Controller, 'sectorsShow'],
   'super-admin.crm.dashboard': [T12Controller, 'crmDashboard'],
   'super-admin.crm.tasks': [T12Controller, 'crmTasks'],
   'super-admin.crm.pipeline': [T12Controller, 'crmPipeline'],

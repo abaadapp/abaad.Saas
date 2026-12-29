@@ -8,7 +8,6 @@ import { tr } from '../t5/lang.js'
 import { money, type Cur } from '../t5/product_view.js'
 import { roundN } from '../t5/round.js'
 import { C12, platformCurrency } from './shared.js'
-import { diffForHumans } from './human.js'
 
 const NOW = `(now() at time zone '${K.APP_TZ}')`
 const TODAY = `(${NOW})::date`

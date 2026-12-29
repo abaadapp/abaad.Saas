@@ -195,11 +195,15 @@ class Bank
          */
         DB::transaction(function () use ($account, $leaf, $live, $wanted, $userId) {
             /*
-             * والعكسُ بيوم القيد الذي يعكسه — أو اليومَ إن أُقفلت فترتُه.
+             * والعكسُ بيوم القيد الذي يعكسه — أو أوّلَ يومٍ مفتوحٍ إن أُقفلت فترتُه.
              *
              * كان بيوم التصحيح والجديدُ بتاريخ الافتتاح: فتقرأ ميزانيةُ كلّ يومٍ بينهما الافتتاحيَّ مرّتين.
              */
-            $live->each(fn (JournalEntry $e) => Ledger::reverse($e, BooksPeriod::openOr((int) $account->business_id, Carbon::parse($e->entry_date)), $userId, __('تصحيح الرصيد الافتتاحي')));
+            $closed = BooksPeriod::closedThrough((int) $account->business_id);
+            $live->each(function (JournalEntry $e) use ($closed, $userId) {
+                $on = Carbon::parse($e->entry_date);
+                Ledger::reverse($e, $closed && $on->lte($closed) ? $closed->copy()->addDay()->min(now()) : $on, $userId, __('تصحيح الرصيد الافتتاحي'));
+            });
 
             if (abs($wanted) < 0.0005) {
                 return;

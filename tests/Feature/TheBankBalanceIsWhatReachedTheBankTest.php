@@ -163,6 +163,9 @@ class TheBankBalanceIsWhatReachedTheBankTest extends TestCase
     {
         $this->openShop(false);
         $this->saveBank(['opening_date' => '2027-02-11'])->assertSessionHasErrors('opening_date');
+        $this->saveBank(['opening_date' => ''])->assertSessionHasErrors('opening_date');
+        $this->saveBank(['opening_date' => '', 'opening_balance' => 0])->assertSessionHasNoErrors();
+        $this->account()->delete();
         $this->saveBank()->assertSessionHasNoErrors();
         $this->saveBank(['opening_date' => '2026-12-01'], $this->account())->assertSessionHasNoErrors();
 
@@ -176,14 +179,14 @@ class TheBankBalanceIsWhatReachedTheBankTest extends TestCase
         }
     }
 
-    public function test_a_closed_period_keeps_the_old_reversal_day(): void
+    public function test_a_closed_period_is_corrected_on_its_first_open_day(): void
     {
         $this->openShop(false);
         $this->saveBank()->assertSessionHasNoErrors();
         Setting::updateOrCreate(['business_id' => $this->shop->id, 'key' => 'books_closed_through'], ['value' => '2027-01-31']);
         $this->saveBank(['opening_balance' => 900, 'opening_date' => '2027-02-01'], $this->account())->assertSessionHasNoErrors();
         $this->assertSame(900.0, $this->bank());
-        $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->whereNotNull('reverses_id')->where('entry_date', '<=', '2027-01-31')->count());
+        $this->assertSame('2027-02-01', Carbon::parse(JournalEntry::where('business_id', $this->shop->id)->whereNotNull('reverses_id')->sole()->entry_date)->toDateString());
     }
 
     /* ═══════════ ما تقوله الشاشة ═══════════ */

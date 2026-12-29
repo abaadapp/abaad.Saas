@@ -462,7 +462,7 @@ export default function FinanceStatement() {
                                     step="0.001"
                                     dir="ltr"
                                     value={accountForm.data.opening_balance}
-                                    onChange={(e) => accountForm.setData('opening_balance', e.target.value)}
+                                    onChange={(e) => accountForm.setData((d) => ({ ...d, opening_balance: e.target.value, confirm_opening: false }))}
                                 />
                             </Field>
                             <Field label="تاريخ الرصيد الافتتاحي" error={accountForm.errors.opening_date}>
@@ -471,7 +471,7 @@ export default function FinanceStatement() {
                                     dir="ltr"
                                     max={today}
                                     value={accountForm.data.opening_date}
-                                    onChange={(e) => accountForm.setData('opening_date', e.target.value)}
+                                    onChange={(e) => accountForm.setData((d) => ({ ...d, opening_date: e.target.value, confirm_opening: false }))}
                                 />
                             </Field>
                         </div>

@@ -156,12 +156,12 @@ export default function Banks() {
 
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.index" />
 
-            <div className={cn('mb-6 grid grid-cols-1 gap-4 sm:auto-rows-fr sm:grid-cols-2', waiting > 0 && 'lg:grid-cols-3')}>
+            <div className={cn('mb-6 grid grid-cols-1 gap-4 sm:auto-rows-fr sm:grid-cols-2', waiting !== 0 && 'lg:grid-cols-3')}>
                 <StatCard stat={{ label: t('حسابات مفعّلة'), value: number(summary.count), hint: 'رصيد حالي', icon: 'landmark', color: 'info' }} index={0} />
                 <StatCard stat={{ label: t('مجموع الأرصدة الدفترية'), value: m(summary.balance), hint: 'رصيد حالي', icon: 'wallet', color: 'primary' }} index={1} />
-                {/* وما عند Paymob وحده لا يُجمع مع البنك: لم يصله بعد، وتخرج منه الرسوم */}
-                {waiting > 0 && (
-                    <StatCard stat={{ label: t('عند Paymob ولم يصل البنك'), value: m(waiting), hint: 'قبل الرسوم — سجّل تسويته عند وصوله', icon: 'hourglass', color: 'warning' }} index={2} />
+                {/* وما قُبض عبر Paymob وحده لا يُجمع مع البنك: لا يُعرف أوصله أم لا حتى يُسجَّل تحويلُه، وتخرج منه الرسوم. والسالبُ يُعرض: خللٌ يُراجَع */}
+                {waiting !== 0 && (
+                    <StatCard stat={{ label: t('تحصيلات Paymob لم يُسجَّل تحويلها'), value: m(waiting), hint: 'قبل الرسوم — سجّل كل تحويل عند وصوله إلى البنك', icon: 'hourglass', color: 'warning' }} index={2} />
                 )}
             </div>
             <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-5" />
@@ -319,7 +319,7 @@ export default function Banks() {
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <Field
                                 label="الرصيد الافتتاحي"
-                                hint="رصيد كشف البنك في أول يوم الاستخدام — لا يُقرأ إيرادًا"
+                                hint="رصيد كشف البنك في بداية ذلك اليوم، قبل حركاته — لا يُقرأ إيرادًا"
                                 error={form.errors.opening_balance}
                             >
                                 <Input
@@ -327,7 +327,7 @@ export default function Banks() {
                                     step="0.001"
                                     dir="ltr"
                                     value={form.data.opening_balance}
-                                    onChange={(e) => form.setData('opening_balance', e.target.value)}
+                                    onChange={(e) => form.setData((d) => ({ ...d, opening_balance: e.target.value, confirm_opening: false }))}
                                 />
                             </Field>
                             <Field label="تاريخ الرصيد الافتتاحي" error={form.errors.opening_date}>
@@ -336,7 +336,7 @@ export default function Banks() {
                                     dir="ltr"
                                     max={today}
                                     value={form.data.opening_date}
-                                    onChange={(e) => form.setData('opening_date', e.target.value)}
+                                    onChange={(e) => form.setData((d) => ({ ...d, opening_date: e.target.value, confirm_opening: false }))}
                                 />
                             </Field>
                         </div>

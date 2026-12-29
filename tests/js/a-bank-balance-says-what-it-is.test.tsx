@@ -15,7 +15,7 @@ describe('رصيدُ البنك يقول ما هو', () => {
         expect(screen.getByTestId('book-balance-note')).toHaveTextContent('طوبق 3 من 5 سطرًا في الكشف حتى 2027-01-31');
         expect(screen.getByTestId('book-balance-note')).not.toHaveTextContent('خارجًا');
         rerender(<BookBalanceNote balance={10} lines={5} matched={5} until="2027-01-31" />);
-        expect(screen.getByTestId('book-balance-note')).toHaveTextContent('طوبقت كل سطور الكشف حتى 2027-01-31');
+        expect(screen.getByTestId('book-balance-note')).toHaveTextContent('طوبقت كل سطور الكشف المستورد حتى 2027-01-31');
     });
 
     it('وسؤالُ الافتتاحيّ لا يظهر بلا رسالة، ويُؤكَّد بيد', () => {

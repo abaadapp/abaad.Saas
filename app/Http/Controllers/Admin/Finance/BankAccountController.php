@@ -297,6 +297,10 @@ class BankAccountController extends Controller
             && abs(round((float) $account->opening_balance, 3) - $opening) < 0.0005
             && $account->opening_date?->toDateString() === $date?->toDateString();
 
+        if (! $same && $date === null && abs($opening) >= 0.0005) {
+            throw ValidationException::withMessages(['opening_date' => __('اكتب تاريخ الرصيد الافتتاحي — رصيدٌ بلا تاريخ لا يُعرف ما يسبقه.')]);
+        }
+
         if ($same || $request->boolean('confirm_opening') || ! ($hit = Bank::beforeOpening($bid, $account, $opening, $date))) {
             return;
         }

@@ -20,7 +20,7 @@ export default function BookBalanceNote({ balance, lines, matched, until }: {
                 {lines === 0
                     ? t('لم يُطابَق بكشف البنك بعد')
                     : matched === lines
-                      ? t('طوبقت كل سطور الكشف حتى :date', { date: until ?? '—' })
+                      ? t('طوبقت كل سطور الكشف المستورد حتى :date — وهي مطابقة سطور لا مطابقة رصيد', { date: until ?? '—' })
                       : t('طوبق :m من :n سطرًا في الكشف حتى :date', { m: matched, n: lines, date: until ?? '—' })}
             </p>
             {balance < 0 && (

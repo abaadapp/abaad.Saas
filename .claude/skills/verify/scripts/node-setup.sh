@@ -18,7 +18,13 @@ if [ ! -d "$W/.git" ]; then git clone -q --no-checkout "$PWD" "$W"; fi
 git update-ref refs/heads/local/verify-node "$C"                 # the clone fetches a branch; never pushed
 chown -R abaad:abaad "$W"
 harness "cd $W && git fetch -q origin local/verify-node && git checkout -q --detach -f FETCH_HEAD"
+# A database used before is thrown away: setup seeds a new one
+harness "cd $W && [ -f node-migration/.slot ] && source node-migration/env.sh && \"\$PGBIN/pg_isready\" -h 127.0.0.1 -p 54329 -q && { bash node-migration/servers.sh stop-keep-db > /dev/null; \"\$PGBIN/psql\" -d postgres -qAtc \"select pg_terminate_backend(pid) from pg_stat_activity where datname like 'abaad_verify%'\" > /dev/null; for d in abaad_verify abaad_verify_clean abaad_verify_c13keep; do \"\$PGBIN/psql\" -d postgres -qAtc \"drop database if exists \$d\" 2> /dev/null; done; } || true"
 harness "cd $W && export ABAAD_POC_DB=\${ABAAD_POC_DB:-abaad_verify} && setup > /tmp/abaad-node-setup.log 2>&1 || { tail -15 /tmp/abaad-node-setup.log; exit 1; }"
+# setup writes files for this slot (route list, constants): kept in a local commit of the clone, so a suite is put back to them
+harness "cd $W && git add -u && git -c user.name=verify -c user.email=verify@localhost commit -q --allow-empty -m 'local only: what setup wrote for this slot'"
+# The clean copy every suite starts from (node-suites.sh)
+harness "cd $W && source node-migration/env.sh && bash node-migration/servers.sh stop-keep-db > /dev/null; D=\$ABAAD_POC_DB; q() { \"\$PGBIN/psql\" -d postgres -v ON_ERROR_STOP=1 -qAtc \"\$1\"; }; q \"select pg_terminate_backend(pid) from pg_stat_activity where datname in ('\$D','\${D}_clean')\" > /dev/null; q \"drop database if exists \${D}_clean\" 2> /dev/null; q \"create database \${D}_clean template \$D\""
 harness "cd $W && bash node-migration/servers.sh start | tail -1"
 echo "ready at $(git rev-parse --short "$C"): python3 .claude/skills/verify/scripts/verify.py node <domain>"
 echo "stop: harness 'cd $W && bash node-migration/servers.sh stop'"

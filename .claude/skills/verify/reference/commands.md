@@ -22,7 +22,7 @@ Tried on 2026-12-29 at `2e7137b77`.
 | | |
 |---|---|
 | Prepare both systems | `node-setup.sh [branch or commit]`: 2 minutes; a clone in `/home/abaad/work/verify`, Laravel 8000, Node 3333, PostgreSQL 54329 |
-| Compare a domain | `verify.py node purchasing` (its suites are in `domains.json`) |
+| Compare a domain | `verify.py node purchasing` (its suites are in `domains.json`), each suite from a clean copy of the database. Slow: t2 under 1 minute, t3 1, t3c 4, t3d 5, c5 near 20. Run it in the background and choose the suites that touch the change |
 | Places of a rule | `verify.py where BoutiqueMoney` |
 | One section's scenarios | `harness 'cd ~/work/verify && export ABAAD_POC_DB=abaad_verify && node node-migration/c12/writes.mjs --only demo/'` |
 | Types | `harness 'cd ~/work/verify/node-migration/server && npx tsc --noEmit'` |
@@ -30,7 +30,7 @@ Tried on 2026-12-29 at `2e7137b77`.
 | After a change in `server/` | commit it, run `node-setup.sh` again with that commit: the server does not reload by itself |
 | Stop | `harness 'cd ~/work/verify && bash node-migration/servers.sh stop'` |
 
-The whole round is C13's: hours on five copies. Two suites never run at once in one copy.
+The whole round is C13's: hours on five copies. Two suites never run at once in one copy, and two never one after the other on the same rows: seeds collide and it looks like a fault of Node (seen 2026-12-29 with c5 after t3c). A red suite is first asked: old rows, files of another slot, a minute that turned? Then it is Node.
 
 ## Limits here, not faults of the product
 

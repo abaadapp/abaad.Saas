@@ -60,7 +60,8 @@ def node(names):
     if not Path(NODE_WORK, "node-migration/.slot").exists(): print("Not prepared: bash .claude/skills/verify/scripts/node-setup.sh"); return False
     steps = list(dict.fromkeys(s for n in names for s in DOMAINS[n].get("suites", [])))
     print("suites:", *steps, flush=True)
-    return subprocess.run(["harness", f"cd {NODE_WORK} && bash node-migration/run-all.sh --targeted {' '.join(steps)}"]).returncode == 0
+    script = Path(".claude/skills/verify/scripts/node-suites.sh").read_text()     # this checkout's, not the clone's
+    return subprocess.run(["harness", f"bash -s -- {' '.join(steps)}"], input=script, text=True).returncode == 0
 
 
 def matches(path, pattern):

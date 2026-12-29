@@ -50,9 +50,11 @@ change() {
 # انقطاعٌ بين النقلتين: المجلّدُ الحيُّ غائب، فيُعاد السابق
 mend() { [ -d "$O" ] && return; for d in "$OLD" "$NEW"; do [ -d "$d" ] && { mv "$d" "$O"; $ON; up; say "mended: $(ver "$O") is in its place"; return; }; done; }
 [ "${1:-}" = show ] || [ "${1:-}" = check ] || [ "${1:-}" = go ] || [ "${1:-}" = back ] || { sed -n '3,6p' "$0"; exit 1; }
-# نافذةٌ واحدة، وإغلاقُها لا يقطع ما بدأ. والقفلُ لا يرثه ما يُشغَّل (flock -o): كان سيبقى معه بعد انتهائنا
+# نافذةٌ واحدة، وإغلاقُها لا يقطع ما بدأ ولا يُفشله: العملُ في جلسةٍ وحده ويكتب في ملفّ، والنافذةُ تعرضه. والقفلُ لا يرثه ما يُشغَّل (flock -o)
 if [ "$1" = go ] || [ "$1" = back ]; then
-  if [ -z "${HELD:-}" ]; then trap '' HUP INT; HELD=1 flock -n -o -E 99 "${LOCK:-/run/abaad-node-install.lock}" bash "$P/$(basename "$0")" "$1"; r=$?; [ $r = 99 ] && echo "STOP  it is running already in another window"; exit $r; fi
+  if [ -z "${HELD:-}" ]; then
+    trap '' HUP INT; V="$LOG.$(date +%Y%m%d-%H%M%S)-$$"; : > "$V"; HELD=1 setsid flock -n -o -E 99 "${LOCK:-/run/abaad-node-install.lock}" bash "$P/$(basename "$0")" "$1" > "$V" 2>&1 < /dev/null & w=$!
+    tail -n +1 -f --pid="$w" "$V" 2>/dev/null; wait "$w"; r=$?; [ $r = 99 ] && echo "STOP  it is running already in another window"; exit $r; fi
   mend; fi
 on() { [ "$(ver "$O")" = "$1" ] && show | grep -q '^screens: *node'; }
 case "$1" in

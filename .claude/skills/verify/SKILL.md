@@ -16,7 +16,7 @@ The owner waits five minutes at most for a result. So, by what the change touche
 | Change | Run | Time |
 |---|---|---|
 | Screens only (`resources/js`) | `npx vitest related --run <files>` and `npx tsc --noEmit` together, then the screen on Node (`node-screens.sh start`, `browser-check.cjs --node`) | about 1 minute |
-| Server code on Node | the scenarios of that action alone (`node c14/writes.mjs import/ --quiet`), not the whole suite | choose what fits in 5 |
+| Server code on Node | `node node-migration/tests/run.mjs` (under a minute, no Laravel), and the scenarios of that action alone (`node c14/writes.mjs import/ --quiet`), not the whole suite | choose what fits in 5 |
 | Money, stock, points, isolation, permissions | the same, then the long suite **in the background** | the answer does not wait for it |
 
 At five minutes, answer with what was seen, and name what is still running or was not run. Never "all is checked" before the long one ends; nothing of the last row goes live before it does. Prepare both systems while the code is being written, read the change (review) before the live run, and build once. Laravel's own tests are run only when a Laravel file changed.

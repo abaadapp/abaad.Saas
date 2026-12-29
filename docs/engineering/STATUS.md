@@ -29,6 +29,10 @@ Left, in this order:
 4. To the owner, each at its own word: merge of this branch, protection of `main`, the daily pass.
 5. Proposal to write: life after Laravel. Tests that stand alone on Node, one home for each rule, an own road to production.
 
+## Ready, waiting
+
+- **Tests of Node that stand alone**: branch `test/node-stands-alone`, tests only, asked for by the owner on 2026-12-29. 86 tests in under a minute; 13 rules were broken in copies of Node and every one was noticed. C13 takes it into `migration/integration`.
+
 ## Found, not live (freeze)
 
 - **Live stock on the admin's products and inventory screens**: broken on both systems since `a0f1ecbe3` (2026-11-19). **Fix ready, not merged, not live:** branch `fix/admin-stock-refreshes-itself` (`e1e89a7fb`), React only, one commit that applies to `main` and to `migration/integration`. The owner on 2026-12-29: it goes into the next Node package. C13 puts it in one package with the bank fixes and the WhatsApp pages; not built yet, and the owner installs it. `admin.products.stockFeed` is then used by no screen: remove it on both sides later, as a change of its own.

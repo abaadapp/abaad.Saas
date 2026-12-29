@@ -1,4 +1,4 @@
-// C11 — أرصدةُ المتجر بعد كلّ فعلٍ من أفعال «الثمنُ مرّةً واحدة»، في النظامين: البنوك، والصندوق 1100، وPaymob 1360، والمخزون 1400، والموردون 2100، والمشتريات المباشرة 5150، والربح، وميزانُ المراجعة.
+// C11 — ما يتحرّك من أرصدة المتجر بعد كلّ فعلٍ من أفعال «الثمنُ مرّةً واحدة»، في النظامين: البنوك، والصندوق 1100، وPaymob 1360، والمخزون 1400، والموردون 2100، والمشتريات المباشرة 5150، والربح، وميزانُ المراجعة.
 //   node c11/balances.mjs [--md]        يخرج بـ1 عند أيّ رقمٍ يفترق فيه النظامان، أو ميزانٍ لا يتوازن، أو طلبٍ مردودٍ حرّك رصيدًا
 import { side } from './runner.mjs'
 import { id, L, N, T, world } from './world.mjs'
@@ -30,7 +30,8 @@ await world(['admin_a', 'admin_e'], async () => {
       const same = got[0].join() === got[1].join(), level = got.every((g) => Number(g[7]) === 0), still = after === undefined || got[0].join() === seen[JSON.stringify(steps.slice(0, after))].join()
       seen[JSON.stringify(steps)] ??= got[0]
       if (!same || !level || !still) bad++
-      lines.push([shop, name, ...got[0], same ? 'مطابق' : 'مختلف: ' + got[1].join(' ')])
+      const base0 = seen['[]'], d = (g) => g.map((v, i) => (acts[0][0] === name ? '—' : (Number(v) - Number(base0[i])).toFixed(3).replace(/^-?0\.000$/, '0')))
+      lines.push([shop, name, ...d(got[0]).slice(0, 7), got[0][7], same ? 'مطابق' : 'مختلف: ' + got[1].join(' ')])
       if (!md) console.log(`${same && level && still ? 'PASS' : 'FAIL'}  ${shop} — ${name}: ${got[0].join(' ')}${same ? '' : '  N=' + got[1].join(' ')}${level ? '' : '  لا يتوازن'}${still ? '' : '  مردودٌ حرّك رصيدًا'}`)
     }
   }

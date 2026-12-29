@@ -218,6 +218,18 @@ export default function DataTable<T>({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [query]);
 
+    /*
+     * والصفحةُ التي زالت تُترك إلى آخر ما بقي.
+     *
+     * قائمةٌ تتحدّث وحدها قد تقصر تحت من يقف في آخرها: صنفٌ وحيدٌ في الصفحة الثانية
+     * خرج من المرشِّح، فيبقى «لا نتائج» بلا زرّ رجوعٍ — والأزرارُ لا تُرسم لصفحةٍ واحدة.
+     */
+    const gone = server ? server.pagination.current_page > Math.max(1, server.pagination.last_page) : false;
+    useEffect(() => {
+        if (gone) go({ page: Math.max(1, server!.pagination.last_page) });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [gone]);
+
     const filtered = useMemo(() => {
         if (server) return rows; // الخادم رشَّح ورتّب ورقّم بالفعل
 

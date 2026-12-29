@@ -36,7 +36,7 @@ import {
 import { Input } from '@/Components/ui/input';
 import QuickCell from './partials/QuickCell';
 import { money, number } from '@/lib/format';
-import useLiveStock from '@/hooks/useLiveStock';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -45,6 +45,7 @@ import type { PageProps } from '@/types';
 import type { Category, Product } from '@/types/models';
 import type { BoutiqueOption } from './partials/boutique';
 import { CHANNEL_TAG, salesChannels } from './partials/channels';
+import LiveUpdated from '@/Components/LiveUpdated';
 import ArchivedBoutiqueBadge from '@/Components/ArchivedBoutiqueBadge';
 
 interface Props {
@@ -66,7 +67,7 @@ interface Props {
 
 export default function ProductsIndex() {
     const {
-        products: serverProducts,
+        products,
         pagination,
         categories,
         filters,
@@ -106,14 +107,21 @@ export default function ProductsIndex() {
         upload.post(route('admin.products.import.upload'), { forceFormData: true });
     };
 
-    /* بطاقة «منتجات منخفضة المخزون» في اللوحة كانت تتحدّث كل 15 ثانية وهذا
-       الجدول مجمّد على لقطة لحظة الفتح — فيقرأ التاجر رقمين متناقضين عن
-       الشيء نفسه. التغذية بإجمالي الشركة كما يعرض هذا الجدول. */
-    const { products, updatedAt } = useLiveStock(route('admin.products.stockFeed'), serverProducts);
-    const [view, setView] = useState<'table' | 'grid'>('table');
     /* التحديد بمعرّفات الصفحة المعروضة: الإجراء الجماعي يمسّ ما تراه العين
        لا ما خلف الترقيم — «طبّقتُه على ١٢» أصدق من «على ٤٠٠ لم ترها» */
     const [selected, setSelected] = useState<number[]>([]);
+    const [typing, setTyping] = useState(false);
+    /*
+     * بطاقة «منتجات منخفضة المخزون» في اللوحة تتحدّث، وهذا الجدولُ كان مجمّدًا على
+     * لقطة لحظة الفتح — فيقرأ التاجر رقمين متناقضين عن الشيء نفسه. فتُعاد صفوفُ هذه
+     * الصفحة وحدها حين يتغيّر ختمُ المتجر.
+     *
+     * ولا تُعاد وخليّةٌ مفتوحةٌ للكتابة: صفٌّ ينتقل من مكانه يُغلق الحقلَ ويُضيع ما كُتب.
+     * ولا وأصنافٌ محدَّدة: صفٌّ يغيب وحده كان يبقى في التحديد، فيمسّه الإجراءُ الجماعيُّ
+     * ولا تراه العين. وتعود حين يُطبَّق أو يُلغى التحديد.
+     */
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['products', 'pagination'], interval: 20000, enabled: !typing && selected.length === 0 });
+    const [view, setView] = useState<'table' | 'grid'>('table');
     const [bulk, setBulk] = useState<'category' | 'price' | null>(null);
     const bulkForm = useForm({ action: '', ids: [] as number[], category_id: '', percent: '5' });
 
@@ -223,6 +231,7 @@ export default function ProductsIndex() {
             align: 'end',
             cell: (p) => (
                 <QuickCell
+                    onEditing={setTyping}
                     id={p.id}
                     field="price"
                     value={p.price}
@@ -267,7 +276,7 @@ export default function ProductsIndex() {
                 p.tracks_stock === false ? (
                     <span className="text-[#9ca3af]">—</span>
                 ) : mayAdjustStock === true ? (
-                    <QuickCell id={p.id} field="quantity" value={p.qty} display={number(p.qty)} />
+                    <QuickCell onEditing={setTyping} id={p.id} field="quantity" value={p.qty} display={number(p.qty)} />
                 ) : (
                     /* ومن لا يسوّي المخزون يقرأ الكميّة ولا يحرّرها — والخادمُ يردّ تغييرها */
                     <span className="tabular-nums" data-testid="product-qty-readonly">{number(p.qty)}</span>
@@ -412,15 +421,10 @@ export default function ProductsIndex() {
                 فالفقرة داخله تلتصق بالحد و overflow-hidden يقصّها.
                 والعدد هنا لأن مبدّل العرض الذي كان يحمله في طرفه انتقل إلى
                 شريط الجدول — سطرٌ خافت أهون من شريطٍ لسطرٍ واحد. */}
-            <p className="mb-3 text-[12px] text-[#9ca3af]">
+            <p className="mb-1 text-[12px] text-[#9ca3af]">
                 {number(pagination.total)} {t('منتج')}
-                {updatedAt && (
-                    <>
-                        {' — '}
-                        {t('الكميات محدّثة حتى')} <span dir="ltr">{updatedAt}</span>
-                    </>
-                )}
             </p>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="mb-3 mt-0" />
 
             <Card className="overflow-hidden">
                 <DataTable

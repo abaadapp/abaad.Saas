@@ -106,3 +106,6 @@ To have the 350 MB the check asks for, three services nobody uses were stopped (
 **No merge into `main` while Node serves** (a deploy restarts `abaad-queue`). NOT yet tried on Node: print, Paymob, WhatsApp.
 
 **29 December, 12:00 Muscat, first readings after the switch:** reconcile all 0; INV-000310 sold on Node by the owner in the demo shop (11:50:59), its email job done once; four scheduled commands ran with exit 0; 41 answers, no 5xx; 0 restarts, 306 MB available. Next: a small real Paymob link, then WhatsApp, then print.
+
+**29 December, 14:32 Muscat: Paymob proven on Node with a real payment.** Shop 5, a live link of 20.000 made 14:30:59, paid 14:31:52, collected 20.000, one notice answered 200; reconcile all 0, one owner for each. Refund through Paymob: not tried. Left: WhatsApp, print.
+The finance fixes and the guard against counting a purchase twice (`claude/gifted-keller-ebqgf5`, `789f30388`) are being ported on `migration/bill-overlap`, local until the round is done; no merge, no deploy.

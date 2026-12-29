@@ -32,8 +32,11 @@ use Illuminate\Support\Collection;
  *   ٣) أيُّ نوعٍ، ومبلغُه = **مجموعُ** سندين فأكثر: سندات الشهر كلِّها، أو مورّدٍ واحد، أو طبيعةٍ واحدة، أو
  *      إجماليُّ/مدفوعُ/متبقّي تسويةِ الشهر.
  *   ٤) نوعُ المصروف «مشتريات» ومبلغُه لا يتجاوز مجموعَ سندات الشهر.
- * ومصروفُ أوّلِ الشهر (`GRACE_DAYS`) يُسأل عن سندات الشهر الذي قبله أيضًا — تُدفع مشترياتُ ديسمبر في أوّل يناير —
- * بالمطابقة التامّة وحدها ولنوع المشتريات (أو التشغيليّ بنوعه).
+ * ويُسأل عن سندات الشهر الذي قبله أيضًا — تُدفع مشترياتُ ديسمبر في يناير — بالمطابقة التامّة وحدها ولنوع المشتريات (أو
+ * التشغيليّ بنوعه): المجموعُ طوالَ الشهر، والسندُ المفرد في أيّامه الأولى (`GRACE_DAYS`) — فمبلغٌ مفردٌ يتكرّر كلَّ شهرٍ مشروعًا.
+ * ويُقابَل المبلغُ بالإجماليّ وبما قبل الضريبة: من يكتب المصروفَ صافيًا كتب الثمنَ نفسَه.
+ *
+ * وما لا يُمسك هنا — مبلغٌ أكبرُ من السندات، أو سدادٌ جزئيّ، أو شهران في مصروف، أو قيدٌ يدويّ — تُظهره المطابقةُ البنكيّة.
  *
  * وتطابقُ المبلغ وحده لمصروفٍ نوعُه غيرُ مشتريات (إيجارٌ بقدر سندٍ مفرد) **لا يُنبَّه** — معاملةٌ مستقلّة مشروعة.
  *
@@ -50,7 +53,7 @@ final class SupplierBillOverlap
 {
     private const LIMIT = 20;
 
-    /** أيّامُ أوّل الشهر التي قد يُدفع فيها ثمنُ الشهر الذي قبله */
+    /** أيّامُ أوّل الشهر التي قد يُدفع فيها سندٌ مفردٌ من الشهر الذي قبله */
     public const GRACE_DAYS = 7;
 
     /** أسبابُ المطابقة التامّة — وما سواها (`purchases_type`) اشتباهٌ */
@@ -86,10 +89,20 @@ final class SupplierBillOverlap
 
         $purchases = self::isPurchases($type, $businessId);
         $month = $spentAt->copy()->startOfMonth();
-        $hit = self::matching($businessId, $a, $type, $purchases, $month, false);
+        $before = $month->copy()->subMonth();
+        $bills = self::bills($businessId, $month);
 
-        if ($hit === null && $spentAt->day <= self::GRACE_DAYS) {
-            $hit = self::matching($businessId, $a, $type, $purchases, $month->copy()->subMonth(), true);
+        // المطابقةُ التامّة في الشهرين قبل الاشتباه: وإلّا حجب «لا يتجاوز سندات الشهر» مجموعًا تامًّا من الشهر الذي قبله
+        $hit = self::exact($businessId, $a, $type, $purchases, $month, $bills);
+
+        if ($hit === null) {
+            $previous = self::exact($businessId, $a, $type, $purchases, $before, self::bills($businessId, $before));
+            $hit = $previous !== null && self::reaches($previous[0], $purchases, $spentAt) ? $previous : null;
+        }
+
+        // ٤) نوعُ مشتريات لا يتجاوز ما سُجّل من سندات الشهر
+        if ($hit === null && $purchases && $bills->isNotEmpty() && $a <= self::total($bills)) {
+            $hit = ['purchases_type', $bills];
         }
 
         if ($hit === null) {
@@ -154,12 +167,18 @@ final class SupplierBillOverlap
     {
         $businessId = (int) $bill->business_id;
         $start = Carbon::parse($bill->issued_at)->startOfMonth();
-        $until = $start->copy()->addMonth()->addDays(self::GRACE_DAYS);
+        $next = $start->copy()->addMonth();
+        $until = $next->copy()->addMonth();
 
+        // ومصروفٌ آجلٌ سُدّد ينتقل `spent_at` إلى يوم سداده: يُسأل عنه بشهر كتابته أيضًا
         $expenses = Expense::where('business_id', $businessId)->notPayroll()
-            ->where('spent_at', '>=', $start->toDateString())->where('spent_at', '<', $until->toDateString())
+            ->where(fn ($q) => $q
+                ->where(fn ($w) => $w->where('spent_at', '>=', $start->toDateString())->where('spent_at', '<', $until->toDateString()))
+                ->orWhere(fn ($w) => $w->where('spent_at', '>=', $until->toDateString())->where('created_at', '>=', $start)->where('created_at', '<', $until)))
             ->orderBy('id')->get()
-            ->reject(fn (Expense $e) => in_array((int) $bill->id, $e->overlap_ack['invoices'] ?? [], true));
+            // وإقرارٌ عن اشتباهٍ لا يُغني عن مطابقةٍ تامّة: ما أُقرّ عنه مطابقًا وحده لا يُسأل عنه ثانيةً
+            ->reject(fn (Expense $e) => in_array($e->overlap_ack['reason'] ?? null, self::EXACT, true)
+                && in_array((int) $bill->id, $e->overlap_ack['invoices'] ?? [], true));
 
         if ($expenses->isEmpty()) {
             return null;
@@ -176,12 +195,20 @@ final class SupplierBillOverlap
             $purchases = self::isPurchases($type, $businessId);
             $hit = self::exact($businessId, self::baisa($expense->amount), $type, $purchases, $start, $bills);
 
-            if ($hit === null || ! $hit[1]->contains('id', $bill->id) || (! $purchases && $hit[0] !== 'single')) {
+            if ($hit === null || ! $hit[1]->contains('id', $bill->id)) {
+                continue;
+            }
+
+            $on = Carbon::parse($expense->spent_at);
+            if ($on->gte($until)) {
+                $on = Carbon::parse($expense->created_at);
+            }
+            if ($on->gte($next) && ! self::reaches($hit[0], $purchases, $on)) {
                 continue;
             }
 
             return [
-                'expense' => $expense, 'reason' => $hit[0], 'strict' => self::blocks($businessId),
+                'expense' => $expense, 'reason' => $hit[0], 'strict' => ($purchases || $hit[0] === 'single') && self::blocks($businessId),
                 'ids' => $hit[1]->map(fn (SupplierInvoice $i) => (int) $i->id)->values()->all(),
             ];
         }
@@ -205,7 +232,10 @@ final class SupplierBillOverlap
             ]), $by, $ack);
 
             $new = self::acknowledgement($hit['ids'], $hit['reason'], $by, $ack);
-            $new['invoices'] = array_values(array_unique([...($expense->overlap_ack['invoices'] ?? []), ...$new['invoices']]));
+            // سنداتُ إقرارٍ مطابقٍ سابقٍ تبقى؛ وسنداتُ إقرارِ اشتباهٍ لا تُضمّ إلى المطابق فتُعفى بلا سؤال (وهي في سجلّ النشاط)
+            if (in_array($expense->overlap_ack['reason'] ?? null, self::EXACT, true)) {
+                $new['invoices'] = array_values(array_unique([...$expense->overlap_ack['invoices'], ...$new['invoices']]));
+            }
             $expense->update(['overlap_ack' => $new]);
             self::log('سند المورّد '.$bill->supplier_ref.' مع المصروف '.$expense->reference, $new, $expense);
         }
@@ -261,28 +291,10 @@ final class SupplierBillOverlap
             ->with('supplier:id,name')->orderBy('issued_at')->orderBy('id')->get();
     }
 
-    /** @return array{0: string, 1: Collection<int, SupplierInvoice>}|null */
-    private static function matching(int $businessId, int $a, string $type, bool $purchases, Carbon $start, bool $previous): ?array
+    /** أتبلغ مطابقةٌ في سندات شهرٍ مصروفًا من الشهر الذي يليه؟ — ما لا يخصّ المشترياتِ مصادفة، والمفردُ في أيّام الشهر الأولى */
+    private static function reaches(string $reason, bool $purchases, Carbon $spentAt): bool
     {
-        $bills = self::bills($businessId, $start);
-
-        if ($bills->isEmpty()) {
-            return null;
-        }
-
-        $hit = self::exact($businessId, $a, $type, $purchases, $start, $bills);
-
-        // وفي سندات الشهر الذي قبله: ما لا يخصّ المشترياتِ مصادفةٌ لا اشتباه
-        if ($previous) {
-            return $hit !== null && ($purchases || $hit[0] === 'single') ? $hit : null;
-        }
-
-        // ٤) نوعُ مشتريات لا يتجاوز ما سُجّل من سندات الشهر
-        if ($hit === null && $purchases && $a <= self::total($bills)) {
-            return ['purchases_type', $bills];
-        }
-
-        return $hit;
+        return $reason === 'single' ? $spentAt->day <= self::GRACE_DAYS : $purchases;
     }
 
     /**
@@ -294,7 +306,7 @@ final class SupplierBillOverlap
     private static function exact(int $businessId, int $a, string $type, bool $purchases, Carbon $start, Collection $bills): ?array
     {
         // ١) مشتريات بقدر سندٍ — ٢) تشغيليٌّ بنوعه
-        $single = $bills->filter(fn (SupplierInvoice $i) => self::baisa($i->total) === $a
+        $single = $bills->filter(fn (SupplierInvoice $i) => in_array($a, [self::baisa($i->total), self::baisa($i->subtotal)], true)
             && ($purchases || ($i->purchase_nature === SupplierBillNature::OPERATING && trim((string) $i->expense_type) === trim($type))));
         if ($single->isNotEmpty()) {
             return ['single', $single];
@@ -306,7 +318,7 @@ final class SupplierBillOverlap
             ->merge($bills->groupBy(fn (SupplierInvoice $i) => (string) $i->purchase_nature)->values());
 
         foreach ($groups as $g) {
-            if ($g->count() >= 2 && self::total($g) === $a) {
+            if ($g->count() >= 2 && in_array($a, [self::total($g), self::total($g, 'subtotal')], true)) {
                 return ['sum', $g];
             }
         }
@@ -324,8 +336,8 @@ final class SupplierBillOverlap
     }
 
     /** @param  Collection<int, SupplierInvoice>  $bills */
-    private static function total(Collection $bills): int
+    private static function total(Collection $bills, string $of = 'total'): int
     {
-        return $bills->sum(fn (SupplierInvoice $i) => self::baisa($i->total));
+        return $bills->sum(fn (SupplierInvoice $i) => self::baisa($i->{$of}));
     }
 }

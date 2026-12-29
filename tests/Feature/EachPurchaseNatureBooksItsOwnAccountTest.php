@@ -151,14 +151,16 @@ class EachPurchaseNatureBooksItsOwnAccountTest extends TestCase
         $this->assertSame(0, SupplierInvoice::where('business_id', $this->shop->id)->count());
     }
 
-    /** وما كُتب معلَّقًا قبل الاختيار يُعتمد كما كان — لا يَعلق سندٌ لأنّ المتجر غيّر طريقته */
-    public function test_an_unclassified_bill_written_before_the_choice_still_posts_as_it_did(): void
+    /** وما كُتب معلَّقًا قبل الاختيار يُصنَّف عند اعتماده — وإلّا قُيّد مخزونًا ولم تبلغ تكلفتُه الربح */
+    public function test_a_bill_written_before_the_choice_is_classified_when_it_is_approved(): void
     {
         $this->shop(false);
         $inv = SupplierInvoice::create(['business_id' => $this->shop->id, 'supplier_id' => $this->supplier->id, 'supplier_ref' => 'OLD-1',
             'issued_at' => '2027-02-05', 'subtotal' => 100, 'tax' => 5, 'total' => 105, 'approval_status' => 'بانتظار الاعتماد']);
-        $this->post(route('admin.purchases.invoices.approve', $inv->id))->assertSessionHasNoErrors();
-        $this->assertSame(['inventory:105.000:0.000', 'payable:0.000:105.000'], $this->lastEntry());
+        $this->post(route('admin.purchases.invoices.approve', $inv->id))->assertSessionHasErrors('purchase_nature');
+        $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->count());
+        $this->post(route('admin.purchases.invoices.approve', $inv->id), ['purchase_nature' => 'direct_nonstock'])->assertSessionHasNoErrors();
+        $this->assertSame(['direct_purchases:105.000:0.000', 'payable:0.000:105.000'], $this->lastEntry());
     }
 
     public function test_the_cost_reaches_profit_once_and_paying_never_changes_it(): void

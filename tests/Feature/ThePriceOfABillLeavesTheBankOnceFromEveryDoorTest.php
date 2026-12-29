@@ -178,10 +178,52 @@ class ThePriceOfABillLeavesTheBankOnceFromEveryDoorTest extends TestCase
 
         $this->spend(160, ['spent_at' => '2027-02-01'])->assertSessionHasErrors('overlap');
         $this->spend(160, ['spent_at' => '2027-02-07'])->assertSessionHasErrors('overlap');
-        // وبعد أيّام السماح مشترياتُ شهرها، وما دون المطابقة التامّة وغيرُ المشتريات لا يُسأل عن شهرٍ مضى
+        // وبعد أيّام السماح المفردُ مشترياتُ شهره، وما دون المطابقة التامّة وغيرُ المشتريات لا يُسأل عن شهرٍ مضى
         $this->spend(70, ['spent_at' => '2027-02-01'])->assertSessionHasNoErrors();
         $this->spend(160, ['spent_at' => '2027-02-01', 'type' => 'إيجار'])->assertSessionHasNoErrors();
-        $this->spend(160, ['spent_at' => '2027-02-08'])->assertSessionHasNoErrors();
+        $this->spend(100, ['spent_at' => '2027-02-07'])->assertSessionHasErrors('overlap');
+        $this->spend(100, ['spent_at' => '2027-02-08'])->assertSessionHasNoErrors();
+    }
+
+    /** مراجعةُ المحاسب: الصافي قبل الضريبة هو الثمنُ نفسُه، والمجموعُ يُسأل عنه طوالَ الشهر التالي، والاشتباهُ لا يحجب المطابقة */
+    public function test_a_net_amount_and_last_months_sum_are_exact_matches_too(): void
+    {
+        $this->open(SupplierBillMode::DIRECT);
+        foreach ([[100, 5], [40, 2]] as [$net, $tax]) {
+            $this->post(route('admin.purchases.invoices.store'), ['supplier_id' => $this->supplier->id, 'supplier_ref' => 'V-'.$net, 'issued_at' => '2027-01-10', 'subtotal' => $net, 'tax' => $tax, 'purchase_nature' => 'direct_nonstock', 'approve_now' => 1])->assertSessionHasNoErrors();
+        }
+        $this->bill(500, '2027-02-03');
+        $strict = fn (float $a, string $on) => SupplierBillOverlap::suspects($this->shop->id, 'مواد خام', $a, Carbon::parse($on))['strict'] ?? null;
+
+        $this->assertTrue($strict(147, '2027-01-31'));
+        $this->assertTrue($strict(140, '2027-01-31'), 'الصافي');
+        $this->assertTrue($strict(147, '2027-02-20'), 'ومجموعُ يناير في شباط — وإن كان دون سندات شباط');
+        $this->assertTrue($strict(42, '2027-02-07'), 'والمفردُ في أيّامه الأولى');
+        $this->assertFalse($strict(42, '2027-02-08'), 'وبعدها اشتباهٌ لا منع');
+    }
+
+    /** ومصروفٌ آجلٌ سُدّد بعد أسابيع ينتقل تاريخُه — ويبقى يُسأل عنه بشهر كتابته */
+    public function test_an_expense_paid_weeks_later_still_covers_the_bills_of_its_month(): void
+    {
+        $this->open(SupplierBillMode::DIRECT);
+        $this->spend(90, ['status' => 'غير مدفوع'])->assertSessionHasNoErrors();
+        Carbon::setTestNow('2027-04-20 10:00:00');
+        $this->post(route('admin.expenses.paid', Expense::where('business_id', $this->shop->id)->value('id')))->assertSessionHasNoErrors();
+        $this->assertSame('2027-04-20', Expense::where('business_id', $this->shop->id)->sole()->spent_at->toDateString());
+
+        $this->approve($this->draft(90))->assertSessionHasErrors('overlap');
+    }
+
+    /** وإقرارٌ عن اشتباهٍ لا يُغني عن مطابقةٍ تامّة */
+    public function test_a_loose_acknowledgement_does_not_exempt_an_exact_match(): void
+    {
+        $this->open(SupplierBillMode::DIRECT);
+        $a = $this->bill(100);
+        $this->spend(70, ['acknowledge_overlap' => 1])->assertSessionHasNoErrors();
+        $loose = Expense::where('amount', 70)->sole();
+        $this->assertSame([$a->id], $loose->overlap_ack['invoices']);
+        $loose->update(['amount' => 100]);
+        $this->pay($a)->assertSessionHasErrors('overlap');
     }
 
     public function test_an_unpaid_expense_is_asked_when_it_is_paid(): void

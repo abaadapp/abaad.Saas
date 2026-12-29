@@ -385,7 +385,9 @@ class SupplierInvoiceController extends Controller
             'mode' => SupplierBillMode::chosen($bid),
             'canReverse' => (bool) (auth()->user()?->may(Permissions::INVOICE_PAY) && auth()->user()?->may(Permissions::JOURNAL_REVERSE)),
             'payments' => SupplierPayments::payments($invoice),
-        ]] : []));
+            // وسندٌ معلَّقٌ بلا طبيعةٍ يُصنَّف عند اعتماده — ولا تُرسل القائمةُ لغيره
+        ] + ($invoice->approval_status === SupplierInvoices::PENDING && $invoice->purchase_nature === null && $invoice->purchase_order_id === null
+            ? ['expenseTypes' => SupplierBillView::expenseTypes($bid)] : [])] : []));
     }
 
     public function store(Request $request)
@@ -642,6 +644,13 @@ class SupplierInvoiceController extends Controller
                 'branch_id' => $classified['branch_id'] ?? null,
                 'product_id' => $classified['product_id'] ?? null,
             ]);
+        }
+
+        // وسندٌ كُتب معلَّقًا قبل أن يختار المتجرُ طريقتَه: يُصنَّف الآن، وإلّا قُيّد مخزونًا فلم تبلغ تكلفتُه الربح.
+        // والمرتبطُ بأمر شراءٍ مخزونٌ أصلًا فلا يُسأل عنه.
+        if ($invoice->approval_status === SupplierInvoices::PENDING && $invoice->purchase_nature === null
+            && $invoice->purchase_order_id === null && SupplierBillMode::chosen($this->bid()) !== null) {
+            return back()->withErrors(['purchase_nature' => __('اختر طبيعة الشراء — بلا طبيعةٍ يُقيَّد السند مخزونًا ولا تظهر تكلفته في الأرباح.')]);
         }
 
         // متجرُ سعود والصرفُ المباشر: البنكُ والسدادُ عند الاعتماد (`SupplierPayments`) — وغيرُه كما كان حرفًا

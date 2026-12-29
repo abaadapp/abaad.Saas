@@ -131,7 +131,8 @@ async function bill(name, who, body, files) {
   await laravel(who, 'POST', '/admin/purchases/invoices', { issued_at: T.week, ...body }, files)
   id[name] = Number(await last('supplier_invoices'))
 }
-const settle = (who, what, name, body) => laravel(who, 'POST', `/admin/purchases/invoices/${id[name]}/${what}`, body)
+// ومصروفٌ في القاعدة بمبلغ السند صدفةً يُقرّ عنه: لا أثرَ للإقرار حيث لا اشتباه
+const settle = (who, what, name, body) => laravel(who, 'POST', `/admin/purchases/invoices/${id[name]}/${what}`, { acknowledge_overlap: 1, overlap_reason: 'بذرة', ...body })
 
 async function seed() {
   const [me] = await q("select * from users where email = 'admin_a@poc.test'")

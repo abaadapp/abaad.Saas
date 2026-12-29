@@ -290,7 +290,10 @@ class BankAccountController extends Controller
      */
     private function confirmOpening(Request $request, int $bid, ?BankAccount $account, array $data): void
     {
-        $date = filled($data['opening_date'] ?? null) ? Carbon::parse($data['opening_date']) : null;
+        // وحقلٌ لم يُرسَل ليس حقلًا مُسح: يبقى التاريخُ المحفوظ (كما يُبقيه `update`)
+        $date = array_key_exists('opening_date', $data)
+            ? (filled($data['opening_date']) ? Carbon::parse($data['opening_date']) : null)
+            : $account?->opening_date;
         $opening = round((float) $data['opening_balance'], 3);
 
         $same = $account !== null

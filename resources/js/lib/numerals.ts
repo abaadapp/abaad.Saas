@@ -61,19 +61,51 @@ function isDecimalField(el: HTMLInputElement | HTMLTextAreaElement): boolean {
     return el.getAttribute('inputmode') === 'decimal';
 }
 
+/** ما يبقى في الحقل بعد أن يُكتب الجديدُ مكان المحدَّد — والمحدَّدُ ذاهبٌ، فلا يُحتسب على الجديد */
+function kept(el: HTMLInputElement | HTMLTextAreaElement): string {
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+
+    return el.value.slice(0, start) + el.value.slice(end);
+}
+
 /**
- * ما يُكتب فعلًا في حقلٍ عشريّ من ضغطةٍ واحدة.
+ * رقمٌ منسوخٌ بفواصل آلافه: «1,250.500» و«١٬٢٥٠٫٥٠٠» — تُنزع فواصلُه وتبقى فاصلتُه العشريّة.
+ *
+ * والفاصلةُ الواحدةُ وحدها «12,5» تبقى عشريّةً كما تُكتب من اللوحة؛ وفاصلتان فأكثر
+ * بلا نقطة آلافٌ لا غير.
+ */
+function ungrouped(data: string): string {
+    const text = toAsciiDigits(data.replace(/٬/g, ''))
+        .replace(new RegExp(ARABIC_COMMA, 'g'), ',')
+        // ونقطةُ العملة ليست فاصلة: «ر.ع 12.500» كما تُنسخ من شاشاتنا
+        .replace(/(^|[^0-9])\.(?![0-9])/g, '$1');
+    const commas = text.split(',').length - 1;
+
+    if (commas === 0) {
+        return text;
+    }
+
+    return text.includes('.') || commas > 1 ? text.replace(/,/g, '') : text;
+}
+
+/**
+ * ما يُكتب فعلًا في حقلٍ عشريّ من ضغطةٍ واحدة، أو من لصقة.
  *
  * تُبدَّل الأرقام والفاصلتان العربيّتان إلى نقطة، ويُسقَط ما ليس رقمًا ولا
  * نقطةً ولا إشارةً — فيبقى الحقل نظيفًا كما كان يوم كان `type="number"`.
  * ونقطةٌ ثانية تُسقَط: «4.5.6» ليست رقمًا.
+ *
+ * والنقطةُ الأولى تُسأل عمّا **يبقى** لا عمّا في الحقل: من حدّد «9.9» ولصق «12.5»
+ * كان يخرج «125» — النقطةُ الذاهبةُ مع المحدَّد كانت تُسقط الجديدة، فيُحفظ السعرُ
+ * عشرةَ أضعافه.
  */
 function decimalInsert(el: HTMLInputElement | HTMLTextAreaElement, data: string): string {
-    const hasDot = el.value.includes('.');
+    const hasDot = kept(el).includes('.');
 
     let out = '';
 
-    for (const raw of toAsciiDigits(data).replace(new RegExp(ARABIC_COMMA, 'g'), '.')) {
+    for (const raw of data.length > 1 ? ungrouped(data) : toAsciiDigits(data).replace(new RegExp(ARABIC_COMMA, 'g'), '.')) {
         const ch = raw === ',' ? '.' : raw;
 
         if (!DECIMAL_CHAR.test(ch)) {

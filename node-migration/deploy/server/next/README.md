@@ -23,17 +23,18 @@
 
 الصنعُ: `mknext.sh` (الفرقُ بين الحزمتين)، والتمرينُ: `deploy/drill/full.mjs` بـ`INSTALL=`، و`deploy/drill/money.mjs`.
 
-## الأوامر (الحزمة `7b2b1c825` فوق `2dcfcad96`)
+## الأوامر (الحزمة `e947b595a` فوق `2dcfcad96`)
 **1. نسخةٌ وتنزيلٌ وفحص. لا يغيّر شيئًا في الموقع، وآخرُه READY:**
 ```bash
-abaad-backup create && cd /root && curl -fsSLO https://raw.githubusercontent.com/abaadapp/abaad.saas/6603f84e162ed215ea1d1492a981f8d0b43593f8/node-migration/deploy/server/next/abaad-next.txz && echo "d50a32a97e6b6d8ea67256bf876ba1b8cba0b80c498c759867319e20db5a6fc3  abaad-next.txz" | sha256sum -c && tar xJf abaad-next.txz && bash /root/abaad-next/install.sh check
+abaad-backup create && cd /root && curl -fsSLO https://raw.githubusercontent.com/abaadapp/abaad.saas/36c9db2a6f78e672b0d0eb38c6f7fc07ba7a00b6/node-migration/deploy/server/next/abaad-next.txz && echo "1a74a331102aa3c92b0c390060d4d116536ff4749065fc4e698efb5e8bd2baa8  abaad-next.txz" | sha256sum -c && tar xJf abaad-next.txz && bash /root/abaad-next/install.sh check
 ```
 **2. التركيب، بعد كلمة المالك:** `bash /root/abaad-next/install.sh go`
 **3. الرجوع:** `bash /root/abaad-next/install.sh back`، وإلى Laravel كلِّه: `bash /opt/abaad-node/full.sh back`
 
 ## البرهان (29 ديسمبر، نسخةٌ معزولة؛ systemd فيها مقلَّد، والذاكرةُ أوسعُ من الخادم)
-- `full.mjs` بـ`INSTALL=`: تركيبٌ ورجوعٌ وتركيبٌ والعملُ جارٍ: 1,941 بيعةً و914 رسالةً و1,746 بريدًا، كلٌّ مرّةً، و0 طلبٍ أُعيد. ومرّتان قبلها كشفتا عيبَين في الأداة نفسِها (قفلٌ يرثه ما يُشغَّل، و`grep -q` مع pipefail) ولم يضع فيهما شيء، وثالثةٌ أخطأ فيها عدُّ التمرين دقيقةً.
+- `full.mjs` بـ`INSTALL=`: تركيبٌ ورجوعٌ وتركيبٌ والعملُ جارٍ: 1,887 بيعةً و898 رسالةً و1,716 بريدًا، كلٌّ مرّةً، و0 طلبٍ أُعيد. ومرّتان قبلها كشفتا عيبَين في الأداة نفسِها (قفلٌ يرثه ما يُشغَّل، و`grep -q` مع pipefail) ولم يضع فيهما شيء، وثالثةٌ أخطأ فيها عدُّ التمرين دقيقةً.
 - `money.mjs`: ثلاثةُ متاجر قائمة ومتجرٌ أُنشئ في التمرين: ما كُتب بالجديدة يُقرأ بعد الرجوع من السابقة ومن Laravel بالأرقام نفسها (18 شاشةً لكلّ متجر).
 - `tab.mjs`: 26 تنقّلًا بشاشاتٍ مفتوحةٍ قبل التركيب وبعده وبعد الرجوع.
 - الفشلُ المقصود: ملفٌّ تالف، وحزمةٌ لا تبدأ، وعاملٌ لا يبدأ، وقتلٌ بين النقلتين، وإغلاقُ النافذة، وذاكرةٌ ونسخةٌ ناقصتان، ونافذتان معًا: عاد كلٌّ منها وحده أو بإعادة الأمر.
 - هذا الملفُّ نفسُه منزَّلًا من GitHub: `check` ثمّ `go` ثمّ `back` مرّتين، والمطابقةُ كلُّها أصفار.
+- **الأسعار** (`price.mjs`، متصفّحٌ حقيقيّ): لصقُ 12.5 فوق سعرٍ محدَّدٍ حُفظ 125 بالحزمة السابقة و12.5 بهذه، في خمس شاشات. وكودُ الخادم في `e947b595a` هو كودُ `7b2b1c825` حرفًا بحرف (المختلفُ ملفّاتُ الشاشات)، فما فُحص على تلك من الماليّة قائمٌ لهذه.

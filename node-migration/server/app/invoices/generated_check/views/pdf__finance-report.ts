@@ -1,0 +1,161 @@
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
+/* eslint-disable */
+import { Demo } from '../classes/Demo.js'
+import { R, F } from '../../render/runtime.js'
+
+export default async function (env: any, v: any): Promise<void> {
+  env.startSection('title', F.__('التقرير المالي'))
+  env.w('\n')
+  env.startSection('meta')
+  env.w('    <div>')
+  env.w(F.e(v.branch))
+  env.w('</div>\n    <div>')
+  env.w(F.e(F.__('الفترة')))
+  env.w(': ')
+  env.w(F.e(v.rangeLabel))
+  env.w('</div>\n    <div>')
+  env.w(F.e(F.__('تاريخ الإصدار:')))
+  env.w(' ')
+  env.w(F.e(v.generatedAt))
+  env.w('</div>\n')
+  env.stopSection()
+  env.w('\n')
+  env.startSection('body')
+  env.w('    <h2>')
+  env.w(F.e(F.__('المؤشرات المالية')))
+  env.w('</h2>\n    <table class="cards">\n        <tr>\n            ')
+  v.__currentLoopData = v.stats
+  env.addLoop(v.__currentLoopData)
+  L1: for (const [k1, v1] of R.each(v.__currentLoopData)) {
+    v.i = k1
+    v.s = v1
+    env.incrementLoopIndices()
+    v.loop = env.getLastLoop()
+    env.w('                <td>\n                    \n                        <div class="lbl">')
+    env.w(F.e(F.__(R.at(v.s, 'label'))))
+    env.w('</div>\n                        <div class="val">')
+    env.w(F.e(R.at(v.s, 'value')))
+    env.w('</div>\n                    </td>\n                ')
+    if (R.int(R.add(v.i, 1)) % R.int(4) === 0 && !R.t(R.prop(v.loop, 'last'))) {
+      env.w('</tr><tr>')
+    }
+    env.w('            ')
+  }
+  env.popLoop()
+  v.loop = env.getLastLoop()
+  env.w('        </tr>\n    </table>\n\n    \n    ')
+  if (R.t(F.count(v.payments))) {
+    env.w('    <h2>')
+    env.w(F.e(F.__('وسائل الدفع')))
+    env.w('</h2>\n    <table class="grid">\n        <tr><th>')
+    env.w(F.e(F.__('الوسيلة')))
+    env.w('</th><th>')
+    env.w(F.e(F.__('الإجمالي')))
+    env.w('</th><th>')
+    env.w(F.e(F.__('عدد العمليات')))
+    env.w('</th></tr>\n        ')
+    v.__currentLoopData = v.payments
+    env.addLoop(v.__currentLoopData)
+    L2: for (const [, v2] of R.each(v.__currentLoopData)) {
+      v.m = v2
+      env.incrementLoopIndices()
+      v.loop = env.getLastLoop()
+      env.w('            <tr>\n                <td>')
+      env.w(F.e(F.__(R.at(v.m, 'name'))))
+      env.w('</td>\n                <td>')
+      env.w(F.e(await Demo.moneyBase(R.at(v.m, 'total'))))
+      env.w('</td>\n                <td>')
+      env.w(F.e(R.at(v.m, 'count')))
+      env.w('</td>\n            </tr>\n        ')
+    }
+    env.popLoop()
+    v.loop = env.getLastLoop()
+    env.w('    </table>\n    ')
+  }
+  env.w('\n    <h2>')
+  env.w(F.e(F.__('المعاملات المالية')))
+  env.w(' (')
+  env.w(F.e(F.count(v.transactions)))
+  env.w(')</h2>\n    <table class="grid">\n        <tr>\n            <th>')
+  env.w(F.e(F.__('المرجع')))
+  env.w('</th><th>')
+  env.w(F.e(F.__('التاريخ')))
+  env.w('</th><th>')
+  env.w(F.e(F.__('البيان')))
+  env.w('</th>\n            <th>')
+  env.w(F.e(F.__('الوسيلة')))
+  env.w('</th><th>')
+  env.w(F.e(F.__('النوع')))
+  env.w('</th><th>')
+  env.w(F.e(F.__('المبلغ')))
+  env.w('</th>\n            <th>')
+  env.w(F.e(F.__('الحالة')))
+  env.w('</th>\n        </tr>\n        ')
+  v.__currentLoopData = v.transactions
+  env.addLoop(v.__currentLoopData)
+  L3: for (const [, v3] of R.each(v.__currentLoopData)) {
+    v.t = v3
+    env.incrementLoopIndices()
+    v.loop = env.getLastLoop()
+    env.w('            <tr>\n                <td>')
+    env.w(F.e(R.at(v.t, 'id')))
+    env.w('</td>\n                <td>')
+    env.w(F.e(R.at(v.t, 'date')))
+    env.w('</td>\n                <td>')
+    env.w(F.e(R.at(v.t, 'description')))
+    env.w('</td>\n                <td>')
+    env.w(F.e(F.__(R.at(v.t, 'method'))))
+    env.w('</td>\n                <td class="')
+    env.w(F.e(R.at(v.t, 'type') === 'دخل' ? 'income' : 'expense'))
+    env.w('">')
+    env.w(F.e(F.__(R.at(v.t, 'type'))))
+    env.w('</td>\n                <td class="')
+    env.w(
+      F.e(R.t(R.at(v.t, 'cancelled')) ? '' : R.at(v.t, 'type') === 'دخل' ? 'income' : 'expense')
+    )
+    env.w('"\n                    ')
+    if (R.t(R.at(v.t, 'cancelled'))) {
+      env.w(' style="text-decoration:line-through;color:#9ca3af;" ')
+    }
+    env.w('>\n                    ')
+    env.w(F.e(R.t(R.at(v.t, 'cancelled')) ? '' : R.at(v.t, 'type') === 'دخل' ? '+' : '−'))
+    env.w(F.e(await Demo.moneyBase(F.abs(R.at(v.t, 'amount')))))
+    env.w('\n                </td>\n                \n                <td>')
+    env.w(F.e(R.t(R.at(v.t, 'cancelled')) ? F.__('ملغاة') : '—'))
+    env.w('</td>\n            </tr>\n        ')
+  }
+  env.popLoop()
+  v.loop = env.getLastLoop()
+  env.w('    </table>\n\n    ')
+  v.live = R.call(F.collect(v.transactions), 'where', ['cancelled', false])
+  v.totalIn = await R.call(R.call(v.live, 'where', ['type', 'دخل']), 'sum', [
+    ($t: any): any => F.abs(R.at($t, 'amount')),
+  ])
+  v.totalOut = await R.call(R.call(v.live, 'where', ['type', '!=', 'دخل']), 'sum', [
+    ($t: any): any => F.abs(R.at($t, 'amount')),
+  ])
+  env.w('    <table style="margin-top:10px;">\n        <tr>\n            <th>')
+  env.w(F.e(F.__('إجمالي الدخل')))
+  env.w('</th>\n            <th>')
+  env.w(F.e(F.__('إجمالي المصروفات')))
+  env.w('</th>\n            <th>')
+  env.w(F.e(F.__('الصافي')))
+  env.w('</th>\n        </tr>\n        <tr>\n            <td class="income">')
+  env.w(F.e(await Demo.moneyBase(v.totalIn)))
+  env.w('</td>\n            <td class="expense">')
+  env.w(F.e(await Demo.moneyBase(v.totalOut)))
+  env.w('</td>\n            <td style="font-weight:bold;">')
+  env.w(F.e(await Demo.moneyBase(R.num(v.totalIn) - R.num(v.totalOut))))
+  env.w('</td>\n        </tr>\n    </table>\n')
+  env.stopSection()
+  env.w('\n')
+  env.startSection('foot')
+  env.w('    <div class="c">')
+  env.w(F.e(F.__('تم إنشاء هذا التقرير آليًا من نظام Abad POS')))
+  env.w(' — ')
+  env.w(F.e(v.generatedAt))
+  env.w('</div>\n')
+  env.stopSection()
+  env.w('\n')
+  env.w(R.s(await env.render('pdf.layout', null, { ...v })))
+}

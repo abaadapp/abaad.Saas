@@ -1,0 +1,33 @@
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
+/* eslint-disable */
+import { R } from '../../render/runtime.js'
+
+export class OrderItemComponent extends R.Model {
+  static fqcn = 'App\\Models\\OrderItemComponent'
+  static meta = {
+    table: 'order_item_components',
+    key: 'id',
+    incrementing: true,
+    timestamps: true,
+    casts: {
+      id: 'int',
+      quantity: 'decimal:3',
+      unit_cost: 'decimal:3',
+      total_cost: 'decimal:3',
+      restockable: 'boolean',
+    },
+    defaults: {},
+    softDeletes: false,
+    morph: 'App\\Models\\OrderItemComponent',
+    foreign: 'order_item_component_id',
+    fillable: [],
+    with: [],
+    appends: [],
+    events: false,
+  }
+
+  product(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\Product'])
+  }
+}
+R.register(OrderItemComponent)

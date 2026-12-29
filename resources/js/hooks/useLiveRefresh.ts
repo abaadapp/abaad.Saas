@@ -99,6 +99,8 @@ export default function useLiveRefresh({ only, interval = 20000, boundary: given
     onlyRef.current = only;
     const boundaryRef = useRef(boundary);
     boundaryRef.current = boundary;
+    const enabledRef = useRef(enabled);
+    enabledRef.current = enabled;
 
     // كلُّ صفحةٍ تأتي من الخادم (فتحٌ، تنقّل، تحديثُنا) تحمل ختمًا جديدًا: هو نقطةُ البداية
     useEffect(() => {
@@ -140,8 +142,15 @@ export default function useLiveRefresh({ only, interval = 20000, boundary: given
         return !Number.isNaN(at) && Date.now() + skew.current >= at;
     };
 
+    // أُوقف والتحديثُ في الطريق (خليّةٌ فُتحت للكتابة): يُلغى، فلا يصل جوابُه تحت يد من يكتب
+    useEffect(() => {
+        if (enabled) return;
+        asking.current?.abort();
+        cancel.current?.();
+    }, [enabled]);
+
     const reload = useCallback(() => {
-        if (busy.current || userVisit.current) return;
+        if (!enabledRef.current || busy.current || userVisit.current) return;
         if (dialogOpen()) return; // تُؤجَّل — الدورةُ التالية تحاول
         busy.current = true;
         setRefreshing(true);

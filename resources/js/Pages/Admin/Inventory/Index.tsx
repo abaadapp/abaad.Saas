@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
@@ -9,7 +8,6 @@ import DataTable, { type Column, type Filter, type ServerPagination } from '@/Co
 import { Badge } from '@/Components/ui/badge';
 import { Card } from '@/Components/ui/card';
 import { money, number } from '@/lib/format';
-import useLiveStock from '@/hooks/useLiveStock';
 import LiveUpdated from '@/Components/LiveUpdated';
 import useLiveRefresh from '@/hooks/useLiveRefresh';
 import { useTranslate } from '@/lib/i18n';
@@ -33,33 +31,24 @@ interface Props {
 }
 
 export default function InventoryIndex() {
-    const { inventory: serverInventory, pagination, filters: params, sorts, summary, inTransit, context } = usePage<PageProps<Props>>().props;
+    const { inventory, pagination, filters: params, sorts, summary, inTransit, context } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const currency = context!.currency;
 
-    /* الجدول كان مجمّدًا على لقطة لحظة الفتح بينما بطاقات اللوحة تتحدّث.
-       الحقل هنا اسمه status لا stock_status، فيُترجَم ذهابًا وإيابًا.
-
-       والـuseMemo ليس تحسينًا: useLiveStock يمسح لقطته كلما تغيّر مرجع
-       المصفوفة (ليَغلب دائمًا ما جاء من الخادم مع كل تنقّل). مصفوفةٌ جديدة
-       مع كل تصيير تعني مسحًا دائمًا فلا يظهر أي تحديث أبدًا. */
-    const mapped = useMemo(
-        () => serverInventory.map((i) => ({ ...i, stock_status: i.status })),
-        [serverInventory],
-    );
-    // ترويسةُ المخزون (العددُ والقيمة وما قيدَ النقل) تتحدّث بالآليّة الموحّدة؛ والكمّيات بـ useLiveStock
-    const { updatedAt: headerAt, refreshing } = useLiveRefresh({ only: ['summary', 'inTransit'], interval: 30000 });
-    const { products: live, updatedAt } = useLiveStock(route('admin.products.stockFeed'), mapped);
-
-    // القيمة تتبع الكمية: تركُها كما جاءت من الخادم يعني صفًّا يقول
-    // «الكمية 2» و«القيمة 240» في آن واحد. وما لا رفَّ له لا قيمةَ له وإن
-    // بقيت له كميّةٌ قديمة، وأمانةُ البوتيك ليست مالَ المحلّ (`Demo::inventory`)
-    const inventory = live.map((i) => ({
-        ...i,
-        status: i.stock_status,
-        value: i.tracked === false || i.consigned ? 0 : Math.round(i.cost * i.qty * 1000) / 1000,
-    }));
-
+    /*
+     * الصفوفُ والترويسةُ معًا، من الخادم كما حسبها عند الفتح — حين يتغيّر ختمُ المتجر.
+     *
+     * الكميّةُ هنا رفُّ الفرع المختار لا إجماليُّ الشركة، والقيمةُ بتكلفةٍ تغيّرها كلُّ
+     * دفعةِ شراء. فلا تُركَّب على الصفّ كميّةٌ من تغذيةٍ أخرى: يُعاد الصفُّ كلُّه، فلا
+     * يقول سطرٌ واحد كميّةً من هنا وقيمةً من هناك.
+     *
+     * و`context` معها: الفرعُ في الجلسة، ومن بدّله في تبويبٍ آخر عادت إليه هنا صفوفُ
+     * الفرع الجديد — فيُقال اسمُه في الترويسة، لا رصيدُ صلالة تحت «مسقط».
+     */
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['inventory', 'pagination', 'summary', 'inTransit', 'currentBranchId', 'context'],
+        interval: 30000,
+    });
 
     const columns: Column<InventoryItem>[] = [
         {
@@ -158,13 +147,7 @@ export default function InventoryIndex() {
                 </p>
             )}
 
-            <LiveUpdated at={headerAt} refreshing={refreshing} className="mb-3 mt-0" />
-
-            {updatedAt && (
-                <p className="mb-3 text-[12px] text-[#9ca3af]">
-                    {t('الكميات محدّثة حتى')} <span dir="ltr">{updatedAt}</span>
-                </p>
-            )}
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="mb-3 mt-0" />
 
             <Card className="overflow-hidden">
                 <DataTable

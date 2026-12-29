@@ -111,3 +111,10 @@ To have the 350 MB the check asks for, three services nobody uses were stopped (
 The finance fixes and the guard against counting a purchase twice (`claude/gifted-keller-ebqgf5`, `789f30388`) are being ported on `migration/bill-overlap`, local until the round is done; no merge, no deploy.
 
 **29 December, 14:56 Muscat: WhatsApp conversations proven on Node.** Shop 5: a message in (Meta to Node, 6 notices, all 200), the automatic reply sent, an employee's reply from the panel delivered within a second; the owner confirms each arrived once. No WhatsApp error in Node's log. Not seen yet: an order-status template message, a campaign. Left: print.
+
+**29 December, evening. DECISION of the owner («اعتمد Node وحده»): from now on changes are made in Node only.** Laravel is frozen as the way back until 5 January, then the owner decides whether to retire it and where Node's code and deploy live. What it means:
+- New work goes to `migration/integration` by its own branch: Node's code, and the shared screens in `resources/js`. No Laravel half, no merge into `main`.
+- Generated files (`*/generated/`) are no longer made again from PHP for a new change: they are edited as ordinary code from the first change on, and the generator is not run over them again.
+- Tests: the area that changed, on Node, plus a short regression of selling, money and permissions. Money and permissions stay fully tested. The comparison with Laravel ends with the round now running.
+- No change of the database's shape before 5 January, so that `full.sh back` stays safe. After a return the new changes are absent and the data stay.
+- The last double round: the bank fixes and the duplicate-purchase guard, the shared WhatsApp pages, the stock refresh. One package, at the owner's word.

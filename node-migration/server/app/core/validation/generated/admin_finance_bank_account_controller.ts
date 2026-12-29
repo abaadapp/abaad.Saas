@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\Finance\BankAccountController@rules#1 — app/Http/Controllers/Admin/Finance/BankAccountController.php:317 */
+/** Admin\Finance\BankAccountController@rules#1 — app/Http/Controllers/Admin/Finance/BankAccountController.php:320 */
 export const rules = (): RuleSet => ({
   rules: {
     label: ['nullable', 'string', 'max:255'],

@@ -15,8 +15,9 @@ import { R, F, Carbon } from '../../runtime/index.js'
 
 export class SupplierBillOverlap {
   static fqcn = "App\\Support\\SupplierBillOverlap"
-  static get EXACT(): any { return R.once(this, 'EXACT', () => R.l("single", "sum", "settlement")) }
+  static get EXACT(): any { return R.once(this, 'EXACT', () => R.l("single", "sum", "settlement", "unsorted")) }
   static get LIMIT(): any { return R.once(this, 'LIMIT', () => 20) }
+  static get PURCHASE_WORDS(): any { return R.once(this, 'PURCHASE_WORDS', () => "/مشتريات|مشترى|بضاع|مور[ّ]?د|purchase|supplier/iu") }
   static get GRACE_DAYS(): any { return R.once(this, 'GRACE_DAYS', () => 7) }
 
   static acknowledgement($ids: any, $reason: any, $by: any, $ack: any): any {
@@ -98,7 +99,7 @@ return null;
   }
 
   static async exact($businessId: any, $a: any, $type: any, $purchases: any, $start: any, $bills: any): Promise<any> {
-let $single: any, $groups: any, $g: any, $s: any, $row: any, $in: any; $businessId = R.int($businessId); $a = R.int($a); $type = R.s($type); $purchases = R.t($purchases); 
+let $single: any, $groups: any, $g: any, $s: any, $row: any, $in: any, $same: any; $businessId = R.int($businessId); $a = R.int($a); $type = R.s($type); $purchases = R.t($purchases); 
 $single = (await R.call($bills, "filter", [(async ($i: any) => ((await F.in_array($a, R.l(SupplierBillOverlap.baisa(R.prop($i, "total")), SupplierBillOverlap.baisa(R.prop($i, "subtotal"))), true)) && (R.t($purchases) || (R.same(R.prop($i, "purchase_nature"), SupplierBillNature.OPERATING) && R.same(F.trim(R.s(R.prop($i, "expense_type"))), F.trim($type))))))]));
 if (R.t(R.call($single, "isNotEmpty", []))) {
 return R.l("single", $single);
@@ -118,6 +119,12 @@ if ((R.t(R.call($in, "isNotEmpty", [])) && (await F.in_array($a, R.l(SupplierBil
 return R.l("settlement", $in);
 }
 }
+if ((!R.t($purchases) && ((await Books.expenseAccount($type, $businessId)) === "other_expenses"))) {
+$same = (await R.call($bills, "filter", [(async ($i: any) => (await F.in_array($a, R.l(SupplierBillOverlap.baisa(R.prop($i, "total")), SupplierBillOverlap.baisa(R.prop($i, "subtotal"))), true)))]));
+if (R.t(R.call($same, "isNotEmpty", []))) {
+return R.l("unsorted", $same);
+}
+}
 return null;
   }
 
@@ -127,8 +134,9 @@ return (R.t(R.at($hit, "strict")) ? F.__("هذا المبلغ يطابق سند�
   }
 
   static async isPurchases($type: any, $businessId: any): Promise<any> {
-$type = R.s($type); $businessId = R.int($businessId); 
-return ((await Books.expenseAccount($type, $businessId)) === "direct_purchases");
+let $account: any; $type = R.s($type); $businessId = R.int($businessId); 
+$account = (await Books.expenseAccount($type, $businessId));
+return (($account === "direct_purchases") || (($account === "other_expenses") && (F.preg_match(SupplierBillOverlap.PURCHASE_WORDS, $type) === 1)));
   }
 
   static async log($what: any, $ack: any, $expense: any): Promise<any> {
@@ -138,7 +146,7 @@ $what = R.s($what);
 
   static reaches($reason: any, $purchases: any, $spentAt: any): any {
 $reason = R.s($reason); $purchases = R.t($purchases); 
-return (($reason === "single") ? (R.cmp(R.prop($spentAt, "day"), SupplierBillOverlap.GRACE_DAYS) <= 0) : $purchases);
+return (F.in_array($reason, R.l("single", "unsorted"), true) ? (R.cmp(R.prop($spentAt, "day"), SupplierBillOverlap.GRACE_DAYS) <= 0) : $purchases);
   }
 
   static async settle($strict: any, $message: any, $by: any, $ack: any): Promise<any> {

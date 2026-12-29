@@ -1,6 +1,6 @@
 {
     "generated_by": "c1/inventory.php",
-    "laravel_commit": "fbed6bf762f5e3bf8602700e37099a343cc0ca87",
+    "laravel_commit": "1fb0c61199ebdd5dc8e89cda20df68dfeebfa207",
     "sites": [
         {
             "id": "Admin\\AccountingPolicyController@update#1",
@@ -7853,7 +7853,7 @@
         },
         {
             "id": "Admin\\CustomerInvoiceController@savePreparation#1",
-            "at": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2891",
+            "at": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2897",
             "in": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@savePreparation",
             "kind": "request",
             "source": "CustomerInvoicePreparations::rules($this->bid()), [], CustomerInvoicePreparations::attributes()",
@@ -9445,7 +9445,7 @@
         },
         {
             "id": "Admin\\Finance\\BankAccountController@rules#1",
-            "at": "app/Http/Controllers/Admin/Finance/BankAccountController.php:317",
+            "at": "app/Http/Controllers/Admin/Finance/BankAccountController.php:320",
             "in": "App\\Http\\Controllers\\Admin\\Finance\\BankAccountController@rules",
             "kind": "request",
             "source": "[\n            'label' => ['nullable', 'string', 'max:255'],\n            'bank_name' => ['nullable', 'string', 'max:255'],\n            'account_name' => ['nullable', 'string', 'max:255'],\n            'iban' => ['nullable', 'string', 'max:64'],\n            'opening_balance' => ['nullable', 'numeric'],\n            // رصيدٌ افتتاحيٌّ بتاريخٍ لم يأتِ يُخفي كلَّ ما قبله من الكشف وهو في الدفتر\n            'opening_date' => ['nullable', 'date', 'before_or_equal:today'],\n            'active' => ['nullable', 'boolean'],\n        ], ['opening_date.before_or_equal' => __('تاريخ الرصيد الافتتاحي لا يكون بعد اليوم.')]",
@@ -23987,7 +23987,8 @@
                         "expenseTypes": {
                             "kind": "strings",
                             "v": [
-                                "C1 Name 990001"
+                                "C1 Name 990001",
+                                "رواتب"
                             ]
                         }
                     },
@@ -24021,7 +24022,7 @@
                             [
                                 "nullable",
                                 "string",
-                                "in:\"C1 Name 990001\""
+                                "in:\"C1 Name 990001\",\"رواتب\""
                             ]
                         ],
                         [

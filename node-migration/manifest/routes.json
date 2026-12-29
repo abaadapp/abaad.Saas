@@ -3511,7 +3511,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@removePreparation",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2912",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2918",
             "parameters": [
                 {
                     "name": "id",
@@ -3565,7 +3565,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@savePreparation",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2878",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2884",
             "parameters": [
                 {
                     "name": "id",
@@ -3619,7 +3619,7 @@
                 "plan"
             ],
             "action": "App\\Http\\Controllers\\Admin\\CustomerInvoiceController@activatePreparation",
-            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2929",
+            "source": "app/Http/Controllers/Admin/CustomerInvoiceController.php:2935",
             "parameters": [
                 {
                     "name": "id",

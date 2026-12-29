@@ -688,7 +688,7 @@ export const cancelPayment = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@savePreparation#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2891
+/** Admin\CustomerInvoiceController@savePreparation#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2897
  * في المصدر: CustomerInvoicePreparations::rules، CustomerInvoicePreparations::attributes */
 export const savePreparation = (p: { bid: Id; customOccasions: string[] }): RuleSet => ({
   rules: {

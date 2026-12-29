@@ -16,7 +16,7 @@ for a in "$@"; do c=${a%%:*}; p=${a#*:}; [ "$p" = "$a" ] && p=''; case $c in c7)
 case "$LANE" in
   sell) bash servers.sh start > /dev/null   # الطابورُ في القاعدة كالإنتاج، وPaymob بديلُه المحلّيّ
     part بيع 75 node c5/writes.mjs --quiet; part فواتير 60 node c6/writes.mjs --quiet ;;
-  money) go أنواع 60 bash -c 'cd server && npx tsc --noEmit'; part مشتريات-ومصروفات 60 node c11/writes.mjs --quiet; go بذرة-الماليّة 40 node c7/seed.mjs; go ماليّة-وبنك 110 env FAST_SECONDS=15 node c7/run-scenarios.mjs bank ledger receivables payroll   # الوقتُ لكلّ ملفّ
+  money) go أنواع 60 bash -c 'cd server && npx tsc --noEmit'; part مشتريات-ومصروفات 60 node c11/writes.mjs --quiet; go بذرة-الماليّة 40 node c7/seed.mjs; go ماليّة-وبنك 135 env FAST_SECONDS=12 node c7/run-scenarios.mjs bank ledger receivables payroll   # الوقتُ لكلّ ملفّ
     ;;
   gate) go مسارات 40 node c13/no_route.mjs; go باقات 90 node c13/plan_gate.mjs; go صلاحيات 90 node c11/matrix.mjs ;;
   *) echo 'bash fast.sh sell|money|gate [قسم[:بادئات]]…'; exit 2 ;;

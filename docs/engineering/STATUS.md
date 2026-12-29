@@ -31,7 +31,7 @@ Left, in this order:
 
 ## Found, not live (freeze)
 
-- **Live stock on the admin's products and inventory screens**: broken on both systems since `a0f1ecbe3` (2026-11-19). **Fix ready, not merged, not live:** branch `fix/admin-stock-refreshes-itself` (`e1e89a7fb`), React only, one commit that applies to `main` and to `migration/integration`. It goes in after Node is called stable and the owner says so; the shops get it only with a Node package (C13). `admin.products.stockFeed` is then used by no screen: remove it on both sides later, as a change of its own.
+- **Live stock on the admin's products and inventory screens**: broken on both systems since `a0f1ecbe3` (2026-11-19). **Fix ready, not merged, not live:** branch `fix/admin-stock-refreshes-itself` (`e1e89a7fb`), React only, one commit that applies to `main` and to `migration/integration`. The owner on 2026-12-29: it goes into the next Node package. Asked of C13; the package is not built yet, and the owner installs it. `admin.products.stockFeed` is then used by no screen: remove it on both sides later, as a change of its own.
 - Known and left: a write that lands between a page's rows and its stamp (milliseconds) is seen at the next write or after 5 minutes. Every screen of `useLiveRefresh` has it, before this fix too.
 - `ace serve` on Node (3333) loads two copies of React and its screens fail; the built files are right. Development only. C13 was told of both on 2026-12-29.
 

@@ -24,6 +24,7 @@ import * as Cashier from './support/cashier.js'
 import * as Coupons from './support/coupons.js'
 import * as Flower from './support/flower.js'
 import * as Movements from './support/movements.js'
+import { ackFrom, OverlapRefused } from '../purchases/support/overlap.js'
 import * as Jobs from './support/print_jobs.js'
 import * as Ticket from './support/ticket.js'
 import { working, type Row, type Work } from './support/work.js'
@@ -150,15 +151,17 @@ export async function storeMovement(c: Ctx, request: LaravelRequest): Promise<Re
   if (!P.may(c.user, C.POS_MOVEMENT)) throw new Abort(403)
   const expenseTypes = await column('select name from expense_types where business_id = $1 order by name', [c.bid])
   const data = await request.validateSet(movementRules.store({ expenseTypes }))
+  const ack = await ackFrom(request)
   return working(c, async (x): Promise<Reply> => {
     let done
     try {
       done = await Movements.record(
         x, c,
         { kind: data.kind, amount: data.amount, description: blank(data.description), expense_type: blank(data.expense_type), client_uuid: blank(data.client_uuid), branch_id: c.activeBranchId },
-        await Cashier.idOf(c), await Cashier.nameOf(c)
+        await Cashier.idOf(c), await Cashier.nameOf(c), ack
       )
     } catch (e) {
+      if (e instanceof OverlapRefused) return backErrors({ overlap: e.message })
       if (e instanceof Movements.Refused || e instanceof LedgerRefused) return backErrors({ amount: e.message })
       if (isDatabase(e)) return backErrors({ amount: databaseFailed(e, (k) => c.t(k)) })
       throw e

@@ -19,16 +19,24 @@ export function parseMode(raw: unknown): { mode: Mode | null; since: string | nu
   const mode = data !== null && typeof data === 'object' ? data.mode : null
   return isMode(mode) ? { mode, since: typeof data.since === 'string' ? data.since : null } : { mode: null, since: null }
 }
-const stored = (x: Tx) => x.one('select id, value from settings where business_id = $1 and key = $2 order by id desc limit 1', [x.bid, KEY])
-async function current(x: Tx) {
+/** من يُسأل عن طريقة متجره: طلبُ المشتريات، والحركةُ الماليّة، ودرجُ الصندوق */
+export type Shop = { bid: number; x: { one: Tx['one'] } }
+const shopOf = (x: Tx | Shop): Shop => ('x' in x ? x : { bid: x.bid, x })
+const stored = ({ x, bid }: Shop) => x.one('select id, value from settings where business_id = $1 and key = $2 order by id desc limit 1', [bid, KEY])
+async function current(x: Tx | Shop) {
   if (!K.MODES_ENABLED) return parseMode(null)
-  return parseMode((await stored(x))?.value)
+  return parseMode((await stored(shopOf(x)))?.value)
 }
 /** ما اختاره المتجر، أو null: لم يختر أو أُوقفت الميزةُ من المنصّة */
-export const chosen = async (x: Tx): Promise<Mode | null> => (await current(x)).mode
+export const chosen = async (x: Tx | Shop): Promise<Mode | null> => (await current(x)).mode
 export const since = async (x: Tx): Promise<string | null> => (await current(x)).since
-export async function modeOf(x: Tx): Promise<string> {
+export async function modeOf(x: Tx | Shop): Promise<string> {
   return (await chosen(x)) ?? ((K.SAUD_BUSINESSES as readonly number[]).includes(x.bid) ? LEGACY_SAUD : LEGACY)
+}
+/** متجرٌ أُنشئ من تاريخٍ يحدّده المالكُ يختار طريقتَه قبل أوّل سند. وفارغُه لا يُلزم أحدًا */
+export async function mustChooseFirst(x: Tx): Promise<boolean> {
+  const from = K.MODE_REQUIRED_FROM as string | null
+  return from !== null && (await modeOf(x)) === LEGACY && (await x.one('select 1 from businesses where id = $1 and created_at >= $2', [x.bid, from])) !== null
 }
 /** السدادُ من حسابٍ يُختار: النمطُ المباشر، وصفّةُ متجر سعود القديمة */
 export async function paysFromChosenAccount(x: Tx): Promise<boolean> {
@@ -46,7 +54,7 @@ export async function setMode(x: Tx, mode: string | null): Promise<string | null
     throw ValidationException.withMessages({ mode: x.__('أوقفت إدارةُ المنصّة هذه الميزة — لا تُشغَّل الآن.') }, x.locale)
   return x.tx(async () => {
     await lockShop(x)
-    const row = await stored(x)
+    const row = await stored(shopOf(x))
     const was = parseMode(row?.value).mode
     if (was === mode) return mode
     const value = mode === null ? null : JSON.stringify({ mode, since: now().toFormat("yyyy-MM-dd'T'HH:mm:ssZZ") })

@@ -2,7 +2,7 @@
 // C11 — ثوابتُ قسم المشتريات والموردين من Laravel نفسه (انعكاسًا) إلى ملفّ TypeScript مُودَع. لا يُحرَّر الناتجُ باليد.
 //   php c11/gen-constants.php [--check]
 require dirname(__DIR__).'/t4/boot.php';
-use App\Support\{PurchaseOrders, PurchaseUnits, StockPurchases, GoodsReceipts, SupplierInvoices, SupplierBillMode, SupplierBillNature, SupplierBillState, SupplierSettlements, SupplierBillRows, SaudPurchases, Settlements, LiveStamp, PaymentMethods, Vat, Pagination, InvoiceBranding};
+use App\Support\{PurchaseOrders, PurchaseUnits, StockPurchases, GoodsReceipts, SupplierInvoices, SupplierBillMode, SupplierBillNature, SupplierBillState, SupplierSettlements, SupplierBillRows, SupplierBillOverlap, SaudPurchases, Settlements, LiveStamp, PaymentMethods, Vat, Pagination, InvoiceBranding};
 app()->setLocale('ar');
 $c = fn (string $class) => (new ReflectionClass($class))->getConstants();
 $map = new ReflectionMethod(App\Support\NameTransliterator::class, 'map');
@@ -13,6 +13,7 @@ $out = [
     'ROWS' => $c(SupplierBillRows::class), 'SAUD_CATEGORY' => SaudPurchases::CATEGORY, 'SUPPLIER_SOURCE' => Settlements::SUPPLIER_SOURCE,
     'SAUD_BUSINESSES' => array_map('intval', (array) config('storefront.saud_purchases_expense_link_businesses', [])),
     'MODES_ENABLED' => (bool) config('storefront.supplier_bill_modes_enabled', true),
+    'OVERLAP' => $c(SupplierBillOverlap::class), 'MODE_REQUIRED_FROM' => config('storefront.supplier_bill_mode_required_from') ?: null,
     'EXPENSE_ROWS' => max(1, (int) config('storefront.supplier_bill_expense_rows', 500)),
     'QUIET' => LiveStamp::QUIET, 'VAT_DEFAULT_OFF_FROM' => Vat::DEFAULT_OFF_FROM,
     'PAY' => ['CASH' => PaymentMethods::CASH, 'TRANSFER' => PaymentMethods::TRANSFER], 'SUPPLIER_PAYMENT' => App\Models\Transaction::SUPPLIER_PAYMENT,

@@ -7,9 +7,9 @@ import { float, jsonEncode, str, trim, type PhpValue } from '../../core/validati
 import { db } from '../../t4/env.js'
 import { baisa } from '../../t3/money.js'
 import { E as T2, phpJson } from '../../t2/expense.js'
-import { overlapSuspects } from '../../t2/overlap.js'
 import { K } from '../constants.js'
 import { columnDate, float as phpFloat, lockShop, type Row, type Tx } from '../ctx.js'
+import { type Acknowledged, ackFrom, clearExpense, deskOf, log as logOverlap, OverlapRefused, suspects } from '../support/overlap.js'
 import { forgetFile, jsonText, routeUrl, storeFile, type LaravelRequest, type Reply } from '../http.js'
 import { failed } from './actions.js'
 import { Invalid } from './books_period.js'
@@ -50,25 +50,14 @@ async function nextReference(x: Tx): Promise<string> {
   return 'EXP-' + (last ? Number(last[1]) + 1 : 1001)
 }
 
-/** SupplierBillOverlap: تنبيهٌ يُردّ بالسندات المشتبه بها، أو إقرارٌ يُحفظ على المصروف */
-async function overlapOf(x: Tx, request: LaravelRequest, data: Row): Promise<{ reply: Reply } | { ack: Row | null }> {
-  const c = await db.connect()
-  let suspects
-  try {
-    suspects = await overlapSuspects(c, x.bid, data.type, phpFloat(data.amount), dayOf(data.spent_at))
-  } finally {
-    c.release()
-  }
-  if (suspects === null) return { ack: null }
-  if (request.boolean('acknowledge_overlap'))
-    return {
-      ack: { invoices: suspects.invoices.map((i) => i.id), reason: suspects.reason, by: Number(x.user.id), at: now().toFormat("yyyy-MM-dd'T'HH:mm:ssZZ"), note: data.overlap_reason ?? null },
-    }
-  const message = x.__('يبدو أن هذا المصروف يغطي سندات موردين سُجّلت وظهرت في المصروفات الشهرية — تسجيله قد يحتسب الثمن مرتين.')
-  const invoices = suspects.invoices.map((i) => ({ ...i, total: float(i.total.v), remaining: float(i.remaining.v) }))
-  const payload = { reason: suspects.reason, invoices, message }
+/** ردُّ التكرار: السنداتُ المشتبه بها ومعها نصُّ الرفض — 422 لمن يطلب JSON، وللنموذج خطأٌ في حقله والسنداتُ مرّةً في الصفحة التالية */
+async function overlapRefused(x: Tx, request: LaravelRequest, data: Row, spentAt: string, e: OverlapRefused): Promise<Reply> {
+  const hit = await suspects(deskOf(x), data.type, phpFloat(data.amount), spentAt)
+  const message = e.message
+  const invoices = (hit?.invoices ?? []).map((i) => ({ ...i, total: float(i.total), remaining: float(i.remaining) }))
+  const payload = { reason: hit?.reason ?? null, strict: hit?.strict ?? false, invoices, message }
   if (request.expectsJson()) jsonText(x, 422, jsonEncode({ message, errors: { overlap: [message] }, overlap: payload }))
-  return { reply: { back: true, errors: { overlap: message }, flash: { overlap: payload } } }
+  return { back: true, errors: { overlap: message }, flash: { overlap: payload } }
 }
 
 export async function store(x: Tx, request: LaravelRequest): Promise<Reply> {
@@ -90,12 +79,20 @@ export async function store(x: Tx, request: LaravelRequest): Promise<Reply> {
     if (e instanceof Invalid) return invalid(e)
     throw e
   }
-  const overlap = await overlapOf(x, request, data)
-  if ('reply' in overlap) return overlap.reply
+  // يسبق رفعَ المرفق: ردٌّ لا يترك ملفًّا يتيمًا. ويُسأل ثانيةً تحت قفل المتجر: سندٌ يُعتمد في اللحظة نفسها لا يفوته
+  const ack = await ackFrom(request)
+  const spentAt = dayOf(data.spent_at) ?? now().toFormat('yyyy-MM-dd')
+  const clear = () => clearExpense(deskOf(x), data.type, amount, spentAt, ack)
+  try {
+    await clear()
+  } catch (e) {
+    if (e instanceof OverlapRefused) return overlapRefused(x, request, data, spentAt, e)
+    throw e
+  }
 
   const file = request.file('attachment')
   const stored = file ? storeFile(file, `expenses/${x.bid}`) : null
-  let expense: Row, fresh = true
+  let expense: Row, fresh = true, overlap: Acknowledged | null = null
   try {
     expense = await x.tx(async () => {
       await lockShop(x)
@@ -106,9 +103,10 @@ export async function store(x: Tx, request: LaravelRequest): Promise<Reply> {
           return earlier
         }
       }
+      overlap = await clear()
       const e = await x.insert('expenses', {
-        type: data.type, description: data.description ?? null, amount: data.amount, method: data.method ?? 'نقدي', spent_at: dayOf(data.spent_at) ?? now().toFormat('yyyy-MM-dd'), due_date: dayOf(data.due_date),
-        status: data.status ?? E.PAID, prepaid_months: null, bank_account_id: null, business_id: x.bid, overlap_ack: overlap.ack && jsonEncode(overlap.ack), employee_name: x.user.name,
+        type: data.type, description: data.description ?? null, amount: data.amount, method: data.method ?? 'نقدي', spent_at: spentAt, due_date: dayOf(data.due_date),
+        status: data.status ?? E.PAID, prepaid_months: null, bank_account_id: null, business_id: x.bid, overlap_ack: overlap && jsonEncode(overlap), employee_name: x.user.name,
         attachment: stored, attachment_name: file?.name ?? null, branch_id: scope.branch_id, request_key: key, request_fingerprint: print, reference: await nextReference(x),
       })
       await Scope.apply(x, e, scope)
@@ -117,6 +115,7 @@ export async function store(x: Tx, request: LaravelRequest): Promise<Reply> {
     })
   } catch (e) {
     forgetFile(stored)
+    if (e instanceof OverlapRefused) return overlapRefused(x, request, data, spentAt, e)
     if (key !== null && (e as { code?: string })?.code === '23505') {
       const earlier = await written(x, key, print!).catch(() => null)
       if (earlier) return replayed(x, earlier)
@@ -128,7 +127,6 @@ export async function store(x: Tx, request: LaravelRequest): Promise<Reply> {
     return replayed(x, expense)
   }
   await x.log('created', `سجّل مصروف ${data.type} بقيمة ${str(data.amount)}`)
-  if (overlap.ack)
-    await x.log('created', `سجّل المصروف ${expense.reference} رغم تنبيه أنه قد يغطي سندات موردين (معرّفات: ${overlap.ack.invoices.join('، ')})`, { id: expense.id, type: 'expense' })
+  if (overlap) await logOverlap(deskOf(x), `المصروف ${expense.reference}`, overlap, Number(expense.id))
   return index(x.__('تم تسجيل المصروف بنجاح'), 'success')
 }

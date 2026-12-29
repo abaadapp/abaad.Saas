@@ -12,6 +12,7 @@ import { forSupplierInvoice, generic } from './paper/documents.js'
 import * as Mode from './support/bill_mode.js'
 import * as View from './support/bill_view.js'
 import { INVOICE } from './support/ledger.js'
+import { ackFrom, clearBill, deskOf, OverlapRefused } from './support/overlap.js'
 import { createStockBill } from './support/purchase_orders.js'
 import { real } from './support/attachment.js'
 import * as Invoices from './support/supplier_invoices.js'
@@ -229,15 +230,30 @@ export async function show(x: Tx): Promise<Reply> {
       ...(direct
         ? { saudPurchases: { banks: await Payments.bankOptions(x), bank_account_id: i.bank_account_id ? String(i.bank_account_id) : null, payments: own, category: K.SAUD_CATEGORY } }
         : {}),
-      ...(mode !== null ? { supplierBills: { mode, canReverse: canReverse(x), payments: own } } : {}),
+      ...(mode !== null
+        ? {
+            supplierBills: {
+              mode,
+              canReverse: canReverse(x),
+              payments: own,
+              // سندٌ معلَّقٌ بلا طبيعةٍ يُصنَّف عند اعتماده
+              ...(i.approval_status === I.PENDING && i.purchase_nature === null && i.purchase_order_id === null ? { expenseTypes: await View.expenseTypes(x) } : {}),
+            },
+          }
+        : {}),
     },
   }
 }
 
+const NATURE_FIRST = 'اختر طبيعة الشراء — بلا طبيعةٍ يُقيَّد السند مخزونًا ولا تظهر تكلفته في الأرباح.'
 const NATURE_FIELDS = ['purchase_nature', 'expense_type', 'branch_id', 'product_id']
 /** طبيعةُ الشراء كما أُرسلت؛ وبلا طبيعةٍ تسقط حقولُها كلُّها */
 async function natureData(x: Tx, data: Row): Promise<Row> {
-  if (!data.purchase_nature) return Object.fromEntries(Object.entries(data).filter(([k]) => !NATURE_FIELDS.includes(k)))
+  if (!data.purchase_nature || data.purchase_nature === '0') {
+    // من اختار طريقتَه يُسأل عنها هنا لا في الشاشة وحدها
+    if ((await Mode.chosen(x)) !== null) throw new Refused(x.__(NATURE_FIRST))
+    return Object.fromEntries(Object.entries(data).filter(([k]) => !NATURE_FIELDS.includes(k)))
+  }
   await Mode.assertNature(x, data)
   return data
 }
@@ -259,6 +275,8 @@ export async function store(x: Tx, request: LaravelRequest): Promise<Reply> {
   const supplierId = request.input('supplier_id')
   const set = real(rules.store({ context: supplierId === null ? 'default' : 'supplier', bid: x.bid, id: supplierId as string }), 'attachment')
   let data = await request.validateSet(set)
+  if (await Mode.mustChooseFirst(x))
+    return { back: true, errors: { subtotal: x.__('اختر طريقة سندات الموردين من «إعدادات المشتريات» قبل تسجيل أول سند.') } }
   try {
     data = await natureData(x, data)
   } catch (e) {
@@ -269,6 +287,7 @@ export async function store(x: Tx, request: LaravelRequest): Promise<Reply> {
   const now = request.boolean('approve_now')
   const direct = await Mode.paysFromChosenAccount(x)
   const pay = direct && now ? await payAtApproval(request) : {}
+  const ack = await ackFrom(request)
   const file = request.file('attachment')
   const stored = file ? storeFile(file, `supplier-invoices/${x.bid}`) : null
   let approved = false
@@ -277,12 +296,12 @@ export async function store(x: Tx, request: LaravelRequest): Promise<Reply> {
       await lockShop(x)
       const invoice = await Invoices.create(x, { ...data, attachment: stored, attachment_name: file?.name ?? null })
       if (!now || !x.may(PERM.INVOICE_VIEW) || !x.may(PERM.INVOICE_APPROVE)) return
-      if (direct) await Payments.approve(x, invoice, reasonText(request), pay)
-      else await Invoices.approve(x, invoice, reasonText(request))
+      if (direct) await Payments.approve(x, invoice, reasonText(request), pay, ack)
+      else await Invoices.approve(x, invoice, reasonText(request), ack)
       approved = true
     })
   } catch (e) {
-    const reply = refusal(x, 'subtotal', e, true)
+    const reply = refusal(x, e instanceof OverlapRefused ? 'overlap' : 'subtotal', e, true)
     forgetFile(stored)
     return reply
   }
@@ -303,6 +322,7 @@ export async function storeStock(x: Tx, request: LaravelRequest): Promise<Reply>
 export async function approve(x: Tx, request: LaravelRequest): Promise<Reply> {
   allow(x, 'INVOICE_VIEW', 'INVOICE_APPROVE')
   const data = await request.validateSet(rules.approve({ bid: x.bid }))
+  const ack = await ackFrom(request)
   const invoice = await find(x, 'supplier_invoices', 'SupplierInvoice', x.http.http.params.id)
   if (data.purchase_nature && invoice.approval_status === I.PENDING && invoice.purchase_nature === null) {
     try {
@@ -317,23 +337,27 @@ export async function approve(x: Tx, request: LaravelRequest): Promise<Reply> {
       return refusal(x, 'approve', e)
     }
   }
+  // كُتب معلَّقًا قبل أن يختار المتجرُ طريقتَه: يُصنَّف الآن. والمرتبطُ بأمر شراءٍ مخزونٌ أصلًا
+  if (invoice.approval_status === I.PENDING && invoice.purchase_nature === null && invoice.purchase_order_id === null && (await Mode.chosen(x)) !== null)
+    return { back: true, errors: { purchase_nature: x.__(NATURE_FIRST) }, input: false }
   const reason = data.override_reason ?? null
+  const no = (e: unknown) => refusal(x, e instanceof OverlapRefused ? 'overlap' : 'approve', e)
   const done = (msg: string) => back({ msg: x.__(msg, { n: invoice.supplier_ref }), type: 'success' })
   if (await Mode.paysFromChosenAccount(x)) {
     const pay = await payAtApproval(request)
     try {
-      const { replayed } = await Payments.approve(x, invoice, reason, pay)
+      const { replayed } = await Payments.approve(x, invoice, reason, pay, ack)
       if (replayed) return back({ msg: x.__('هذا السداد سُجّل من قبل — لم يُقيَّد ثانيةً.'), type: 'info' })
       return done(pay.now ? 'اعتُمد السند :n وسُجّل سداده' : 'اعتُمد السند :n')
     } catch (e) {
-      return refusal(x, 'approve', e)
+      return no(e)
     }
   }
   try {
-    await Invoices.approve(x, invoice, reason)
+    await Invoices.approve(x, invoice, reason, ack)
     return done('اعتُمد السند :n')
   } catch (e) {
-    return refusal(x, 'approve', e)
+    return no(e)
   }
 }
 
@@ -364,6 +388,7 @@ export async function pay(x: Tx, request: LaravelRequest): Promise<Reply> {
   allow(x, 'INVOICE_PAY')
   const invoice = await find(x, 'supplier_invoices', 'SupplierInvoice', x.http.http.params.id)
   const data = await request.validateSet(rules.pay())
+  const ack = await ackFrom(request)
   const requestKey = phpTrim(data.request_key)
   const amount = round3(float(data.amount))
   const paidAt = parseDate(data.paid_at)
@@ -381,7 +406,7 @@ export async function pay(x: Tx, request: LaravelRequest): Promise<Reply> {
   if (written !== null) return written ? again() : no(stale)
   if (invoice.approval_status !== I.APPROVED) return no(x.__('لا يُسدَّد سندٌ لم يُعتمد — اعتمده أوّلًا.'))
   try {
-    if (direct) return (await Payments.payInvoice(x, invoice, amount, paidAt, from, bank, requestKey)).replayed ? again() : paid()
+    if (direct) return (await Payments.payInvoice(x, invoice, amount, paidAt, from, bank, requestKey, ack)).replayed ? again() : paid()
     if (amount - Invoices.outstanding(invoice) > 0.0005) return no(Payments.tooMuch(x, invoice).message)
     // الصيغةُ القديمة: من «الصندوق» أو «البنك» كما هما، وبلا صفٍّ في المعاملات
     const repeated = await x.tx(async () => {
@@ -394,6 +419,7 @@ export async function pay(x: Tx, request: LaravelRequest): Promise<Reply> {
       // إلغاءٌ ثُبّت بين القراءة والقفل: لا يخرج مالٌ مقابل سندٍ ملغًى
       if (locked.approval_status !== I.APPROVED) throw new Refused(x.__('لا يُسدَّد سندٌ لم يُعتمد — اعتمده أوّلًا.'))
       if (amount - Invoices.outstanding(locked) > 0.0005) throw Payments.tooMuch(x, locked)
+      await clearBill(deskOf(x), locked, ack)
       const memo = await x.scalar('select name from suppliers where id = $1', [invoice.supplier_id])
       const entry = await post(x, {
         bid: x.bid,
@@ -414,6 +440,7 @@ export async function pay(x: Tx, request: LaravelRequest): Promise<Reply> {
     })
     if (repeated) return paid()
   } catch (e) {
+    if (e instanceof OverlapRefused) return refusal(x, 'overlap', e)
     return no(runtimeMessage(x, e))
   }
   await x.log('updated', `سدّد ${float14(amount)} على السند ${invoice.supplier_ref}`, { id: invoice.id })

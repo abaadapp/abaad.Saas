@@ -104,3 +104,5 @@ Left: the guard on the server, Saud's shop, one night with the 3:00 backup.
 **29 December, 07:47:39 UTC (11:47 Muscat). THE FULL SWITCH IS DONE, by the owner, on the server.** `full.sh go` on `2dcfcad96`: screens Node, queue Node (1 worker), 30 of 36 scheduled tasks Node, ONE OWNER FOR EACH: yes, twice (30 seconds apart); the platform's site, `/Saad`, app and RIBBON answer 200; 5 services active; 317 MB available after it. Backup `abaad-20261229-073544`. Way back: `bash /opt/abaad-node/full.sh back`.
 To have the 350 MB the check asks for, three services nobody uses were stopped (not disabled; a restart brings them back): `fwupd`, `php8.3-fpm`, `multipathd`. `/Saad` runs on PHP 8.4, pool `saad`.
 **No merge into `main` while Node serves** (a deploy restarts `abaad-queue`). NOT yet tried on Node: print, Paymob, WhatsApp.
+
+**29 December, 12:00 Muscat, first readings after the switch:** reconcile all 0; INV-000310 sold on Node by the owner in the demo shop (11:50:59), its email job done once; four scheduled commands ran with exit 0; 41 answers, no 5xx; 0 restarts, 306 MB available. Next: a small real Paymob link, then WhatsApp, then print.

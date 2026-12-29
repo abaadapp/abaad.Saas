@@ -308,6 +308,12 @@ return [
     'supplier_bill_modes_enabled' => true,
 
     /*
+     * متجرٌ أُنشئ من هذا التاريخ (`YYYY-MM-DD`) يختار طريقةَ سندات الموردين قبل أوّل سند (`SupplierBillMode::mustChooseFirst`).
+     * فارغٌ = لا يُلزم أحد. يُكتب يومَ النشر بقرار المالك.
+     */
+    'supplier_bill_mode_required_from' => null,
+
+    /*
      * بوابةُ عملاء RIBBON — `ribbon.abaadapp.om/my` — لمتجر سعود وحده، بمعرّفه.
      *
      * قرارُ المالك: تخصيصٌ لسعود (RIBBON، `businesses.id = 5`) لا منتجٌ في

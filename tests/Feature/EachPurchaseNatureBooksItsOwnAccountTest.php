@@ -141,11 +141,22 @@ class EachPurchaseNatureBooksItsOwnAccountTest extends TestCase
         $this->assertSame(['inventory:100.000:0.000', 'payable:0.000:105.000', 'tax_input:5.000:0.000'], $this->lastEntry());
     }
 
-    public function test_an_unclassified_invoice_in_a_chosen_shop_posts_as_today(): void
+    /** قرارُ المالك 2026-12-29: من اختار طريقتَه لا يُسجَّل له سندٌ بلا طبيعة — يُسأل في الخادم لا في الشاشة وحدها */
+    public function test_a_bill_without_a_nature_is_refused_in_a_chosen_shop(): void
     {
         $this->shop(false);
-        $inv = $this->store();
-        $this->assertNull($inv->purchase_nature);
+        $this->post(route('admin.purchases.invoices.store'), [
+            'supplier_id' => $this->supplier->id, 'supplier_ref' => 'NO-NATURE', 'issued_at' => '2027-02-05', 'subtotal' => 100, 'tax' => 5,
+        ])->assertSessionHasErrors('purchase_nature');
+        $this->assertSame(0, SupplierInvoice::where('business_id', $this->shop->id)->count());
+    }
+
+    /** وما كُتب معلَّقًا قبل الاختيار يُعتمد كما كان — لا يَعلق سندٌ لأنّ المتجر غيّر طريقته */
+    public function test_an_unclassified_bill_written_before_the_choice_still_posts_as_it_did(): void
+    {
+        $this->shop(false);
+        $inv = SupplierInvoice::create(['business_id' => $this->shop->id, 'supplier_id' => $this->supplier->id, 'supplier_ref' => 'OLD-1',
+            'issued_at' => '2027-02-05', 'subtotal' => 100, 'tax' => 5, 'total' => 105, 'approval_status' => 'بانتظار الاعتماد']);
         $this->post(route('admin.purchases.invoices.approve', $inv->id))->assertSessionHasNoErrors();
         $this->assertSame(['inventory:105.000:0.000', 'payable:0.000:105.000'], $this->lastEntry());
     }

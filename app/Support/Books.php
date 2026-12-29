@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\StorePaymentIntent;
 use App\Models\Transaction;
+use App\Models\User;
 use App\Support\SalesChannel;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -1145,6 +1146,12 @@ class Books
                 }
             }
 
+            // ومصروفٌ من هذا الباب كمصروف شاشته: قد يغطّي سندات مورّدين سُجّلت — تحت القفل وبعد سؤال الإعادة (`SupplierBillOverlap`)
+            $acknowledged = $kind === 'expense'
+                ? SupplierBillOverlap::clearExpense($businessId, trim((string) ($data['expense_type'] ?? '')), $amount, $occurredAt,
+                    $userId ? User::find($userId) : null, $data['overlap'] ?? null)
+                : null;
+
             $transaction = Transaction::create([
                 'business_id' => $businessId,
                 'branch_id' => $data['branch_id'] ?? null,
@@ -1166,7 +1173,7 @@ class Books
              * يقرأ «مصروفات الشهر» ناقصةً بلا أن يقول شيءٌ لماذا.
              */
             if ($kind === 'expense') {
-                self::expenseFor($transaction, $data, $employee, $fingerprint);
+                self::expenseFor($transaction, $data, $employee, $fingerprint, $acknowledged);
             }
 
             self::postMovement($transaction, $recipe, $side, $userId, $data['expense_type'] ?? null);
@@ -1232,9 +1239,10 @@ class Books
     }
 
     /** صفّ المصروف المقابل لحركةٍ من شاشة المالية */
-    private static function expenseFor(Transaction $transaction, array $data, ?string $employee, ?string $fingerprint = null): void
+    private static function expenseFor(Transaction $transaction, array $data, ?string $employee, ?string $fingerprint = null, ?array $acknowledged = null): void
     {
-        Expense::create([
+        $expense = Expense::create([
+            'overlap_ack' => $acknowledged,
             'business_id' => $transaction->business_id,
             'reference' => self::nextExpenseReference($transaction->business_id),
             'type' => trim((string) ($data['expense_type'] ?? '')) ?: __('مصروف عام'),
@@ -1255,6 +1263,10 @@ class Books
              */
             'branch_id' => $transaction->branch_id,
         ]);
+
+        if ($acknowledged !== null) {
+            SupplierBillOverlap::log('المصروف '.$expense->reference, $acknowledged, $expense);
+        }
     }
 
     /**

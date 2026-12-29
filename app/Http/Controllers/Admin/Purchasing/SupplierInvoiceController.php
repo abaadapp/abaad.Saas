@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\Purchasing;
 
+use App\Exceptions\OverlapRefused;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Models\JournalEntry;
@@ -15,6 +16,7 @@ use App\Support\Document\PaperSize;
 use App\Support\DocumentPaper;
 use App\Support\DocumentRenderer;
 use App\Support\Ledger;
+use App\Support\OverlapAck;
 use App\Support\Pagination;
 use App\Support\Permissions;
 use App\Support\Refusal;
@@ -22,10 +24,11 @@ use App\Support\SaudPurchases;
 use App\Support\Search;
 use App\Support\Sort;
 use App\Support\SupplierBillMode;
-use App\Support\SupplierBillState;
-use App\Support\SupplierBillView;
 use App\Support\StockPurchases;
 use App\Support\SupplierBillNature;
+use App\Support\SupplierBillOverlap;
+use App\Support\SupplierBillState;
+use App\Support\SupplierBillView;
 use App\Support\SupplierInvoices;
 use App\Support\SupplierPayments;
 use Illuminate\Http\Request;
@@ -423,6 +426,10 @@ class SupplierInvoiceController extends Controller
             'purchase_order_id.unique' => __('هذا الأمر مفوتَرٌ بسندٍ سابق'),
         ]);
 
+        if (SupplierBillMode::mustChooseFirst($bid)) {
+            return back()->withInput()->withErrors(['subtotal' => __('اختر طريقة سندات الموردين من «إعدادات المشتريات» قبل تسجيل أول سند.')]);
+        }
+
         // وطبيعةُ الشراء وما يتبعها — لمتجرٍ اختار طريقتَه وحده؛ وغيرُه لا يُقرأ منها شيء
         try {
             $data = $this->natureData($bid, $data);
@@ -451,6 +458,8 @@ class SupplierInvoiceController extends Controller
         $saudPay = SupplierBillMode::paysFromChosenAccount($bid) && $request->boolean('approve_now')
             ? $this->saudPayAtApproval($request) : [];
 
+        $ack = OverlapAck::from($request);
+
         $stored = null;
         if ($request->hasFile('attachment')) {
             $file = $request->file('attachment');
@@ -477,7 +486,7 @@ class SupplierInvoiceController extends Controller
              * ويُردّ إعادةُ الإرسال بـ«رقم السند مكرّر». فصار الرفضُ يُرجع
              * الصفحةَ كما كانت: لا سندَ كُتب، والنموذجُ بقيمه.
              */
-            $invoice = DB::transaction(function () use ($bid, $data, $request, $saudPay) {
+            $invoice = DB::transaction(function () use ($bid, $data, $request, $saudPay, $ack) {
                 /*
                  * المتجرُ قبل أوّل كتابة: إدراجُ السند يمسك صفَّ المتجر بقفل مشاركة ثمّ يطلب الاعتمادُ قفلَه
                  * كاملًا في `Ledger::post` — سندان في اللحظة نفسها يسقط أحدهما (40P01). انظر `ExpenseController::store`.
@@ -490,9 +499,9 @@ class SupplierInvoiceController extends Controller
                 if ($request->boolean('approve_now') && auth()->user()?->may(Permissions::INVOICE_VIEW) && auth()->user()?->may(Permissions::INVOICE_APPROVE)) {
                     // ولمتجر سعود وللصرف المباشر: البنكُ والسدادُ عند الاعتماد — انظر `SupplierPayments::approve`
                     if (SupplierBillMode::paysFromChosenAccount($bid)) {
-                        SupplierPayments::approve($invoice, auth()->user(), $request->input('override_reason'), $saudPay);
+                        SupplierPayments::approve($invoice, auth()->user(), $request->input('override_reason'), $saudPay, ack: $ack);
                     } else {
-                        SupplierInvoices::approve($invoice, auth()->user(), $request->input('override_reason'));
+                        SupplierInvoices::approve($invoice, auth()->user(), $request->input('override_reason'), $ack);
                     }
                 }
 
@@ -503,7 +512,7 @@ class SupplierInvoiceController extends Controller
                 Storage::disk('local')->delete($stored);
             }
 
-            return back()->withInput()->withErrors(['subtotal' => Refusal::message($e)]);
+            return back()->withInput()->withErrors($e instanceof OverlapRefused ? ['overlap' => $e->getMessage()] : ['subtotal' => Refusal::message($e)]);
         }
 
         return back()->with('toast', [
@@ -590,6 +599,11 @@ class SupplierInvoiceController extends Controller
     private function natureData(int $bid, array $data): array
     {
         if (empty($data['purchase_nature'])) {
+            // ومن اختار طريقتَه يُسأل عنها هنا لا في الشاشة وحدها: سندٌ بلا طبيعةٍ يُقيَّد مخزونًا فلا تبلغ تكلفتُه الربح
+            if (SupplierBillMode::chosen($bid) !== null) {
+                throw new RuntimeException(__('اختر طبيعة الشراء — بلا طبيعةٍ يُقيَّد السند مخزونًا ولا تظهر تكلفته في الأرباح.'));
+            }
+
             foreach (['purchase_nature', 'expense_type', 'branch_id', 'product_id'] as $k) {
                 unset($data[$k]);
             }
@@ -611,6 +625,7 @@ class SupplierInvoiceController extends Controller
         }
 
         $data = $request->validate(['override_reason' => ['nullable', 'string', 'max:200']] + $this->natureRules($this->bid()));
+        $ack = OverlapAck::from($request);
         $invoice = SupplierInvoice::where('business_id', $this->bid())->findOrFail($id);
 
         // سندٌ بلا طبيعةٍ يُصنَّف عند اعتماده إن سُمّيت — ومن سُمّيت له طبيعةٌ لا تتبدّل صامتةً
@@ -634,7 +649,9 @@ class SupplierInvoiceController extends Controller
             $pay = $this->saudPayAtApproval($request);
 
             try {
-                SupplierPayments::approve($invoice, auth()->user(), $data['override_reason'] ?? null, $pay, $replayed);
+                SupplierPayments::approve($invoice, auth()->user(), $data['override_reason'] ?? null, $pay, $replayed, $ack);
+            } catch (OverlapRefused $e) {
+                return back()->withErrors(['overlap' => $e->getMessage()]);
             } catch (RuntimeException $e) {
                 return back()->withErrors(['approve' => Refusal::message($e)]);
             }
@@ -651,7 +668,9 @@ class SupplierInvoiceController extends Controller
         }
 
         try {
-            SupplierInvoices::approve($invoice, auth()->user(), $data['override_reason'] ?? null);
+            SupplierInvoices::approve($invoice, auth()->user(), $data['override_reason'] ?? null, $ack);
+        } catch (OverlapRefused $e) {
+            return back()->withErrors(['overlap' => $e->getMessage()]);
         } catch (RuntimeException $e) {
             return back()->withErrors(['approve' => Refusal::message($e)]);
         }
@@ -763,6 +782,7 @@ class SupplierInvoiceController extends Controller
             'request_key.required' => __('حدّث الصفحة ثم أعد تسجيل السداد.'),
         ]);
 
+        $ack = OverlapAck::from($request);
         $requestKey = trim((string) $data['request_key']);
         $amount = round((float) $data['amount'], 3);
 
@@ -809,7 +829,9 @@ class SupplierInvoiceController extends Controller
             // والمفتاحُ نفسُه يُسأل ثانيةً تحت قفل المتجر والسند داخل `SaudPurchases::pay` — بآليّة main نفسِها
             try {
                 $entry = SupplierPayments::pay($invoice, $amount, Carbon::parse($data['paid_at']), $data['from'],
-                    $saudBank, auth()->user(), $requestKey, $replayed);
+                    $saudBank, auth()->user(), $requestKey, $replayed, $ack);
+            } catch (OverlapRefused $e) {
+                return back()->withErrors(['overlap' => $e->getMessage()]);
             } catch (RuntimeException $e) {
                 return back()->withErrors(['amount' => Refusal::message($e)]);
             }
@@ -835,7 +857,7 @@ class SupplierInvoiceController extends Controller
         }
 
         try {
-            $repeated = DB::transaction(function () use ($bid, $invoice, $amount, $data, $requestKey, $fingerprint) {
+            $repeated = DB::transaction(function () use ($bid, $invoice, $amount, $data, $requestKey, $fingerprint, $ack) {
                 // والمتجرُ أوّلًا، قبل أيّ صفٍّ يُقفل أو يُكتب — ترتيبُ الأقفال متجر ثمّ مستند كما في `Ledger::post`
                 Business::whereKey($bid)->lockForUpdate()->firstOrFail();
 
@@ -886,6 +908,9 @@ class SupplierInvoiceController extends Controller
                     ]));
                 }
 
+                // ومصروفٌ يدويٌّ أخرج الثمنَ من قبل — كما في `SupplierPayments::postPayment`
+                SupplierBillOverlap::clearBill($locked, auth()->user(), $ack);
+
                 $entry = Ledger::post(
                     $bid,
                     __('سداد سند مورّد: ').$invoice->supplier_ref,
@@ -909,6 +934,8 @@ class SupplierInvoiceController extends Controller
 
                 return false;
             });
+        } catch (OverlapRefused $e) {
+            return back()->withErrors(['overlap' => $e->getMessage()]);
         } catch (RuntimeException $e) {
             return back()->withErrors(['amount' => Refusal::message($e)]);
         }

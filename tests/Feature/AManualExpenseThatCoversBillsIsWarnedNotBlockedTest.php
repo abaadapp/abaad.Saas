@@ -20,9 +20,10 @@ use Tests\Support\StockPurchaseScenario;
 use Tests\TestCase;
 
 /**
- * تنبيهُ التكرار: مصروفٌ يدويٌّ قد يغطّي سندات مورّدين سُجّلت يُنبَّه صاحبُه ولا يُمنع — وهو ما جرى لسعود تاريخيًّا
+ * تنبيهُ التكرار: مصروفٌ يدويٌّ قد يغطّي سندات مورّدين سُجّلت يُنبَّه صاحبُه — وهو ما جرى لسعود تاريخيًّا
  * (ثلاثةُ مصروفاتٍ شهريّةٍ مجموعةٌ مساويةٌ لسندات الشهر). يُحرَس: القاعدةُ بالبيسة (يُنبَّه وما لا يُنبَّه)، والإقرارُ
- * يُحفظ على المصروف وفي النشاط ولا يتكرّر، والعزلُ، ومن لم يختر لا يتغيّر عنده شيء.
+ * يُحفظ على المصروف وفي النشاط ولا يتكرّر، والعزلُ. ومن لم يختر طريقةً يُنبَّه ولا يُمنع (قرارُ المالك 2026-12-29) —
+ * والمنعُ وبقيّةُ الأبواب في `ThePriceOfABillLeavesTheBankOnceFromEveryDoorTest`.
  */
 class AManualExpenseThatCoversBillsIsWarnedNotBlockedTest extends TestCase
 {
@@ -170,21 +171,22 @@ class AManualExpenseThatCoversBillsIsWarnedNotBlockedTest extends TestCase
 
     public function test_it_applies_to_a_chosen_shop_and_the_config_listed_shop_only_and_never_shows_another_shops_bills(): void
     {
-        // متجرٌ لم يختر: مصروفٌ بمجموع سنداته يُسجَّل كما كان (لا تنبيه، ولا خاصيّة، ولا عمود)
+        // متجرٌ لم يختر: يُنبَّه بلا منع، ويمضي بإقرارٍ بلا سبب
         $this->openShop(false);
         $this->post(route('admin.purchases.invoices.store'), [
             'supplier_id' => $this->supplier->id, 'supplier_ref' => 'U1', 'issued_at' => '2027-02-05', 'subtotal' => 100, 'tax' => 0,
         ])->assertSessionHasNoErrors();
         $u = SupplierInvoice::where('business_id', $this->shop->id)->firstOrFail();
         $this->post(route('admin.purchases.invoices.approve', $u->id))->assertSessionHasNoErrors();
-        $this->spend('مواد خام', 100)->assertRedirect();
-        $this->assertNull(Expense::where('business_id', $this->shop->id)->firstOrFail()->overlap_ack);
-        $this->assertFalse(SupplierBillOverlap::applies($this->shop->id));
+        $this->spend('مواد خام', 100)->assertStatus(422)->assertJsonPath('overlap.strict', false);
+        $this->spend('مواد خام', 100, ['acknowledge_overlap' => 1])->assertRedirect();
+        $this->assertSame([$u->id], Expense::where('business_id', $this->shop->id)->firstOrFail()->overlap_ack['invoices']);
+        $this->assertFalse(SupplierBillOverlap::blocks($this->shop->id));
 
-        // وسعودُ القائمة (بلا اختيار) يُنبَّه
+        // وسعودُ القائمة (بلا اختيار) يُمنع بالمطابقة التامّة
         config(['storefront.saud_purchases_expense_link_businesses' => [$this->shop->id]]);
-        $this->assertTrue(SupplierBillOverlap::applies($this->shop->id));
-        $this->spend('مواد خام', 100)->assertStatus(422)->assertJsonPath('overlap.invoices.0.id', $u->id);
+        $this->assertTrue(SupplierBillOverlap::blocks($this->shop->id));
+        $this->spend('مواد خام', 100)->assertStatus(422)->assertJsonPath('overlap.invoices.0.id', $u->id)->assertJsonPath('overlap.strict', true);
         config(['storefront.saud_purchases_expense_link_businesses' => []]);
 
         // ومتجرٌ ثانٍ مختار: لا يرى سندات الأوّل ولا يُنبَّه بها

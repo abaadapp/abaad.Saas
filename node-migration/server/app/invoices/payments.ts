@@ -6,8 +6,9 @@ import { amount3, baisa } from '../t3/money.js'
 import { Abort } from '../settings/http.js'
 import { may } from '../settings/permissions.js'
 import { ISSUED, outstanding, SUMS } from './figures.js'
-import { action, blank, dateOf, empty, filled, key, Missing, num, Refused, refusal, round3, sha, type Api, type Row } from './kit.js'
+import { action, blank, dateOf, empty, filled, guarded, key, Missing, num, Refused, refusal, round3, sha, type Api, type Row } from './kit.js'
 import { bankLeaf, post, reverse } from './ledger.js'
+import { clearingEntry } from '../finance/cheques.js'
 import { reversePayment } from './loyalty.js'
 import { afterPayment, assertPortable } from './preparation.js'
 import { syncDues } from './render/dues.js'
@@ -230,9 +231,13 @@ export const cancelPayment = action(async (a) => {
   const { reason } = await a.request.validateSet(cancelRules())
   const found = await x.one('select * from customer_payments where business_id = $1 and id = $2', [bid, key(c.http.params.id)])
   if (!found) throw new Missing('CustomerPayment')
+  return guarded('reason', async () => {
   await x.tx(async () => {
     const payment = (await x.one('select * from customer_payments where id = $1 for update', [found.id]))!
     if (payment.cancelled_at !== null) return
+    // شيكٌ دخل البنكَ لا يُلغى قبل أن يخرج منه: عكسُ القبض وحده يعيد الذمّةَ ويُبقي المالَ في البنك
+    if (payment.method.trim() === 'شيك' && (await clearingEntry(x, bid, payment.id)))
+      throw new Refused(t('هذا الشيك سُجّل صرفُه في البنك — أعِده إلى التحصيل من شاشة «الشيكات» أوّلًا، ثم ألغِه أو سجّل ارتداده.'))
     const entry = await x.one('select id from journal_entries where business_id = $1 and sourceable_type = $2 and sourceable_id = $3 and source = $4 order by id desc limit 1', [bid, MODEL, payment.id, SOURCE])
     if (entry) await reverse(x, entry.id, { userId: c.user.id, reason: x.__('إلغاء تحصيل ') + payment.number })
     await x.update('customer_payments', payment, { cancelled_at: stamp(), cancelled_by: c.user.id, cancellation_reason: reason }, { cancelled_at: 'datetime' })
@@ -241,4 +246,5 @@ export const cancelPayment = action(async (a) => {
     await a.log('deleted', `ألغى تحصيل ${payment.number} — ${reason}`, payment.id, 'customer_payment')
   })
   return { back: true, toast: { msg: t('أُلغي التحصيل'), type: 'success' } }
+  })
 })

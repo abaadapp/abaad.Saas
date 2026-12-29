@@ -936,6 +936,12 @@ export const C = {
             "eligible",
             "included"
         ],
+        "KIND_ADDON": "addon",
+        "KIND_INTEGRATION": "integration",
+        "KINDS": [
+            "addon",
+            "integration"
+        ],
         "MAX_QUANTITY": 50,
         "DESCRIPTIONS": {
             "pos": "البيع من صندوق المحلّ وإصدار الإيصالات ومتابعة جلسات الكاشير.",
@@ -966,6 +972,29 @@ export const C = {
         "UNLIMITED": "unlimited"
     },
     "PLAN_CODE_BASIC": "basic",
+    "PLAN_BASIC_CODES": [
+        "basic",
+        "ecommerce_basic"
+    ],
+    "MODULES": {
+        "module_preparation": [
+            "preparation"
+        ],
+        "module_purchases": [
+            "purchases",
+            "suppliers"
+        ],
+        "module_finance": [
+            "finance",
+            "expenses"
+        ],
+        "module_payroll": [
+            "employees"
+        ],
+        "module_reports": [
+            "reports"
+        ]
+    },
     "ACTIVITY": {
         "ICONS": {
             "created": "plus-circle",

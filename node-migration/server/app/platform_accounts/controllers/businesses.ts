@@ -99,7 +99,7 @@ export default class BusinessesController {
         if (name !== '') { const p = await x.value('select id from plans where name = $1 and sector_id = $2 limit 1', [name, d.sector_id]); d.plan_id = truthy(p) ? p : null }
       }
       if (sub.subscription_mode !== N.TRIAL && !truthy(d.plan_id)) return fail('plan_id', x.__('اختر الباقة.'))
-      d = { ...d, ...(await Co.shape(x, sub, d.plan_id ?? null)) }
+      d = { ...d, ...(await Co.shape(x, sub, d.plan_id ?? null, Number(d.sector_id))) }
       await assertPlanFits(x, d.sector_id, d.plan_id ?? null, sub.subscription_mode === N.TRIAL ? 'subscription_mode' : 'plan_id')
       Object.assign(d, { registration_source: K.Business.SOURCE_PLATFORM_MANUAL, whatsapp_mode: K.WHATSAPP_MODE_DEFAULT, whatsapp_shared_allowed: false })
       let made: { owner: Row; invoices: string[] } | null

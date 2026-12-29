@@ -1,6 +1,6 @@
 /** C12 — app/Support/Agreements/UnifiedAgreement.php: تركيبُ الاتفاقية والملاحق وإصدارُها وحراسةُ السداد بالتوقيع */
 import { K } from '../constants.js'
-import { attempt, DomainException, filled, invalid, iso, J, JU, json, num, routeUrl, stamp, str, trim, truthy, type P, type Row } from './ctx.js'
+import { attempt, DomainException, filled, invalid, J, JU, json, num, stamp, str, trim, truthy, type P, type Row } from './ctx.js'
 import { paperLanguage, provider } from './design.js'
 import * as Docs from './documents.js'
 import { plain3 } from './money.js'
@@ -13,8 +13,7 @@ type Section = Record<string, any>
 export const required = async (x: P): Promise<boolean> => ['1', 'true', 'on'].includes(String(await x.platform(U.SETTING, '0')))
 
 // ───── قوالب شروط الخدمات ─────
-export const template = (x: P, code: string): Promise<Row | null> => x.one('select * from platform_document_templates where service_code is not null and service_code = $1 limit 1', [code])
-export const needsSpecialTerms = async (x: P, code: string): Promise<boolean> => U.SPECIAL_TERMS.includes(code) || (await template(x, code)) !== null
+const template = (x: P, code: string): Promise<Row | null> => x.one('select * from platform_document_templates where service_code is not null and service_code = $1 limit 1', [code])
 /** PlatformDocumentTemplate::content */
 export function templateContent(t: Row): Record<string, any> {
   const form = json(t.form)
@@ -34,13 +33,6 @@ async function withTerms(x: P, given: string[]): Promise<string[]> {
   const known: string[] = codes.length ? await x.column('select service_code from platform_document_templates where service_code is not null and service_code = any($1) order by section_sort asc, id asc', [codes]) : []
   return [GENERAL, ...known, ...codes.filter((c) => U.SPECIAL_TERMS.includes(c) && !known.includes(c))]
 }
-/** رموزُ شروط ما في اللقطة: الميزاتُ الممنوحة والإضافات */
-export async function services(x: P, snapshot: any): Promise<string[]> {
-  const q = snapshot?.quote ?? {}, granted: string[] = []
-  for (const f of Object.values(q.features ?? {}) as any[]) if (f && typeof f === 'object' && filled(f.key ?? null)) granted.push(String(f.key))
-  for (const l of Object.values(q.lines ?? {}) as any[]) if (l && typeof l === 'object' && l.type === 'addon') granted.push(str(filled(l.capability ?? null) ? l.capability : (l.code ?? '')))
-  return withTerms(x, granted)
-}
 
 // ───── الأقسام ─────
 const money = (x: P, v: any): string => plain3(num(v)) + ' ' + x.__('ر.ع')
@@ -49,7 +41,7 @@ function kv(key: string, title: string, pairs: [string, any][]): Section | null 
   return rows.length ? { key, type: 'kv', title, rows } : null
 }
 const list = (v: any): any[] => (v === null || v === undefined ? [] : Object.values(v))
-export const consent = (x: P, lang: string): Promise<string> => x.inLanguage(lang, () => x.__('أقرّ بأنني مخوَّلٌ بالتوقيع عن الشركة، وأنني قرأت هذه الاتفاقية كاملةً — الباقة والخدمات والأسعار والمدّة وكلّ الشروط — وأوافق عليها، وأن رسم توقيعي هنا وضغطي «إرسال التوقيع» توقيعٌ مني على هذه الاتفاقية.'))
+const consent = (x: P, lang: string): Promise<string> => x.inLanguage(lang, () => x.__('أقرّ بأنني مخوَّلٌ بالتوقيع عن الشركة، وأنني قرأت هذه الاتفاقية كاملةً — الباقة والخدمات والأسعار والمدّة وكلّ الشروط — وأوافق عليها، وأن رسم توقيعي هنا وضغطي «إرسال التوقيع» توقيعٌ مني على هذه الاتفاقية.'))
 const acknowledgement = async (x: P, lang: string): Promise<Section> => ({ key: 'acknowledgement', type: 'text', title: x.__('إقرار العميل'), text: await consent(x, lang) })
 function termsSection(t: Row, lang: string): Section {
   const items = list(json(lang === 'en' ? t.terms_en : t.terms))
@@ -62,49 +54,6 @@ async function termsVersions(x: P, codes: string[]): Promise<Record<string, any>
 }
 const flatTerms = (sections: Section[]) => sections.filter((s) => s.type === 'terms').flatMap((s) => s.items)
 
-/** الاتفاقيةُ الموحّدة من لقطة الوثيقة المبدئيّة — أقسامٌ مهيكلة لا HTML */
-export function compose(x: P, snap: any, lang: string): Promise<Section[]> {
-  return x.inLanguage(lang, async () => {
-    const q = snap.quote ?? {}, p = snap.provider ?? {}, c = snap.customer ?? {}, plan = q.plan ?? {}, lines: Row[] = list(q.lines).map((l) => (l !== null && typeof l === 'object' ? l : {})), planLine = lines.find((l) => l.type === 'plan')
-    const seen = new Set<string>(), src: Record<string, string> = { plan: x.__('ضمن الباقة'), custom: x.__('اتفاق مخصّص'), addon: x.__('إضافة مدفوعة') }
-    const features: [string, any][] = []
-    for (const raw of list(q.features)) { const f: Row = raw !== null && typeof raw === 'object' ? raw : {}, k = str(f.key) + '|' + str(f.label); if (seen.has(k)) continue; seen.add(k); features.push([str(f.label ?? f.key ?? ''), src[f.source ?? ''] ?? str(f.source ?? '')]) }
-    const tax = q.tax ?? {}, foot: [string, string][] = []
-    if (num(q.discount?.amount) > 0 || truthy(tax.applicable)) foot.push([x.__('المجموع'), money(x, q.subtotal ?? 0)])
-    if (truthy(tax.applicable)) foot.push([x.__('الضريبة') + ' (' + str(tax.rate ?? 0) + '%)', money(x, tax.amount ?? 0)])
-    foot.push([x.__('الإجمالي المستحق'), money(x, q.total ?? 0)])
-    const cycle = q.cycle === undefined || q.cycle === null ? null : x.__(cycleLabel(q.cycle)), rb = q.renewal_breakdown ?? null
-    const term: [string, any][] = [
-      [x.__('دورة الاشتراك'), cycle], [x.__('بداية الاشتراك'), x.__('من تاريخ سداد رسوم الدورة الأولى وتفعيلها — لا يبدأ بالتوقيع وحده')],
-      [x.__('التجديد'), x.__('لا يتجدد الاشتراك تلقائيًّا ولا يُخصم شيءٌ دون سداد؛ يُمدَّد بسداد رسوم الدورة الجديدة')],
-    ]
-    if (rb !== null && typeof rb === 'object') {
-      term.push([x.__('مبلغ التجديد القادم'), money(x, rb.total ?? q.renewal ?? 0)])
-      for (const a of [...list(rb.addons), ...list(rb.custom)]) term.push([x.__('تجديد') + ' ' + str(a.name ?? ''), money(x, a.amount ?? 0)])
-      if (num(rb.one_time) > 0) term.push([x.__('رسوم التأسيس (مرّة واحدة)'), money(x, rb.one_time)])
-    }
-    const sections: (Section | null)[] = [
-      kv('provider', x.__('الطرف الأول · مزوّد الخدمة'), [
-        [x.__('الاسم القانوني'), p.legal_name ?? p.name ?? null], [x.__('الاسم التجاري للمنصة'), p.trade_name ?? null], [x.__('السجل التجاري'), p.cr ?? null],
-        [x.__('العنوان'), p.address ?? null], [x.__('البريد الإلكتروني'), p.email ?? null], [x.__('الهاتف'), p.phone ?? null]]),
-      kv('customer', x.__('الطرف الثاني · العميل والموقّع المخوَّل'), [
-        [x.__('اسم الشركة'), c.company ?? null], [x.__('نوع النشاط'), c.type ?? null], [x.__('المدينة'), c.city ?? null], [x.__('العنوان'), c.address ?? null],
-        [x.__('المالك / الموقّع المخوَّل'), c.owner ?? null], [x.__('الهاتف'), c.phone ?? null], [x.__('البريد الإلكتروني'), c.email ?? null]]),
-      kv('plan', x.__('الباقة'), [[x.__('الباقة'), plan.name ?? null], [x.__('دورة الاشتراك'), cycle], [x.__('سعر الباقة'), planLine ? money(x, planLine.total) : null]]),
-      kv('limits', x.__('الحدود'), list(q.limits).map((l): [string, any] => [str(l.label ?? ''), truthy(l.unlimited) ? x.__('غير محدود') : str(l.value ?? '')])),
-      kv('features', x.__('المزايا والخدمات المشمولة'), features),
-      { key: 'financial', type: 'table', title: x.__('الملخّص المالي'), head: [x.__('البند'), x.__('الكمية'), x.__('سعر الوحدة'), x.__('الإجمالي')],
-        rows: lines.map((l) => [str(l.name ?? ''), str(l.quantity ?? 1), money(x, l.unit ?? 0), money(x, l.total ?? 0)]), foot,
-        figures: { lines: lines.map((l) => ({ name: l.name ?? null, quantity: l.quantity ?? null, unit: l.unit ?? null, total: l.total ?? null })), subtotal: q.subtotal ?? null, discount: q.discount ?? null, tax: q.tax ?? null,
-          total: q.total ?? null, renewal: q.renewal ?? null, setup: rb?.one_time ?? null } },
-      kv('term', x.__('المدة والتجديد'), term),
-    ]
-    for (const code of await services(x, snap)) { const t = await template(x, code); if (t) sections.push(termsSection(t, lang)) }
-    sections.push(await acknowledgement(x, lang))
-    return sections.filter((s): s is Section => s !== null)
-  })
-}
-
 // ───── الموانع ─────
 async function termsBlockers(x: P, codes: string[], lang: string): Promise<string[]> {
   const out: string[] = []
@@ -116,65 +65,12 @@ async function termsBlockers(x: P, codes: string[], lang: string): Promise<strin
   }
   return out
 }
-/** SignupDocuments::languageOf */
-/** compose(SignupRequestDocument) */
-export const composeFor = (x: P, doc: Row): Promise<Section[]> => compose(x, json(doc.snapshot) ?? {}, languageOf(doc))
-export function languageOf(document: Row | null): string {
-  const snap = document ? (json(document.snapshot) ?? {}) : {}
-  if (['ar', 'en'].includes(snap.language)) return snap.language
-  const labels = list(snap.quote?.limits).map((l) => (l && typeof l === 'object' ? str(l.label ?? '') : '')).join(' ')
-  return trim(labels) !== '' && !/\p{Script=Arabic}/u.test(labels) ? 'en' : 'ar'
-}
-export async function blockers(x: P, doc: Row, request: Row | null): Promise<string[]> {
-  const out: string[] = []
-  if (!doc.is_current || doc.status !== 'issued' || (request && request.document_status !== 'issued')) out.push(x.__('الوثيقة المبدئية ليست الحالية المطابقة للاتفاق — أصدر نسخةً محدَّثةً أوّلًا.'))
-  return [...out, ...(await termsBlockers(x, await services(x, json(doc.snapshot) ?? {}), languageOf(doc)))]
-}
 
 // ───── الاتفاقية ─────
-const live = (x: P, signupDocumentId: number) => x.one('select * from platform_documents where signup_document_id = $1 and kind = $2 and status <> $3 limit 1', [signupDocumentId, DOC.KIND_AGREEMENT, DOC.CANCELLED])
-const FULL_PROVIDER = { name: '', legal_name: '', trade_name: '', cr: '', address: '', email: '', phone: '', website: '' }
 export type Issued = Row & { plainToken?: string }
-/** إصدارُ اتفاقيةٍ من وثيقةٍ معتمدة — ولا ثانيةَ لها */
-export async function issue(x: P, doc: Row, by: By, signatory: Record<string, any> = {}): Promise<Issued> {
-  for (let i = 0; i < 3; i++) {
-    const out = (await attempt(x, () => issueUnderLock(x, Number(doc.signup_request_id), Number(doc.id), by, signatory))) ?? (await live(x, doc.id))
-    if (out) return out
-  }
-  throw new DomainException(x.__('تعذّر إصدار الاتفاقية — أعد المحاولة.'))
-}
-async function issueUnderLock(x: P, requestId: number, docId: number, by: By, signatory: Record<string, any>): Promise<Issued> {
-  const request = (await x.lock('signup_requests', requestId))!, doc = (await x.find('signup_request_documents', docId))!
-  const existing = await live(x, doc.id)
-  if (existing) return existing
-  const stop = await blockers(x, doc, request)
-  if (stop.length) throw invalid(x, { agreement: stop })
-  const snap = json(doc.snapshot) ?? {}, c = snap.customer ?? {}, lang = languageOf(doc), sections = await compose(x, snap, lang), codes = await services(x, snap)
-  const [agreement, token] = await Docs.issueComposed(x, by, {
-    kind: DOC.KIND_AGREEMENT, title: await x.inLanguage('ar', () => x.__('اتفاقية اشتراك وخدمات')), title_en: 'Subscription & Services Agreement', language: lang, composed: sections, terms: flatTerms(sections),
-    provider: { ...(snap.provider ?? {}), ...Object.fromEntries(Object.entries(FULL_PROVIDER).filter(([k]) => !(k in (snap.provider ?? {})))) },
-    client: { name: truthy(trim(signatory.name ?? '')) ? trim(signatory.name) : str(c.owner ?? ''), biz: str(c.company ?? ''), phone: str(truthy(signatory.phone) ? signatory.phone : (c.phone ?? '')), email: str(truthy(signatory.email) ? signatory.email : (c.email ?? '')), addr: str(c.address ?? '') },
-    terms_versions: await termsVersions(x, codes), source_hash: doc.snapshot_hash, signup_request_id: request.id, signup_document_id: doc.id, amount: snap.quote?.total ?? null,
-    amount_label: await x.inLanguage(lang, () => x.__('الإجمالي المستحق')), days: K.PlatformDocuments.DEFAULT_DAYS * 2,
-  })
-  const out: Issued = agreement
-  out.plainToken = token
-  await x.log('created', 'ركّب اتفاقيةً موحّدةً ' + agreement.number + ' من الوثيقة ' + doc.number + ' — خدمات: ' + codes.join('، '), { business_id: null, subject_id: request.id, subject_type: 'signup_request' })
-  return out
-}
 export const reissueLink = async (x: P, agreement: Row): Promise<string> => Docs.signUrl(await Docs.reissueToken(x, agreement))
-export const currentDocument = (x: P, requestId: any) => x.one('select * from signup_request_documents where signup_request_id = $1 and is_current = true order by id desc limit 1', [requestId])
 
 const CANCEL = `update platform_documents set status = '${DOC.CANCELLED}', cancelled_at = $1, cancel_reason = 'superseded', updated_at = $1 where status = '${DOC.SENT}'`
-export async function supersede(x: P, given: Row): Promise<number> {
-  const request = (await x.find('signup_requests', given.id)) ?? given, current = await currentDocument(x, request.id)
-  const matches = current !== null && request.document_status === 'issued' && request.status !== K.SignupRequests.CANCELLED
-  const stale = await x.column(`select id from platform_documents where signup_request_id = $1 and kind = $2 and status = $3 ${matches ? 'and signup_document_id <> ' + Number(current!.id) : ''}`, [request.id, DOC.KIND_AGREEMENT, DOC.SENT])
-  if (!stale.length) return 0
-  const n = (await x.exec(`${CANCEL} and id = any($2)`, [stamp(), stale])).count
-  if (n > 0) await x.log('updated', 'أُلغيت الاتفاقية غير الموقّعة لطلب ' + str(request.company_name) + ' لتغيّر الوثيقة المبدئية — رابطها لم يعد يعمل', { business_id: null, subject_id: request.id, subject_type: 'signup_request' })
-  return n
-}
 
 // ───── الملاحق ─────
 const ordersHash = (orders: Row[]): string => sha(J([...orders].sort((a, b) => a.id - b.id).map((o) => [o.id, str(o.amount), o.cycle, Number(o.quantity)])))
@@ -186,7 +82,7 @@ function invoiceHash(i: Row | null): string {
 const intIds = (v: any): number[] => list(json(v)).map((i) => Math.trunc(num(i)))
 const sorted = (v: number[]) => [...v].sort((a, b) => a - b)
 const sameIds = (a: number[], b: number[]) => J(sorted(a)) === J(sorted(b))
-export async function superseded(x: P, doc: Row): Promise<boolean> {
+async function superseded(x: P, doc: Row): Promise<boolean> {
   if (doc.status === DOC.SIGNED) return false
   if (doc.kind === DOC.KIND_ADDENDUM) return addendumStale(x, doc)
   if (doc.kind !== DOC.KIND_AGREEMENT || !truthy(doc.signup_document_id)) return false
@@ -207,20 +103,13 @@ export async function cancelIfSuperseded(x: P, doc: Row): Promise<boolean> {
   Object.assign(doc, await x.find('platform_documents', doc.id))
   return doc.status === DOC.CANCELLED
 }
-export async function assertSigned(x: P, doc: Row): Promise<void> {
-  if (!(await required(x)) || num(doc.total) <= 0) return
-  const signed = await x.one('select * from platform_documents where signup_document_id = $1 and kind = $2 and status = $3 limit 1', [doc.id, DOC.KIND_AGREEMENT, DOC.SIGNED])
-  if (!signed || !Docs.intact(signed) || signed.source_hash === null || signed.source_hash !== str(doc.snapshot_hash)) throw invalid(x, { agreement: x.__('لا تُنشأ الشركةُ قبل أن يوقّع العميلُ اتفاقية الاشتراك والخدمات المطابقة للوثيقة المعتمدة.') })
-}
-export const linkToCompany = async (x: P, requestId: any, businessId: any): Promise<number> =>
-  (await x.exec('update platform_documents set client_business_id = $1, updated_at = $2 where signup_request_id = $3 and client_business_id is null', [businessId, stamp(), requestId])).count
 
 const parentAgreement = (x: P, businessId: any) => x.one('select * from platform_documents where client_business_id = $1 and kind = $2 and status = $3 order by id desc limit 1', [businessId, DOC.KIND_AGREEMENT, DOC.SIGNED])
 const addendumLanguage = async (x: P, businessId: any): Promise<string> => (await parentAgreement(x, businessId))?.language ?? (await paperLanguage(x))
 const addonsOf = async (x: P, orders: Row[]): Promise<Map<number, Row>> => new Map((await x.q('select * from subscription_addons where id = any($1)', [orders.map((o) => o.subscription_addon_id)])).map((a) => [a.id, a]))
 const orderCodes = async (x: P, orders: Row[]): Promise<string[]> => { const by = await addonsOf(x, orders); return orders.map((o) => { const a = by.get(o.subscription_addon_id); return filled(a?.capability) ? a!.capability : str(a?.code) }) }
 const liveAddenda = (x: P, businessId: any) => x.q('select * from platform_documents where client_business_id = $1 and kind = $2 and status <> $3 order by id', [businessId, DOC.KIND_ADDENDUM, DOC.CANCELLED])
-export async function addendumBlockers(x: P, business: Row, orders: Row[]): Promise<string[]> {
+async function addendumBlockers(x: P, business: Row, orders: Row[]): Promise<string[]> {
   if (!orders.length) return [x.__('لا طلبات إضافاتٍ للملحق.')]
   const out: string[] = []
   for (const o of orders) {
@@ -233,7 +122,7 @@ export async function addendumBlockers(x: P, business: Row, orders: Row[]): Prom
   const codes = await withTerms(x, await orderCodes(x, orders))
   return [...out, ...(await termsBlockers(x, codes.filter((c) => c !== GENERAL), await addendumLanguage(x, business.id)))]
 }
-export async function addendum(x: P, business: Row, orders: Row[], by: By): Promise<Issued> {
+async function addendum(x: P, business: Row, orders: Row[], by: By): Promise<Issued> {
   const ids = orders.map((o) => Number(o.id))
   const out = await attempt(x, async () => {
     if (!(await x.lock('businesses', business.id))) throw new Error('No query results')
@@ -283,7 +172,7 @@ async function issueAddendum(x: P, business: Row, orders: Row[], by: By): Promis
   }
   return out
 }
-export async function linkInvoice(x: P, invoice: Row, doc: Row): Promise<void> {
+async function linkInvoice(x: P, invoice: Row, doc: Row): Promise<void> {
   await x.exec('update invoices set agreement_document_id = $1, updated_at = $2 where id = $3', [doc.id, stamp(), invoice.id])
   invoice.agreement_document_id = doc.id
   if (doc.invoice_id === null) {
@@ -393,15 +282,4 @@ async function issuePlanChange(x: P, invoice: Row, business: Row, by: By): Promi
   out.plainToken = token
   await linkInvoice(x, invoice, doc)
   return out
-}
-/** ما تعرضه شاشةُ طلب التسجيل من اتفاقيته — بلا رابط توقيعٍ قديم */
-export async function forRequest(x: P, request: Row): Promise<Record<string, any>> {
-  const doc = await x.one('select * from platform_documents where signup_request_id = $1 and kind = $2 and status <> $3 order by id desc limit 1', [request.id, DOC.KIND_AGREEMENT, DOC.CANCELLED]), current = await currentDocument(x, request.id), need = await required(x)
-  if (!doc) return { exists: false, required: need, source_matches: false, sign_url: null, id: null, number: null, status: 'none', signed_at: null, signer_name: null, signer_role: null, intact: null, pdf_url: null, show_url: null }
-  const signed = doc.status === DOC.SIGNED
-  return {
-    exists: true, required: need, id: doc.id, number: doc.number, status: Docs.stateOf(doc), signed_at: iso(doc.signed_at), signer_name: signed ? (json(doc.client)?.name ?? null) : null, signer_role: signed ? doc.signer_role : null,
-    intact: signed ? Docs.intact(doc) : null, source_matches: current !== null && doc.source_hash !== null && doc.source_hash === str(current.snapshot_hash), sign_url: null,
-    pdf_url: routeUrl('super-admin.documents.pdf', { id: doc.id }), show_url: routeUrl('super-admin.documents.show', { id: doc.id }), expires_at: iso(doc.expires_at),
-  }
 }

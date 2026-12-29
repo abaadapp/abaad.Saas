@@ -44,7 +44,7 @@ return ((R.int($value) < 0) ? "بلا حدّ" : R.s(R.int($value)));
 
   static async plans(): Promise<any> {
 
-return R.call((await R.call((await R.call(Plan.query().orderBy("monthly_price"), "get", [])), "map", [(async ($p: any) => R.m(["name", R.prop($p, "name")], ["monthly", (await CrmKnowledge.price(R.prop($p, "monthly_price")))], ["yearly", (await CrmKnowledge.price(R.prop($p, "yearly_price")))], ["max_branches", CrmKnowledge.limit(R.prop($p, "max_branches"))], ["max_employees", CrmKnowledge.limit(R.prop($p, "max_employees"))], ["max_products", CrmKnowledge.limit(R.prop($p, "max_products"))], ["features", F.array_values(F.array_filter(R.arr((R.prop($p, "features") ?? R.l()))))]))])), "all", []);
+return R.call((await R.call((await R.call(R.call(R.call(Plan.query(), "offered", []), "orderBy", ["monthly_price"]), "get", [])), "map", [(async ($p: any) => R.m(["name", R.prop($p, "name")], ["monthly", (await CrmKnowledge.price(R.prop($p, "monthly_price")))], ["yearly", (await CrmKnowledge.price(R.prop($p, "yearly_price")))], ["max_branches", CrmKnowledge.limit(R.prop($p, "max_branches"))], ["max_employees", CrmKnowledge.limit(R.prop($p, "max_employees"))], ["max_products", CrmKnowledge.limit(R.prop($p, "max_products"))], ["features", F.array_values(F.array_filter(R.arr((R.prop($p, "features") ?? R.l()))))]))])), "all", []);
   }
 
   static async price($value: any): Promise<any> {

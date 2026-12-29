@@ -23,13 +23,13 @@ async function hit(side, r, who, { json = false, csrf = true } = {}) {
 }
 const shown = (a) => JSON.stringify({ ...a, wait: a.wait === null ? null : a.wait > 50 && a.wait <= 60 ? '51–60' : a.wait, reset: a.reset === null ? null : a.reset > 48 && a.reset <= 60 ? '49–60' : a.reset, cache: a.cache?.split(/,\s*/).sort().join(', '), type: a.type?.toLowerCase() })
 /** الحصّةُ قاربت: يُكتب العدّادُ كما يكتبه Laravel، لئلّا تُرسم 120 ورقةً لبلوغ حدّها */
-const near = async (user, used) => { const e = Math.floor(Date.now() / 1000) + 60, k = PREFIX + sha(user); await q('insert into cache (key, value, expiration) values ($1, $2, $3), ($4, $5, $3)', [k, `i:${used};`, e, k + ':timer', `i:${e};`]) }
+const near = async (user, used, prefix = '') => { const e = Math.floor(Date.now() / 1000) + 60, k = PREFIX + prefix + sha(user); await q('insert into cache (key, value, expiration) values ($1, $2, $3), ($4, $5, $3)', [k, `i:${used};`, e, k + ':timer', `i:${e};`]) }
 /** انقضت المدّة: يُزاح وقتُها إلى الماضي في الصفّين، كما لو مرّت الدقيقة */
 const pass = (user) => q(`update cache set expiration = expiration - 61, value = case when key like '%:timer' then 'i:' || (substring(value from '\\d+')::bigint - 61) || ';' else value end where key like $1`, [`%${sha(user)}%`])
 async function route(side, r, me, other) {
   await state.restoreBaseline(); await wipe()
   const real = r.limit <= 30, seq = [], start = real ? 0 : r.limit - 3
-  if (!real) await near(me, start)
+  if (!real) await near(me, start, r.prefix)
   for (let i = start; i < r.limit; i++) seq.push(await hit(side, r, 'super'))
   const before = await state.dumpState(NOISE), over = [await hit(side, r, 'super'), await hit(side, r, 'super', { json: true })], wrote = Object.keys(await state.deltaOf(before, await state.dumpState(NOISE)))
   const counted = (await q('select value from cache where key like $1 and key not like $2', [`%${sha(me)}`, '%:timer']))[0]?.value
@@ -56,13 +56,13 @@ await world(['super', 'psales', 'admin_a'], async () => {
     ok(`${T}: الردودُ وترويساتُها كما في Laravel`, a.join() === b.join(), (() => { const i = a.findIndex((v, k) => v !== b[k]); return `عند ${i}: L=${a[i]?.slice(0, 230)} N=${b[i]?.slice(0, 230)}` })())
   }
   if (part === 1) {
-    const send = by('signup-requests.send'), preview = by('signup-requests.quote'), acct = by('signup-requests.account'), docs = by('businesses.send-documents'), clean = async () => { await state.restoreBaseline(); await wipe() }
-    for (const s of ['L', 'N']) { // عدّادٌ واحدٌ لكلّ ما لا بادئةَ له
+    const send = by('signup-requests.send'), preview = by('signup-requests.quote'), acct = by('signup-requests.account'), clean = async () => { await state.restoreBaseline(); await wipe() }
+    for (const s of ['L', 'N']) { // لكلّ مسارٍ عدّادُه (بادئتُه): التسعيرُ المباشر لا يستهلك حدَّ الإرسال ولا إنشاءِ الحساب
       await clean(); for (let i = 0; i < 10; i++) await hit(s, preview, 'super'); const a = await hit(s, send, 'super'), b = await hit(s, acct, 'super'), c = await hit(s, preview, 'super')
-      ok(`${s}: عشرُ معايناتٍ تستنفد حدَّ الإرسال وحدَه`, a.status === 429 && b.status === 429 && c.status !== 429 && c.left === '109', `${a.status} ${b.status} ${c.status} ${c.left}`)
+      ok(`${s}: عشرُ تسعيراتٍ لا تمسّ حدَّ الإرسال ولا إنشاءِ الحساب`, a.left === '9' && b.left === '9' && c.left === '109', `${a.left} ${b.left} ${c.left}`)
     }
     for (const [first, then] of [['L', 'N'], ['N', 'L']]) { // حصّةٌ واحدةٌ بين النظامين: لا تتضاعف في وضع التعايش
-      await clean(); for (let i = 0; i < 5; i++) { await hit(first, send, 'super'); await hit(then, docs, 'super') } const a = await hit(then, send, 'super'), b = await hit(first, send, 'super'); ok(`خمسةٌ على ${first} وخمسةٌ على ${then}: الحادي عشر مرفوضٌ على كليهما`, a.status === 429 && b.status === 429, `${a.status} ${b.status}`)
+      await clean(); for (let i = 0; i < 5; i++) { await hit(first, send, 'super'); await hit(then, send, 'super') } const a = await hit(then, send, 'super'), b = await hit(first, send, 'super'); ok(`خمسةٌ على ${first} وخمسةٌ على ${then}: الحادي عشر مرفوضٌ على كليهما`, a.status === 429 && b.status === 429, `${a.status} ${b.status}`)
     }
     for (const who of ['psales', 'admin_a']) { const seen = {}; for (const s of ['L', 'N']) { await clean(); const all = []; for (let i = 0; i < 12; i++) all.push((await hit(s, send, who)).status); seen[s] = all.join() } ok(`${who}: الممنوعُ صلاحيّةً يُعدّ عليه ثمّ يُرفض`, seen.L === seen.N && seen.N === [...Array(10).fill(403), 429, 429].join(), `${seen.L} | ${seen.N}`) }
     for (const [what, who, o] of [['ضيفٌ برمز', null, {}], ['رمزُ CSRF خاطئ', 'super', { csrf: false }]]) { const seen = {}; for (const s of ['L', 'N']) { await clean(); const all = []; for (let i = 0; i < 12; i++) all.push((await hit(s, send, who, o)).status); const left = (await q("select count(*)::int n from cache where key ~ '[0-9a-f]{40}$'"))[0].n; seen[s] = `${all.join()} عدّادات=${left}` } ok(`${what}: لا يُعدّ`, seen.L === seen.N && seen.N.endsWith('=0') && !seen.N.includes('429'), `${seen.L} | ${seen.N}`) }

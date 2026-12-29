@@ -12,7 +12,7 @@ export class Instagram_WebhookController extends Controller {
 
   async deauthorize($request: any): Promise<any> {
 let $data: any; 
-$data = InstagramWebhooks.signedRequest(R.call($request, "input", ["signed_request"]));
+$data = InstagramWebhooks.signedRequest((await R.call($request, "input", ["signed_request"])));
 if (($data == null)) {
 return R.call(F.response(), "json", [R.m(["error", "invalid signed_request"]), 400]);
 }
@@ -22,7 +22,7 @@ return R.call(F.response(), "json", [R.m(["ok", true])]);
 
   async deletion($request: any): Promise<any> {
 let $data: any, $row: any; 
-$data = InstagramWebhooks.signedRequest(R.call($request, "input", ["signed_request"]));
+$data = InstagramWebhooks.signedRequest((await R.call($request, "input", ["signed_request"])));
 if (($data == null)) {
 return R.call(F.response(), "json", [R.m(["error", "invalid signed_request"]), 400]);
 }

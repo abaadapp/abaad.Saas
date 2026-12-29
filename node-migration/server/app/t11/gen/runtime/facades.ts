@@ -450,7 +450,11 @@ export const Http = new Proxy(
   }
 ) as any
 /** ‎Crypt‎ بمفتاح التطبيق — شيفرةُ C12 نفسُها */
-export const Crypt = { encryptString: (x: any) => encryptString(s(x)), decryptString: (x: any) => decryptString(s(x)) }
+export const Crypt = { encryptString: (x: any) => encryptString(s(x)), decryptString: opened }
+/** ‎DecryptException‎: حمولةٌ لا تُقرأ أو بصمةٌ لا تطابق استثناءٌ يُلتقط كما في PHP، لا عطلٌ في الشيفرة */
+function opened(x: any): string {
+  try { return decryptString(s(x)) } catch { throw new PhpError('Illuminate\\Contracts\\Encryption\\DecryptException', 'The payload is invalid.') }
+}
 export const Js = { from: (x: any) => new HtmlString(jsFrom(x)) }
 const jsFrom = (x: any): string =>
   typeof x === 'string'

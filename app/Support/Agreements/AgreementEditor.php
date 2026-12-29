@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\Activity;
 use App\Support\Addons\Catalog;
 use App\Support\Addons\Entitlements;
+use App\Support\Addons\Modules;
 use App\Support\Addons\PricingPolicy;
 use App\Support\Billing;
 use App\Support\PlanFeatures;
@@ -102,8 +103,14 @@ final class AgreementEditor
                 'setting' => $agreed === null || Agreement::sourceOf($row, 'sources', $key) === Agreement::PLAN ? 'plan' : ($agreed ? 'on' : 'off'),
                 'plan_gives' => self::planAlone($business, $key, $policy),
                 'paid_until' => $held->isNotEmpty() ? ($held->max('ends_at')?->format('Y-m-d')) : null,
-            ];
+            ] + FeatureDependencies::describe($key);
         }
+
+        // أقسامُ النظام: مشمولةٌ في كلّ باقة، ويُغلق منها لهذه الشركة ما كُتب في اتفاقها
+        $modules = array_map(fn (string $key) => [
+            'key' => $key, 'label' => __(Modules::MODULES[$key]['label']), 'hint' => __(Modules::MODULES[$key]['hint']),
+            'open' => Modules::open($business, $key), 'setting' => Modules::open($business, $key) ? 'plan' : 'off',
+        ] + FeatureDependencies::describe($key), Modules::keys());
 
         $limits = [];
         foreach (Agreement::LIMIT_KEYS as $key) {
@@ -130,6 +137,8 @@ final class AgreementEditor
             'strict_integrations' => (bool) $row?->strict_integrations,
             'reference_plan' => $business->plan ? ['id' => $business->plan->id, 'name' => $business->plan->name] : null,
             'features' => $features,
+            'modules' => $modules,
+            'core' => array_map(fn (string $l) => __($l), Modules::CORE),
             'limits' => $limits,
             'renewal' => [
                 'cycle' => $cycle,
@@ -232,6 +241,21 @@ final class AgreementEditor
 
         $errors = [];
         foreach ((array) ($input['features'] ?? []) as $key => $want) {
+            // قسمٌ من النظام: مفتوحٌ أصلًا، فلا يُكتب إلّا إغلاقُه — وفتحُه محوُ السطر
+            if (Modules::is((string) $key) && in_array($want, ['on', 'off', 'plan'], true)) {
+                $was = ($features[$key] ?? true) !== false;
+                $now = $want !== 'off';
+                if ($was !== $now) {
+                    if ($now) {
+                        unset($features[$key], $sources[$key]);
+                    } else {
+                        [$features[$key], $sources[$key]] = [false, Agreement::CUSTOM];
+                    }
+                    $changes[] = ['kind' => 'feature', 'key' => $key, 'label' => FeatureDependencies::label($key), 'from' => $was ? 'plan' : 'off', 'to' => $now ? 'plan' : 'off', 'open_before' => $was, 'open_after' => $now];
+                }
+
+                continue;
+            }
             if (! in_array($key, Agreement::customizable(), true) || ! in_array($want, ['on', 'off', 'plan'], true)) {
                 $errors["features.$key"] = __('«:k» ليست ميزةً قابلةً للتخصيص.', ['k' => $key]);
 
@@ -341,6 +365,17 @@ final class AgreementEditor
             } catch (ValidationException $e) {
                 foreach ($e->errors() as $field => $messages) {
                     $errors[preg_replace('/^agreement\./', '', $field)] = $messages[0];
+                }
+            }
+        }
+        // ولا تُترك ميزةٌ مفتوحةً بلا ما تعتمد عليه — يُسأل عمّا غيّره المديرُ الآن وحدَه، لا عن اتفاقٍ قديم
+        if ($errors === [] && ($edited = array_values(array_map(fn ($c) => $c['key'], array_filter($changes, fn ($c) => $c['kind'] === 'feature')))) !== []) {
+            $open = fn (string $key) => Modules::is($key)
+                ? ($features[$key] ?? true) !== false
+                : (is_bool($features[$key] ?? null) ? $features[$key] : self::planAlone($business, $key, $policy)) || Entitlements::active($business, $key);
+            foreach (FeatureDependencies::broken($open, $edited) as $key => $message) {
+                if (in_array($key, $edited, true)) {
+                    $errors["features.$key"] = $message;
                 }
             }
         }

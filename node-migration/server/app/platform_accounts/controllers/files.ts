@@ -1,37 +1,22 @@
 /** C12 — BusinessAgreementController · SubscriptionFileController (بلا PDF) · UnifiedAgreementController · PlatformAttachmentController · تصميم ورق المنصّة */
 import type { HttpContext } from '@adonisjs/core/http'
-import * as AgreementRules from '../../core/validation/generated/super_admin_business_agreement_controller.js'
 import * as AttachmentRules from '../../core/validation/generated/super_admin_platform_attachment_controller.js'
 import * as FileRules from '../../core/validation/generated/super_admin_subscription_file_controller.js'
 import * as PaperRules from '../../core/validation/generated/super_admin_platform_paper_controller.js'
-import * as UnifiedRules from '../../core/validation/generated/super_admin_unified_agreement_controller.js'
-import { ValidationException, UploadedFile } from '../../core/validation/index.js'
+import { UploadedFile } from '../../core/validation/index.js'
 import { toJs } from '../../core/validation/php.js'
 import { K } from '../constants.js'
-import { back, platform, type Reply, type Req } from '../http.js'
+import { back, platform, type Req } from '../http.js'
 import * as Archive from '../support/archive.js'
 import * as Agreements from '../support/agreements.js'
-import { intId, DomainException, Forbidden, int, invalid, mbSub, NotFound, random, routeUrl, truthy, type P, type Row } from '../support/ctx.js'
+import { DomainException, Forbidden, int, mbSub, NotFound, random, routeUrl, truthy, type P, type Row } from '../support/ctx.js'
 import * as Design from '../support/design.js'
 import * as Docs from '../support/documents.js'
-import * as Editor from '../support/editor.js'
 import * as Files from '../support/files.js'
 import { reissueShare, revokeShare } from '../support/paper.js'
 import * as Sends from '../support/sends.js'
 const DOC = K.PlatformDocument
 
-/** جوابُ JSON، وأسبابُ الرفض 422 تحت حقولها أو «_» */
-export async function jsonGuard(work: () => Promise<unknown>): Promise<Reply> {
-  try { return { json: await work() } } catch (e) {
-    if (e instanceof ValidationException) return { status: 422, json: { message: e.message, errors: e.errors } }
-    if (e instanceof DomainException) return { status: 422, json: { message: e.message, errors: { _: [e.message] } } }
-    throw e
-  }
-}
-async function agreementInput(r: Req) {
-  const d = await r.validateSet(AgreementRules.input())
-  return { features: d.features ?? {}, limits: d.limits ?? {}, ...(r.all.has('renewal_price') ? { renewal_price: toJs(r.input('renewal_price')) } : {}) }
-}
 /** ‎$request->integer('invoice')‎ من الاستعلام أو الجسم؛ ومعرّفٌ لا يخصّ الشركة 404 */
 async function chosen(x: P, r: Req, shop: Row): Promise<Row | null> {
   const id = int(toJs(r.input('invoice'))), invoice = await Sends.pick(x, shop, id || null)
@@ -47,15 +32,6 @@ async function shopInvoice(x: P, ctx: HttpContext): Promise<[Row, Row]> {
 const fresh = (x: P, i: Row) => x.find('invoices', i.id)
 
 export default class FilesController {
-  previewAgreement(ctx: HttpContext) {
-    return platform(ctx, async (x, r) => { const b = await x.findOrFail('businesses', ctx.params.id), input = await agreementInput(r); return jsonGuard(() => Editor.preview(x, b, input)) })
-  }
-  updateAgreement(ctx: HttpContext) {
-    return platform(ctx, async (x, r) => {
-      const b = await x.findOrFail('businesses', ctx.params.id), input = await agreementInput(r), meta = await r.validateSet(AgreementRules.update())
-      return jsonGuard(async () => { await Editor.apply(x, b, input, meta.reason, x.user!, int(meta.version)); return { agreement: await Editor.state(x, (await x.find('businesses', b.id))!) } })
-    })
-  }
 
   // ───── الأرشيفُ وورقُ المنصّة (أصنافُ C15) ─────
   archiveInvoice(ctx: HttpContext) {
@@ -114,39 +90,6 @@ export default class FilesController {
   }
 
   // ───── الاتفاقيةُ الموحّدة ─────
-  issueAgreement(ctx: HttpContext) {
-    return platform(ctx, async (x, r) => {
-      const d = await r.validateSet(UnifiedRules.issue()), signup = await x.findOrFail('signup_requests', ctx.params.id), doc = await Agreements.currentDocument(x, signup.id)
-      if (!doc) throw invalid(x, { agreement: x.__('لم تصدر وثيقةٌ مبدئيّةٌ لهذا الطلب بعد.') })
-      return issued(x, r, await orInvalid(x, () => Agreements.issue(x, doc, x.user!, d)), x.__('أُصدرت الاتفاقية الموحّدة — انسخ رابط التوقيع وأرسله للعميل'))
-    })
-  }
-  agreementLink(ctx: HttpContext) {
-    return platform(ctx, async (x, r) => {
-      const id = intId(ctx.params.id)
-      const a = await x.one('select * from platform_documents where signup_request_id = $1 and kind = $2 and status = $3 order by id desc limit 1', [id, DOC.KIND_AGREEMENT, DOC.SENT])
-      if (!a || (await Agreements.cancelIfSuperseded(x, a))) throw invalid(x, { agreement: x.__('لا اتفاقيةَ قائمةً بانتظار التوقيع — أصدر اتفاقيةً جديدة.') })
-      const url = await Agreements.reissueLink(x, a)
-      if (r.expectsJson()) return { json: { sign_url: url, agreement: await Agreements.forRequest(x, await x.findOrFail('signup_requests', id)) } }
-      return { back: true, flash: { agreement_link: url }, toast: { msg: x.__('جُدِّد الرابط — الرابط السابق لم يعد يعمل'), type: 'success' } }
-    })
-  }
-  relink(ctx: HttpContext) {
-    return platform(ctx, async (x) => {
-      const doc = await x.findOrFail('platform_documents', intId(ctx.params.id))
-      if (doc.kind === null) throw new NotFound('platform_documents', doc.id)
-      if (doc.status !== DOC.SENT || (await Agreements.cancelIfSuperseded(x, doc))) throw invalid(x, { agreement: x.__('لا اتفاقيةَ قائمةً بانتظار التوقيع — أصدر اتفاقيةً جديدة.') })
-      return { back: true, flash: { agreement_link: await Agreements.reissueLink(x, doc) }, toast: { msg: x.__('جُدِّد الرابط — الرابط السابق لم يعد يعمل'), type: 'success' } }
-    })
-  }
-  addendum(ctx: HttpContext) {
-    return platform(ctx, async (x, r) => {
-      const d = await r.validateSet(UnifiedRules.addendum()), shop = await x.findOrFail('businesses', ctx.params.business), ids = Object.values(d.order_ids ?? {}).map(int)
-      const orders = await x.q(`select * from addon_orders where business_id = $1 and status in ('requested', 'invoiced')${ids.length ? ' and id = any($2)' : ''} order by id`, ids.length ? [shop.id, ids] : [shop.id])
-      if (!orders.length) throw invalid(x, { agreement: x.__('لا طلبات إضافاتٍ للملحق.') })
-      return issued(x, r, await orInvalid(x, () => Agreements.addendum(x, shop, orders, x.user!)), x.__('أُصدر الملحق — انسخ رابط التوقيع وأرسله للعميل'))
-    })
-  }
 
   // ───── المرفقات ─────
   attachToBusiness(ctx: HttpContext) {
@@ -176,19 +119,12 @@ export default class FilesController {
     return platform(ctx, async (x, r) => { await Design.saveDesign(x, await r.validateSet(PaperRules.saveDesign())); return truthy(ctx.request.header('x-inertia')) ? { back: true } : { json: await designShape(x) } })
   }
 }
-async function orInvalid<T>(x: P, work: () => Promise<T>): Promise<T> { try { return await work() } catch (e) { if (e instanceof DomainException) throw invalid(x, { agreement: e.message }); throw e } }
-function issued(x: P, r: Req, doc: Agreements.Issued, msg: string): Reply {
-  void x
-  const url = doc.plainToken ? Docs.signUrl(doc.plainToken) : null
-  return r.expectsJson() ? { status: url ? 201 : 200, json: { id: doc.id, number: doc.number, kind: doc.kind, status: Docs.stateOf(doc), sign_url: url, show_url: routeUrl('super-admin.documents.show', { id: doc.id }) } }
-    : { back: true, flash: { agreement_link: url }, toast: { msg, type: 'success' } }
-}
 async function designShape(x: P) {
   const s = await Design.designSettings(x), legal = await Design.provider(x), b = await Design.billingSnapshot(x)
   return { design: { ...s, font: s.font_scale, logo: Design.logoData(b.logo), legal_name: truthy(legal.legal_name) ? legal.legal_name : b.app_name } }
 }
 /** PlatformAttachmentController::store — لملفّ شركةٍ أو لطلب تسجيل */
-export async function storeAttachment(x: P, r: Req, business: Row | null, signup: Row | null): Promise<Row> {
+async function storeAttachment(x: P, r: Req, business: Row | null, signup: Row | null): Promise<Row> {
   const d = await r.validateSet(AttachmentRules.store()), file = d.file as UploadedFile, bytes = file.bytes()
   const ext = (/\.([^.]*)$/.exec(file.name)?.[1] ?? '').toLowerCase(), path = `platform-attachments/${business ? 'b' + business.id : 'r' + signup!.id}/${random(40)}.${ext}`
   Files.put('local', path, Buffer.from(bytes))
@@ -198,4 +134,3 @@ export async function storeAttachment(x: P, r: Req, business: Row | null, signup
   await x.log('created', 'أرفق ملفًّا «' + row.name + '» ' + (business ? 'بملفّ الشركة ' + business.name : 'بطلب التسجيل ' + (signup!.company_name ?? '')), { business_id: null, subject_id: business?.id ?? signup!.id, subject_type: business ? 'business' : 'signup_request' })
   return row
 }
-

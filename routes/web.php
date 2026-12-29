@@ -148,6 +148,7 @@ use App\Http\Controllers\SuperAdmin\DocumentController;
 use App\Http\Controllers\SuperAdmin\DocumentTemplateController;
 use App\Http\Controllers\SuperAdmin\ImpersonationController;
 use App\Http\Controllers\SuperAdmin\InstagramPlatformController;
+use App\Http\Controllers\SuperAdmin\IntegrationAppController;
 use App\Http\Controllers\SuperAdmin\InvoiceCorrectionsSwitchController;
 use App\Http\Controllers\SuperAdmin\PageController as SuperAdminPageController;
 use App\Http\Controllers\SuperAdmin\PayrollExpenseSwitchController;
@@ -162,6 +163,7 @@ use App\Http\Controllers\SuperAdmin\SignupRequestController;
 use App\Http\Controllers\SuperAdmin\SubscriptionController;
 use App\Http\Controllers\SuperAdmin\SubscriptionFileController;
 use App\Http\Controllers\SuperAdmin\TillCatalogSwitchController;
+use App\Http\Controllers\SuperAdmin\TrialController;
 use App\Http\Controllers\SuperAdmin\UnifiedAgreementController;
 use App\Http\Controllers\SuperAdmin\UserController;
 use App\Http\Controllers\SuperAdmin\WhatsAppBillingController;
@@ -505,40 +507,47 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::get('/signup-requests', [SignupRequestController::class, 'index'])->name('signup-requests.index');
     Route::get('/signup-requests/new', [SignupRequestController::class, 'wizard'])->name('signup-requests.new');
     Route::get('/signup-requests/{id}/edit', [SignupRequestController::class, 'wizard'])->whereNumber('id')->name('signup-requests.edit');
-    Route::post('/signup-requests/quote', [SignupRequestController::class, 'quote'])->middleware('throttle:120,1')->name('signup-requests.quote');
+    Route::post('/signup-requests/quote', [SignupRequestController::class, 'quote'])->middleware('throttle:120,1,signup-requests.quote')->name('signup-requests.quote');
     // ورقةُ أبعاد بمحرّك الورق نفسِه — معاينةٌ حيّةٌ قبل الإصدار وتصميمُها (PlatformPaperController)
-    Route::post('/signup-requests/preview-paper', [PlatformPaperController::class, 'previewPaper'])->middleware('throttle:120,1')->name('signup-requests.preview-paper');
+    Route::post('/signup-requests/preview-paper', [PlatformPaperController::class, 'previewPaper'])->middleware('throttle:120,1,signup-requests.preview-paper')->name('signup-requests.preview-paper');
     Route::get('/platform-invoice-design', [PlatformPaperController::class, 'design'])->name('platform-invoice-design.show');
-    Route::post('/platform-invoice-design', [PlatformPaperController::class, 'saveDesign'])->middleware('throttle:30,1')->name('platform-invoice-design.save');
-    Route::post('/platform-invoice-design/preview', [PlatformPaperController::class, 'designPreview'])->middleware('throttle:120,1')->name('platform-invoice-design.preview');
-    Route::post('/signup-requests', [SignupRequestController::class, 'save'])->middleware('throttle:60,1')->name('signup-requests.store');
-    Route::put('/signup-requests/{id}', [SignupRequestController::class, 'save'])->whereNumber('id')->middleware('throttle:60,1')->name('signup-requests.update');
-    Route::post('/signup-requests/{id}/issue', [SignupRequestController::class, 'issue'])->whereNumber('id')->middleware('throttle:30,1')->name('signup-requests.issue');
+    Route::post('/platform-invoice-design', [PlatformPaperController::class, 'saveDesign'])->middleware('throttle:30,1,platform-invoice-design.save')->name('platform-invoice-design.save');
+    Route::post('/platform-invoice-design/preview', [PlatformPaperController::class, 'designPreview'])->middleware('throttle:120,1,platform-invoice-design.preview')->name('platform-invoice-design.preview');
+    Route::post('/signup-requests', [SignupRequestController::class, 'save'])->middleware('throttle:60,1,signup-requests.store')->name('signup-requests.store');
+    Route::put('/signup-requests/{id}', [SignupRequestController::class, 'save'])->whereNumber('id')->middleware('throttle:60,1,signup-requests.update')->name('signup-requests.update');
+    Route::post('/signup-requests/{id}/issue', [SignupRequestController::class, 'issue'])->whereNumber('id')->middleware('throttle:30,1,signup-requests.issue')->name('signup-requests.issue');
     Route::post('/signup-requests/{id}/approve', [SignupRequestController::class, 'approve'])->whereNumber('id')->name('signup-requests.approve');
     Route::post('/signup-requests/{id}/payment', [SignupRequestController::class, 'payment'])->whereNumber('id')->name('signup-requests.payment');
     Route::post('/signup-requests/{id}/cancel', [SignupRequestController::class, 'cancel'])->whereNumber('id')->name('signup-requests.cancel');
-    Route::post('/signup-requests/{id}/send', [SignupRequestController::class, 'send'])->whereNumber('id')->middleware('throttle:10,1')->name('signup-requests.send');
+    Route::post('/signup-requests/{id}/send', [SignupRequestController::class, 'send'])->whereNumber('id')->middleware('throttle:10,1,signup-requests.send')->name('signup-requests.send');
     Route::post('/signup-requests/{id}/link', [SignupRequestController::class, 'link'])->whereNumber('id')->name('signup-requests.link');
     // اتفاقيةُ الاشتراك والخدمات الموحّدة — توقيعٌ واحدٌ على الباقة وكلّ خدماتها (`UnifiedAgreement`)
     Route::get('/signup-requests/{id}/agreement', [UnifiedAgreementController::class, 'show'])->whereNumber('id')->name('signup-requests.agreement');
-    Route::post('/signup-requests/{id}/agreement', [UnifiedAgreementController::class, 'issue'])->whereNumber('id')->middleware('throttle:20,1')->name('signup-requests.agreement.issue');
-    Route::post('/signup-requests/{id}/agreement/link', [UnifiedAgreementController::class, 'link'])->whereNumber('id')->middleware('throttle:20,1')->name('signup-requests.agreement.link');
-    Route::post('/agreements/{id}/link', [UnifiedAgreementController::class, 'relink'])->whereNumber('id')->middleware('throttle:20,1')->name('agreements.link');
-    Route::post('/businesses/{business}/addendum', [UnifiedAgreementController::class, 'addendum'])->whereNumber('business')->middleware('throttle:20,1')->name('businesses.addendum');
+    Route::post('/signup-requests/{id}/agreement', [UnifiedAgreementController::class, 'issue'])->whereNumber('id')->middleware('throttle:20,1,signup-requests.agreement.issue')->name('signup-requests.agreement.issue');
+    Route::post('/signup-requests/{id}/agreement/link', [UnifiedAgreementController::class, 'link'])->whereNumber('id')->middleware('throttle:20,1,signup-requests.agreement.link')->name('signup-requests.agreement.link');
+    Route::post('/agreements/{id}/link', [UnifiedAgreementController::class, 'relink'])->whereNumber('id')->middleware('throttle:20,1,agreements.link')->name('agreements.link');
+    Route::post('/businesses/{business}/addendum', [UnifiedAgreementController::class, 'addendum'])->whereNumber('business')->middleware('throttle:20,1,businesses.addendum')->name('businesses.addendum');
     // ملفُّ اشتراك الشركة: الفاتورةُ النهائيّة المحفوظة، والملفُّ الكامل (فاتورة + اتفاقية موقّعة + ملحقات)، وإرسالُها باختيار المدير
     Route::get('/businesses/{business}/final-invoice', [SubscriptionFileController::class, 'invoice'])->whereNumber('business')->name('businesses.final-invoice');
     Route::get('/businesses/{business}/subscription-file', [SubscriptionFileController::class, 'full'])->whereNumber('business')->name('businesses.subscription-file');
     Route::get('/businesses/{business}/send-documents', [SubscriptionFileController::class, 'sendState'])->whereNumber('business')->name('businesses.send-documents.state');
-    Route::post('/businesses/{business}/send-documents', [SubscriptionFileController::class, 'send'])->whereNumber('business')->middleware('throttle:10,1')->name('businesses.send-documents');
+    Route::post('/businesses/{business}/send-documents', [SubscriptionFileController::class, 'send'])->whereNumber('business')->middleware('throttle:10,1,businesses.send-documents')->name('businesses.send-documents');
     Route::post('/businesses/{business}/invoices/{invoice}/archive', [SubscriptionFileController::class, 'archive'])->whereNumber(['business', 'invoice'])->middleware('throttle:20,1')->name('businesses.archive-invoice');
     Route::post('/businesses/{business}/invoices/{invoice}/link/revoke', [SubscriptionFileController::class, 'revokeLink'])->whereNumber(['business', 'invoice'])->middleware('throttle:20,1')->name('businesses.invoice-link.revoke');
     Route::post('/businesses/{business}/invoices/{invoice}/link/reissue', [SubscriptionFileController::class, 'reissueLink'])->whereNumber(['business', 'invoice'])->middleware('throttle:20,1')->name('businesses.invoice-link.reissue');
     Route::post('/businesses/{business}/invoices/{invoice}/addendum', [SubscriptionFileController::class, 'addendum'])->whereNumber(['business', 'invoice'])->middleware('throttle:20,1')->name('businesses.invoice-addendum');
-    Route::post('/signup-requests/{id}/account', [SignupRequestController::class, 'createAccount'])->whereNumber('id')->middleware('throttle:10,1')->name('signup-requests.account');
+    /*
+     * والحدُّ بمفتاحه (`throttle:n,1,اسم`): بلا مفتاحٍ يعدّ Laravel طلباتِ المستخدم كلَّها في عدّادٍ واحد،
+     * فالتسعيرُ المباشر (طلبٌ مع كلّ تغيير) يستهلك حدَّ «إنشاء الحساب» ويُردّ المديرُ بـ429 في آخر خطوة.
+     */
+    // شعارُ المسوّدة، وترقيةُ شركةٍ قائمةٍ في حسابها — لا اسمَ مستخدمٍ ولا كلمةَ مرور
+    Route::post('/signup-requests/{id}/logo', [SignupRequestController::class, 'logo'])->whereNumber('id')->middleware('throttle:30,1,signup-requests.logo')->name('signup-requests.logo');
+    Route::post('/signup-requests/{id}/convert', [SignupRequestController::class, 'convert'])->whereNumber('id')->middleware('throttle:10,1,signup-requests.convert')->name('signup-requests.convert');
+    Route::post('/signup-requests/{id}/account', [SignupRequestController::class, 'createAccount'])->whereNumber('id')->middleware('throttle:10,1,signup-requests.account')->name('signup-requests.account');
     Route::get('/signup-requests/{id}/documents/{docId}/pdf', [SignupRequestController::class, 'pdf'])->whereNumber(['id', 'docId'])->name('signup-requests.pdf');
-    Route::post('/signup-requests/{id}/documents/{docId}/archive', [SignupRequestController::class, 'archive'])->whereNumber(['id', 'docId'])->middleware('throttle:20,1')->name('signup-requests.archive');
+    Route::post('/signup-requests/{id}/documents/{docId}/archive', [SignupRequestController::class, 'archive'])->whereNumber(['id', 'docId'])->middleware('throttle:20,1,signup-requests.archive')->name('signup-requests.archive');
     Route::post('/signup-requests/{id}/settle', [SignupRequestController::class, 'settle'])->whereNumber('id')->name('signup-requests.settle');
-    Route::post('/signup-requests/{id}/attachments', [SignupRequestController::class, 'attach'])->whereNumber('id')->middleware('throttle:30,1')->name('signup-requests.attach');
+    Route::post('/signup-requests/{id}/attachments', [SignupRequestController::class, 'attach'])->whereNumber('id')->middleware('throttle:30,1,signup-requests.attach')->name('signup-requests.attach');
     // اتفاقُ الشركة من ملفّها: معاينةٌ ثمّ اعتمادٌ بسبب
     Route::post('/businesses/{id}/agreement/preview', [BusinessAgreementController::class, 'preview'])->whereNumber('id')->name('businesses.agreement.preview');
     Route::put('/businesses/{id}/agreement', [BusinessAgreementController::class, 'update'])->whereNumber('id')->name('businesses.agreement.update');
@@ -548,6 +557,8 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::delete('/platform-attachments/{attachment}', [PlatformAttachmentController::class, 'destroy'])->whereNumber('attachment')->name('platform-attachments.destroy');
     Route::get('/businesses/{id}', [SuperAdminPageController::class, 'businessesShow'])->name('businesses.show');
     Route::get('/businesses/{id}/edit', [SuperAdminPageController::class, 'businessesEdit'])->name('businesses.edit');
+    // قطاعُها ونوعُ نشاطها من ملفّها — تصنيفٌ لا يمسّ باقةً ولا ميزة
+    Route::put('/businesses/{id}/classification', [BusinessController::class, 'classify'])->name('businesses.classify');
     Route::put('/businesses/{id}', [BusinessController::class, 'update'])->name('businesses.update');
     Route::delete('/businesses/{id}', [BusinessController::class, 'destroy'])->name('businesses.destroy');
     /*
@@ -640,6 +651,19 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
      * وإطلاقُ السياسة الجديدة وسعرُ الباقة فيها. والسدادُ نفسُه في `invoices.pay`.
      */
     Route::get('/subscriptions/addons', [SubscriptionAddonCatalogController::class, 'index'])->name('subscriptions.addons');
+
+    /*
+     * التطبيقاتُ التكامليّة — استحقاقُها التجاريّ وحدَه. والربطُ التقنيّ (Meta وPaymob) في «الإعدادات» وفي
+     * لوحة التاجر كما هو: لا بابَ هنا يحفظ رمزًا ولا ينادي مزوّدًا.
+     */
+    Route::get('/integrations', [IntegrationAppController::class, 'index'])->name('integrations.index');
+    Route::post('/integrations', [IntegrationAppController::class, 'store'])->name('integrations.store');
+    Route::put('/integrations/{id}', [IntegrationAppController::class, 'update'])->whereNumber('id')->name('integrations.update');
+
+    // التجاربُ المجّانيّة: قائمتُها، وتمديدُها بسبب، وترقيتُها في الحساب نفسِه
+    Route::get('/trials', [TrialController::class, 'index'])->name('trials.index');
+    Route::post('/businesses/{id}/trial/extend', [TrialController::class, 'extend'])->name('trials.extend');
+    Route::post('/businesses/{id}/trial/convert', [TrialController::class, 'convert'])->name('trials.convert');
     Route::post('/subscriptions/addons', [SubscriptionAddonCatalogController::class, 'store'])->name('addons.store');
     Route::post('/subscriptions/addons/launch', [SubscriptionAddonCatalogController::class, 'launch'])->name('addons.launch');
     Route::put('/subscriptions/addons/{id}', [SubscriptionAddonCatalogController::class, 'update'])->whereNumber('id')->name('addons.update');

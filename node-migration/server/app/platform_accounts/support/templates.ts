@@ -1,9 +1,10 @@
 /** C12 — app/Models/PlatformDocumentTemplate.php: قوالبُ المستندات وشروطُ الخدمات — بصمتُها ومشكلاتُها وإصداراتُها */
 import { K } from '../constants.js'
+import { cyclePrices, ofCycle } from './apps.js'
 import { contentHash, templateContent } from './agreements.js'
-import { JU, json, num, trim, truthy, type Casts, type P, type Row } from './ctx.js'
+import { JU, json, trim, truthy, type Casts, type P, type Row } from './ctx.js'
 import * as Forms from './forms.js'
-import { numberFormat, round3, plain3 } from './money.js'
+import { numberFormat, plain3 } from './money.js'
 export const T = K.PlatformDocumentTemplate
 export const TEMPLATE = 'App\\Models\\PlatformDocumentTemplate'
 export const CASTS: Casts = { terms: 'json', terms_en: 'json', form: 'json', default_amount: 'dec3', includes_plan: 'bool', includes_amount: 'bool', active: 'bool', legal_approved_at: 'datetime' }
@@ -30,7 +31,7 @@ export const versionsOf = (x: P, id: any): Promise<Row[]> => x.q('select * from 
 
 /** PlatformDocuments::planSnapshot — الباقةُ كما تُكتب في المستند */
 export function planSnapshot(plan: Row, cycle: string): Record<string, any> {
-  const c = K.PlatformDocuments.CYCLES[cycle], price = cycle === 'yearly' ? num(plan.yearly_price) : cycle === 'semiannual' ? round3(num(plan.monthly_price) * 6) : num(plan.monthly_price)
+  const c = K.PlatformDocuments.CYCLES[cycle], price = ofCycle(cyclePrices(plan), cycle)
   return { plan_id: plan.id, name: plan.name, cycle, cycle_label: c.label, unit: c.unit, duration: c.duration, price: plain3(price), limits: limits(plan) }
 }
 function limits(p: Row): string {

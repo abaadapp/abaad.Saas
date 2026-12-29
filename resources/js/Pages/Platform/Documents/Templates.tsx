@@ -100,7 +100,7 @@ export default function DocumentTemplates() {
                 </Card>
             )}
 
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {templates.map((tpl) => (
                     <TemplateCard key={tpl.id} tpl={tpl} onEdit={() => setEditing(tpl)} />
                 ))}
@@ -124,7 +124,7 @@ function TemplateCard({ tpl, onEdit }: { tpl: Template; onEdit: () => void }) {
         <Card className="flex flex-col gap-2 p-5" data-testid={`template-${tpl.id}`}>
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <div className="truncate text-[15px] font-semibold text-[#111]">{tpl.name}</div>
+                    <div className="break-words text-[15px] font-semibold text-[#111] md:truncate" dir="auto">{tpl.name}</div>
                     <div className="text-[12px] text-[#6b7280]">
                         {tpl.service || t('بلا خدمة محددة')} ·{' '}
                         {tpl.form ? t(':n قسمًا', { n: String(tpl.form.sections.length) }) : t(':n بند', { n: String(tpl.terms.length) })} ·{' '}

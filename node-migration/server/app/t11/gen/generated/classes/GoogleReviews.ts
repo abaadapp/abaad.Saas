@@ -45,6 +45,12 @@ $id = R.prop($place, "place_id");
 return R.m(["place_id", $id], ["place_name", R.prop($place, "place_name")], ["branch_id", R.prop($place, "branch_id")], ["on_receipt", ((R.at((await MarketingSettings.group($businessId, "google")), "google_review_on_receipt") ?? "0") === "1")], ["review_url", GoogleReviews.reviewUrl($id)], ["place_url", (R.t(_t1 = R.prop($place, "maps_url")) ? _t1 : GoogleReviews.placeUrl($id))]);
   }
 
+  static async keyHint($businessId: any): Promise<any> {
+let $key: any; $businessId = R.int($businessId); 
+$key = (await GoogleReviews.ownKey($businessId));
+return (($key == null) ? null : ("••••" + F.substr($key, (-4))));
+  }
+
   static async ownKey($businessId: any): Promise<any> {
 $businessId = R.int($businessId); 
 return GoogleReviews.decrypt((R.at((await MarketingSettings.group($businessId, "google")), "google_api_key") ?? ""));

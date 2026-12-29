@@ -12,7 +12,9 @@ export class SubscriptionAddon extends R.Model {
     casts: {
       id: 'int',
       monthly_price: 'decimal:3',
+      semiannual_price: 'decimal:3',
       yearly_price: 'decimal:3',
+      setup_fee: 'decimal:3',
       for_sale: 'boolean',
       for_new_merchants: 'boolean',
     },

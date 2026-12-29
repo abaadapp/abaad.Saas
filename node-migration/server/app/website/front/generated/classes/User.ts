@@ -2,6 +2,7 @@
 /* eslint-disable */
 import { Permissions } from './Permissions.js'
 import { BoutiqueAccess } from './BoutiqueAccess.js'
+import { Modules } from './Modules.js'
 import { R, F } from '../../runtime/index.js'
 
 export class User extends R.Model {
@@ -16,6 +17,9 @@ return true;
 $manual = R.prop(this, "permissions");
 $allowed = (F.is_array($manual) ? F.in_array($section, $manual, true) : Permissions.allows(R.prop(this, "role"), $section));
 if (((R.t($allowed) && ($section === "dashboard")) && R.t((await BoutiqueAccess.hidesSales(this, (await R.prop(this, "business"))))))) {
+return false;
+}
+if ((R.t($allowed) && R.t((await Modules.closes((await R.prop(this, "business")), $section))))) {
 return false;
 }
 return $allowed;

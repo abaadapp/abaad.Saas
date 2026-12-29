@@ -7,12 +7,17 @@ use App\Models\Plan;
 use App\Models\SubscriptionAddon;
 use App\Support\Addons\AddonOrders;
 use App\Support\Addons\Catalog;
+use App\Support\Addons\IntegrationApps;
+use App\Support\Addons\Modules;
 use App\Support\Addons\PricingPolicy;
 use App\Support\Agreements\Agreement;
+use App\Support\Agreements\FeatureDependencies;
 use App\Support\Billing;
 use App\Support\PlanFeatures;
 use App\Support\PlatformBilling;
+use App\Support\Sectors;
 use DomainException;
+use Illuminate\Validation\ValidationException;
 
 /**
  * حسابُ عرضِ الاشتراك — الخادمُ مصدرُه الوحيد، والشاشةُ تعرضه ولا تحسبه.
@@ -122,12 +127,14 @@ final class SignupQuote
 
         // التجربةُ والمنحةُ لا تُفوتَران في هذا المسار: لا عرضَ ولا مبلغَ
         if (in_array($mode, ['trial', 'grant'], true)) {
-            return self::empty($plan, $mode, $cycle, $agreement, $policy);
+            return self::empty($plan, $mode, $cycle, $agreement, $policy, Sectors::chosen((array) ($payload['business'] ?? [])));
         }
 
         if (! $plan) {
             throw new DomainException(__('اختر الباقة.'));
         }
+        $sectorIds = Sectors::chosen((array) ($payload['business'] ?? []));
+        Sectors::assertOffered($sectorIds, $plan);
         if (! in_array($cycle, Catalog::CYCLES, true)) {
             throw new DomainException(__('اختر مدّة الاشتراك.'));
         }
@@ -184,6 +191,10 @@ final class SignupQuote
                 throw new DomainException($addon->pricing === Catalog::QUOTE
                     ? __('«:n» لم يُعتمد سعرُها بعد — اكتب سعرَ العرض المتَّفق عليه.', ['n' => $addon->name])
                     : __('إضافةٌ غيرُ متاحة.'));
+            }
+            IntegrationApps::assertSellable($addon);
+            if (! IntegrationApps::fitsSectors($addon, $sectorIds)) {
+                throw new DomainException(__('«:n» لا تُباع في قطاع الشركة.', ['n' => $addon->name]));
             }
             if (isset($seen[$addon->id])) {
                 throw new DomainException(__('«:n» مكرَّرة — اكتب عددَها في سطرٍ واحد.', ['n' => $addon->name]));
@@ -353,6 +364,9 @@ final class SignupQuote
          * وخصمُ هذا العرض للدورة الأولى وحدَها: من أراده دائمًا كتبه في «سعر التجديد». وفواتيرُ التجديد
          * لا تُضاف إليها ضريبةٌ اليوم — فلا تُعدّ في مبلغ التجديد، ويُقال ذلك إن ضُبطت نسبة.
          */
+        $bought = array_filter(array_column(array_filter($lines, fn ($l) => $l['type'] === 'addon'), 'capability'));
+        self::assertCoherent($resolved, $bought);
+
         $addonsRenewal = $recurring - $planRenewal;
         $renewal = $recurring + $customRenewal;
 
@@ -386,15 +400,15 @@ final class SignupQuote
             'entitlements' => $resolved,
             'limits' => self::limits($resolved),
             'features' => self::features($resolved, $lines),
-        ];
+        ] + self::closedModules($resolved);
     }
 
     /** @return array<string, mixed> */
-    private static function empty(?Plan $plan, string $mode, ?string $cycle, array $agreement, string $policy): array
+    private static function empty(?Plan $plan, string $mode, ?string $cycle, array $agreement, string $policy, array $sectorIds = []): array
     {
         $custom = (bool) ($agreement['custom'] ?? false);
-        // التجربةُ على الباقة الأساسيّة أيًّا كان المختار (`NewMerchantSubscription::shape`)
-        $effective = $mode === 'trial' ? (Plan::where('code', Plan::CODE_BASIC)->first() ?? $plan) : $plan;
+        // التجربةُ على أساسيّة قطاعها أيًّا كان المختار (`NewMerchantSubscription::shape`)
+        $effective = $mode === 'trial' ? (Sectors::trialPlan($sectorIds) ?? $plan) : $plan;
         $resolved = Agreement::resolve($effective, $policy, $custom ? (array) ($agreement['features'] ?? []) : [], $custom ? (array) ($agreement['limits'] ?? []) : []);
 
         return [
@@ -405,7 +419,29 @@ final class SignupQuote
             'renewal_breakdown' => null,
             'currency' => 'OMR', 'entitlements' => $resolved,
             'limits' => self::limits($resolved), 'features' => self::features($resolved, []),
-        ];
+        ] + self::closedModules($resolved);
+    }
+
+    /** لا يُباع اتفاقٌ فيه ميزةٌ بلا ما تقوم عليه (`FeatureDependencies`) */
+    private static function assertCoherent(array $resolved, array $bought): void
+    {
+        $open = fn (string $key) => ($resolved['features'][$key] ?? Modules::is($key)) || in_array($key, $bought, true);
+        $touched = array_keys(array_filter($resolved['sources'], fn ($s) => $s === Agreement::CUSTOM));
+        // ما تجمعه الباقةُ نفسُها ليس خطأً في الطلب: يُسأل عمّا كتبه المديرُ أو أضافه
+        $broken = array_intersect_key(FeatureDependencies::broken($open, $touched), array_flip([...$touched, ...$bought]));
+        if ($broken !== []) {
+            throw ValidationException::withMessages(array_combine(
+                array_map(fn ($k) => "agreement.features.$k", array_keys($broken)), array_values($broken)
+            ));
+        }
+    }
+
+    /** أقسامٌ أُغلقت لهذه الشركة — تُكتب متى وُجدت وحدَها، فلا تتغيّر لقطةُ ما صدر قبلها */
+    private static function closedModules(array $resolved): array
+    {
+        $closed = array_values(array_filter(Modules::keys(), fn ($k) => ($resolved['features'][$k] ?? true) === false));
+
+        return $closed === [] ? [] : ['closed_modules' => array_map(fn ($k) => ['key' => $k, 'label' => __(Modules::MODULES[$k]['label'])], $closed)];
     }
 
     /**

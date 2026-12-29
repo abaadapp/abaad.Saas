@@ -2,6 +2,7 @@
 
 namespace App\Support\Addons;
 
+use App\Models\Plan;
 use App\Models\SubscriptionAddon;
 use Illuminate\Support\Str;
 
@@ -103,9 +104,8 @@ final class Catalog
     /**
      * دوراتُ الإضافة — شهرٌ أو نصفُ سنةٍ أو سنة، كدورات الباقة (`Billing::CYCLES`).
      *
-     * ونصفُ السنة ستّةُ أشهرٍ بسعر الشهر ستَّ مرّات، بلا عمودٍ ولا خصم — كما يُسعَّر
-     * نصفُ سنة الباقة (`PricingPolicy::planPrice`). فلا سعرَ ثالثٌ يُعتمد في الكتالوج،
-     * ولا شرطَ إطلاقٍ جديد: سعرُ الشهر المعتمد يكفيه.
+     * ولنصف السنة سعرٌ مستقلٌّ إن كتبه المدير (`semiannual_price`)، وإلّا فستّةُ أشهرٍ بسعر
+     * الشهر — كما كان قبل العمود. فلا شرطَ إطلاقٍ جديد: سعرُ الشهر المعتمد يكفيه.
      */
     public const CYCLES = ['monthly', 'semiannual', 'yearly'];
 
@@ -116,6 +116,14 @@ final class Catalog
     public const INCLUDED = 'included';
 
     public const MODES = [self::ELIGIBLE, self::INCLUDED];
+
+    /** إضافةٌ على الاشتراك — تُدار من «الإضافات» */
+    public const KIND_ADDON = 'addon';
+
+    /** تطبيقٌ تكامليّ — يُدار من «التطبيقات التكاملية» (`IntegrationApps`) */
+    public const KIND_INTEGRATION = 'integration';
+
+    public const KINDS = [self::KIND_ADDON, self::KIND_INTEGRATION];
 
     /** أقصى وحداتٍ في طلبٍ واحد — حدٌّ لخطأ إصبعٍ لا سقفٌ تجاريّ */
     public const MAX_QUANTITY = 50;
@@ -169,14 +177,16 @@ final class Catalog
         throw new \RuntimeException('subscription add-on code: no free code after 5 tries');
     }
 
-    /** سعرُ وحدةٍ من الإضافة لدورة — كما في الكتالوج اليوم، والنصفُ ستّةُ أشهر */
+    /** سعرُ وحدةٍ من الإضافة لدورة — كما في الكتالوج اليوم، والنصفُ بلا سعرٍ خاصٍّ ستّةُ أشهر */
     public static function unitPrice(SubscriptionAddon $addon, string $cycle): float
     {
-        return match ($cycle) {
-            'yearly' => (float) $addon->yearly_price,
-            'semiannual' => round((float) $addon->monthly_price * 6, 3),
-            default => (float) $addon->monthly_price,
-        };
+        return self::prices($addon)[$cycle] ?? (float) $addon->monthly_price;
+    }
+
+    /** @return array{monthly: float, semiannual: float, yearly: float} */
+    public static function prices(SubscriptionAddon $addon): array
+    {
+        return Plan::cyclePrices($addon->monthly_price, $addon->semiannual_price, $addon->yearly_price);
     }
 
     /** الدورةُ كما تُكتب في الفاتورة والسجلّ */

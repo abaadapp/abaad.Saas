@@ -59,12 +59,12 @@ export default function ServiceTerms({ rows, canApprove }: { rows: ServiceTerm[]
                     </a>
                 </Button>
             </div>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {rows.map((r) => (
                     <Card key={r.id} className="flex flex-col gap-2 p-4" data-testid={`terms-${r.code}`}>
                         <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                                <div className="truncate text-[14px] font-semibold text-[#111]">{r.title}</div>
+                                <div className="break-words text-[14px] font-semibold text-[#111] md:truncate" dir="auto">{r.title}</div>
                                 <div className="text-[12px] text-[#6b7280]" dir="ltr">
                                     {r.code} · #{r.section_sort}
                                 </div>

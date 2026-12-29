@@ -1,0 +1,242 @@
+diff --git a/app/Http/Controllers/SubscriptionExpiredController.php b/app/Http/Controllers/SubscriptionExpiredController.php
+index 7837c01..4285c24 100644
+--- a/app/Http/Controllers/SubscriptionExpiredController.php
++++ b/app/Http/Controllers/SubscriptionExpiredController.php
+@@ -43,7 +43,7 @@ class SubscriptionExpiredController extends Controller
+                 : null,
+             'plan' => $business?->plan?->name,
+             // السعر الشهري: الباقة تحمل شهريًّا وسنويًّا، ولا يُعرض رقمٌ ملزم
+-            'amount' => $business?->plan ? (float) $business->plan->monthly_price : null,
++            'amount' => $business?->plan ? (\App\Support\Addons\PlatformReturn::lock($business, $business->plan)['monthly'] ?? (float) $business->plan->monthly_price) : null,
+             'contact' => [
+                 'company' => $platform['company'] ?? null,
+                 'email' => $platform['official_email'] ?? null,
+diff --git a/app/Http/Controllers/SuperAdmin/SubscriptionController.php b/app/Http/Controllers/SuperAdmin/SubscriptionController.php
+index 99b768c..96be041 100644
+--- a/app/Http/Controllers/SuperAdmin/SubscriptionController.php
++++ b/app/Http/Controllers/SuperAdmin/SubscriptionController.php
+@@ -192,7 +192,7 @@ class SubscriptionController extends Controller
+                 'value' => $p->id,
+                 'monthly' => (float) $p->monthly_price,
+                 // ستّةُ أشهرٍ بسعر الشهر ستَّ مرّات، بلا خصم — كما تُفوتَر (`PricingPolicy::planPrice`)
+-                'semiannual' => round((float) $p->monthly_price * 6, 3),
++                'semiannual' => \App\Support\Addons\PlatformReturn::prices($p)['semiannual'],
+                 'yearly' => (float) $p->yearly_price,
+                 'features' => array_values($p->features ?? []),
+                 'max_branches' => $p->max_branches,
+diff --git a/app/Models/User.php b/app/Models/User.php
+index 5792f2c..bc2ac1d 100644
+--- a/app/Models/User.php
++++ b/app/Models/User.php
+@@ -272,6 +272,10 @@ class User extends Authenticatable
+             return false;
+         }
+ 
++        if ($allowed && \App\Support\Addons\PlatformReturn::closes(\App\Support\Agreements\Agreement::of($this->business), $section)) {
++            return false;
++        }
++
+         return $allowed;
+     }
+ 
+diff --git a/app/Support/Addons/Catalog.php b/app/Support/Addons/Catalog.php
+index 05fb40d..520484b 100644
+--- a/app/Support/Addons/Catalog.php
++++ b/app/Support/Addons/Catalog.php
+@@ -172,11 +172,9 @@ final class Catalog
+     /** سعرُ وحدةٍ من الإضافة لدورة — كما في الكتالوج اليوم، والنصفُ ستّةُ أشهر */
+     public static function unitPrice(SubscriptionAddon $addon, string $cycle): float
+     {
+-        return match ($cycle) {
+-            'yearly' => (float) $addon->yearly_price,
+-            'semiannual' => round((float) $addon->monthly_price * 6, 3),
+-            default => (float) $addon->monthly_price,
+-        };
++        $prices = PlatformReturn::prices($addon);
++
++        return $prices[$cycle] ?? $prices['monthly'];
+     }
+ 
+     /** الدورةُ كما تُكتب في الفاتورة والسجلّ */
+diff --git a/app/Support/Addons/PlatformReturn.php b/app/Support/Addons/PlatformReturn.php
+new file mode 100644
+index 0000000..1ed282b
+--- /dev/null
++++ b/app/Support/Addons/PlatformReturn.php
+@@ -0,0 +1,86 @@
++<?php
++
++namespace App\Support\Addons;
++
++use App\Models\Business;
++use App\Models\Plan;
++use App\Models\SubscriptionAgreement;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * جسرُ الرجوع: ما كتبه مديرُ المنصّة وNode يخدم، يقرؤه Laravel إن عاد يخدم.
++ *
++ * قراءةٌ وحدها: لا جدولَ جديدًا ولا شاشةَ ولا كتابة. وقبل أن تُنشأ جداولُ المدير يُجيب كما كان الكودُ
++ * قبله حرفًا، فوضعُه لا يغيّر شيئًا. وبعدها يحفظ أربعة: السعرَ المثبَّتَ لمشتركٍ قائم، وسعرَ نصف السنة
++ * المستقلّ، والقسمَ المغلقَ على شركة، وأنّ نقطةَ البيع لا تُشمل في أساسيّة التجارة الإلكترونيّة.
++ */
++final class PlatformReturn
++{
++    public const ECOMMERCE = 'ecommerce_basic';
++
++    /** @var array<string, list<string>> القسمُ في الاتفاق ← أقسامُه في الصلاحيات */
++    private const MODULES = [
++        'module_preparation' => ['preparation'],
++        'module_purchases' => ['purchases', 'suppliers'],
++        'module_finance' => ['finance', 'expenses'],
++        'module_payroll' => ['employees'],
++        'module_reports' => ['reports'],
++    ];
++
++    /** @return array{monthly: float, semiannual: float, yearly: float} */
++    public static function prices(object $row): array
++    {
++        $raw = $row instanceof Model ? $row->getAttributes() : (array) $row;
++        $half = $raw['semiannual_price'] ?? null;
++
++        return [
++            'monthly' => (float) $raw['monthly_price'],
++            'semiannual' => $half === null ? round((float) $raw['monthly_price'] * 6, 3) : (float) $half,
++            'yearly' => (float) $raw['yearly_price'],
++        ];
++    }
++
++    /** السعرُ المثبَّتُ لهذه الشركة على هذه الباقة — أو `null` */
++    public static function lock(?Business $business, ?Plan $plan): ?array
++    {
++        if (! $business?->exists || $plan === null || ! self::ready()) {
++            return null;
++        }
++        $row = DB::table('plan_price_locks')->where('business_id', $business->id)->where('plan_id', $plan->id)->first();
++
++        return $row ? self::prices($row) : null;
++    }
++
++    public static function isModule(string $key): bool
++    {
++        return isset(self::MODULES[$key]);
++    }
++
++    /** ما أُغلق من أقسام النظام — يُنقل مع الاتفاق كما كُتب */
++    public static function closedIn(array $features): array
++    {
++        return array_filter($features, fn ($v, $k) => $v === false && self::isModule((string) $k), ARRAY_FILTER_USE_BOTH);
++    }
++
++    /** أيُغلق اتفاقُ الشركة هذا القسم؟ */
++    public static function closes(?SubscriptionAgreement $agreement, string $section): bool
++    {
++        foreach (self::closedIn((array) ($agreement?->features ?? [])) as $key => $_) {
++            if (in_array($section, self::MODULES[$key], true)) {
++                return true;
++            }
++        }
++
++        return false;
++    }
++
++    /** أنشئت جداولُ مدير المنصّة؟ — يُسأل مرّةً في الطلب */
++    private static function ready(): bool
++    {
++        static $ready = null;
++
++        return $ready ??= Schema::hasTable('plan_price_locks');
++    }
++}
+diff --git a/app/Support/Addons/PricingPolicy.php b/app/Support/Addons/PricingPolicy.php
+index e79dd8a..3258e17 100644
+--- a/app/Support/Addons/PricingPolicy.php
++++ b/app/Support/Addons/PricingPolicy.php
+@@ -211,23 +211,23 @@ final class PricingPolicy
+             return 0.0;
+         }
+ 
+-        [$monthly, $yearly] = [(float) $plan->monthly_price, (float) $plan->yearly_price];
++        if ($lock = PlatformReturn::lock($business, $plan)) {
++            return $lock[$cycle] ?? $lock['monthly'];
++        }
++
++        $prices = PlatformReturn::prices($plan);
+ 
+         if (self::isAddons($business)) {
+             $row = self::price($plan, self::ADDONS);
+ 
+             if ($row) {
+-                [$monthly, $yearly] = [(float) $row->monthly_price, (float) $row->yearly_price];
++                $prices = PlatformReturn::prices($row);
+             } elseif ($plan->code === Plan::CODE_BASIC) {
+                 throw new DomainException(__('سعر الباقة الأساسيّة في السياسة الجديدة لم يُعتمد — لا تُصدر فاتورة قبل اعتماده.'));
+             }
+         }
+ 
+-        return match ($cycle) {
+-            'yearly' => $yearly,
+-            'semiannual' => round($monthly * 6, 3),
+-            default => $monthly,
+-        };
++        return $prices[$cycle] ?? $prices['monthly'];
+     }
+ 
+     /**
+diff --git a/app/Support/Agreements/Agreement.php b/app/Support/Agreements/Agreement.php
+index b068152..b9bdfa0 100644
+--- a/app/Support/Agreements/Agreement.php
++++ b/app/Support/Agreements/Agreement.php
+@@ -7,6 +7,7 @@ use App\Models\Plan;
+ use App\Models\SubscriptionAgreement;
+ use App\Support\Addons\Catalog;
+ use App\Support\Addons\Entitlements;
++use App\Support\Addons\PlatformReturn;
+ use App\Support\Addons\PricingPolicy;
+ use App\Support\PlanFeatures;
+ use Illuminate\Validation\ValidationException;
+@@ -136,7 +137,7 @@ final class Agreement
+     public static function planGives(?Plan $plan, string $key, string $policy): bool
+     {
+         if ($key === Catalog::POS) {
+-            if ($plan === null || $plan->code === Plan::CODE_BASIC) {
++            if ($plan === null || in_array($plan->code, [Plan::CODE_BASIC, PlatformReturn::ECOMMERCE], true)) {
+                 return false;
+             }
+ 
+@@ -172,6 +173,9 @@ final class Agreement
+                 [$features[$key], $sources[$key]] = [self::planGives($plan, $key, $policy), self::PLAN];
+             }
+         }
++        foreach (PlatformReturn::closedIn($customFeatures) as $key => $_) {
++            [$features[$key], $sources[$key]] = [false, self::CUSTOM];
++        }
+ 
+         $columns = ['branches' => 'max_branches', 'employees' => 'max_employees', 'products' => 'max_products'];
+         foreach (self::LIMIT_KEYS as $key) {
+@@ -208,7 +212,7 @@ final class Agreement
+         $errors = [];
+ 
+         foreach ($features as $key => $value) {
+-            if (! in_array($key, self::customizable(), true)) {
++            if (! in_array($key, self::customizable(), true) && ! PlatformReturn::isModule((string) $key)) {
+                 $errors["$field.features.$key"] = __('«:k» ليست ميزةً قابلةً للتخصيص.', ['k' => $key]);
+             } elseif (! is_bool($value)) {
+                 $errors["$field.features.$key"] = __('قيمةُ الميزة نعم أو لا.');
+diff --git a/app/Support/Signup/SignupRequests.php b/app/Support/Signup/SignupRequests.php
+index 47629f3..5db4322 100644
+--- a/app/Support/Signup/SignupRequests.php
++++ b/app/Support/Signup/SignupRequests.php
+@@ -634,6 +634,10 @@ final class SignupRequests
+             if ($request->business_id || $request->status === self::COMPLETED) {
+                 throw new DomainException(__('أُنشئت الشركةُ من هذا الطلب من قبل.'));
+             }
++            // تحويلُ شركةٍ قائمةٍ من التجربة يتمّه Node: هنا كان سيُنشئ لها حسابًا ثانيًا
++            if ($request->getAttributes()['converts_business_id'] ?? null) {
++                throw new DomainException(__('هذا الطلبُ يحوّل شركةً قائمة — يُكمَل حين تعود الخدمةُ إلى Node.'));
++            }
+             if ($request->status !== self::READY || $request->approval_status !== 'approved') {
+                 throw new DomainException(__('لا تُنشأ الشركةُ قبل اعتماد الطلب واستيفاء سداده.'));
+             }

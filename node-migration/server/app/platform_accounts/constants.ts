@@ -173,6 +173,12 @@ export const K: any = {
             "eligible",
             "included"
         ],
+        "KIND_ADDON": "addon",
+        "KIND_INTEGRATION": "integration",
+        "KINDS": [
+            "addon",
+            "integration"
+        ],
         "MAX_QUANTITY": 50,
         "DESCRIPTIONS": {
             "pos": "البيع من صندوق المحلّ وإصدار الإيصالات ومتابعة جلسات الكاشير.",
@@ -216,6 +222,22 @@ export const K: any = {
         ],
         "KIND_NEW": "new",
         "KIND_RENEWAL": "renewal"
+    },
+    "IntegrationApps": {
+        "GATEWAYS": "payment_gateways",
+        "SHIPPING": "shipping_companies",
+        "AVAILABLE": "available",
+        "PAUSED": "paused",
+        "COMING_SOON": "coming_soon",
+        "STATUSES": [
+            "available",
+            "paused",
+            "coming_soon"
+        ],
+        "LIVE": "live",
+        "OPEN": "open",
+        "SERVICE": "service",
+        "PLANNED": "planned"
     },
     "Agreement": {
         "LIMIT_KEYS": [
@@ -601,6 +623,10 @@ export const K: any = {
             "completed",
             "cancelled"
         ],
+        "LOGO": "signup_logo",
+        "SOURCE_PLATFORM": "platform",
+        "SOURCE_CRM": "crm",
+        "SOURCE_CONVERSION": "conversion",
         "EDITABLE": [
             "draft",
             "awaiting_approval",
@@ -1216,7 +1242,12 @@ export const K: any = {
     },
     "Plan": {
         "CODE_BASIC": "basic",
-        "CODE_ENTERPRISE": "enterprise"
+        "CODE_ENTERPRISE": "enterprise",
+        "CODE_ECOMMERCE": "ecommerce_basic",
+        "BASIC_CODES": [
+            "basic",
+            "ecommerce_basic"
+        ]
     },
     "Sector": {
         "CODE_RETAIL": "retail",

@@ -16,6 +16,12 @@ export interface NewSubscriptionOptions {
     plans: {
         id: number;
         name: string;
+        /** أساسيّة: الكاشيرُ فيها يُشترى */
+        basic?: boolean;
+        /** تُعرض لمن اختار أكثر من قطاع */
+        combined?: boolean;
+        /** ما تفتحه وحدَها — مفاتيحُ المزايا (`Agreement::planGives`) */
+        gives?: string[];
         /** بسعرها في سياسة المتجر الجديد — وما لم يُعتمد فيها فارغ */
         prices: Prices | null;
         included: { id: number; name: string }[];

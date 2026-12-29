@@ -25,6 +25,8 @@ export class Paginator {
   /** ‎AbstractPaginator::through‎ */
   async through(f: any) { this.c = await this.c.map(f); return this }
   getCollection() { return this.c }
+  /** ‎AbstractPaginator::__call‎: ما ليس له يُسأل عنه صفوفُه */
+  __call(name: string, args: any[]) { return this.c[name](...args) }
   total() { return this.n }
   perPage() { return this.per }
   currentPage() { return this.page }
@@ -33,7 +35,7 @@ export class Paginator {
   lastItem() { return this.c.count() ? (this.page - 1) * this.per + this.c.count() : null }
   private url(p: number) {
     const a = m(...[...arr(this.q)].filter(([k]) => k !== 'page'), ['page', p])
-    return `${ctx().request.url()}?${http_build_query(a)}`
+    return `${ctx().request.url()}?${http_build_query(a).replaceAll('+', '%20')}` // ‎Arr::query‎: ‏RFC 3986
   }
   previousPageUrl() { return this.page > 1 ? this.url(this.page - 1) : null }
   nextPageUrl() { return this.page < this.lastPage() ? this.url(this.page + 1) : null }

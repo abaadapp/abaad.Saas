@@ -39,8 +39,16 @@ final class AddonViews
             'pricing' => $addon->pricing,
             'unit' => $addon->unit,
             'monthly_price' => $addon->monthly_price === null ? null : (float) $addon->monthly_price,
-            'semiannual_price' => $addon->monthly_price === null ? null : round((float) $addon->monthly_price * 6, 3),
+            'semiannual_price' => $addon->monthly_price === null ? null : Catalog::unitPrice($addon, 'semiannual'),
+            // المكتوبُ بعينه — والفراغُ يعني ستّةَ أشهرٍ بسعر الشهر
+            'semiannual_own' => $addon->semiannual_price === null ? null : (float) $addon->semiannual_price,
             'yearly_price' => $addon->yearly_price === null ? null : (float) $addon->yearly_price,
+            'setup_fee' => $addon->setup_fee === null ? null : (float) $addon->setup_fee,
+            'kind' => $addon->kind,
+            'app_status' => $addon->app_status,
+            'activation_terms' => $addon->activation_terms,
+            'renewal_terms' => $addon->renewal_terms,
+            'sectors' => $addon->sectors->pluck('id')->all(),
             'for_sale' => (bool) $addon->for_sale,
             'for_new_merchants' => (bool) $addon->for_new_merchants,
             'sort' => (int) $addon->sort,
@@ -55,7 +63,7 @@ final class AddonViews
         $subscribers = BusinessAddon::active()->selectRaw('subscription_addon_id, COUNT(DISTINCT business_id) as n')
             ->groupBy('subscription_addon_id')->pluck('n', 'subscription_addon_id')->map(fn ($n) => (int) $n)->all();
 
-        return SubscriptionAddon::with('plans:id,name')->orderBy('sort')->orderBy('id')->get()
+        return SubscriptionAddon::with(['plans:id,name', 'sectors:id,name'])->orderBy('sort')->orderBy('id')->get()
             ->map(fn (SubscriptionAddon $a) => self::catalogRow($a, $subscribers))->all();
     }
 
@@ -68,9 +76,11 @@ final class AddonViews
             'id' => $p->id,
             'name' => $p->name,
             'code' => $p->code,
-            'legacy' => self::cycles((float) $p->monthly_price, (float) $p->yearly_price),
+            'sector_id' => $p->sector_id,
+            'offered' => (bool) $p->for_new_subscriptions,
+            'legacy' => Plan::cyclePrices($p->monthly_price, $p->semiannual_price, $p->yearly_price),
             'addons' => isset($prices[$p->id])
-                ? self::cycles((float) $prices[$p->id]->monthly_price, (float) $prices[$p->id]->yearly_price)
+                ? Plan::cyclePrices($prices[$p->id]->monthly_price, $prices[$p->id]->semiannual_price, $prices[$p->id]->yearly_price)
                 : null,
             'capabilities_set' => is_array($p->capabilities),
             'businesses' => [
@@ -119,29 +129,30 @@ final class AddonViews
     {
         return [
             'policy' => PricingPolicy::of($business),
-            'entitlements' => BusinessAddon::with('addon:id,name,code,unit')->where('business_id', $business->id)
+            'entitlements' => BusinessAddon::with('addon:id,name,code,unit,kind')->where('business_id', $business->id)
                 ->latest('id')->limit(100)->get()
                 ->map(fn (BusinessAddon $e) => self::entitlementRow($e) + ['reason' => $e->reason])->all(),
-            'orders' => AddonOrder::with(['addon:id,name,pricing,unit', 'invoice:id,number,status'])
+            'orders' => AddonOrder::with(['addon:id,name,pricing,unit,kind', 'invoice:id,number,status'])
                 ->where('business_id', $business->id)->latest('id')->limit(50)->get()
                 ->map(fn (AddonOrder $o) => self::orderRow($o))->all(),
-            'grantable' => SubscriptionAddon::orderBy('sort')->get(['id', 'name', 'unit'])
-                ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'counted' => Catalog::counted($a->unit)])->all(),
+            'grantable' => SubscriptionAddon::orderBy('sort')->orderBy('id')->get(['id', 'code', 'name', 'unit', 'kind', 'capability', 'app_status'])
+                // ما لم يُنفَّذ وما هو لكلّ الباقات لا يُمنح: منحةٌ لا تفتح شيئًا وعدٌ لا يُوفى
+                ->reject(fn ($a) => in_array(IntegrationApps::technical($a), [IntegrationApps::PLANNED, IntegrationApps::OPEN], true))
+                ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'kind' => $a->kind, 'counted' => Catalog::counted($a->unit)])->values()->all(),
             /*
              * ما يطلبه فريقُ أبعاد للتاجر بفاتورة — ما يُباع في باقته وحدها، ولمتجر
              * سياسة الإضافات وحده (`AddonOrders::orderFor` يحكم بها هو أيضًا).
              */
             'orderable' => PricingPolicy::isAddons($business) && $business->plan_id
-                ? SubscriptionAddon::where('for_sale', true)->orderBy('sort')->get()
+                ? SubscriptionAddon::where('for_sale', true)->orderBy('sort')->orderBy('id')->get()
                     ->filter(fn (SubscriptionAddon $a) => AddonOrders::modeFor($business, $a) === Catalog::ELIGIBLE && AddonOrders::offeredTo($business, $a))
                     ->map(fn (SubscriptionAddon $a) => [
                         'id' => $a->id,
                         'name' => $a->name,
                         'pricing' => $a->pricing,
                         'counted' => Catalog::counted($a->unit),
-                        'prices' => $a->pricing === Catalog::PAID
-                            ? ['monthly' => Catalog::unitPrice($a, 'monthly'), 'semiannual' => Catalog::unitPrice($a, 'semiannual'), 'yearly' => Catalog::unitPrice($a, 'yearly')]
-                            : null,
+                        'kind' => $a->kind,
+                        'prices' => $a->pricing === Catalog::PAID ? Catalog::prices($a) : null,
                     ])->values()->all()
                 : [],
         ];
@@ -213,7 +224,8 @@ final class AddonViews
         return $base + [
             'plan' => $plan ? ['name' => $plan->name, 'price' => $planPrice] : null,
             'showcase' => [],
-            'included' => $addons->filter(fn ($a) => ($modes[$a->id] ?? null) === Catalog::INCLUDED)
+            // وتطبيقٌ غيرُ معروضٍ يُدار في لوحة المنصّة وحدَها — لا يظهر للتاجر
+            'included' => $addons->filter(fn ($a) => ($modes[$a->id] ?? null) === Catalog::INCLUDED && ($a->for_sale || ! $a->isIntegration()))
                 ->map(fn ($a) => self::merchantAddon($a))->values()->all(),
             'available' => $addons->filter(fn ($a) => ($modes[$a->id] ?? null) === Catalog::ELIGIBLE && $a->for_sale && $a->for_new_merchants && AddonOrders::offeredTo($business, $a))
                 ->map(fn ($a) => self::merchantAddon($a) + [
@@ -292,12 +304,6 @@ final class AddonViews
     public static function missingIntegrations(Business $business): array
     {
         return array_values(array_filter(self::separateOffers($business), fn (array $o) => ! $o['active']));
-    }
-
-    /** سعرُ الدورات الثلاث — ونصفُ السنة ستّةُ أشهرٍ بسعر الشهر، بلا عمودٍ ولا خصم */
-    public static function cycles(float $monthly, float $yearly): array
-    {
-        return ['monthly' => $monthly, 'semiannual' => round($monthly * 6, 3), 'yearly' => $yearly];
     }
 
     /** في الاشتراك — يقوله حارسُ القدرة نفسُه */
@@ -397,7 +403,7 @@ final class AddonViews
             'unit' => $a->unit,
             'counted' => Catalog::counted($a->unit),
             'monthly_price' => $a->monthly_price === null ? null : (float) $a->monthly_price,
-            'semiannual_price' => $a->monthly_price === null ? null : round((float) $a->monthly_price * 6, 3),
+            'semiannual_price' => $a->monthly_price === null ? null : Catalog::unitPrice($a, 'semiannual'),
             'yearly_price' => $a->yearly_price === null ? null : (float) $a->yearly_price,
         ];
     }
@@ -406,7 +412,7 @@ final class AddonViews
     {
         return [
             'id' => $e->id,
-            'addon' => ['id' => $e->subscription_addon_id, 'name' => $e->addon?->name, 'code' => $e->addon?->code],
+            'addon' => ['id' => $e->subscription_addon_id, 'name' => $e->addon?->name, 'code' => $e->addon?->code] + ($e->addon?->kind ? ['kind' => $e->addon->kind] : []),
             'quantity' => (int) $e->quantity,
             'source' => $e->source,
             'cycle' => $e->cycle,
@@ -424,7 +430,7 @@ final class AddonViews
         return [
             'id' => $o->id,
             // نوعُ التسعير كما ثُبّت في الطلب — لا كما صار في الكتالوج
-            'addon' => ['id' => $o->subscription_addon_id, 'name' => $o->addon?->name, 'pricing' => $o->pricing],
+            'addon' => ['id' => $o->subscription_addon_id, 'name' => $o->addon?->name, 'pricing' => $o->pricing] + ($o->addon?->kind ? ['kind' => $o->addon->kind] : []),
             'kind' => $o->kind,
             'cycle' => $o->cycle,
             'quantity' => (int) $o->quantity,

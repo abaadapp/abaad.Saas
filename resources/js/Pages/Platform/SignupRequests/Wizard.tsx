@@ -10,11 +10,8 @@ import { useTranslate } from "@/lib/i18n";
 import type { BusinessOptions } from "../Businesses/partials/BusinessForm";
 import type { PageProps } from "@/types";
 import {
-    CompanyStep,
-    FeaturesStep,
     InvoiceStep,
     OwnerStep,
-    PlanStep,
     PricingStep,
     ReviewStep,
     type Catalog,
@@ -22,13 +19,24 @@ import {
     type Quote,
 } from "./partials/Steps";
 import {
+    CompanyStep,
+    FeaturesStep,
+    InterestsFields,
+    ModeChooser,
+    MoneySummary,
+    PlanStep,
+    plansFor,
+    SectorStep,
+    TrialReviewStep,
+} from "./partials/SetupSteps";
+import {
     api,
     hydrate,
     missing,
     setIn,
-    STEPS,
     STEP_LABELS,
     stepOfError,
+    stepsOf,
     toPayload,
     type Draft,
     type StepKey,
@@ -41,10 +49,19 @@ interface Props {
     clientKey: string;
     /** القطاعُ المحدَّد سلفًا لطلبٍ جديد — من صفحة القطاع */
     sectorId?: number | null;
+    /** المسارُ من الرابط (`?mode=trial|paid`) — وبلاه يُسأل أوّلًا */
+    mode?: "trial" | "paid" | null;
+    /** ما يُعرف عن عميلٍ محتملٍ بدأ منه الطلب */
+    prefill?: Partial<Draft> | null;
 }
 
 /**
- * إضافةُ شركةٍ بسبع خطوات — طلبُ تسجيلٍ يُحفظ ويُستأنف، لا شركةٌ تُنشأ.
+ * إضافةُ شركة — تجربةٌ بثلاث خطوات أو اشتراكٌ بسبع؛ طلبٌ يُحفظ ويُستأنف، لا شركةٌ تُنشأ.
+ *
+ * ═══ المساران ═══
+ *
+ * يُسأل عنهما قبل المعالج، ويُبدَّل بينهما في أيّ وقتٍ بلا أن يضيع ما كُتب: المسوّدةُ واحدةٌ والخطواتُ
+ * عرضٌ لها (`stepsOf`). وطلبٌ يرقّي شركةً قائمةً يمرّ بالسبع نفسِها، وآخرُه «تفعيل» لا «إنشاء».
  *
  * ═══ ما يحدث وما لا يحدث ═══
  *
@@ -61,20 +78,38 @@ export default function Wizard() {
         draft: saved,
         clientKey,
         sectorId,
+        mode: startMode,
+        prefill,
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
     const [draft, setDraft] = useState<Draft>(() => {
-        const d = hydrate(saved?.payload as Partial<Draft> | undefined);
+        const d = hydrate(
+            (saved?.payload ?? prefill) as Partial<Draft> | undefined,
+        );
+        if (saved) return d;
+        const only = options.sectors?.length === 1 ? options.sectors[0].id : 0;
+        const first = sectorId || only;
 
-        return !saved && sectorId
-            ? { ...d, business: { ...d.business, sector_id: String(sectorId) } }
-            : d;
+        return {
+            ...d,
+            business: {
+                ...d.business,
+                sector_ids: first ? [first] : d.business.sector_ids,
+            },
+            subscription: { ...d.subscription, mode: startMode ?? "paid" },
+        };
     });
+    const [chosen, setChosen] = useState(!!saved || !!startMode);
+    const converting = !!saved?.converts;
+    const trial = draft.subscription.mode === "trial";
+    const STEPS = stepsOf(draft);
     const [detail, setDetail] = useState<Detail | null>(saved);
-    const [step, setStep] = useState<StepKey>("company");
+    const [step, setStep] = useState<StepKey>(
+        () => stepsOf(draft)[0],
+    );
     const [visited, setVisited] = useState<Set<StepKey>>(
-        () => new Set(saved ? STEPS : ["company"]),
+        () => new Set(saved ? stepsOf(draft) : [stepsOf(draft)[0]]),
     );
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [notice, setNotice] = useState<{
@@ -116,7 +151,7 @@ export default function Wizard() {
                 (k) => k !== "_" && k !== "amount",
             );
             if (keys.length) {
-                const target = stepOfError(keys[0]);
+                const target = stepOfError(keys[0], trial);
                 setStep(target);
                 setVisited((v) => new Set([...v, target]));
             }
@@ -125,7 +160,7 @@ export default function Wizard() {
                 text: res.data?.message ?? t("تعذّر تنفيذ الطلب"),
             });
         },
-        [t],
+        [t, trial],
     );
 
     /** حفظُ المسوّدة — بنفس المفتاح لا يُنشأ طلبٌ ثانٍ */
@@ -140,6 +175,7 @@ export default function Wizard() {
                 {
                     payload: toPayload(draft),
                     client_key: clientKey,
+                    ...(prefill ? { source: "crm" } : {}),
                 },
             );
             if (!res.ok) {
@@ -163,7 +199,7 @@ export default function Wizard() {
 
             return res.data;
         },
-        [draft, clientKey, fail, t],
+        [draft, clientKey, prefill, fail, t],
     );
 
     /** السعرُ من الخادم عند كلّ تغيّر — الشاشةُ تعرض ولا تحسب */
@@ -220,22 +256,68 @@ export default function Wizard() {
         [draft, locked, save],
     );
 
+    /** يبدّل المسارَ بلا أن يضيع شيء: الخطواتُ وحدَها تتبدّل */
+    const switchMode = (to: "trial" | "paid") => {
+        set("subscription.mode", to);
+        const first = stepsOf(setIn(draft, "subscription.mode", to))[0];
+        setStep(first);
+        setVisited(new Set([first]));
+    };
+
+    /** تغيُّرُ القطاع قد يُسقط الباقةَ المختارة — وباقةٌ واحدةٌ معروضةٌ تُختار وحدَها */
+    const sectorKey = draft.business.sector_ids.join(",");
+    useEffect(() => {
+        if (trial || locked || !options.subscription) return;
+        const offered = plansFor(options, draft.business.sector_ids);
+        const id = draft.subscription.plan_id;
+        if (id && !offered.some((p) => String(p.id) === id))
+            set(
+                "subscription.plan_id",
+                offered.length === 1 ? String(offered[0].id) : "",
+            );
+        else if (!id && draft.business.sector_ids.length && offered.length === 1)
+            set("subscription.plan_id", String(offered[0].id));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sectorKey, trial]);
+
+    const uploadLogo = async (file: File): Promise<string | null> => {
+        const id = idRef.current ?? (await save(false))?.id;
+        if (!id) return t("اكتب اسم الشركة أولًا ليُحفظ الشعار معها.");
+        const body = new FormData();
+        body.append("file", file);
+        const res = await api<Detail>(
+            route("super-admin.signup-requests.logo", id),
+            "POST",
+            body,
+        );
+        if (res.ok) setDetail(res.data);
+
+        return res.ok
+            ? null
+            : ((res.data as any)?.message ?? t("تعذّر رفع الشعار."));
+    };
+
+    const lacks = useCallback(
+        (k: StepKey) => missing(k, draft, converting),
+        [draft, converting],
+    );
     const index = STEPS.indexOf(step);
     const done = (k: StepKey) =>
-        visited.has(k) && k !== step && missing(k, draft).length === 0;
+        visited.has(k) && k !== step && lacks(k).length === 0;
     const incomplete = useMemo(
         () =>
             STEPS.filter(
                 (k) =>
                     visited.has(k) &&
                     k !== step &&
-                    missing(k, draft).length > 0,
+                    lacks(k).length > 0,
             ),
-        [visited, step, draft],
+        [visited, step, STEPS, lacks],
     );
 
     const act = async (
         name:
+            | "convert"
             | "issue"
             | "approve"
             | "payment"
@@ -281,7 +363,7 @@ export default function Wizard() {
                 fail(res);
                 return null;
             }
-            if (name === "account") {
+            if (name === "account" || name === "convert") {
                 router.visit(res.data.redirect);
                 return res.data;
             }
@@ -313,18 +395,44 @@ export default function Wizard() {
         icon: done(k) ? Check : undefined,
         alert:
             incomplete.includes(k) ||
-            Object.keys(errors).some((e) => stepOfError(e) === k),
+            Object.keys(errors).some((e) => stepOfError(e, trial) === k),
     }));
 
     const common = { draft, set, errors, locked };
 
+    const title = converting ? "ترقية إلى اشتراك مدفوع" : "إضافة شركة جديدة";
+
+    if (!chosen) {
+        return (
+            <PlatformLayout title={title}>
+                <PageHeader
+                    title={title}
+                    subtitle={t("كيف تبدأ هذه الشركة؟")}
+                />
+                <ModeChooser
+                    trialDays={options.subscription?.trial_days ?? 14}
+                    onPick={(m) => {
+                        switchMode(m);
+                        setChosen(true);
+                    }}
+                />
+            </PlatformLayout>
+        );
+    }
+
+    const missingByStep = Object.fromEntries(
+        STEPS.map((k) => [k, lacks(k)]),
+    ) as Record<StepKey, string[]>;
+    const withSummary =
+        !trial && ["plan", "features", "owner"].includes(step);
+
     return (
-        <PlatformLayout title="إضافة شركة جديدة">
+        <PlatformLayout title={title}>
             <PageHeader
-                title="إضافة شركة جديدة"
+                title={title}
                 subtitle={
                     detail
-                        ? `${t("طلب تسجيل")} ${detail.ref.slice(-6).toUpperCase()}`
+                        ? `${t("طلب تسجيل")} ${detail.ref.slice(-6).toUpperCase()}${detail.converts ? ` — ${detail.converts.name}` : ""}`
                         : t(
                               "طلبُ تسجيلٍ يُحفظ ويُستأنف — لا تُنشأ الشركةُ إلّا في الخطوة الأخيرة",
                           )
@@ -335,6 +443,21 @@ export default function Wizard() {
                             <Badge variant="outline">
                                 {t(statusLabel(detail.status))}
                             </Badge>
+                        )}
+                        {!locked && !converting && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                    switchMode(trial ? "paid" : "trial")
+                                }
+                            >
+                                {t(
+                                    trial
+                                        ? "تحويل إلى اشتراك مدفوع"
+                                        : "تحويل إلى تجربة",
+                                )}
+                            </Button>
                         )}
                         <Button
                             variant="outline"
@@ -371,46 +494,94 @@ export default function Wizard() {
                 </p>
             )}
 
-            {step === "company" && (
-                <CompanyStep {...common} options={options} />
-            )}
-            {step === "owner" && <OwnerStep {...common} detail={detail} />}
-            {step === "plan" && <PlanStep {...common} options={options} />}
-            {step === "features" && (
-                <FeaturesStep {...common} options={options} catalog={catalog} />
-            )}
-            {step === "pricing" && (
-                <PricingStep
-                    {...common}
-                    options={options}
-                    quote={quote}
-                    quoteError={quoteError}
-                />
-            )}
-            {step === "invoice" && (
-                <InvoiceStep
-                    {...common}
-                    detail={detail}
-                    quote={quote}
-                    act={act}
-                    busy={busy}
-                />
-            )}
-            {step === "review" && (
-                <ReviewStep
-                    {...common}
-                    detail={detail}
-                    quote={quote}
-                    options={options}
-                    act={act}
-                    busy={busy}
-                    missingByStep={
-                        Object.fromEntries(
-                            STEPS.map((k) => [k, missing(k, draft)]),
-                        ) as Record<StepKey, string[]>
-                    }
-                />
-            )}
+            <div
+                className={
+                    withSummary
+                        ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]"
+                        : undefined
+                }
+            >
+                <div className="min-w-0 space-y-4">
+                    {(step === "company" || step === "account") && (
+                        <CompanyStep
+                            {...common}
+                            detail={detail}
+                            onLogo={uploadLogo}
+                            brief={step === "account"}
+                        />
+                    )}
+                    {(step === "owner" || step === "account") && (
+                        <OwnerStep {...common} detail={detail} />
+                    )}
+                    {step === "sector" && (
+                        <SectorStep {...common} options={options} />
+                    )}
+                    {step === "interests" && (
+                        <SectorStep {...common} options={options}>
+                            <InterestsFields {...common} catalog={catalog} />
+                        </SectorStep>
+                    )}
+                    {step === "plan" && (
+                        <PlanStep
+                            {...common}
+                            options={options}
+                            converting={converting}
+                        />
+                    )}
+                    {step === "features" && (
+                        <FeaturesStep
+                            {...common}
+                            options={options}
+                            catalog={catalog}
+                        />
+                    )}
+                    {step === "pricing" && (
+                        <PricingStep
+                            {...common}
+                            quote={quote}
+                            quoteError={quoteError}
+                        />
+                    )}
+                    {step === "review" && (
+                        <>
+                            <InvoiceStep
+                                {...common}
+                                detail={detail}
+                                quote={quote}
+                                act={act}
+                                busy={busy}
+                            />
+                            <ReviewStep
+                                {...common}
+                                detail={detail}
+                                quote={quote}
+                                options={options}
+                                act={act}
+                                busy={busy}
+                                missingByStep={missingByStep}
+                            />
+                        </>
+                    )}
+                    {step === "trial" && (
+                        <TrialReviewStep
+                            {...common}
+                            detail={detail}
+                            options={options}
+                            catalog={catalog}
+                            act={act}
+                            busy={busy}
+                            missingByStep={missingByStep}
+                        />
+                    )}
+                </div>
+                {withSummary && (
+                    <MoneySummary
+                        quote={quote}
+                        error={quoteError}
+                        draft={draft}
+                    />
+                )}
+            </div>
 
             <div className="mt-6 flex items-center justify-between border-t border-[var(--ui-border,#e8e8e8)] pt-4">
                 <Button

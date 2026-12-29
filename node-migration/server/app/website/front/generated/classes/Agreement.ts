@@ -3,7 +3,6 @@
 import { PricingPolicy } from './PricingPolicy.js'
 import { SubscriptionAgreement } from './SubscriptionAgreement.js'
 import { Catalog } from './Catalog.js'
-import { Plan } from './Plan.js'
 import { Entitlements } from './Entitlements.js'
 import { PlanFeatures } from './PlanFeatures.js'
 import { R, F, PhpWeakMap } from '../../runtime/index.js'
@@ -16,6 +15,11 @@ export class Agreement {
   static set _memo(v: any) { R.sset(this, 'memo', v) }
   static get _epoch(): any { return R.sget(this, 'epoch', () => 0) }
   static set _epoch(v: any) { R.sset(this, 'epoch', v) }
+
+  static async closed($business: any, $module: any): Promise<any> {
+$module = R.s($module); 
+return ((R.at(R.prop((await Agreement.of($business)), "features"), $module) ?? true) === false);
+  }
 
   static async feature($business: any, $key: any): Promise<any> {
 let $row: any, $features: any; $key = R.s($key); 
@@ -51,7 +55,7 @@ return R.at($hit, "row");
   static async planGives($plan: any, $key: any, $policy: any): Promise<any> {
 $key = R.s($key); $policy = R.s($policy); 
 if (R.same($key, Catalog.POS)) {
-if ((($plan == null) || R.same(R.prop($plan, "code"), Plan.CODE_BASIC))) {
+if ((($plan == null) || R.t(R.call($plan, "isBasic", [])))) {
 return false;
 }
 return (R.same($policy, PricingPolicy.ADDONS) ? (await Entitlements.included($plan, Catalog.POS)) : true);

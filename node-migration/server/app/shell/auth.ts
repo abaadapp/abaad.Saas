@@ -7,7 +7,7 @@ import { NOW } from '../settings/activity.js'
 import { C } from '../settings/constants.js'
 import { routeUrl } from '../settings/http.js'
 import * as P from '../settings/permissions.js'
-import { all, scalar } from '../settings/rows.js'
+import { all, scalar, first } from '../settings/rows.js'
 import { db, K } from '../t4/env.js'
 import { blockReason, isHard, supportFingerprint } from '../t4/tenancy.js'
 import { S } from './constants.js'
@@ -190,6 +190,11 @@ export const subscriptionExpired: Handler = async (w) => {
     "select key, value from settings where business_id is null and key in ('company', 'official_email', 'phone', 'website') order by id"
   )
   const contact = Object.fromEntries(rows.map((r) => [r.key, r.value]))
+  // سعرُ مشتركٍ ثُبّت له حين تغيّر سعرُ باقته للجديد
+  const locked = await first(
+    'select monthly_price from plan_price_locks where business_id = $1 and plan_id = $2 limit 1',
+    [b.id, plan?.id ?? null]
+  )
   return {
     page: 'Auth/SubscriptionExpired',
     props: {
@@ -200,7 +205,7 @@ export const subscriptionExpired: Handler = async (w) => {
         b.ends_at,
       ]),
       plan: plan?.name ?? null,
-      amount: plan ? Number(plan.monthly_price) : null,
+      amount: plan ? Number(locked?.monthly_price ?? plan.monthly_price) : null,
       contact: {
         company: contact.company ?? null,
         email: contact.official_email ?? null,

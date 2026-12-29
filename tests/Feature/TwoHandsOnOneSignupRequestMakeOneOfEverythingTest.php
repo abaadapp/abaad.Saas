@@ -187,4 +187,34 @@ class TwoHandsOnOneSignupRequestMakeOneOfEverythingTest extends TestCase
         $this->assertSame($outs[0], $outs[1]);
         $this->assertStringEndsWith(':queued', $outs[0]);
     }
+
+    public function test_two_upgrades_of_one_trial_at_once_make_one_invoice_and_no_second_shop(): void
+    {
+        $r = $this->draft(['subscription' => ['mode' => 'trial', 'plan_id' => null]]);
+        SignupRequests::approve($r, $this->platform);
+        $shop = SignupRequests::create($r->fresh(), 'trialrace', 'Pa55word!x', $this->platform)['business'];
+
+        $start = <<<'PHP'
+            return 'r:'.App\Support\Signup\SignupRequests::startConversion(App\Models\Business::findOrFail($ids['shop']), App\Models\User::findOrFail($ids['by']))->id;
+        PHP;
+        $outs = $this->raceInProcesses([$start, $start], ['by' => $this->platform->id, 'shop' => $shop->id]);
+        $this->assertSame($outs[0], $outs[1], 'one open upgrade for a company');
+
+        $up = SignupRequest::where('converts_business_id', $shop->id)->sole();
+        $up = SignupRequests::save(array_replace_recursive((array) $up->payload, ['subscription' => ['plan_id' => $this->plans['basic']->id], 'addons' => [['addon_id' => $this->addon('pos')->id]]]), $this->platform, $up);
+        \App\Support\Signup\SignupDocuments::issue($up, $this->platform);
+        $up = SignupRequests::approve($up->fresh(), $this->platform);
+        SignupRequests::recordPayment($up, (float) $up->total, 'تحويل', 'R', $this->platform);
+
+        $convert = <<<'PHP'
+            return 'shop:'.App\Support\Signup\SignupRequests::convert(App\Models\SignupRequest::findOrFail($ids['request']), App\Models\User::findOrFail($ids['by']))['business']->id;
+        PHP;
+        $outs = $this->raceInProcesses([$convert, $convert], ['by' => $this->platform->id, 'request' => $up->id]);
+
+        $this->assertCount(1, array_filter($outs, fn ($o) => $o === 'shop:'.$shop->id), implode(' | ', $outs));
+        $this->assertSame(1, DB::table('businesses')->count());
+        $this->assertSame(1, DB::table('invoices')->count());
+        $this->assertSame(1, DB::table('subscriptions')->count());
+        $this->assertSame(1, DB::table('business_addons')->count());
+    }
 }

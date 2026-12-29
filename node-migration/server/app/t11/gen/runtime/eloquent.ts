@@ -25,6 +25,7 @@ import { ctx } from './ctx.js'
 import { json_decode, json_encode } from './lib.js'
 import { decrypt, encrypt } from '../../../console/laravel_queue.js'
 import { roundN } from '../../../t5/round.js'
+import { hashPassword } from '../../../settings/password.js'
 
 const N = (v: string) => Number(v)
 const PARSE: Record<number, (v: string) => unknown> = {
@@ -533,7 +534,7 @@ export class Builder {
     return this.agg([r], `min($t.${id(s(c))})`, `min_${s(c)}`)
   }
   withExists(...x: any[]): this {
-    throw new Error('withExists ' + x)
+    return this.agg(x, 'count(*) > 0', 'exists')
   }
   withTrashed(): this {
     this.trashed = 'with'
@@ -923,6 +924,22 @@ export class Builder {
     }
     return true
   }
+  /** ‎chunkById‎: دفعةٌ بعد آخر مفتاحٍ قُرئ، فلا يُتخطّى صفٌّ خرج من الشرط أثناءها */
+  async chunkById(n: any, f: any, column: any = 'id'): Promise<boolean> {
+    let last: any = null
+    for (let p = 1; ; p++) {
+      const b = this.clone()
+      if (last !== null) b.where(b.qual(column), '>', last)
+      b.o = []
+      const r = await b.orderBy(b.qual(column)).limit(n).get()
+      if (r.isEmpty()) break
+      const row = r.last()
+      last = row instanceof Model ? row.getAttribute(s(column)) : row[s(column)]
+      if ((await f(r, p)) === false) return false
+      if (r.count() < int(n)) break
+    }
+    return true
+  }
   /** ‎BuildsQueries::each‎: دفعاتٍ بألفٍ مرتّبةً بالمفتاح إن لم تُرتَّب، و‎false‎ توقف */
   async each(f: any, n: any = 1000): Promise<boolean> {
     const b = this.o.length ? this : this.clone().orderBy(`${this.tbl}.id`)
@@ -965,6 +982,7 @@ export class Builder {
   /** ‎insert … on conflict do nothing‎ — يعيد ما أُدرج */
   async insertOrIgnore(a: any): Promise<number> {
     const rows = arr(a)
+    if (!rows.vals().length) return 0
     let n = 0
     for (const r of rows.vals()[0] instanceof PArr ? rows.vals() : [rows]) {
       const k = [...r]
@@ -1103,7 +1121,29 @@ export class Relation extends Builder {
     return this
   }
   withTimestamps(): this {
+    this.stamped = true
     return this.withPivot('created_at', 'updated_at')
+  }
+  private stamped = false
+  /** ‎BelongsToMany::sync‎: يُدرج ما غاب ويحذف ما لم يُذكر، ويحدّث ما بقي إن حملت القائمةُ أعمدةً له (وختمَه معها) */
+  async sync(ids: any): Promise<PArr> {
+    const { table, fk, rk } = this.pivot!
+    const mine = () => new Builder().from(table).where(fk, this.parent.getKey())
+    const want = new Map<string, PArr>()
+    for (const [k, v] of each(ids instanceof Collection ? ids.a : arr(ids))) want.set(s(v instanceof PArr ? k : v), v instanceof PArr ? v : m())
+    const now = Carbon.now().toDateTimeString()
+    const had = (await mine().pluck(rk)).a.vals().map(s) as string[]
+    const gone = had.filter((x) => !want.has(x))
+    if (gone.length) await mine().whereIn(rk, m(...gone.map((x, i) => [i, int(x)] as [any, any]))).delete()
+    const attached: number[] = []
+    const updated: number[] = []
+    for (const [x, extra] of want)
+      if (!had.includes(x)) {
+        await new Builder().from(table).insert(m([fk, this.parent.getKey()], [rk, int(x)], ...(this.stamped ? ([['created_at', now], ['updated_at', now]] as [any, any][]) : []), ...extra))
+        attached.push(int(x))
+      } else if ([...extra].length && (await mine().where(rk, int(x)).update(m(...extra, ...(this.stamped ? ([['updated_at', now]] as [any, any][]) : []))))) updated.push(int(x))
+    const list = (a: number[]) => m(...a.map((x, i) => [i, x] as [any, any]))
+    return m(['attached', list(attached)], ['detached', list(gone.map((x) => int(x)))], ['updated', list(updated)])
   }
   withDefault(x: any = true): this {
     this.def = x
@@ -1366,6 +1406,11 @@ export class Model {
     for (const [k, v] of each(arr(a))) this.setAttribute(String(k), v)
     return this
   }
+  setRawAttributes(a: any, sync: any = false): this {
+    this.attributes = Object.fromEntries([...arr(a)].map(([k, v]) => [String(k), v]))
+    if (sync) this.original = { ...this.attributes }
+    return this
+  }
   raw(k: string): any {
     return this.attributes[k] ?? null
   }
@@ -1479,6 +1524,7 @@ export class Model {
   }
   setAttribute(k: string, v: any): this {
     const c = ((this.constructor as any).castOf(k) ?? '').split(':')[0]
+    this.unhashed?.delete(k)
     const mu = (this as any)[`set${studly(k)}Attribute`]
     if (typeof mu === 'function') {
       mu.call(this, v)
@@ -1488,7 +1534,11 @@ export class Model {
     else if (v !== null && ['array', 'json', 'object', 'collection'].includes(c))
       v = json_encode(v instanceof Collection ? v.a : v)
     else if (v !== null && v !== undefined && c === 'encrypted') v = encrypt(v instanceof PArr ? json_encode(v) : s(v))
-    else if (v !== null && /^(date|datetime|immutable_date|immutable_datetime)$/.test(c))
+    else if (v !== null && v !== undefined && c === 'hashed' && !/^\$2[aby]\$\d\d\$.{53}$/.test(s(v))) {
+      // ‎Hash::make‎ يأخذ مئاتِ الأجزاء من الثانية فيُؤجَّل إلى الحفظ؛ والنصُّ لا يدخل الصفَّ بحال: إلى أن يُبصَم قيمتُه لا تفتح شيئًا
+      ;(this.unhashed ??= new Map()).set(k, s(v))
+      v = '!'
+    } else if (v !== null && /^(date|datetime|immutable_date|immutable_datetime)$/.test(c))
       v = Carbon.parse(v).toDateTimeString()
     else if (v instanceof Carbon) v = v.toDateTimeString()
     this.attributes[k] = v ?? null
@@ -1611,7 +1661,10 @@ export class Model {
     return x
   }
   /** ‎Model::save‎ بأحداثه وبترتيبها */
+  private unhashed: Map<string, string> | null = null
   async save(): Promise<boolean> {
+    for (const [k, plain] of this.unhashed ?? []) this.attributes[k] = await hashPassword(plain)
+    this.unhashed = null
     if (!(await fire(this, 'saving'))) return false
     const C = this.constructor as any
     const M = C.meta

@@ -139,6 +139,7 @@ import { AddonSales } from './classes/AddonSales.js'
 import { AddonStock } from './classes/AddonStock.js'
 import { Catalog } from './classes/Catalog.js'
 import { Entitlements } from './classes/Entitlements.js'
+import { Modules } from './classes/Modules.js'
 import { PricingPolicy } from './classes/PricingPolicy.js'
 import { Agreement } from './classes/Agreement.js'
 import { TermsBookDocx } from './classes/TermsBookDocx.js'
@@ -468,6 +469,7 @@ export const all: any[] = [
   AddonStock,
   Catalog,
   Entitlements,
+  Modules,
   PricingPolicy,
   Agreement,
   TermsBookDocx,

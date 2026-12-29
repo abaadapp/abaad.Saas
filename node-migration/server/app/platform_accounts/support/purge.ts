@@ -83,7 +83,7 @@ function key(x: P): Buffer {
   return k
 }
 /** Cipher::decrypt — التوقيعُ أوّلًا على الملفّ كلِّه، ثمّ الفكُّ قطعةً قطعة: الأرشيفُ قد يكبر فلا يُقرأ في الذاكرة مرّةً واحدة */
-export function decrypt(x: P, src: string, dst: string): void {
+function decrypt(x: P, src: string, dst: string): void {
   const k = key(x)
   if (!existsSync(src)) throw no(x, 'الأرشيف المشفَّر غير موجود.')
   const size = statSync(src).size, head = MAGIC.length + SALT, end = size - MAC

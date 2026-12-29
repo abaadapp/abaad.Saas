@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:f
 import { dirname, resolve } from 'node:path'
 import { storage } from '../../console/support/files.js'
 import { sniffMime } from '../../core/validation/mime.js'
-export type Disk = 'local' | 'public'
+type Disk = 'local' | 'public'
 const root = (disk: Disk) => resolve(storage(), disk === 'local' ? 'private' : 'public')
 /** null لمسارٍ يخرج من الجذر (Flysystem يرمي PathTraversalDetected) */
 function locate(disk: Disk, path: string): string | null {

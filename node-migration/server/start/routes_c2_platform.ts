@@ -3,8 +3,6 @@ import { registerFromManifest } from '../app/manifest/register.js'
 
 const Reports = () => import('../app/reports/platform_reports.js')
 registerFromManifest({
-  'super-admin.reports.index': [Reports, 'index'],
-  'super-admin.reports.feed': [Reports, 'feed'],
   'super-admin.export.businesses': [Reports, 'businesses'],
   'super-admin.export.invoices': [Reports, 'invoices'],
 })

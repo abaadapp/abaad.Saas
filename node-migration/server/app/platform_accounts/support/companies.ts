@@ -3,6 +3,7 @@ import { accountEmail, accountTaken } from '../../settings/account.js'
 import { C as SETTINGS } from '../../settings/constants.js'
 import { hashPassword } from '../../settings/password.js'
 import { K } from '../constants.js'
+import { trialPlan } from './apps.js'
 import * as Orders from './addon_orders.js'
 import { BUSINESS, renew } from './billing.js'
 import { carbon, int, invalid, mbSub, now, num, parse, stamp, str, trim, truthy, type P, type Row } from './ctx.js'
@@ -20,7 +21,7 @@ export async function createBusiness(x: P, data: Row): Promise<Row> {
 }
 export const ownerOf = (x: P, businessId: any): Promise<Row | null> => x.one(`select * from users where business_id = $1 and role = 'admin' and deleted_at is null order by id limit 1`, [businessId])
 /** MerchantAccount::provision — والوظائفُ المبدئيّة قبله */
-export async function provisionOwner(x: P, business: Row, email: string, password: string, name: string | null = null): Promise<Row> {
+async function provisionOwner(x: P, business: Row, email: string, password: string, name: string | null = null): Promise<Row> {
   const covered = await x.column('select role from job_titles where business_id = $1', [business.id]), labels = SETTINGS.ROLES.LABELS as Record<string, string>
   for (const role of SETTINGS.ROLES.STAFF as string[]) {
     if (covered.includes(role) || (await x.exists('select 1 from job_titles where business_id = $1 and name = $2 limit 1', [business.id, labels[role]]))) continue
@@ -42,11 +43,11 @@ export const revokeTillTickets = (x: P, userId: any, reason: string) =>
   x.exec('update pos_till_tickets set revoked_at = $1, revoked_reason = $2, updated_at = $1 where revoked_at is null and (user_id = $3 or cashier_id = $3)', [stamp(), reason, userId])
 
 // ───── NewMerchantSubscription ─────
-export const trialDays = async (x: P): Promise<number> => Math.max(1, int(await x.platform('trial_days', K.TRIAL_DAYS)))
+const trialDays = async (x: P): Promise<number> => Math.max(1, int(await x.platform('trial_days', K.TRIAL_DAYS)))
 /** حالُ الشركة الجديدة ومدّتُها من طريقة اشتراكها */
-export async function shape(x: P, d: Row, planId: any = null): Promise<Row> {
+export async function shape(x: P, d: Row, planId: any = null, sectorId = 0): Promise<Row> {
   const today = now().startOf('day'), D = 'yyyy-MM-dd', from = today.toFormat(D)
-  if (d.subscription_mode === N.TRIAL) return { plan_id: (await x.value('select id from plans where code = $1 limit 1', [K.Plan.CODE_BASIC])) ?? (truthy(planId) ? planId : null), status: 'نشط', starts_at: from, ends_at: today.plus({ days: await trialDays(x) }).toFormat(D) }
+  if (d.subscription_mode === N.TRIAL) return { plan_id: (await trialPlan(x, sectorId)) ?? (truthy(planId) ? planId : null), status: 'نشط', starts_at: from, ends_at: today.plus({ days: await trialDays(x) }).toFormat(D) }
   if (d.subscription_mode === N.PAID) return { status: B.AWAITING_PAYMENT, starts_at: from, ends_at: from }
   return { status: 'نشط', starts_at: from, ends_at: carbon(d.grant_until).toFormat(D) }
 }
@@ -71,4 +72,3 @@ export async function vatEnabled(x: P, business: Row): Promise<boolean> {
 }
 /** Tenancy::expired — نهايةُ يوم الانتهاء مضت */
 export const expiredShop = (b: Row): boolean => b.ends_at !== null && parse(b.ends_at).endOf('day') < now()
-

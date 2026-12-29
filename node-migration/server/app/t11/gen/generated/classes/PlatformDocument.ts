@@ -8,10 +8,11 @@ export class PlatformDocument extends R.Model {
   static get SIGNED(): any { return R.once(this, 'SIGNED', () => "signed") }
   static get LABELS(): any { return R.once(this, 'LABELS', () => R.m([PlatformDocument.SENT, "بانتظار التوقيع"], [PlatformDocument.SIGNED, "موقّع"], [PlatformDocument.CANCELLED, "ملغى"], ["expired", "انتهت صلاحية الرابط"])) }
   static get SENT(): any { return R.once(this, 'SENT', () => "sent") }
+  static get KIND_AGREEMENT(): any { return R.once(this, 'KIND_AGREEMENT', () => "agreement") }
   static get CANCELLED(): any { return R.once(this, 'CANCELLED', () => "cancelled") }
   static get SIGNED_KIND_MAY_CHANGE(): any { return R.once(this, 'SIGNED_KIND_MAY_CHANGE', () => R.l("client_business_id", "invoice_id", "viewed_at", "shared_via", "shared_at", "pdf_path", "pdf_hash", "updated_at")) }
-  static get KIND_AGREEMENT(): any { return R.once(this, 'KIND_AGREEMENT', () => "agreement") }
   static get KIND_ADDENDUM(): any { return R.once(this, 'KIND_ADDENDUM', () => "addendum") }
+  static get SHARED(): any { return R.once(this, 'SHARED', () => R.m(["copy", "نُسخ الرابط"], ["whatsapp", "فُتح واتساب"])) }
   static get COPY_DAYS(): any { return R.once(this, 'COPY_DAYS', () => 30) }
 
   static boot$() {

@@ -373,7 +373,7 @@ $lines = v18;
 let $frozen: any, $guard: any, $was: any, $n: any, _t1: any, $when: any, $label: any, $event: any, $e: any; 
 $frozen = Carbon.getTestNow();
 R.setProp(this, "running", true);
-$guard = R.call(F.auth(), "guard", []);
+$guard = (await R.call(F.auth(), "guard", []));
 $was = R.call($guard, "user", []);
 R.call($guard, "setUser", [this.owner]);
 try {

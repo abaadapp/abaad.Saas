@@ -19,7 +19,7 @@ check() { # check <الحزمةُ المطلوبة> <الحزمةُ التي ي�
   local s M n j; s=$(show 2>/dev/null)
   [ "$(ver "$O")" = "$2" ] || [ "$(ver "$O")" = "$1" ]; ck $? "installed now: $(ver "$O")"
   (cd "$P/files" && awk '{print $1"  "$2}' ../new.sums | sha256sum -c --quiet >/dev/null 2>&1); ck $? "the package's files are whole ($(wc -l < "$P/new.sums"))"
-  echo "$s" | grep -q 'ONE OWNER FOR EACH: yes'; ck $? "one owner for each: $(echo "$s" | sed -n 's/^screens: *//p')"
+  [ "$(echo "$s" | grep -c 'ONE OWNER FOR EACH: yes')" = 1 ]; ck $? "one owner for each: $(echo "$s" | sed -n 's/^screens: *//p')"
   [ ! -e "$A/.deploy-hold" ]; ck $? "no deploy is running"
   n=$(df -m --output=avail "$R" | tail -1 | tr -d ' '); [ "$n" -ge 2500 ]; ck $? "free disk: $n MB (2500 needed)"
   M=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo); [ "$M" -ge "$NEED_MB" ]; ck $? "memory available: $M MB ($NEED_MB needed)"
@@ -56,7 +56,8 @@ if [ "$1" = go ] || [ "$1" = back ]; then
     trap '' HUP INT; V="$LOG.$(date +%Y%m%d-%H%M%S)-$$"; : > "$V"; HELD=1 setsid flock -n -o -E 99 "${LOCK:-/run/abaad-node-install.lock}" bash "$P/$(basename "$0")" "$1" > "$V" 2>&1 < /dev/null & w=$!
     tail -n +1 -f --pid="$w" "$V" 2>/dev/null; wait "$w"; r=$?; [ $r = 99 ] && echo "STOP  it is running already in another window"; exit $r; fi
   mend; fi
-on() { [ "$(ver "$O")" = "$1" ] && show | grep -q '^screens: *node'; }
+# يُقرأ كلُّه ثمّ يُسأل: «grep -q» يترك الأنبوبَ في وسطه، ومع pipefail يُقرأ ذلك فشلًا (كشفه التمرين)
+on() { local s; s=$(show); [ "$(ver "$O")" = "$1" ] && [ "$(echo "$s" | grep -c -e '^screens: *node' -e '^ONE OWNER FOR EACH: yes')" = 2 ]; }
 case "$1" in
   show) echo "package:   $(ver "$O")"; show ;;
   check) check "$TO" "$FROM"; [ $bad = 0 ] && echo "READY" || { echo "NOT READY, nothing was changed"; exit 1; } ;;

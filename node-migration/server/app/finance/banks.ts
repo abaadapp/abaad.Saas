@@ -62,7 +62,8 @@ export async function index(f: F): Promise<Reply> {
 }
 /** رصيدٌ افتتاحيٌّ بعد حركاتٍ في الدفتر يُؤكَّد بالرقمين قبل حفظه؛ ومن لم يغيّر مبلغًا ولا تاريخًا لا يُسأل */
 async function confirmOpening(f: F, a: Row | null, data: Row): Promise<void> {
-  const date: string | null = data.opening_date ?? null
+  // حقلٌ لم يُرسَل ليس حقلًا مُسح: يبقى التاريخُ المحفوظ
+  const date: string | null = ('opening_date' in data ? data.opening_date : a?.opening_date) ?? null
   const opening = round3(num(data.opening_balance))
   const same = a !== null && Math.abs(round3(num(a.opening_balance)) - opening) < 0.0005 && (a.opening_date ?? null) === date
   const no = (key: string, message: string) => ValidationException.withMessages({ [key]: message }, f.c.locale)

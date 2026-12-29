@@ -54,18 +54,27 @@ const bills = (d: Desk, start: string): Promise<Row[]> =>
       where i.business_id = $1 and i.approval_status = $2 and i.approved_at is not null and i.issued_at >= $3 and i.issued_at < $4 order by i.issued_at, i.id`,
     [d.bid, APPROVED, start, firstOf(start, 1)]
   )
-const isPurchases = async (d: Desk, type: string) => (await expenseAccount(d.x, type, d.bid)) === 'direct_purchases'
+const words = O.PURCHASE_WORDS.lastIndexOf('/')
+const PURCHASE_WORDS = new RegExp(O.PURCHASE_WORDS.slice(1, words), O.PURCHASE_WORDS.slice(words + 1))
+/** «مشتريات» بحسابها، أو نوعٌ لم يُربط بحسابٍ واسمُه يقولها — للفحص وحده، ولا يتغيّر قيدُه. و`unsorted` نوعٌ لا يُعرف ما هو */
+async function kindOf(d: Desk, type: string): Promise<{ purchases: boolean; unsorted: boolean }> {
+  const account = await expenseAccount(d.x, type, d.bid)
+  const other = account === 'other_expenses'
+  const purchases = account === 'direct_purchases' || (other && PURCHASE_WORDS.test(type))
+  return { purchases, unsorted: other && !purchases }
+}
 const blocks = async (d: Desk): Promise<boolean> => (await modeOf(d)) !== K.MODE.LEGACY
 const total = (g: Row[], of = 'total'): number => g.reduce((s, i) => s + bs(i[of]), 0)
 /** أتبلغ مطابقةٌ في سندات شهرٍ مصروفًا من الشهر الذي يليه؟ */
-const reaches = (reason: string, purchases: boolean, day: string): boolean => (reason === 'single' ? Number(day.slice(8, 10)) <= O.GRACE_DAYS : purchases)
+const reaches = (reason: string, purchases: boolean, day: string): boolean => (['single', 'unsorted'].includes(reason) ? Number(day.slice(8, 10)) <= O.GRACE_DAYS : purchases)
 const holds = (ids: unknown, id: unknown): boolean => Array.isArray(ids) && ids.includes(Number(id))
 
 type Hit = [reason: string, bills: Row[]]
 /** المطابقةُ التامّة: سندٌ بعينه، أو مجموعٌ لسندين فأكثر، أو رقمُ تسوية الشهر */
-async function exact(d: Desk, a: number, type: string, purchases: boolean, start: string, list: Row[]): Promise<Hit | null> {
-  const single = list.filter(
-    (i) => (bs(i.total) === a || bs(i.subtotal) === a) && (purchases || (i.purchase_nature === K.NATURE.OPERATING && phpTrim(i.expense_type) === phpTrim(type)))
+async function exact(d: Desk, a: number, type: string, { purchases, unsorted }: { purchases: boolean; unsorted: boolean }, start: string, list: Row[]): Promise<Hit | null> {
+  const same = list.filter((i) => bs(i.total) === a || bs(i.subtotal) === a)
+  const single = same.filter(
+    (i) => (purchases || (i.purchase_nature === K.NATURE.OPERATING && phpTrim(i.expense_type) === phpTrim(type)))
   )
   if (single.length) return ['single', single]
   // ‎groupBy‎ يحفظ ترتيبَ أوّل ظهورٍ للمفتاح
@@ -86,7 +95,8 @@ async function exact(d: Desk, a: number, type: string, purchases: boolean, start
     const sum = (f: (i: Row) => number) => bs(m.reduce((t, i) => t + f(i), 0))
     if ([sum((i) => num(i.total)), sum((i) => Math.min(num(i.paid), num(i.total))), sum(outstanding)].includes(a)) return ['settlement', inside]
   }
-  return null
+  // نوعٌ لا يُعرف ما هو ومبلغُه سندٌ بعينه: يُسأل عنه تنبيهًا
+  return unsorted && same.length ? ['unsorted', same] : null
 }
 
 // ───── المصروفُ بعد السند ─────
@@ -94,14 +104,15 @@ export type Suspects = { reason: string; strict: boolean; ids: number[]; invoice
 export async function suspects(d: Desk, type: string, amount: number, spentAt: string): Promise<Suspects | null> {
   const a = bs(amount)
   if (a <= 0) return null
-  const purchases = await isPurchases(d, type)
+  const kind = await kindOf(d, type)
+  const { purchases } = kind
   const month = firstOf(spentAt)
   const list = await bills(d, month)
   // التامّةُ في الشهرين قبل الاشتباه
-  let hit = await exact(d, a, type, purchases, month, list)
+  let hit = await exact(d, a, type, kind, month, list)
   if (!hit) {
     const before = firstOf(month, -1)
-    const previous = await exact(d, a, type, purchases, before, await bills(d, before))
+    const previous = await exact(d, a, type, kind, before, await bills(d, before))
     if (previous && reaches(previous[0], purchases, spentAt)) hit = previous
   }
   if (!hit && purchases && list.length && a <= total(list)) hit = ['purchases_type', list]
@@ -156,8 +167,9 @@ async function coveredBy(d: Desk, bill: Row): Promise<{ expense: Row; reason: st
   const list = await bills(d, start)
   if (!list.some((i) => Number(i.id) === Number(bill.id))) list.push(bill)
   for (const expense of expenses) {
-    const purchases = await isPurchases(d, String(expense.type))
-    const hit = await exact(d, bs(expense.amount), String(expense.type), purchases, start, list)
+    const kind = await kindOf(d, String(expense.type))
+    const { purchases } = kind
+    const hit = await exact(d, bs(expense.amount), String(expense.type), kind, start, list)
     if (!hit || !hit[1].some((i) => Number(i.id) === Number(bill.id))) continue
     const spent = String(expense.spent_at).slice(0, 10)
     const on = spent >= until ? String(expense.created_at).slice(0, 10) : spent

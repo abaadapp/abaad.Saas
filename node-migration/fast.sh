@@ -10,12 +10,12 @@ go() { # go <اسم> <أقصى ثوانٍ> <أمر…>
   local n=$1 max=$2 l; shift 2; l=$(left); [ "$l" -lt 15 ] && { echo "SKIP  $n — انتهى الوقت"; return; }; [ "$max" -gt "$l" ] && max=$l
   local t=$SECONDS; if timeout -k 5 "$max" "$@" > "results/fast/$n.log" 2>&1; then echo "PASS  $n ($((SECONDS - t))ث) $(grep -h '^FAST' "results/fast/$n.log" | tail -1)"
   else local r=$?; [ $r = 124 ] && echo "TIME  $n — قُطع عند ${max}ث، لا نتيجة" || { echo "FAIL  $n ($((SECONDS - t))ث)"; grep -E '^FAIL|✗|Error' "results/fast/$n.log" | head -8 | cut -c1-240; }; fail=1; fi; }
-w() { local s=$1; shift; FAST_SECONDS=$s "$@"; }; export -f w
 part() { local n=$1 s=$2; shift 2; go "$n" $((s + 60)) env FAST_SECONDS="$s" "$@"; }
 export QUEUE_CONNECTION=database ABAAD_PAYMOB_BASE="http://127.0.0.1:$((ABAAD_NODE_PORT + 1000))"
 for a in "$@"; do c=${a%%:*}; p=${a#*:}; [ "$p" = "$a" ] && p=''; case $c in c7) part "$c" 90 node c7/run-scenarios.mjs $p;; *) part "$c" 90 node $c/writes.mjs "$p" --quiet;; esac; done
 case "$LANE" in
-  sell) part بيع 75 node c5/writes.mjs --quiet; part فواتير 60 node c6/writes.mjs --quiet ;;
+  sell) bash servers.sh start > /dev/null   # الطابورُ في القاعدة كالإنتاج، وPaymob بديلُه المحلّيّ
+    part بيع 75 node c5/writes.mjs --quiet; part فواتير 60 node c6/writes.mjs --quiet ;;
   money) go أنواع 60 bash -c 'cd server && npx tsc --noEmit'; part مشتريات-ومصروفات 60 node c11/writes.mjs --quiet; go بذرة-الماليّة 40 node c7/seed.mjs; part ماليّة-وبنك 50 node c7/run-scenarios.mjs bank ledger receivables payroll ;;
   gate) go مسارات 40 node c13/no_route.mjs; go باقات 90 node c13/plan_gate.mjs; go صلاحيات 90 node c11/matrix.mjs ;;
   *) echo 'bash fast.sh sell|money|gate [قسم[:بادئات]]…'; exit 2 ;;

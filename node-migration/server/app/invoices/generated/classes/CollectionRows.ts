@@ -139,7 +139,7 @@ export class CollectionRows {
         R.t(R.call($existing, 'trashed', [])) &&
         R.t(Cheques.isCheque(R.s(R.prop($payment, 'method'))))
       ) {
-        R.call($existing, 'restore', [])
+        await R.call($existing, 'restore', [])
         await R.call($existing, 'update', [
           R.m(
             ['occurred_at', $at ?? R.prop($payment, 'cheque_settled_at') ?? F.now()],

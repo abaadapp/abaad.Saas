@@ -1,6 +1,6 @@
 {
     "generated_by": "c1/inventory.php",
-    "laravel_commit": "1fb0c61199ebdd5dc8e89cda20df68dfeebfa207",
+    "laravel_commit": "54d5d1636544917cc10f754bf4828c4c8edafdb4",
     "sites": [
         {
             "id": "Admin\\AccountingPolicyController@update#1",
@@ -23987,8 +23987,7 @@
                         "expenseTypes": {
                             "kind": "strings",
                             "v": [
-                                "C1 Name 990001",
-                                "رواتب"
+                                "C1 Name 990001"
                             ]
                         }
                     },
@@ -24022,7 +24021,7 @@
                             [
                                 "nullable",
                                 "string",
-                                "in:\"C1 Name 990001\",\"رواتب\""
+                                "in:\"C1 Name 990001\""
                             ]
                         ],
                         [

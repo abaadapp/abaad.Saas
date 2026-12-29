@@ -46,6 +46,12 @@ function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
     );
 }
 
+/** ‏‏أفُتحت الصفحةُ المشتركة من «التطبيقات التكاملية»؟ — علامتُها في العنوان (`?app=`)، وبلاها جاء من التسويق */
+export const openedFromApp = (url?: string): boolean => /[?&]app=(api|business)(&|#|$)/.test(url ?? '');
+
+/** ‏‏اسمُ التطبيق كما في بطاقته */
+export const whatsappAppName = (home?: 'api' | 'business') => (home === 'business' ? 'واتساب بزنس' : 'واتساب API');
+
 /** ‏‏صفحةُ إعدادات التطبيق الذي جاء منه التاجر — موضعٌ واحدٌ تقرؤه كلُّ الروابط */
 export const whatsappSettingsRoute = (home?: 'api' | 'business') =>
     home === 'business' ? 'admin.integrations.whatsapp.business' : 'admin.integrations.whatsapp';
@@ -59,22 +65,25 @@ export function WhatsappTabs({
     campaigns,
     automations,
     home = 'api',
+    from = home === 'business',
 }: {
     active: 'campaigns' | 'templates' | 'automations' | 'settings';
     campaigns: boolean;
     automations: boolean;
     home?: 'api' | 'business';
+    /** ‏‏أفُتحت من «التطبيقات التكاملية»؟ — فتبقى الروابطُ تحملها، والرجوعُ والقائمةُ الجانبيّة عندها لا في التسويق */
+    from?: boolean;
 }) {
     // ‏‏والصفحاتُ المشتركة تحمل من أيّ تطبيقٍ فُتحت — فصاحبُ الرقمين يعود إلى «واتساب بزنس» لا إلى API
-    const from: Record<string, string> = home === 'business' ? { app: 'business' } : {};
-    const params = Object.keys(from).length > 0 ? from : undefined;
+    const mark: Record<string, string> = from ? { app: home } : {};
+    const params = from ? mark : undefined;
 
     return (
         <Tabs
             active={active}
             tabs={[
                 { key: 'campaigns', label: 'الحملات', routeName: 'admin.marketing.whatsapp.campaigns', params, icon: Megaphone, show: campaigns },
-                { key: 'templates', label: 'القوالب', routeName: 'admin.marketing.whatsapp.campaigns', params: { tab: 'templates', ...from }, icon: FileText, show: campaigns },
+                { key: 'templates', label: 'القوالب', routeName: 'admin.marketing.whatsapp.campaigns', params: { tab: 'templates', ...mark }, icon: FileText, show: campaigns },
                 { key: 'automations', label: 'الردود التلقائية', routeName: 'admin.integrations.whatsapp.automations', params, icon: Bot, show: automations },
                 { key: 'settings', label: 'الإعدادات', routeName: whatsappSettingsRoute(home), icon: SlidersHorizontal, show: true },
             ]}

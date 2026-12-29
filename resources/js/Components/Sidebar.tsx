@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { usePage } from '@inertiajs/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
+import { openedFromApp } from '@/Components/ChannelTabs';
 import Logo from '@/Components/Logo';
 import SmartLink from '@/Components/SmartLink';
 import { useTranslate } from '@/lib/i18n';
@@ -19,7 +20,8 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ open, onClose, nav = NAV, subtitle }: SidebarProps) {
-    const { auth, context, supportBadge, crmBadge, crmLeadsBadge, whatsappInboxBadge } = usePage<PageProps>().props;
+    const page = usePage<PageProps>();
+    const { auth, context, supportBadge, crmBadge, crmLeadsBadge, whatsappInboxBadge } = page.props;
     const t = useTranslate();
     const current = route().current();
 
@@ -80,7 +82,13 @@ export default function Sidebar({ open, onClose, nav = NAV, subtitle }: SidebarP
     const flat = visible(nav.flatMap((g) => g.items));
     const leaves = flat.flatMap((i) => i.children ?? [i]);
 
+    // ‏‏صفحةٌ مشتركة فُتحت من «التطبيقات التكاملية» تبقى عندها: لا تقفز القائمةُ إلى التسويق (`openedFromApp`)
+    const lent = current?.startsWith('admin.marketing.whatsapp') && openedFromApp(page.url)
+        ? flat.find((i) => i.route === 'admin.integrations.index')?.route
+        : undefined;
+
     const activeRoute =
+        lent ??
         leaves.find((i) => matches(i.route))?.route ??
         flat.find((i) => i.covers?.some(matches))?.route;
 
@@ -90,7 +98,7 @@ export default function Sidebar({ open, onClose, nav = NAV, subtitle }: SidebarP
      * تركُها مطويّةً يُخفي أين المستخدم: يفتح «إشعارات واتساب» فيرى «أدوات
      * التسويق» مطويّةً كما تركها، ولا شيء يقول إنّ ما يقرؤه من تحتها.
      */
-    const openBranch = flat.find((i) => i.children?.some((c) => matches(c.route)))?.route ?? null;
+    const openBranch = lent ? null : flat.find((i) => i.children?.some((c) => matches(c.route)))?.route ?? null;
     const [expanded, setExpanded] = useState<string | null>(openBranch);
 
     useEffect(() => {

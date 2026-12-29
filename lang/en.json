@@ -13046,7 +13046,7 @@
     "منخفضة — الحملات موقوفة لحماية رقمك": "Low — campaigns are paused to protect your number",
     "راسل فقط من وافق على استلام عروضك. إن اشتكى عملاء، تنخفض جودة رقمك عند واتساب وقد يُقيَّد — فتقف رسائل طلباتك وردودك أيضًا، لا الحملات وحدها.": "Message only customers who agreed to receive your offers. If customers complain, your number's quality at WhatsApp drops and it may be restricted — which stops your order messages and replies too, not just campaigns.",
     "أقرّ بأن هؤلاء العملاء وافقوا على استلام عروض متجري، وأن كلفة الرسائل على حسابي عند Meta، وأن الشكاوى قد تقيّد رقمي.": "I confirm these customers agreed to receive my shop's offers, that the messages are charged to my account at Meta, and that complaints can restrict my number.",
-    "تخرج الحملات من": "Campaigns are sent from",
+    "تخرج الحملات من رقم": "Campaigns are sent from",
     "رقم تطبيق واتساب للأعمال يبقى على هاتفك ويصل أبعاد معه": "Your WhatsApp Business app number stays on your phone and reaches Abaad too",
     "هذا غير «واتساب API»: ذاك رقمٌ مخصّصٌ للنظام له صفحتُه. ولكلٍّ منهما ربطُه وفصلُه — فصلُ أحدهما لا يمسّ الآخر.": "This is separate from “WhatsApp API”: that one is a number dedicated to the system, with its own page. Each has its own link and disconnect — disconnecting one never touches the other.",
     "واتساب API": "WhatsApp API",
@@ -14139,5 +14139,7 @@
     "إعادة الشيك إلى التحصيل": "Return the cheque to collection",
     "يخرج مبلغه من البنك في الدفتر بقيد عكسي. إن أعاده البنك فسجّل ارتداده بعد ذلك.": "Its amount leaves the bank in the books by a reversing entry. If the bank returned it, record it as bounced afterwards.",
     "أُعيد الشيك :number إلى التحصيل": "Cheque :number was returned to collection",
-    "اكتب تاريخ الرصيد الافتتاحي — رصيدٌ بلا تاريخ لا يُعرف ما يسبقه.": "Enter the opening balance date. Without it, what came before is unknown."
+    "اكتب تاريخ الرصيد الافتتاحي — رصيدٌ بلا تاريخ لا يُعرف ما يسبقه.": "Enter the opening balance date. Without it, what came before is unknown.",
+    "تخرج الردود من رقم": "Replies are sent from",
+    "يخرج الرد من الرقم الذي كتب إليه الزبون": "Each reply is sent from the number the customer wrote to"
 }

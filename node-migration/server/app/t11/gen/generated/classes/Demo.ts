@@ -1,5 +1,8 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
+import { ActivityLog } from './ActivityLog.js'
+import { User } from './User.js'
+import { BoutiqueAccess } from './BoutiqueAccess.js'
 import { Order } from './Order.js'
 import { OrderItemAddon } from './OrderItemAddon.js'
 import { Currency } from './Currency.js'
@@ -30,7 +33,6 @@ import { GoodsReceipts } from './GoodsReceipts.js'
 import { GoodsReceiptNote } from './GoodsReceiptNote.js'
 import { Product } from './Product.js'
 import { TillHealth } from './TillHealth.js'
-import { BoutiqueAccess } from './BoutiqueAccess.js'
 import { BoutiqueReminders } from './BoutiqueReminders.js'
 import { PlanFeatures } from './PlanFeatures.js'
 import { BranchAlerts } from './BranchAlerts.js'
@@ -49,9 +51,11 @@ import { Customer } from './Customer.js'
 import { DismissedNotification } from './DismissedNotification.js'
 import { Money } from './Money.js'
 import { PayrollRun } from './PayrollRun.js'
-import { User } from './User.js'
 import { FixedAsset } from './FixedAsset.js'
 import { LiveStamp } from './LiveStamp.js'
+import { Billing } from './Billing.js'
+import { Invoice } from './Invoice.js'
+import { AdminGrants } from './AdminGrants.js'
 import { Storefront } from './Storefront.js'
 import { R, F, DB, Carbon, Cache } from '../../runtime/index.js'
 import { Ledger } from '../../native/ledger.js'
@@ -65,6 +69,7 @@ export class Demo {
   static get BELL_ROWS(): any { return R.once(this, 'BELL_ROWS', () => 6) }
   static get DISMISSAL_DAYS(): any { return R.once(this, 'DISMISSAL_DAYS', () => 30) }
   static get PAID_LINK_DAYS(): any { return R.once(this, 'PAID_LINK_DAYS', () => 7) }
+  static get AR_MONTHS(): any { return R.once(this, 'AR_MONTHS', () => R.m([1, "يناير"], [2, "فبراير"], [3, "مارس"], [4, "أبريل"], [5, "مايو"], [6, "يونيو"], [7, "يوليو"], [8, "أغسطس"], [9, "سبتمبر"], [10, "أكتوبر"], [11, "نوفمبر"], [12, "ديسمبر"])) }
   static get COSTED_QTY(): any { return R.once(this, 'COSTED_QTY', () => "SUM(CASE WHEN cost > 0 OR boutique_id IS NOT NULL THEN quantity ELSE 0 END) as costed_qty") }
   static get _displayCur(): any { return R.sget(this, 'displayCur', () => null) }
   static set _displayCur(v: any) { R.sset(this, 'displayCur', v) }
@@ -74,6 +79,20 @@ export class Demo {
   static set _baseCur(v: any) { R.sset(this, 'baseCur', v) }
   static get _baseBid(): any { return R.sget(this, 'baseBid', () => null) }
   static set _baseBid(v: any) { R.sset(this, 'baseBid', v) }
+
+  static async activities($limit: any = 8): Promise<any> {
+let $u: any, $q: any; $limit = R.int($limit); 
+$u = R.call(F.auth(), "user", []);
+$q = R.call(ActivityLog.query(), "latest", ["id"]);
+if ((R.t($u) && !R.t(R.call($u, "isSuperAdmin", [])))) {
+R.call($q, "where", ["business_id", (await Demo.bid())]);
+}
+R.call($q, "whereNotIn", ["user_id", R.call(User.query().where("role", "super_admin"), "select", ["id"])]);
+if ((R.t($u) && !R.t(R.call($u, "isSuperAdmin", [])))) {
+R.call(R.call($q, "whereNotIn", ["user_id", R.call(R.call(User.query().where("business_id", (await Demo.bid())), "where", ["role", "admin"]), "select", ["id"])]), "whereNull", ["impersonator_id"]);
+}
+return R.call((await R.call((await R.call(R.call($q, "limit", [$limit]), "get", [])), "map", [(async ($a: any) => R.m(["text", (((R.s(R.prop($a, "user_name")) + R.s((R.t(R.prop($a, "impersonator_name")) ? ((" (" + R.s(F.__("عبر الدعم"))) + ")") : ""))) + " — ") + R.s((await BoutiqueAccess.activity(R.prop($a, "subject_type"), R.prop($a, "description"), $u))))], ["time", (R.call(F.optional(R.prop($a, "created_at")), "diffForHumans", [], true) ?? "—")], ["icon", R.prop($a, "icon")], ["color", R.prop($a, "color")]))])), "all", []);
+  }
 
   static async addonCostByBucket($bid: any, $start: any, $end: any, $branchId: any, $bucket: any): Promise<any> {
 let $orders: any; $bid = R.int($bid); if ($branchId != null) $branchId = R.int($branchId); $bucket = R.s($bucket); 
@@ -383,15 +402,60 @@ $web = R.same(R.prop($o, "channel"), SalesChannel.WEBSITE);
 return $items;
   }
 
+  static async business($id: any): Promise<any> {
+let $business: any; 
+$business = (F.is_numeric($id) ? (await R.call(Business.query().with("plan"), "find", [R.int($id)])) : null);
+return (R.t($business) ? (await Demo.businessRow($business)) : R.l());
+  }
+
+  static async businessBranches($businessId: any): Promise<any> {
+let $staff: any; $businessId = R.int($businessId); 
+$staff = (await R.call(R.call(R.call(R.call(R.call(User.query().where("business_id", $businessId), "where", ["role", "!=", "super_admin"]), "whereNotNull", ["branch"]), "selectRaw", ["branch, COUNT(*) as c"]), "groupBy", ["branch"]), "pluck", ["c", "branch"]));
+return R.call(R.call((await R.call(R.call(Branch.query().where("business_id", $businessId), "orderBy", ["id"]), "get", [])), "map", [(($b: any): any => R.m(["id", R.prop($b, "id")], ["name", R.prop($b, "name")], ["phone", R.prop($b, "phone")], ["address", R.prop($b, "address")], ["employees", R.int((R.at($staff, R.prop($b, "name")) ?? 0))]))]), "all", []);
+  }
+
+  static async businessCounts($businessId: any): Promise<any> {
+$businessId = R.int($businessId); 
+return R.m(["employees", (await R.call(R.call(User.query().where("business_id", $businessId), "where", ["role", "!=", "super_admin"]), "count", []))], ["products", (await R.call(Product.query().where("business_id", $businessId), "count", []))], ["orders", (await R.call(R.call(Order.query().where("business_id", $businessId), "sold", []), "count", []))]);
+  }
+
   static async businessName(): Promise<any> {
 let $bid: any; 
 $bid = (await Demo.bid());
 return ((await R.call(Business.query().where("id", $bid), "value", ["name"])) ?? F.__("متجري"));
   }
 
+  static async businessOrders($businessId: any, $limit: any = 8): Promise<any> {
+$businessId = R.int($businessId); $limit = R.int($limit); 
+return R.call(R.call((await R.call(R.call(R.call(R.call(R.call(Order.query().where("business_id", $businessId), "sold", []), "withCount", ["items"]), "orderByDesc", ["ordered_at"]), "limit", [$limit]), "get", [])), "map", [(($o: any): any => R.m(["id", R.prop($o, "number")], ["customer", Demo.customerLabel(R.prop($o, "customer_name"))], ["items_count", R.int(R.prop($o, "items_count"))], ["total", R.num(R.prop($o, "total"))], ["payment", R.prop($o, "payment_method")], ["status", R.prop($o, "status")], ["date", (R.call(F.optional(R.prop($o, "ordered_at")), "format", ["Y-m-d H:i"]) ?? "—")]))]), "all", []);
+  }
+
+  static async businessOverview($businessId: any): Promise<any> {
+let $q: any, $count: any, $sales: any; $businessId = R.int($businessId); 
+$q = R.call(Order.query().where("business_id", $businessId), "sold", []);
+$count = (await R.call(R.clone($q), "count", []));
+$sales = R.num((await R.call(R.clone($q), "sum", ["total"])));
+return R.m(["sales", $sales], ["orders", $count], ["average", ((R.cmp($count, 0) > 0) ? F.round(R.div(R.num($sales), R.num($count)), 3) : 0)]);
+  }
+
+  static async businessRow($b: any): Promise<any> {
+
+return R.m(["id", R.prop($b, "id")], ["name", R.prop($b, "name")], ["name_en", R.prop($b, "name_en")], ["type", R.prop($b, "type")], ["owner", R.prop($b, "owner_name")], ["phone", R.prop($b, "phone")], ["email", R.prop($b, "email")], ["plan", (R.prop((await R.prop($b, "plan")), "name") ?? "—")], ["status", R.prop($b, "status")], ["registered", (R.call(F.optional(R.prop($b, "starts_at")), "format", ["Y-m-d"]) ?? "—")], ["branches", R.prop($b, "branches_count")], ["logo", R.prop($b, "logo")], ["city", R.prop($b, "city")], ["country", R.prop($b, "country")]);
+  }
+
   static async businessSettings(): Promise<any> {
 
 return R.call((await R.call(Setting.query().where("business_id", (await Demo.bid())), "pluck", ["value", "key"])), "all", []);
+  }
+
+  static async businesses(): Promise<any> {
+
+return R.call((await R.call((await R.call(R.call(R.call(R.call(Business.query(), "real", []), "with", ["plan"]), "orderByDesc", ["id"]), "get", [])), "map", [(async ($b: any) => (await Demo.businessRow($b)))])), "all", []);
+  }
+
+  static async businessesGrowthSeries(): Promise<any> {
+
+return (await Demo.yearSeries(R.call(Business.query(), "real", []), "starts_at", "COUNT(*)", R.call(R.call(F.now(), "startOfYear", []), "toDateString", []), R.call(R.call(F.now(), "endOfYear", []), "toDateString", []), false));
   }
 
   static async cogsByBucket($bid: any, $start: any, $end: any = null, $branchId: any = null, $channel: any = null, $unit: any = null): Promise<any> {
@@ -458,6 +522,12 @@ return F.__("كل الفروع");
 return ((await R.call(R.call(Branch.query().where("id", $id), "where", ["business_id", (await Demo.bid())]), "value", ["name"])) ?? F.__("كل الفروع"));
   }
 
+  static customerLabel($name: any): any {
+let $label: any; if ($name != null) $name = R.s($name); 
+$label = R.s($name);
+return ((($label === "") || ($label === "عميل نقدي")) ? F.__("عميل نقدي") : $label);
+  }
+
   static async dailySummaryFor($bid: any, $date: any = null): Promise<any> {
 let $start: any, $end: any, $orders: any, $ordersSales: any, $count: any, $avg: any, $sales: any, $newCustomers: any, $expenses: any, $revenue: any, $cogs: any, $top: any, $prevSales: any; $bid = R.int($bid); 
 $date = (R.t($date) ? R.call($date, "copy", []) : F.now());
@@ -521,6 +591,11 @@ return (((R.call(F.app(), "getLocale", []) === "en") && F.filled($en)) ? $en : R
 let $cur: any; 
 $cur = (await Demo.displayCurrency());
 return Demo.formatMoney((R.num($value) * R.num(R.at($cur, "rate"))), $cur);
+  }
+
+  static monthLabel($m: any): any {
+
+return ((R.call(F.app(), "getLocale", []) === "ar") ? R.at(Demo.AR_MONTHS, R.prop($m, "month")) : R.call($m, "translatedFormat", ["F"]));
   }
 
   static async monthStartReminders($bid: any, $u: any, $unfiltered: any, $add: any): Promise<any> {
@@ -603,6 +678,68 @@ $lines = R.put($lines, [R.NEXT], R.cp(F.__("لم يُغيَّر المبلغ ا�
 return F.implode(" ", F.array_filter(R.cp($lines)));
   }
 
+  static async planDistribution(): Promise<any> {
+let $rows: any; 
+$rows = (await R.call((await R.call((await R.call(R.call(R.call(Business.query(), "real", []), "with", ["plan"]), "get", [])), "groupBy", [(async ($b: any) => (R.prop((await R.prop($b, "plan")), "name") ?? F.__("بدون باقة")))])), "map", [(async ($it: any) => (await R.call($it, "count", [])))]));
+return R.m(["labels", R.call(R.call($rows, "keys", []), "all", [])], ["series", R.call(R.call($rows, "values", []), "all", [])]);
+  }
+
+  static async revenueSeries(): Promise<any> {
+
+return (await Demo.yearSeries(Invoice.query().where("status", Billing.PAID), "issued_at", "SUM(amount)", R.call(R.call(F.now(), "startOfYear", []), "toDateString", []), R.call(R.call(F.now(), "endOfYear", []), "toDateString", [])));
+  }
+
+  static async subscriptionStats(): Promise<any> {
+let $subscribed: any, $trialing: any, $expired: any, $monthly: any; 
+$subscribed = (await R.call(R.call(Business.query(), "subscribed", []), "count", []));
+$trialing = (await R.call(R.call(Business.query(), "trialing", []), "count", []));
+$expired = (R.num((await R.call(R.call(Business.query(), "real", []), "count", []))) - R.num((await R.call(R.call(Business.query(), "live", []), "count", []))));
+$monthly = R.num((await R.call(R.call(Subscription.query().whereIn("business_id", R.call(R.call(Business.query(), "subscribed", []), "select", ["id"])), "whereIn", ["id", R.call(R.call(R.call(Subscription.query(), "granted", []), "selectRaw", ["MAX(id)"]), "groupBy", ["business_id"])]), "sum", ["amount"])));
+return R.m(["active", $subscribed], ["trialing", $trialing], ["expired", $expired], ["monthly_revenue", $monthly], ["yearly_revenue", (R.num($monthly) * 12)]);
+  }
+
+  static async subscriptions(): Promise<any> {
+
+return R.call((await R.call((await R.call(R.call(Subscription.query().with("business", "plan"), "orderByDesc", ["id"]), "get", [])), "map", [(async ($s: any) => R.m(["id", R.prop($s, "id")], ["business_id", R.prop($s, "business_id")], ["plan_id", R.prop($s, "plan_id")], ["sector_id", R.prop((await R.prop($s, "business")), "sector_id")], ["business", (R.prop((await R.prop($s, "business")), "name") ?? "—")], ["plan", (R.prop((await R.prop($s, "plan")), "name") ?? "—")], ["start", (R.call(F.optional(R.prop($s, "starts_at")), "format", ["Y-m-d"]) ?? "—")], ["end", (R.call(F.optional(R.prop($s, "ends_at")), "format", ["Y-m-d"]) ?? "—")], ["amount", R.num(R.prop($s, "amount"))], ["payment", R.prop($s, "payment_status")], ["status", R.prop($s, "status")], ["grantable", (R.t((await R.prop($s, "business"))) ? AdminGrants.asked((await R.prop($s, "business"))) : false)]))])), "all", []);
+  }
+
+  static async superStats(): Promise<any> {
+let $mStart: any, $lmStart: any, $yStart: any, $lyStart: any, $total: any, $active: any, $realUsers: any, $users: any, $subscribed: any, $trialing: any, $bizNew: any, $bizNewLast: any, $activeNew: any, $activeNewLast: any, $usersNew: any, $usersNewLast: any, $subsNew: any, $subsNewLast: any, $mrrAt: any, $mrr: any, $mrrLast: any, $churned: any, $activeAtStart: any, $churnRate: any, $trialingAt: any, $trialingLast: any, $paid: any, $monthly: any, $monthlyLast: any, $yearly: any, $yearlyLast: any; 
+$mStart = R.call(F.now(), "startOfMonth", []);
+$lmStart = R.call(R.call(F.now(), "subMonthNoOverflow", []), "startOfMonth", []);
+$yStart = R.call(F.now(), "startOfYear", []);
+$lyStart = R.call(R.call(F.now(), "subYear", []), "startOfYear", []);
+$total = (await R.call(R.call(Business.query(), "real", []), "count", []));
+$active = (await R.call(R.call(R.call(Business.query(), "real", []), "where", ["status", "نشط"]), "count", []));
+$realUsers = ((): any => User.query().whereDoesntHave("business", (($w: any): any => R.call($w, "where", ["is_demo", true]))));
+$users = (await R.call($realUsers(), "count", []));
+$subscribed = (await R.call(R.call(Business.query(), "subscribed", []), "count", []));
+$trialing = (await R.call(R.call(Business.query(), "trialing", []), "count", []));
+$bizNew = (await R.call(R.call(R.call(Business.query(), "real", []), "where", ["starts_at", ">=", $mStart]), "count", []));
+$bizNewLast = (await R.call(R.call(R.call(R.call(Business.query(), "real", []), "where", ["starts_at", ">=", $lmStart]), "where", ["starts_at", "<", $mStart]), "count", []));
+$activeNew = (await R.call(R.call(R.call(R.call(Business.query(), "real", []), "where", ["status", "نشط"]), "where", ["starts_at", ">=", $mStart]), "count", []));
+$activeNewLast = (await R.call(R.call(R.call(R.call(R.call(Business.query(), "real", []), "where", ["status", "نشط"]), "where", ["starts_at", ">=", $lmStart]), "where", ["starts_at", "<", $mStart]), "count", []));
+$usersNew = (await R.call(R.call($realUsers(), "where", ["created_at", ">=", $mStart]), "count", []));
+$usersNewLast = (await R.call(R.call(R.call($realUsers(), "where", ["created_at", ">=", $lmStart]), "where", ["created_at", "<", $mStart]), "count", []));
+$subsNew = (await R.call(R.call(R.call(Business.query(), "subscribed", []), "where", ["starts_at", ">=", $mStart]), "count", []));
+$subsNewLast = (await R.call(R.call(R.call(R.call(Business.query(), "subscribed", []), "where", ["starts_at", ">=", $lmStart]), "where", ["starts_at", "<", $mStart]), "count", []));
+$mrrAt = (async ($moment: any) => { return R.num((await R.call((await R.call(R.call(R.call(Subscription.query().where("status", "نشط"), "where", ["starts_at", "<=", $moment]), "where", [(($q: any): any => R.call(R.call($q, "whereNull", ["ends_at"]), "orWhere", ["ends_at", ">=", $moment]))]), "get", [])), "sum", [(($sub: any): any => { let $months: any; $months = ((R.t(R.prop($sub, "starts_at")) && R.t(R.prop($sub, "ends_at"))) ? F.max(1, F.round(R.div(R.num(R.call(R.prop($sub, "starts_at"), "diffInDays", [R.prop($sub, "ends_at")])), 30))) : 1);
+return R.div(R.num(R.prop($sub, "amount")), R.num($months)); })]))); });
+$mrr = (await $mrrAt(F.now()));
+$mrrLast = (await $mrrAt($lmStart));
+$churned = (await R.call(R.call(R.call(R.call(R.call(Business.query(), "real", []), "where", ["starts_at", "<", $mStart]), "where", [(($q: any): any => R.call(R.call($q, "whereIn", ["status", R.l("معطل", "معطّل")]), "orWhere", ["ends_at", "<", F.now()]))]), "where", ["updated_at", ">=", $mStart]), "count", []));
+$activeAtStart = F.max(1, (await R.call(R.call(R.call(Business.query(), "real", []), "where", ["starts_at", "<", $mStart]), "count", [])));
+$churnRate = F.round((R.div(R.num($churned), R.num($activeAtStart)) * 100));
+$trialingAt = (async ($moment: any) => (await R.call(R.call(R.call(R.call(R.call(R.call(Business.query(), "real", []), "where", ["starts_at", "<=", $moment]), "where", [(($q: any): any => R.call(R.call($q, "whereNull", ["ends_at"]), "orWhere", ["ends_at", ">=", $moment]))]), "whereNotIn", ["status", R.l("معطل", "معطّل")]), "whereNotExists", [(($q: any): any => R.call(R.call(R.call(R.call(R.call($q, "selectRaw", ["1"]), "from", ["invoices"]), "whereColumn", ["invoices.business_id", "businesses.id"]), "where", ["invoices.status", "مدفوعة"]), "where", ["invoices.issued_at", "<=", $moment]))]), "count", [])));
+$trialingLast = (await $trialingAt($mStart));
+$paid = ((): any => Invoice.query().where("status", "مدفوعة"));
+$monthly = R.num((await R.call(R.call($paid(), "where", ["issued_at", ">=", $mStart]), "sum", ["amount"])));
+$monthlyLast = R.num((await R.call(R.call(R.call($paid(), "where", ["issued_at", ">=", $lmStart]), "where", ["issued_at", "<", $mStart]), "sum", ["amount"])));
+$yearly = R.num((await R.call(R.call($paid(), "where", ["issued_at", ">=", $yStart]), "sum", ["amount"])));
+$yearlyLast = R.num((await R.call(R.call($paid(), "whereBetween", ["issued_at", R.l($lyStart, $yStart)]), "sum", ["amount"])));
+return R.l(F.array_merge(R.m(["label", F.__("إجمالي الشركات")], ["value", R.s($total)], ["icon", "building-2"], ["color", "primary"]), Demo.trend($bizNew, $bizNewLast)), F.array_merge(R.m(["label", F.__("الشركات النشطة")], ["value", R.s($active)], ["icon", "circle-check"], ["color", "success"]), Demo.trend($activeNew, $activeNewLast)), F.array_merge(R.m(["label", F.__("الإيراد الشهري المتكرّر")], ["value", (await Demo.money($mrr))], ["icon", "repeat"], ["color", "primary"]), Demo.trend($mrr, $mrrLast)), R.m(["label", F.__("الفاقد هذا الشهر")], ["value", R.s($churned)], ["icon", "user-minus"], ["trend", ((R.s(((R.cmp($churned, 0) > 0) ? "−" : "")) + R.s($churnRate)) + "%")], ["up", ($churned === 0)], ["color", ((R.cmp($churned, 0) > 0) ? "danger" : "success")]), F.array_merge(R.m(["label", F.__("المشتركون")], ["value", R.s($subscribed)], ["icon", "badge-check"], ["color", "success"]), Demo.trend($subsNew, $subsNewLast)), F.array_merge(R.m(["label", F.__("في التجربة")], ["value", R.s($trialing)], ["icon", "hourglass"], ["color", ((R.cmp($trialing, 0) > 0) ? "warning" : "secondary")]), Demo.trend($trialing, $trialingLast)), F.array_merge(R.m(["label", F.__("المستخدمون")], ["value", R.s($users)], ["icon", "users"], ["color", "info"]), Demo.trend($usersNew, $usersNewLast)), F.array_merge(R.m(["label", F.__("الإيرادات الشهرية")], ["value", (await Demo.money($monthly))], ["icon", "wallet"], ["color", "warning"]), Demo.trend($monthly, $monthlyLast)), F.array_merge(R.m(["label", F.__("الإيرادات السنوية")], ["value", (await Demo.money($yearly))], ["icon", "trending-up"], ["color", "primary"]), Demo.trend($yearly, $yearlyLast)));
+  }
+
   static trend($curr: any, $prev: any): any {
 let $pct: any, $up: any; $curr = R.num($curr); $prev = R.num($prev); 
 if ((R.cmp($prev, 0) <= 0)) {
@@ -641,6 +778,28 @@ let $fallback: any, $set: any;
 $fallback = (F.in_array(R.at($cur, "code"), R.l("OMR", "KWD", "BHD"), true) ? 3 : 2);
 $set = (R.at($settings, "decimals") ?? null);
 return R.add($cur, R.m(["decimals", ((($set == null) || ($set === "")) ? $fallback : F.max(0, F.min(4, R.int($set))))], ["before", ((R.at($settings, "symbol_pos") ?? "after") === "before")]));
+  }
+
+  static yearMonths(): any {
+let $start: any; 
+$start = R.call(F.now(), "startOfYear", []);
+return F.array_map((($m: any): any => { $m = R.int($m); return R.call(R.call($start, "copy", []), "setMonth", [$m]) }), F.range(1, 12));
+  }
+
+  static async yearSeries($query: any, $column: any, $aggregate: any, $from: any, $to: any, $money: any = true): Promise<any> {
+let _t1: any, $bucket: any, $values: any, $current: any, $labels: any, $data: any, $m: any, $v: any; $column = R.s($column); $aggregate = R.s($aggregate); $money = R.t($money); 
+$bucket = (_t1 = R.call(DB.connection(), "getDriverName", []), (_t1 === "pgsql") ? ("" + "to_char(" + R.s($column) + ", 'YYYY-MM')") : (_t1 === "mysql" || _t1 === "mariadb") ? ("" + "DATE_FORMAT(" + R.s($column) + ", '%Y-%m')") : ("" + "strftime('%Y-%m', " + R.s($column) + ")"));
+$values = (await R.call(R.call(R.call(R.call($query, "whereBetween", [$column, R.l($from, $to)]), "selectRaw", [("" + R.s($bucket) + " as bucket, " + R.s($aggregate) + " as v")]), "groupBy", ["bucket"]), "pluck", ["v", "bucket"]));
+$current = R.call(F.now(), "startOfMonth", []);
+$labels = R.l();
+$data = R.l();
+L34: for (const [, v34] of R.each(Demo.yearMonths())) {
+$m = v34;
+$labels = R.put($labels, [R.NEXT], R.cp(Demo.monthLabel($m)));
+$v = (R.at($values, R.call($m, "format", ["Y-m"])) ?? 0);
+$data = R.put($data, [R.NEXT], R.cp((R.t(R.call($m, "gt", [$current])) ? null : (R.t($money) ? F.round(R.num($v), 3) : R.int($v)))));
+}
+return R.m(["labels", R.cp($labels)], ["data", R.cp($data)]);
   }
 }
 R.register(Demo)

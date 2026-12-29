@@ -10,30 +10,30 @@ import { provider } from './design.js'
 import * as Forms from './forms.js'
 import * as Templates from './templates.js'
 const PD = K.PlatformDocuments, DOC = K.PlatformDocument
-export const SUBJECT = 'App\\Models\\PlatformDocument'
-export const DOC_CASTS: Casts = {
+const SUBJECT = 'App\\Models\\PlatformDocument'
+const DOC_CASTS: Casts = {
   terms: 'json', plan: 'json', client: 'json', provider: 'json', form: 'json', team: 'json', answers: 'json', terms_versions: 'json', composed: 'json', order_ids: 'json', amount: 'dec3',
   term_starts_on: 'date', term_ends_on: 'date', expires_at: 'datetime', viewed_at: 'datetime', signed_at: 'datetime', agreed_at: 'datetime', shared_at: 'datetime', cancelled_at: 'datetime',
 }
-export const keys: string[] = PD.FIELDS.map((f: any) => f.k)
-export function clean(client: Record<string, any>): Record<string, string> {
+const keys: string[] = PD.FIELDS.map((f: any) => f.k)
+function clean(client: Record<string, any>): Record<string, string> {
   const out: Record<string, string> = {}
   for (const k of keys) { const v = trim(client[k]); if (v !== '') out[k] = mbSub(v, 190) }
   return out
 }
-export const label = (c: Record<string, any>): string => { const who = [c.name, c.biz].filter(truthy).join(' — '); return mbSub([who, c.phone].filter(truthy).join(' · '), 250) }
-export async function newToken(x: P): Promise<string> { for (;;) { const t = random(32); if (!(await x.exists('select 1 from platform_documents where token = $1', [t]))) return t } }
-export const placeholder = (token: string) => 'h' + sha('placeholder|' + token).slice(0, 31)
+const label = (c: Record<string, any>): string => { const who = [c.name, c.biz].filter(truthy).join(' — '); return mbSub([who, c.phone].filter(truthy).join(' · '), 250) }
+async function newToken(x: P): Promise<string> { for (;;) { const t = random(32); if (!(await x.exists('select 1 from platform_documents where token = $1', [t]))) return t } }
+const placeholder = (token: string) => 'h' + sha('placeholder|' + token).slice(0, 31)
 /** رقمُ المستند من يوم إصداره ومعرّفه — منطقةُ PlatformDocuments::TIMEZONE هي منطقةُ التطبيق نفسها */
-export const numberOf = (d: Row): string => 'AB-' + parse(d.created_at).setZone(PD.TIMEZONE).toFormat('yyyyLL') + '-' + String(d.id).padStart(4, '0')
-export const expired = (d: Row): boolean => d.status === DOC.SENT && d.expires_at !== null && parse(d.expires_at) < now()
+const numberOf = (d: Row): string => 'AB-' + parse(d.created_at).setZone(PD.TIMEZONE).toFormat('yyyyLL') + '-' + String(d.id).padStart(4, '0')
+const expired = (d: Row): boolean => d.status === DOC.SENT && d.expires_at !== null && parse(d.expires_at) < now()
 export const stateOf = (d: Row): string => (expired(d) ? 'expired' : d.status)
 export const signable = (d: Row): boolean => d.status === DOC.SENT && !expired(d)
 const clampDays = (v: any) => Math.max(1, Math.min(90, Math.trunc(num(v ?? PD.DEFAULT_DAYS))))
 export { clampDays }
 
 /** كتابةُ مستندٍ — ورفضُ تعديل الاتفاقية الموقّعة (PlatformDocument::updating) */
-export async function saveDocument(x: P, doc: Row, changes: Row): Promise<boolean> {
+async function saveDocument(x: P, doc: Row, changes: Row): Promise<boolean> {
   if (doc.kind !== null && doc.status === DOC.SIGNED && Object.keys(changes).some((k) => !DOC.SIGNED_KIND_MAY_CHANGE.includes(k))) throw new Error(x.__('الاتفاقية الموقّعة لا تُعدَّل ولا تُلغى — التغيير اللاحق بملحقٍ مستقل.'))
   return x.save('platform_documents', doc, changes, DOC_CASTS)
 }
@@ -66,7 +66,7 @@ export async function reissueToken(x: P, document: Row, days: number | null = nu
 export const signUrl = (token: string) => routeUrl('documents.sign', { token })
 
 /** بصمةُ ما وُقِّع عليه */
-export function hashOf(d: Row): string {
+function hashOf(d: Row): string {
   const png = d.signature_path ? (read('local', d.signature_path) ?? Buffer.alloc(0)) : Buffer.alloc(0)
   const signed: Record<string, any> = {
     number: d.number, issued: d.created_at === null ? null : d.created_at.slice(0, 10), renews: d.renews_document_id, provider: json(d.provider), service: d.service, title: d.title, title_en: d.title_en,
@@ -161,7 +161,7 @@ export async function cancel(x: P, doc: Row, reason: string | null): Promise<boo
   await x.log('updated', 'ألغى رابط المستند: ' + doc.number, { business_id: null, subject_id: doc.id, subject_type: SUBJECT })
   return true
 }
-export const providerName = (p: Record<string, any> | null): string => (truthy(trim(p?.trade_name)) ? trim(p!.trade_name) : trim(p?.name))
+const providerName = (p: Record<string, any> | null): string => (truthy(trim(p?.trade_name)) ? trim(p!.trade_name) : trim(p?.name))
 export function whatsappText(x: P, doc: Row, link: string): string {
   const client = json(doc.client) ?? {}, provider = providerName(json(doc.provider)), what = { provider, title: doc.title, number: doc.number }
   return [

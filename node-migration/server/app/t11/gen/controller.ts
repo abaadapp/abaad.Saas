@@ -106,6 +106,7 @@ async function limited(ctx: HttpContext): Promise<void> {
 /** ردُّ المتحكّم المولَّد بشكل سلسلة C12 */
 function replied(r: Reply): PlatformReply {
   if ('page' in r) return { ...r, currency: false } // خصائصُ الصفحة كلُّها من متحكّمها: لا تُزاد عملةُ لوحات T12
+  if ('back' in r && r.errors && !('input' in r)) return { ...r, input: true } as PlatformReply // ‎withInput‎: سلسلةُ C4 تحفظ المدخلَ ما لم يُنفَ، وسلسلةُ C12 لا تحفظه ما لم يُطلب
   return r as PlatformReply
 }
 /** ‎SubstituteBindings‎ في مجموعة web يسبق ‎role‎: من لا صفَّ له 404 لأيّ داخل، ولو لم يكن مديرَ المنصّة */

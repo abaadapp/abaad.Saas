@@ -26,14 +26,21 @@
 
 `down()` يمتنع إن كان على الجداول عمل؛ عندها يُرجَع الكودُ وحده، والأعمدةُ الزائدة لا تضرّ الكودَ السابق.
 
-## النقل إلى Node — لم يُنجز
+## النقل إلى Node — منجزٌ على فرع `feature/platform-manager-node`
 
-الإنتاجُ يخدمه Node منذ 2026-12-29 (`migration/integration`). هذا الفرعُ نصفُ Laravel والشاشات المشتركة؛ **دمجُه وحدَه لا يُظهر شيئًا للمالك على الإنتاج**. المطلوب عند جلسة C13:
+الفرعُ من `migration/integration` ومعه نصفُ Laravel مدموجًا. لا دمجَ ولا نشرَ ولا ترحيلَ على الإنتاج بلا موافقة المالك الصريحة.
 
-1. توليدُ المجموعات التي تحمل: `Sectors` `PricingPolicy` `Catalog` `Entitlements` `Agreement` `AgreementEditor` `AddonOrders` `AddonViews` `SignupQuote` `SignupRequests` `SignupDocuments` `SignupFile` `NewMerchantSubscription` `PlatformPaper` `InvoiceSends` `Plan` `User::allows`؛ والجديد: `Modules` `FeatureDependencies` `IntegrationApps` `EcommerceOffer` `PlatformInsights`.
-2. المنقولُ يدويًّا: `platform_accounts/support/pricing.ts` و`editor.ts::seal`، و`settings/business.ts` (`featureAllowed` / `limitCap`)، و`t5/plan.ts`، وسؤالُ القسم المقابلُ لـ`User::allows`.
-3. المسارات الجديدة: `integrations.*` `trials.*` `businesses.classify` `signup-requests.logo` `signup-requests.convert`.
-4. الترحيلُ قبل النصفين معًا، ومقارنةُ C12 وC10.
+**ما صار مولَّدًا من Laravel** (`c16/gen/roots.php`، بابُه `C16Controller.platform`، ومساراتُه في `start/routes_c12.ts › generated`): `IntegrationAppController` و`TrialController` و`SignupRequestController` و`UnifiedAgreementController` كاملةً، و`BusinessAgreementController`، و`PlanController` و`AddonController` (الكتالوج)، و`SectorController::index`، و`BusinessController::classify`، وثمانُ صفحاتٍ من `PageController` (اللوحة، والتقارير ونبضتُها، وملفُّ الشركة وإنشاؤها وتعديلُها، والاشتراكات، والباقات). وحُذفت نسخُها المكتوبةُ بيد.
+
+**ما عُدّل بيد:** `platform_accounts/support/apps.ts` (جديد: سعرُ الدورات والسعرُ المثبَّت، وشروطُ بيع التطبيق، وقطاعاتُ الشركة، وباقةُ التجربة)، و`pricing.ts` و`addon_orders.ts` و`companies.ts` و`signup.ts` (بصمةُ الوثيقة في ملفّ العميل المحتمل)، و`settings/business.ts › closedSections` وسائلوه في `settings/permissions.ts` و`t4/permissions.ts`، و`shell/addons.ts` و`shell/auth.ts`.
+
+**ما زاد في مكتبة المولَّد** (`t11/gen/runtime`): `BelongsToMany::sync`، و`chunkById`، و`withExists`، و`setRawAttributes`، و`startOfQuarter`، والإدراجُ الفارغ، وترميزُ روابط الصفحات، و`DecryptException`. و**القالبُ `hashed`**: كان النموذجُ المولَّد يكتب كلمةَ المرور كما وصلت؛ صار يبصمها عند الحفظ، ولا يدخل النصُّ الصفَّ بحال.
+
+### شروطُ النشر (بيد المالك)
+
+1. الترحيلُ أوّلًا: شيفرةُ Node هذه تقرأ أعمدتَه وجداولَه فتسقط بلاه، والشيفرةُ القائمة لا تتأثّر به. و`deploy/server/full/README.md` يمنع أيَّ ترحيلٍ قبل سبعة أيّامٍ نظيفةٍ من التحويل: لا قبل 2027-01-05.
+2. ثمّ حزمةُ Node من هذا الفرع.
+3. ولا يُدمج نصفُ Laravel في `main` ما دام Node يخدم (النشرُ التلقائيّ)، ويُنسخ كودُه إلى مجلّد Laravel على الخادم قبل الترحيل لأنّ ملفَّ الترحيل فيه، ولأنّ الرجوعَ إليه يلزمه الكودُ نفسُه.
 
 ## ينتظر المالك
 

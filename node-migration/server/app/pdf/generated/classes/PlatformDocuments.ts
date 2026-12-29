@@ -1,6 +1,7 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { PlatformDocument } from './PlatformDocument.js'
+import { Plan } from './Plan.js'
 import { Setting } from './Setting.js'
 import { Billing } from './Billing.js'
 import { R, F, Str, Storage, Log, Carbon } from '../../runtime/index.js'
@@ -283,7 +284,14 @@ export class PlatformDocuments {
       _t1 === 'yearly'
         ? R.num(R.prop($plan, 'yearly_price'))
         : _t1 === 'semiannual'
-          ? F.round(R.num(R.prop($plan, 'monthly_price')) * 6, 3)
+          ? R.at(
+              Plan.cyclePrices(
+                R.prop($plan, 'monthly_price'),
+                R.prop($plan, 'semiannual_price'),
+                R.prop($plan, 'yearly_price')
+              ),
+              'semiannual'
+            )
           : R.num(R.prop($plan, 'monthly_price')))
     return R.m(
       ['plan_id', R.prop($plan, 'id')],

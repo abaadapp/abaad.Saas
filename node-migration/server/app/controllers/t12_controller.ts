@@ -56,18 +56,6 @@ export default class T12Controller {
     return ctx.response.redirect().clearQs().status(302).toPath(`${base}?type=${rawurlencode('محل ورود')}`)
   }
 
-  /** PageController::dashboard */
-  async dashboard(ctx: HttpContext) {
-    return page(ctx, 'super-admin.dashboard', 'super', 'Platform/Dashboard', async ({ user, session }) => {
-      const locale = await localeFor(user, session)
-      return withCurrency({
-        ...(await dash.platformMetrics(locale)),
-        latestBusinesses: await dash.businesses(6),
-        activities: await dash.activities(locale),
-        expiringSubscriptions: await dash.subscriptions(5),
-      })
-    })
-  }
 
   /** DashboardController::superStats — JSON: البطاقات والرسمان + updated_at */
   async dashboardStats(ctx: HttpContext) {
@@ -153,28 +141,6 @@ export default class T12Controller {
     })
   }
 
-  /** SectorController::index */
-  async sectorsIndex(ctx: HttpContext) {
-    return page(ctx, 'super-admin.sectors.index', 'super', 'Platform/Sectors/Index', async () => {
-      const rows = (
-        await db.query(
-          `select s.*, (select count(*) from plans p where p.sector_id = s.id) as plans_count,
-                  (select count(*) from businesses b where b.sector_id = s.id and b.is_demo = false) as businesses_count
-             from sectors s order by s.sort, s.id`
-        )
-      ).rows
-      return withCurrency({
-        sectors: rows.map((s: any) => ({
-          id: Number(s.id), code: s.code, name: s.name, name_en: s.name_en,
-          icon: C12.sectorIcons.includes(s.icon) ? s.icon : 'store',
-          sort: Number(s.sort ?? 0), active: Boolean(s.active),
-          system: C12.sectorSystems[s.system]?.name ?? s.system,
-          plans_count: Number(s.plans_count), businesses_count: Number(s.businesses_count),
-        })),
-        icons: C12.sectorIcons,
-      })
-    })
-  }
 
 
   /** SectorController::show */

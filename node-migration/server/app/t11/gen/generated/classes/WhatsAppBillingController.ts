@@ -20,7 +20,7 @@ return (R.t((await WhatsAppBillingTrials.close($trial, R.call($request, "user", 
 
   async connection($id: any, $request: any = null): Promise<any> {
 let $kind: any; $id = R.int($id); 
-$kind = R.call($request, "input", ["kind"], true);
+$kind = (await R.call($request, "input", ["kind"], true));
 return (await WhatsAppConnections.forKindOrDefault(R.int(R.prop((await Business.query().findOrFail($id)), "id")), (F.is_string($kind) ? $kind : null)));
   }
 

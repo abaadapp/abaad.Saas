@@ -63,7 +63,7 @@ return R.call(F.back(), "with", ["toast", R.m(["msg", (_t1 = R.at($app, "state")
   async checkBusinessLink($request: any, $id: any): Promise<any> {
 let $business: any, $own: any, $health: any; $id = R.int($id); 
 $business = (await Business.query().findOrFail($id));
-$own = (await WhatsAppConnections.forKindOrDefault(R.prop($business, "id"), (F.is_string(R.call($request, "input", ["kind"])) ? R.call($request, "input", ["kind"]) : null)));
+$own = (await WhatsAppConnections.forKindOrDefault(R.prop($business, "id"), (F.is_string((await R.call($request, "input", ["kind"]))) ? (await R.call($request, "input", ["kind"])) : null)));
 if (((!R.t($own) || F.blank(R.prop($own, "phone_number_id"))) || F.blank(R.prop($own, "access_token")))) {
 return R.call(F.back(), "withErrors", [R.m(["whatsapp", F.__("لا وصلة مكتملة لهذا المتجر بعد.")])]);
 }
@@ -77,7 +77,7 @@ return R.call(F.back(), "with", ["toast", R.m(["msg", ((R.s(WhatsAppLinkHealth.l
   async confirmBilling($request: any, $id: any): Promise<any> {
 let $business: any, $own: any, $locked: any, $data: any, $r: any, $result: any; $id = R.int($id); 
 $business = (await Business.query().findOrFail($id));
-$own = (await WhatsAppConnections.forKindOrDefault(R.prop($business, "id"), (F.is_string(R.call($request, "input", ["kind"])) ? R.call($request, "input", ["kind"]) : null)));
+$own = (await WhatsAppConnections.forKindOrDefault(R.prop($business, "id"), (F.is_string((await R.call($request, "input", ["kind"]))) ? (await R.call($request, "input", ["kind"])) : null)));
 $locked = (await WhatsAppBillingLock.applies($own));
 if (R.t((R.t($locked) ? !R.t(WhatsAppBillingLock.reviewable($own)) : !R.t(WhatsAppOwnApp.mayConfirm($own))))) {
 return R.call(F.back(), "withErrors", [R.m(["whatsapp", F.__("لا ربطَ لهذا المتجر ينتظر إثبات الفوترة.")])]);

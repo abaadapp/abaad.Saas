@@ -14,7 +14,7 @@ export default function (id) {
   add('plan/لا قطاعَ أصلًا يُنشأ', post('/plans', plan), { before: ['update plans set sector_id = null', 'update businesses set sector_id = null', 'delete from sectors'], ...W })
   add('plan/مرفوضةُ الحقول', post('/plans', { name: '', monthly_price: '-1', yearly_price: 'x', capabilities: ['nope'], max_branches: 0, sector_id: 999999 }))
   add('plan/مرفوضةُ الحقول بالإنجليزيّة', post('/plans', { monthly_price: 'a', max_products: 1.5 }), { before: en })
-  add('plan/تعديل', put(`/plans/${id.plan_pro}`, { ...plan, name: 'المتقدّمة', color: null, is_popular: false }), W)
+  add('plan/تعديل', put(`/plans/${id.plan_pro}`, { ...plan, name: 'المتقدّمة', color: null, is_popular: false, confirm_existing: true }), W)
   add('plan/تعديل بلا سقوفٍ ولا قدرات لا يمسّها', put(`/plans/${id.plan_pro}`, { name: 'المتقدّمة', name_en: '', monthly_price: 25.555, yearly_price: '255.500', features: 'ميزة أولى\nميزة/ثانية', color: 'info' }), W)
   add('plan/تعديل بلا تغيير', put(`/plans/${id.plan_pro}`, { name: 'المتقدّمة', name_en: 'Pro', monthly_price: 25.555, yearly_price: 255.5, features: 'ميزة أولى\nميزة/ثانية', color: 'info' }), W)
   add('plan/تعديل باقةٍ غير موجودة', [put('/plans/999999', plan), put('/plans/abc', plan)])

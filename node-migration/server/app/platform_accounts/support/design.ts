@@ -1,18 +1,17 @@
 /** C12 — app/Support/PlatformBilling.php وPlatform/PlatformInvoiceDesign.php وPlatformDocuments::provider */
 import { has, mimeOf, read, size } from './files.js'
 import { K } from '../constants.js'
-import { int, num, str, trim, truthy, type P } from './ctx.js'
+import { num, str, trim, truthy, type P } from './ctx.js'
 import { normalizeTheme } from './theme.js'
 const PB = K.PlatformBilling, D = K.PlatformInvoiceDesign
 
 // ───── PlatformBilling ─────
-export async function billingSettings(x: P): Promise<Record<string, string | null>> {
+async function billingSettings(x: P): Promise<Record<string, string | null>> {
   const keys = [...Object.keys(PB.RULES), PB.LOGO, 'app_name']
   const rows = new Map((await x.q('select key, value from settings where business_id is null and key = any($1)', [keys])).map((r) => [r.key, r.value]))
   return Object.fromEntries(keys.map((k) => [k, trim(rows.get(k)) === '' ? null : trim(rows.get(k))]))
 }
-export const vatRate = async (x: P): Promise<number> => Math.max(0, num(await x.platform('platform_vat_rate', 0)))
-export const validDays = async (x: P): Promise<number> => Math.max(1, Math.min(90, int(await x.platform('signup_quote_valid_days', 0)) || 30))
+const vatRate = async (x: P): Promise<number> => Math.max(0, num(await x.platform('platform_vat_rate', 0)))
 export async function billingSnapshot(x: P) {
   const s = await billingSettings(x)
   const bank = Object.fromEntries(Object.entries({ bank: s.billing_bank_name, name: s.billing_bank_account_name, number: s.billing_bank_account_number, iban: s.billing_bank_iban }).filter(([, v]) => truthy(v)))

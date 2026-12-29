@@ -21,11 +21,11 @@ import { R, F, DomainException, Cache, Storage, DB } from '../../runtime/index.j
 
 export class SignupQuoteWhatsApp {
   static fqcn = "App\\Support\\Signup\\SignupQuoteWhatsApp"
+  static get LINK(): any { return R.once(this, 'LINK', () => "link") }
   static get AFTER_PAYMENT(): any { return R.once(this, 'AFTER_PAYMENT', () => R.l(SignupQuoteWhatsApp.INVOICE, SignupQuoteWhatsApp.CONTRACT, SignupQuoteWhatsApp.FILE)) }
   static get PDF(): any { return R.once(this, 'PDF', () => "pdf") }
   static get PDF_BODIES(): any { return R.once(this, 'PDF_BODIES', () => R.m(["ar", "مرحبًا بك في منصة أبعاد.\n\nبناءً على طلبك، نرفق لك فاتورة الاشتراك رقم {{1}} التي تتضمن الباقة والمزايا والخدمات المتفق عليها.\n\nيرجى مراجعة تفاصيل الفاتورة، ولأي استفسار يمكنك التواصل معنا.\n\nشكرًا لاختيارك أبعاد."], ["en", "Welcome to Abaad.\n\nAs requested, attached is your subscription invoice {{1}} with the agreed plan, features and services.\n\nPlease review the details, and contact us for any question.\n\nThank you for choosing Abaad."])) }
   static get BODIES(): any { return R.once(this, 'BODIES', () => R.m(["ar", "مرحبًا بك في منصة أبعاد.\n\nبناءً على طلبك، نرفق لك فاتورة الاشتراك التي تتضمن الباقة والمزايا والخدمات المتفق عليها: {{1}}\n\nيرجى مراجعة تفاصيل الفاتورة، ولأي استفسار يمكنك التواصل معنا.\n\nشكرًا لاختيارك أبعاد."], ["en", "Welcome to Abaad.\n\nAs requested, here is your subscription invoice with the agreed plan, features and services: {{1}}\n\nPlease review the details, and contact us for any question.\n\nThank you for choosing Abaad."])) }
-  static get LINK(): any { return R.once(this, 'LINK', () => "link") }
   static get KINDS(): any { return R.once(this, 'KINDS', () => R.l(SignupQuoteWhatsApp.LINK, SignupQuoteWhatsApp.PDF, SignupQuoteWhatsApp.INVOICE, SignupQuoteWhatsApp.CONTRACT, SignupQuoteWhatsApp.FILE)) }
   static get INVOICE(): any { return R.once(this, 'INVOICE', () => "invoice") }
   static get CONTRACT(): any { return R.once(this, 'CONTRACT', () => "contract") }

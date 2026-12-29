@@ -22,6 +22,9 @@ $out = [
     'PRICING' => ['LEGACY' => PricingPolicy::LEGACY, 'ADDONS' => PricingPolicy::ADDONS, 'POLICIES' => PricingPolicy::POLICIES],
     'AGREEMENT' => ['PLAN' => Agreement::PLAN, 'CUSTOM' => Agreement::CUSTOM, 'UNLIMITED' => Agreement::UNLIMITED],
     'PLAN_CODE_BASIC' => App\Models\Plan::CODE_BASIC,
+    'PLAN_BASIC_CODES' => App\Models\Plan::BASIC_CODES,
+    // قسمٌ يُغلقه اتفاقُ الشركة: مفتاحُه في الاتفاق وأقسامُه (Addons\Modules)
+    'MODULES' => array_map(fn ($m) => $m['sections'], App\Support\Addons\Modules::MODULES),
     'ACTIVITY' => ['ICONS' => $private(Activity::class, 'ICONS'), 'COLORS' => $private(Activity::class, 'COLORS')],
     'INBOX' => ['VIEW' => WhatsAppInbox::VIEW, 'REPLY' => WhatsAppInbox::REPLY, 'LEVELS' => WhatsAppInbox::LEVELS],
     'ACCOUNT_DOMAIN' => MerchantAccount::DOMAIN,

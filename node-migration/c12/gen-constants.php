@@ -5,7 +5,7 @@ require dirname(__DIR__).'/t4/boot.php';
 app()->setLocale('ar');
 $classes = [
     App\Support\Billing::class, App\Support\PlatformBilling::class, App\Support\WhatsAppPacks::class, App\Support\InvoiceCorrectionsSwitch::class, App\Support\TillCatalogSwitch::class, App\Support\PayrollExpenseSwitch::class,
-    App\Support\Addons\Catalog::class, App\Support\Addons\PricingPolicy::class, App\Support\Addons\AdminGrants::class, App\Support\Addons\AddonOrders::class,
+    App\Support\Addons\Catalog::class, App\Support\Addons\PricingPolicy::class, App\Support\Addons\AdminGrants::class, App\Support\Addons\AddonOrders::class, App\Support\Addons\IntegrationApps::class,
     App\Support\Agreements\Agreement::class, App\Support\Agreements\UnifiedAgreement::class, App\Support\Agreements\AgreementEditor::class, App\Support\Agreements\NewCompanyAgreement::class,
     App\Support\Platform\PlatformPaper::class, App\Support\Platform\PlatformInvoiceDesign::class, App\Support\Platform\SubscriptionFile::class, App\Support\Platform\InvoiceSends::class,
     App\Support\PlatformDocuments::class, App\Support\DocumentForms::class, App\Support\Document\Theme::class, App\Support\PlanFeatures::class, App\Support\PlanLimits::class,

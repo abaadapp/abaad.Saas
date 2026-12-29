@@ -75,7 +75,7 @@ return R.call(F.back(), "withErrors", [R.m(["code", F.__("ربط واتساب ل
 if (!R.t((await WhatsAppFeature.canUseOwnNumber($business)))) {
 return R.call(F.back(), "withErrors", [R.m(["code", F.__("ربط رقم المتجر ميزة غير مفعّلة لحسابك — راجع أبعاد.")])]);
 }
-$entitled = (R.same(R.call($request, "input", ["type"]), WhatsAppOnboarding.COEXISTENCE) ? (await WhatsAppFeature.businessAppPurchased($business)) : (await WhatsAppFeature.apiPurchased($business)));
+$entitled = (R.same((await R.call($request, "input", ["type"])), WhatsAppOnboarding.COEXISTENCE) ? (await WhatsAppFeature.businessAppPurchased($business)) : (await WhatsAppFeature.apiPurchased($business)));
 if (!R.t($entitled)) {
 return R.call(F.back(), "withErrors", [R.m(["code", F.__("هذا النوع من ربط واتساب ليس ضمن اشتراكك — راجع أبعاد.")])]);
 }

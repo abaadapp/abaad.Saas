@@ -111,7 +111,7 @@ $done = (await BoutiqueInvoiceDues.collected($invoiceId));
 if (R.t($orders)) {
 (await BoutiqueHolds.syncOrders($invoiceId, $done, $payment));
 }
-(await R.call((await R.call(R.call($open(), "lockForUpdate", []), "get", [])), "each", [(async ($line: any) => { if (R.same($done, (R.prop($line, "collected_at") != null))) {
+(await R.call((await R.call(R.call((await $open()), "lockForUpdate", []), "get", [])), "each", [(async ($line: any) => { if (R.same($done, (R.prop($line, "collected_at") != null))) {
 return null;
 }
 (await R.call($line, "update", [R.m(["collected_at", (R.t($done) ? F.now() : null)])])); })]));

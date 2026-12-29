@@ -92,7 +92,7 @@ const fromAnotherPlan = (s: Shop, map: 'sources' | 'limit_sources', key: string)
   Number(s.agreement!.reference_plan_id) !== Number(s.business.plan_id)
 export function planGives(s: Shop, key: string): boolean {
   if (key === CAT.POS) {
-    if (s.plan === null || s.plan.code === C.PLAN_CODE_BASIC) return false
+    if (s.plan === null || C.PLAN_BASIC_CODES.includes(s.plan.code)) return false
     return isAddons(s) ? s.included.includes(CAT.POS) : true
   }
   return isAddons(s) && FEATURE_KEYS.includes(key)
@@ -189,7 +189,14 @@ export const inboxAvailable = (s: Shop | null): boolean =>
 export const flagsOf = (s: Shop | null): Flags => ({
   inboxAvailable: inboxAvailable(s),
   boutiquesHold: s?.boutiquesHold ?? false,
+  closed: closedSections(s?.agreement?.features),
 })
+
+/** ‎Addons\Modules::closes‎: أقسامٌ أغلقها اتفاقُ الشركة على كلّ من فيها — وبلا سطرٍ مفتوحة */
+export const closedSections = (features: unknown): string[] =>
+  Object.entries(C.MODULES as Record<string, string[]>)
+    .filter(([key]) => assoc(features)?.[key] === false)
+    .flatMap(([, sections]) => sections)
 
 // ───── PlanLimits ─────
 const COUNTS: Record<LimitKey, string> = {

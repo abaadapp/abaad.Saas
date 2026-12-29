@@ -15,6 +15,12 @@ return [
             'SuperAdmin\\ConversationController', 'SuperAdmin\\CrmConversationController', 'SuperAdmin\\CrmAttachmentController', 'SupportAttachmentController'])),
         // أفعالُه موروثةٌ من AutomationsController، وله منها ما يجيب عن القناة
         ...array_map(fn ($m) => $C.'Admin\\WhatsAppAutomationsController::'.$m, ['channel', 'page', 'extra', 'open']), ...array_map(fn ($m) => $C.'Admin\\InstagramAutomationsController::'.$m, ['channel', 'page', 'open']),
+        // مديرُ المنصّة: القطاعاتُ والباقاتُ والتطبيقاتُ والتجاربُ وطلباتُ الاشتراك (platform_accounts/support/generated.ts)
+        ...array_merge(...array_map(fn ($c) => $own($C.'SuperAdmin\\'.$c), ['IntegrationAppController', 'TrialController', 'SignupRequestController'])),
+        $C.'SuperAdmin\\BusinessController::classify', ...array_map(fn ($m) => $C."SuperAdmin\\PlanController::$m", ['store', 'update']), ...array_map(fn ($m) => $C."SuperAdmin\\AddonController::$m", ['index', 'store', 'update', 'plans', 'planPrice']), $C.'SuperAdmin\\SectorController::index',
+        ...array_map(fn ($m) => $C."SuperAdmin\\PageController::$m", ['dashboard', 'businessesShow', 'businessesCreate', 'businessesEdit', 'subscriptionsIndex', 'plans', 'reports', 'reportsFeed']),
+        ...array_map(fn ($m) => $C."SuperAdmin\\BusinessAgreementController::$m", ['preview', 'update']), $C.'SuperAdmin\\PlatformPaperController::previewPaper', 'App\\Support\\Search::words', 'App\\Support\\Search::any', // ‎match‎ في stubs.php
+        ...$own($C.'SuperAdmin\\UnifiedAgreementController'),
         $C.'SuperAdmin\\PageController::settings', $C.'ActivityController::superIndex', ...array_map(fn ($m) => $C."SuperAdmin\\DemoController::$m", ['index', 'store', 'reseed', 'destroy']), // إعداداتُ المنصّة وسجلُّها عند C12 (platform_accounts/support/generated.ts)
         $C.'Admin\\IntegrationsController::index', $C.'Admin\\IntegrationsController::connect', $C.'Admin\\IntegrationsController::whatsapp',
         // الإشعاراتُ التي يطلقها غيرُ هذا القسم (طلبٌ، تجهيزٌ، فاتورة، رابطٌ دُفع): خدمةٌ تُنادى من C5 وC6 وC8 والمجدول

@@ -21,7 +21,7 @@ if ((F.count($lines) < 2)) {
 return null;
 }
 if (($open != null)) {
-return ConversationChannels.ofChat($lines, $open);
+return (await ConversationChannels.ofChat($lines, $open));
 }
 return ((F.is_string($asked) && (R.at($lines, $asked) != null)) ? $asked : F.array_key_first($lines));
   }

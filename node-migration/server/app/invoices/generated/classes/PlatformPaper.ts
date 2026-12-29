@@ -269,7 +269,9 @@ export class PlatformPaper {
     $partyLines = F.array_values(
       F.array_filter(
         R.l(
-          R.at($c, 'company') ?? null,
+          R.call(F.app(), 'getLocale', []) === 'en' && F.filled(R.at($c, 'company_en') ?? null)
+            ? R.at($c, 'company_en')
+            : (R.at($c, 'company') ?? null),
           R.at($c, 'owner') ?? null,
           F.filled(R.at($c, 'vat_number') ?? null)
             ? R.s(F.__('الرقم الضريبي')) + ': ' + R.s(R.at($c, 'vat_number'))

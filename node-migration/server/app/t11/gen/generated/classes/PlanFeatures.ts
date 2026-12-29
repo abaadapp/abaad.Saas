@@ -39,12 +39,22 @@ return true;
 return (R.t(PlanFeatures.allowedBy((await R.prop($business, "plan")), $key)) || ((R.t($sold) && ($business != null)) && R.t((await Entitlements.active($business, $key)))));
   }
 
+  static baseKeys(): any {
+
+return F.array_values(F.array_diff(PlanFeatures.keys(), PlanFeatures.ENTERPRISE));
+  }
+
   static async enforce($business: any, $key: any): Promise<any> {
 $key = R.s($key); 
 if (R.t((await PlanFeatures.allows($business, $key)))) {
 return null;
 }
 F.abort(403, (await PlanFeatures.refusal($business, $key)));
+  }
+
+  static keys(): any {
+
+return F.array_keys(PlanFeatures.CAPABILITIES);
   }
 
   static async map($business: any): Promise<any> {
@@ -57,6 +67,11 @@ $out = R.put($out, [$key], R.cp((await PlanFeatures.allows($business, $key))));
 $out = R.put($out, [Catalog.POS], R.cp((await PlanFeatures.allows($business, Catalog.POS))));
 $out = R.put($out, ["whatsapp"], R.cp((R.t(R.at($out, "whatsapp")) || R.t((await WhatsAppFeature.openedByAddon($business))))));
 return $out;
+  }
+
+  static options(): any {
+
+return F.array_map((($key: any): any => R.m(["key", $key], ["label", F.__(R.at(R.at(PlanFeatures.CAPABILITIES, $key), "label"))], ["hint", F.__(R.at(R.at(PlanFeatures.CAPABILITIES, $key), "hint"))])), PlanFeatures.keys());
   }
 
   static async refusal($business: any, $key: any): Promise<any> {

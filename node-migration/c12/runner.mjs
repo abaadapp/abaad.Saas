@@ -48,12 +48,14 @@ async function delta() {
   return { rows: out, texts: await texts(raw) }
 }
 const kept = async (jar) => clean(jar?.sid ? await payload(jar.sid) : null)
+/** ‎route()‎ في المتحكّمات المولَّدة من مضيف الطلب كما في Laravel؛ والنظامان في الاختبار على منفذين: يُقارَن الرابطُ بعد ردّه إلى مضيفٍ واحد (نمط C16) */
+const oneHost = (text) => text.replaceAll(new URL(N).host, new URL(L).host).replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host))
 const clean = (p) => {
   if (!p) return p
   const { _previous, _token, ...rest } = p
   if (rest.issued_password) rest.issued_password = issuedShape(rest.issued_password)
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
-  return JSON.parse(canon(rest).replace(/(sign|platform-invoice|quote|i)\\?\/[0-9A-Za-z]{32,48}/g, '$1/«token»'))
+  return JSON.parse(oneHost(canon(rest)).replace(/(sign|platform-invoice|quote|i)\\?\/[0-9A-Za-z]{32,48}/g, '$1/«token»'))
 }
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
 async function send(baseUrl, step, dflt) {
@@ -138,7 +140,7 @@ function settle(r) {
 /** وقتٌ بدقّة الدقيقة كما تعرضه الصفحات: دقيقةٌ وقعت منذ بدأ التشغيل */
 const minuteNow = (v) => { const at = Date.parse(v.replace(' ', 'T') + ':00+04:00'); return at >= began - (began % 60000) && at <= Date.now() }
 function settled(v) {
-  return JSON.parse(JSON.stringify(v).replace(/"(\d{4}-\d\d-\d\d \d\d:\d\d)"/g, (all, m) => (minuteNow(m) ? '"«الدقيقة»"' : all)).replace(/(sign|platform-invoice|q|i)(\\?\/)([0-9A-Za-z]{48}|[0-9A-Za-z]{32})(?=["?])/g, (_m, a, b, t) => `${a}${b}«token${t.length}»`).replace(/"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\+04:00|\.000000Z)"/g, (v) => (fresh(Date.parse(JSON.parse(v))) === 0 ? '"«now»"' : v)).replace(/"ref":"01[0-9A-HJKMNP-TV-Z]{24}"/g, '"ref":"«ulid»"').replace(/(%2Fq%2F|%2Fi%2F)[0-9A-Za-z]{48}/g, '$1«token48»').replace(/(sign%2F)[0-9A-Za-z]{32}/g, '$1«token32»'))
+  return JSON.parse(oneHost(JSON.stringify(v)).replace(/"(\d{4}-\d\d-\d\d \d\d:\d\d)"/g, (all, m) => (minuteNow(m) ? '"«الدقيقة»"' : all)).replace(/(sign|platform-invoice|q|i)(\\?\/)([0-9A-Za-z]{48}|[0-9A-Za-z]{32})(?=["?])/g, (_m, a, b, t) => `${a}${b}«token${t.length}»`).replace(/"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\+04:00|\.000000Z)"/g, (v) => (fresh(Date.parse(JSON.parse(v))) === 0 ? '"«now»"' : v)).replace(/"ref":"01[0-9A-HJKMNP-TV-Z]{24}"/g, '"ref":"«ulid»"').replace(/(%2Fq%2F|%2Fi%2F)[0-9A-Za-z]{48}/g, '$1«token48»').replace(/(sign%2F)[0-9A-Za-z]{32}/g, '$1«token32»'))
 }
 /** `mask`: مفاتيحُ تُحجب قيمُها في الصفوف والردود معًا — استثناءٌ مصرَّحٌ به بسببه في السيناريو */
 const masked = (v, keys) => (Array.isArray(v) ? v.map((x) => masked(x, keys)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, keys.includes(k) ? '«محجوب»' : masked(x, keys)])) : v)

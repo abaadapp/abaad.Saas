@@ -421,6 +421,10 @@ export class Carbon {
     const u = this.u
     return this.with(mk(u.getUTCFullYear(), u.getUTCMonth() + 2, 1) - 1)
   }
+  startOfQuarter(): this {
+    const u = this.u
+    return this.with(mk(u.getUTCFullYear(), Math.floor(u.getUTCMonth() / 3) * 3 + 1, 1))
+  }
   startOfYear(): this {
     return this.with(mk(this.u.getUTCFullYear(), 1, 1))
   }

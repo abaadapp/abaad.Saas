@@ -155,7 +155,7 @@ let $entry: any, $change: any, $field: any;
 if (!R.t(MetaWhatsAppClient.verifySignature((await R.call($request, "header", ["X-Hub-Signature-256"])), R.call($request, "getContent", [])))) {
 return R.call(F.response(), "json", [R.m(["ok", false]), 403]);
 }
-L3: for (const [, v3] of R.each(R.arr(R.call($request, "input", ["entry", R.l()])))) {
+L3: for (const [, v3] of R.each(R.arr((await R.call($request, "input", ["entry", R.l()]))))) {
 $entry = v3;
 L4: for (const [, v4] of R.each(R.arr((R.at($entry, "changes") ?? R.l())))) {
 $change = v4;
@@ -186,7 +186,7 @@ return R.call(F.response(), "json", [R.m(["ok", false]), 404]);
 if ((F.blank(R.prop($connection, "app_secret")) || !R.t(MetaWhatsAppClient.verifySignature((await R.call($request, "header", ["X-Hub-Signature-256"])), R.call($request, "getContent", []), R.s(R.prop($connection, "app_secret")))))) {
 return R.call(F.response(), "json", [R.m(["ok", false]), 403]);
 }
-L5: for (const [, v5] of R.each(R.arr(R.call($request, "input", ["entry", R.l()])))) {
+L5: for (const [, v5] of R.each(R.arr((await R.call($request, "input", ["entry", R.l()]))))) {
 $entry = v5;
 L6: for (const [, v6] of R.each(R.arr((R.at($entry, "changes") ?? R.l())))) {
 $change = v6;

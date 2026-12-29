@@ -125,7 +125,7 @@ return R.m(["bytes", (await SubscriptionFile.invoicePdf($invoice))], ["name", ((
 
   static async lead($business: any): Promise<any> {
 let $viaRequest: any, $phone: any; 
-$viaRequest = (await R.call(R.call(R.call(SignupRequest.query().where("business_id", R.prop($business, "id")), "whereNotNull", ["crm_lead_id"]), "latest", ["id"]), "value", ["crm_lead_id"]));
+$viaRequest = (await R.call(R.call(R.call(SignupRequest.query().where((($q: any): any => R.call(R.call($q, "where", ["business_id", R.prop($business, "id")]), "orWhere", ["converts_business_id", R.prop($business, "id")]))), "whereNotNull", ["crm_lead_id"]), "latest", ["id"]), "value", ["crm_lead_id"]));
 $phone = InvoiceSends.phone($business);
 return ((R.t($viaRequest) ? (await CrmLead.query().find($viaRequest)) : null) ?? ((await R.call(R.call(CrmLead.query().where("converted_business_id", R.prop($business, "id")), "latest", ["id"]), "first", [])) ?? (R.t($phone) ? (await R.call(R.call(CrmLead.query().where("phone", $phone), "latest", ["id"]), "first", [])) : null)));
   }

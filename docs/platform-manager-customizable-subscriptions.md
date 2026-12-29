@@ -28,7 +28,7 @@
 
 ## النقل إلى Node — منجزٌ على فرع `feature/platform-manager-node`
 
-الفرعُ من `migration/integration` ومعه نصفُ Laravel مدموجًا. لا دمجَ ولا نشرَ ولا ترحيلَ على الإنتاج بلا موافقة المالك الصريحة.
+**Node هو أساسُ التطوير.** نصفُ Laravel في الفرع مرجعٌ مجمَّد: لا يُنشر ولا يُعدَّل، وبقاؤه لأنّ فحوصَ CI تقرأ أسماءَ مسارات الشاشات منه (`NoDeadLinksTest` وغيرُه). والرجوعُ الآمن جسرٌ صغير على Laravel المجمَّد: `node-migration/deploy/platform-manager/laravel-return.patch`. لا دمجَ ولا نشرَ ولا ترحيلَ على الإنتاج بلا موافقة المالك الصريحة.
 
 **ما صار مولَّدًا من Laravel** (`c16/gen/roots.php`، بابُه `C16Controller.platform`، ومساراتُه في `start/routes_c12.ts › generated`): `IntegrationAppController` و`TrialController` و`SignupRequestController` و`UnifiedAgreementController` كاملةً، و`BusinessAgreementController`، و`PlanController` و`AddonController` (الكتالوج)، و`SectorController::index`، و`BusinessController::classify`، وثمانُ صفحاتٍ من `PageController` (اللوحة، والتقارير ونبضتُها، وملفُّ الشركة وإنشاؤها وتعديلُها، والاشتراكات، والباقات). وحُذفت نسخُها المكتوبةُ بيد.
 

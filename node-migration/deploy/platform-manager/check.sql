@@ -11,7 +11,8 @@ select exists (select 1 from information_schema.tables where table_name = 'plan_
 select 'سعرٌ مثبَّت: ' || count(*) from plan_price_locks;
 select 'قسمٌ مغلق: ' || count(*) from subscription_agreements where features::text ~ '"module_[a-z]+": ?false';
 select 'شركاتٌ على باقة التجارة الإلكترونيّة: ' || count(*) from businesses where plan_id = (select id from plans where code = 'ecommerce_basic');
-select case when (select count(*) from plan_price_locks) + (select count(*) from subscription_agreements where features::text ~ '"module_[a-z]+": ?false') = 0 then 'CODE-MAY-RETURN: yes' else 'CODE-MAY-RETURN: NO — اقرأ README «التراجع بعد الاستعمال»' end;
+select case when (select count(*) from plan_price_locks) + (select count(*) from subscription_agreements where features::text ~ '"module_[a-z]+": ?false')
+  + (select count(*) from plans where semiannual_price <> monthly_price * 6) + (select count(*) from plan_policy_prices where semiannual_price <> monthly_price * 6) + (select count(*) from subscription_addons where semiannual_price <> monthly_price * 6) = 0 then 'CODE-MAY-RETURN: yes' else 'CODE-MAY-RETURN: NO — اقرأ README «التراجع بعد الاستعمال»' end;
 \else
 select 'لم يُرحَّل بعد';
 \endif

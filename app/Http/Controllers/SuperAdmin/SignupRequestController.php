@@ -491,7 +491,7 @@ class SignupRequestController extends Controller
             'core' => array_map(fn ($l) => __($l), Modules::CORE),
             'limits' => collect(Agreement::LIMIT_KEYS)->map(fn ($k) => ['key' => $k, 'label' => __(['branches' => 'الفروع', 'employees' => 'المستخدمون', 'products' => 'المنتجات'][$k])])->all(),
             // المعروضةُ للبيع، ومعها «حسب الطلب» غيرُ المعروضة (تكاملاتُ واتساب وإنستقرام): تدخل العرضَ بسعرٍ صريحٍ وحدَه
-            'addons' => SubscriptionAddon::with(['plans:id', 'sectors:id'])->where(fn ($q) => $q->where('for_sale', true)->orWhere('pricing', Catalog::QUOTE)->orWhere('kind', Catalog::KIND_INTEGRATION))->orderBy('sort')->get()
+            'addons' => SubscriptionAddon::with(['plans:id', 'sectors:id'])->where(fn ($q) => $q->where('for_sale', true)->orWhere('pricing', Catalog::QUOTE)->orWhere('kind', Catalog::KIND_INTEGRATION))->orderBy('sort')->orderBy('id')->get()
                 // الإضافةُ القديمةُ التي تفتح تطبيقَي واتساب معًا ليست للشركة الجديدة (`AddonOrders::offeredTo`)
                 ->reject(fn ($a) => $a->capability === Catalog::OWN_NUMBER)->values()
                 ->map(fn ($a) => [

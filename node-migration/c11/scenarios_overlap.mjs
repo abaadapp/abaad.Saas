@@ -18,7 +18,8 @@ export default function overlap(id, { one, seq, set, mode, closed }) {
   }
   const spent = (key, bid, amount, o = {}) => `insert into expenses (id, business_id, type, amount, method, spent_at, status, reference, overlap_ack, payroll_key, deleted_at, created_at, updated_at) values (${key}, ${bid}, '${o.type ?? PURCHASES}', ${amount}, 'نقدي', ${text(o.at ?? T.today)}, '${o.status ?? 'مدفوع'}', ${text(o.ref === undefined ? 'EXP-9' + key : o.ref)}, ${text(o.ack ? JSON.stringify(o.ack) : null)}, ${text(o.payroll)}, ${o.gone ? `'${T.yesterday} 08:00:00'` : 'null'}, '${o.made ?? o.at ?? T.today} 09:00:00', '${T.today} 09:00:00')`
   const clean = (bid) => [`update supplier_invoices set issued_at = '2025-01-05' where business_id = ${bid}`, `update expenses set spent_at = '2025-01-05', created_at = '2025-01-05 09:00:00' where business_id = ${bid}`,
-    ...[PURCHASES, 'كهرباء', 'إيجار'].map((t) => `insert into expense_types (business_id, name, created_at, updated_at) select ${bid}, '${t}', now(), now() where not exists (select 1 from expense_types where business_id = ${bid} and name = '${t}')`)]
+    `delete from expense_types where business_id = ${bid} and name = '${PURCHASES}'`, `insert into expense_types (business_id, name, account_key, created_at, updated_at) values (${bid}, '${PURCHASES}', 'direct_purchases', now(), now())`, // «مشتريات» بحسابها لا باسمها
+    ...['كهرباء', 'إيجار'].map((t) => `insert into expense_types (business_id, name, created_at, updated_at) select ${bid}, '${t}', now(), now() where not exists (select 1 from expense_types where business_id = ${bid} and name = '${t}')`)]
   const A = bills(1, id.s1 ?? 0), key = (n) => 990100 + n, inv = (n, what) => `${INV}/${key(n)}/${what}`
   const start = (m, ...sql) => [...clean(1), ...mode(1, m), ...sql]
   const expense = (amount, o = {}) => ({ type: PURCHASES, description: 'شهر', amount, method: 'نقدي', ...o })

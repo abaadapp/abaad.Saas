@@ -32,7 +32,8 @@ export default function scenarios(id) {
   const receive = (name, k, items, extra = {}) => { const { body, as = 'admin_a', ...rest } = extra; return one('receive/' + name, as, `${P}/${id[k]}/receive`, { ...(items ? { items: items.map(([i, quantity]) => ({ id: (id[k + '_items'] ?? [])[i] ?? 999, quantity })) } : {}), ...body }, rest) }
   const grn = (name, k, what = 'approve', extra = {}) => { const { as = 'admin_a', body, ...rest } = extra; return one(`${what}-grn/${name}`, as, `/admin/inventory/receipts/${id[k] ?? 999999}/${what}`, body, rest) }
   const bill = (o = {}) => ({ supplier_id: id.s1, supplier_ref: 'NEW-1', issued_at: T.today, subtotal: '12.345', ...o })
-  const create = (name, as, body, extra) => one('bill/' + name, as, INV, body, extra)
+  // المتجر 2 اختار طريقتَه: سندُه يُعتمد بطبيعته، وغيابُها في scenarios_overlap
+  const create = (name, as, body, extra) => one('bill/' + name, as, INV, body.approve_now && !('purchase_nature' in body) && ['admin_b', 'c11_nopay2', 'c11_boss2'].includes(as) ? { ...body, purchase_nature: 'direct_nonstock' } : body, extra)
   const act = (what, name, as, k, body, extra) => one(`${what}/${name}`, as, `${INV}/${id[k] ?? 999999}/${what}`, body, extra)
   const pay = (o = {}) => ({ amount: '2', paid_at: T.today, from: 'cash', request_key: 'k-1', ...o })
   const set_ = (what, name, as, k, body, extra) => one(`settle-${what}/${name}`, as, `${P}/settlements/${id[k] ?? 999999}/${what}`, body, extra)

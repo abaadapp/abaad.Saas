@@ -21,7 +21,7 @@ Causes of flaky tests met here; look for them first: rows compared without `orde
 
 ## On Node
 
-Node has no unit tests of its own. Its proof is comparison: the same requests to Laravel and to Node from the same snapshot, then status, headers, page and **every row written** compared. `verify.py node <domain>`; tools in `node-migration/docs/FOUNDATION-HOWTO.md`.
+The comparison with Laravel ends with the round of 29 December 2026 (`node.md`, DEC-006); after it, prove the area that changed on Node. Node has almost no tests of its own. Its proof so far is comparison: the same requests to Laravel and to Node from the same snapshot, then status, headers, page and **every row written** compared. `verify.py node <domain>`; tools in `node-migration/docs/FOUNDATION-HOWTO.md`.
 - A fault that Laravel has too passes the comparison. So the rule is still proven by the PHP test, and Node by being equal to it.
 - What differs by nature (a random password, an encrypted flash, the clock) is masked by name in its scenario, with the reason; never a whole row or table.
 - A scenario of two requests at once may end two ways in Laravel as well: accept Node's end only if Laravel was seen to reach it.

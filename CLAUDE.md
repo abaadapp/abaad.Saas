@@ -1,13 +1,13 @@
 # Abaad SaaS
 
-Multi-shop accounting, stock, till and online store for shops in Oman. **Since 2026-12-29 Node.js serves the shops** (AdonisJS, TypeScript, `node-migration/server/` on `migration/integration`, owned by session C13). Laravel 13 on `main` is the reference Node is compared with and the way back. One PostgreSQL and one set of React screens for both. How a change is made in both: `.claude/rules/node.md`.
+Multi-shop accounting, stock, till and online store for shops in Oman. **Since 2026-12-29 Node.js serves the shops** (AdonisJS, TypeScript, `node-migration/server/` on `migration/integration`, owned by session C13). **Changes are made in Node only** (owner, 2026-12-29); Laravel 13 on `main` is frozen as the way back until 5 January 2027. One PostgreSQL and one set of React screens for both. How a change is made: `.claude/rules/node.md`.
 
 Answer the owner in Arabic, briefly: result first, technical names in English.
 
 ## Start of a task
 
 1. `docs/engineering/STATUS.md`: freeze, who works on what, open decisions, and how to read the live state.
-2. `git fetch origin`, then open pull requests and branches: is somebody on it already? Start from the newest `origin/main` for Laravel, from `origin/migration/integration` for Node, on a branch of its own.
+2. `git fetch origin`, then open pull requests and branches: is somebody on it already? Start from the newest `origin/migration/integration`, on a branch of its own.
 3. The rules of the area load by themselves from `.claude/rules/` when its files are opened. Planning a change before opening files: read that rule first.
 4. If the task came through the command center: `AI_COMMAND_CENTER/README.md`, `AI_COMMAND_CENTER/ACTIVE_TASK.md`, `AI_COMMAND_CENTER/EXECUTION_PROTOCOL.md`, and the entries that matter in `AI_COMMAND_CENTER/DECISIONS.md`. The owner's word in the session outranks an older brief. `AI_COMMAND_CENTER/BACKLOG.md` and proposals are not permission.
 
@@ -28,7 +28,7 @@ The result was seen, through the skill `verify`; a sensitive change was also rea
 ## Always
 
 - Every query and every incoming id is bound to the shop. Correct money and isolation come before speed and before features.
-- A rule has several places on Node: `verify.py where <PhpClass>` before changing one. Generated files are never edited by hand.
+- A rule has several places on Node: `verify.py where <PhpClass>` before changing one. No generator is run over a file that was changed by hand.
 - Root cause, not a patch; a test that fails without the fix.
 - No test, guard or gate is weakened to get green.
 - **This repository is public:** no secret, customer data, phone number, server detail or unfixed weakness in anything committed or posted.

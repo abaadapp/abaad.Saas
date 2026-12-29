@@ -14,7 +14,7 @@ By the owner, 2026-12-28, until Node.js is stable **and** the owner says so: no 
 
 ## Now
 
-- **Node.js serves everything since 2026-12-29 07:47 UTC**, switched by the owner. Laravel stays installed as the way back. The owner, the same day: nearly everything is fine on it. A real Paymob payment and WhatsApp conversations passed (C13). Not tried yet: printing, a refund through Paymob, an order-status template of WhatsApp. The freeze is not lifted yet. State: `node-migration/progress/SESSION-STATE-C13.md` on `migration/integration`.
+- **Node.js serves everything since 2026-12-29 07:47 UTC**, switched by the owner. Laravel is frozen as the way back until 5 January 2027, and changes are made in Node only (owner, DEC-006). The owner, the same day: nearly everything is fine on it. A real Paymob payment and WhatsApp conversations passed (C13). Not tried yet: printing, a refund through Paymob, an order-status template of WhatsApp. The freeze is not lifted yet. State: `node-migration/progress/SESSION-STATE-C13.md` on `migration/integration`.
 - **No merge into `main` while Node serves**, until C13 and the owner lift it: a deploy of Laravel touches the server that Node runs on.
 - **This way of working** (`engineering/claude-workflow`): preparation accepted by the owner on 2026-12-28, not merged; its merge, the periodic passes and any repository setting each wait for the owner's word. Its merge is a deploy and moves `main` under the requests above, because `.claude/` is not on the documents-only list. So after them.
 
@@ -31,7 +31,7 @@ Left, in this order:
 
 ## Found, not live (freeze)
 
-- **Live stock on the admin's products and inventory screens**: broken on both systems since `a0f1ecbe3` (2026-11-19). **Fix ready, not merged, not live:** branch `fix/admin-stock-refreshes-itself` (`e1e89a7fb`), React only, one commit that applies to `main` and to `migration/integration`. The owner on 2026-12-29: it goes into the next Node package. Asked of C13; the package is not built yet, and the owner installs it. `admin.products.stockFeed` is then used by no screen: remove it on both sides later, as a change of its own.
+- **Live stock on the admin's products and inventory screens**: broken on both systems since `a0f1ecbe3` (2026-11-19). **Fix ready, not merged, not live:** branch `fix/admin-stock-refreshes-itself` (`e1e89a7fb`), React only, one commit that applies to `main` and to `migration/integration`. The owner on 2026-12-29: it goes into the next Node package. C13 puts it in one package with the bank fixes and the WhatsApp pages; not built yet, and the owner installs it. `admin.products.stockFeed` is then used by no screen: remove it on both sides later, as a change of its own.
 - Known and left: a write that lands between a page's rows and its stamp (milliseconds) is seen at the next write or after 5 minutes. Every screen of `useLiveRefresh` has it, before this fix too.
 - `ace serve` on Node (3333) loads two copies of React and its screens fail; the built files are right. Development only. C13 was told of both on 2026-12-29.
 

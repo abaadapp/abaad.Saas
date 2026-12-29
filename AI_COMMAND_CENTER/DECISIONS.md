@@ -65,5 +65,6 @@ This file records durable product and engineering decisions so future work does 
 - Context: Every change was tried on Laravel and on Node, and the long comparisons took up to twenty minutes each. The owner waited for them.
 - Decision: From now on work is made for Node and tried on Node, and the owner waits five minutes at most, where that is possible. Longer checks run in the background and do not hold the answer.
 - Why: The owner's word: Node serves every shop.
-- Consequences: Node has no tests of its own yet. Until it has, a server change is still compared with Laravel, on the scenarios it touches. What did not finish in five minutes is named as not finished; money, stock and isolation do not go live before their long check ends. No test was removed.
+- Later the same day, to session C13: «اعتمد Node وحده». Laravel is frozen as the way back until 5 January 2027, no change of the database's shape before then, and the comparison with Laravel ends with the round then running (recorded in `node-migration/progress/SESSION-STATE-C13.md`, `81b7a7139`).
+- Consequences: Node has almost no tests of its own yet. A server change is proven on the area it touches and by a short regression of selling, money and permissions. What did not finish in five minutes is named as not finished; money, stock and isolation do not go live before their long check ends. No test was removed.
 - Revisit when: Node has tests that stand alone; then the comparison goes.

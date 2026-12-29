@@ -7,7 +7,7 @@ argument-hint: "[domain… | nothing = what the change touches]"
 
 A task is complete when its **result was seen**, and the evidence is written. Tests passing is part of that, not all of it. Requested: `$ARGUMENTS`.
 
-`V` below is `python3 .claude/skills/verify/scripts/verify.py`. **Node serves the shops, Laravel is its reference** (`.claude/rules/node.md`): a change of behaviour is proven on Laravel by its tests, then on Node by comparison. One without the other is not done.
+`V` below is `python3 .claude/skills/verify/scripts/verify.py`. **Changes are made and proven on Node only** (`.claude/rules/node.md`). The steps on Laravel below are for a Laravel file, which is changed only at the owner's word; the comparison is for a change that must keep the old behaviour, while it still runs.
 
 ## Five minutes, on Node (owner, 2026-12-29, DEC-006)
 

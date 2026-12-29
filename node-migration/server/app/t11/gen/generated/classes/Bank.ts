@@ -42,7 +42,7 @@ $inPlace = (await R.call($live, "every", [(async ($e: any) => R.call((await R.pr
 if (((R.t($inPlace) && !R.t($dateMoved)) && (F.abs((R.num($posted) - R.num($wanted))) < 0.0005))) {
 return null;
 }
-(await DB.transaction((async () => { let $closed: any, $equity: any, $side: any; $closed = BooksPeriod.closedThrough(R.int(R.prop($account, "business_id")));
+(await DB.transaction((async () => { let $closed: any, $equity: any, $side: any; $closed = (await BooksPeriod.closedThrough(R.int(R.prop($account, "business_id"))));
 (await R.call($live, "each", [(async ($e: any) => { let $on: any; $on = Carbon.parse(R.prop($e, "entry_date"));
 (await Ledger.reverse($e, ((R.t($closed) && R.t(R.call($on, "lte", [$closed]))) ? (await R.call(R.call(R.call($closed, "copy", []), "addDay", []), "min", [F.now()])) : $on), $userId, F.__("تصحيح الرصيد الافتتاحي"))); })]));
 if ((F.abs($wanted) < 0.0005)) {

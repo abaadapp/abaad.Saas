@@ -323,7 +323,7 @@ final class SupplierBillOverlap
             }
         }
 
-        foreach (SupplierSettlement::where('business_id', $businessId)->where('month', $start->format('Y-m'))->get() as $s) {
+        foreach (SupplierSettlement::where('business_id', $businessId)->where('month', $start->format('Y-m'))->orderBy('id')->get() as $s) {
             $row = SupplierSettlements::row($s);
             $in = $bills->where('settlement_id', $s->id);
 

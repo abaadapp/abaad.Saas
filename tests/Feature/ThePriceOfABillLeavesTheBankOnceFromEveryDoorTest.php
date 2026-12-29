@@ -20,6 +20,7 @@ use App\Support\SupplierBillMode;
 use App\Support\SupplierBillOverlap;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\StockPurchaseScenario;
 use Tests\TestCase;
@@ -239,6 +240,49 @@ class ThePriceOfABillLeavesTheBankOnceFromEveryDoorTest extends TestCase
         $this->post(route('admin.expenses.paid', $e->id));
         $this->assertSame('غير مدفوع', $e->fresh()->status);
         $this->assertSame(1000.0, $this->bank());
+    }
+
+    /** وطلبٌ رُدّ لا يحجز مفتاحَه: يُعاد به نفسِه مع الإقرار فيُكتب مرّةً، وإعادتُه بعدها لا تكتب شيئًا — من كلّ بابٍ له مفتاح */
+    public function test_a_refused_attempt_does_not_burn_its_key_and_its_answer_is_written_once(): void
+    {
+        $this->open(SupplierBillMode::DIRECT);
+        $a = $this->bill(100);
+        $send = fn (array $more = []) => $this->move(100, $more + ['client_uuid' => 'movement-key-1']);
+        $send()->assertSessionHasErrors('overlap');
+        $send(self::ACK)->assertSessionHasNoErrors();
+        $send(self::ACK)->assertSessionHasNoErrors();
+        $send()->assertSessionHasNoErrors();
+        $this->assertSame(1, Expense::where('business_id', $this->shop->id)->count());
+        $this->assertSame(900.0, $this->bank());
+
+        // والسدادُ كذلك: مصروفٌ قديمٌ بلا إقرارٍ يردّه، ثمّ يمضي بالمفتاح نفسِه مرّةً
+        Expense::where('business_id', $this->shop->id)->update(['overlap_ack' => null]);
+        $this->pay($a)->assertSessionHasErrors('overlap');
+        $this->pay($a, self::ACK)->assertSessionHasNoErrors();
+        $this->pay($a)->assertSessionHasNoErrors();
+        $this->assertSame(100.0, (float) $a->fresh()->paid);
+        $this->assertSame(800.0, $this->bank());
+    }
+
+    /** ودرجُ الكاشير: يُقال له السببُ ومن يملك المتابعة، ولا يخرج من الدرج شيء؛ وما ليس مشترياتٍ لا يُوقفه */
+    public function test_the_till_drawer_tells_the_cashier_who_can_go_on_and_takes_nothing(): void
+    {
+        $this->open(SupplierBillMode::DIRECT);
+        DB::table('expense_types')->insert(['business_id' => $this->shop->id, 'name' => 'مواد خام', 'created_at' => now(), 'updated_at' => now()]);
+        $this->bill(12.6);
+        $cashier = User::create(['business_id' => $this->shop->id, 'name' => 'كاشير', 'email' => 'k'.random_int(1, 99999).'@abaad.om', 'password' => bcrypt('x'), 'role' => 'cashier', 'status' => 'نشط']);
+
+        try {
+            Books::recordMovement($this->shop->id, ['kind' => 'expense', 'amount' => 12.6, 'side' => 'cash', 'expense_type' => 'مواد خام', 'client_uuid' => 'till-1', 'overlap' => new OverlapAck(true, 'سبب')], $cashier->id);
+            $this->fail('خرج من الدرج بلا صلاحية');
+        } catch (OverlapRefused $e) {
+            $this->assertStringContainsString('ممن يملك صلاحية', $e->getMessage());
+        }
+        $this->assertSame(0.0, Ledger::balance($this->shop->id, 'cash'));
+        $this->assertSame(0, Expense::where('business_id', $this->shop->id)->count());
+
+        Books::recordMovement($this->shop->id, ['kind' => 'expense', 'amount' => 12.6, 'side' => 'cash', 'expense_type' => null, 'client_uuid' => 'till-2'], $cashier->id);
+        $this->assertSame(-12.6, Ledger::balance($this->shop->id, 'cash'));
     }
 
     /* ═══════════ السندُ بعد المصروف ═══════════ */

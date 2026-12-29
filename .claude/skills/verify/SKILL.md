@@ -32,7 +32,7 @@ A task is complete when its **result was seen**, and the evidence is written. Te
 | Plans, add-ons | Old shop, new shop, with and without the add-on. No price or right changed |
 | WhatsApp, Instagram, Paymob | Fakes with real-shaped payloads: signed, badly signed, repeated, out of order, provider down. The real account: the owner |
 | Website, store | Phone first; order with and without payment; the address of another shop |
-| Behaviour on Node | The same act on both systems and the database compared; then the screen itself at Node's address (127.0.0.1:3333) in a browser |
+| Behaviour on Node | The same act on both systems and the database compared; then the screen itself at Node's address with `node-screens.sh start` and `browser-check.cjs --node` |
 | Speed | Skill `abaad-performance`: number of queries and time, before and after |
 
 Commands, demo accounts, limits of this environment: [reference/commands.md](reference/commands.md). Domains, files and tests: [reference/domains.json](reference/domains.json); add a new core test there, then `V check`.

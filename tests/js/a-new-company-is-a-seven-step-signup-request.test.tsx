@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pageProps } from "./setup";
 
 /**
- * إضافةُ شركةٍ معالجٌ بسبع خطوات — طلبُ تسجيلٍ يُحفظ ويُستأنف.
+ * إضافةُ شركة: يُسأل أوّلًا «تجربةٌ أم اشتراك؟» — فثلاثُ خطواتٍ أو سبع، على مسوّدةٍ واحدةٍ تُحفظ وتُستأنف.
  *
+ *  • المساران يُبدَّل بينهما بلا أن يضيع ما كُتب؛ والتجربةُ بلا تسعيرٍ ولا فاتورة.
+ *  • القطاعان يُختاران معًا فتُعرض باقتُهما الواحدة؛ والمشمولُ لا يُعرض للبيع، وما لم يُنفَّذ لا يُختار.
  *  • التبويباتُ السبعُ بترتيبها، والتنقّلُ بالزرّين وبالتبويب مباشرةً، وما كُتب يبقى.
  *  • الخطوةُ الناقصةُ تُعلَّم، والمكتملةُ تُؤشَّر.
  *  • خطأُ الخادم في حقلٍ ينقل المعالجَ إلى تبويبه.
@@ -61,8 +63,27 @@ const OPTIONS = {
             max_products: 100,
             sector_id: 1,
         },
+        {
+            label: "أساسية التجارة الإلكترونية",
+            value: 2,
+            monthly: 6,
+            yearly: 60,
+            features: ["المتجر الإلكتروني"],
+            max_branches: 1,
+            max_employees: 3,
+            max_products: 100,
+            sector_id: 2,
+        },
     ],
-    sectors: [{ id: 1, name: "التجارة والتجزئة", icon: "store" }],
+    sectors: [
+        { id: 1, code: "retail", name: "التجارة والتجزئة", icon: "store" },
+        {
+            id: 2,
+            code: "ecommerce",
+            name: "التجارة الإلكترونية",
+            icon: "shopping-cart",
+        },
+    ],
     subscription: {
         policy: "addons_v1",
         trial_days: 14,
@@ -87,6 +108,15 @@ const OPTIONS = {
                     },
                 ],
             },
+            {
+                id: 2,
+                name: "أساسية التجارة الإلكترونية",
+                combined: true,
+                gives: ["website"],
+                prices: { monthly: 6, semiannual: 30, yearly: 60 },
+                included: [],
+                eligible: [],
+            },
         ],
     },
 };
@@ -110,6 +140,9 @@ const CATALOG = {
     addons: [
         {
             id: 5,
+            kind: "addon",
+            technical: "live",
+            sellable: true,
             name: "نظام الكاشير",
             capability: "pos",
             pricing: "paid",
@@ -118,17 +151,53 @@ const CATALOG = {
         },
         {
             id: 6,
+            kind: "integration",
+            technical: "live",
+            sellable: true,
             name: "واتساب API",
             capability: "whatsapp_api",
             pricing: "quote",
             counted: false,
             prices: null,
         },
+        {
+            id: 8,
+            kind: "addon",
+            technical: "live",
+            sellable: true,
+            name: "المتجر الإلكتروني",
+            capability: "website",
+            pricing: "paid",
+            counted: false,
+            prices: { monthly: 12, semiannual: 72, yearly: 120 },
+        },
+        {
+            id: 9,
+            kind: "integration",
+            technical: "planned",
+            sellable: false,
+            name: "شركات الشحن",
+            capability: null,
+            pricing: "quote",
+            counted: false,
+            prices: null,
+        },
     ],
+    modules: [
+        {
+            key: "module_payroll",
+            label: "الرواتب والموظفون",
+            hint: null,
+        },
+    ],
+    core: ["المنتجات والمخزون"],
 };
 
-function mount(draft: any = null) {
+function mount(draft: any = null, mode: "trial" | "paid" | null = "paid") {
     Object.assign(pageProps, {
+        mode,
+        prefill: null,
+        sectorId: null,
         options: OPTIONS,
         catalog: CATALOG,
         draft,
@@ -169,10 +238,15 @@ describe("معالج إضافة الشركة", () => {
 
         const tabs = screen.getAllByRole("tab").map((t) => t.textContent);
         expect(tabs).toHaveLength(7);
-        expect(tabs[0]).toContain("بيانات الشركة والقطاع");
-        expect(tabs[2]).toContain("اختيار الباقة");
-        expect(tabs[5]).toContain("الفاتورة والاتفاقية");
-        expect(tabs[6]).toContain("التوقيع والسداد وإنشاء الحساب");
+        [
+            "بيانات الشركة",
+            "القطاع والنشاط",
+            "الباقة والمدة",
+            "تخصيص النظام",
+            "حساب المالك",
+            "التسعير والدفع",
+            "المراجعة والتفعيل",
+        ].forEach((label, i) => expect(tabs[i]).toContain(label));
         expect(screen.getByTestId("step-company")).toBeInTheDocument();
         expect(screen.getAllByRole("tab")[0]).toHaveAttribute(
             "aria-selected",
@@ -184,16 +258,18 @@ describe("معالج إضافة الشركة", () => {
         mount();
         render(<Wizard />);
 
-        const step = screen.getByTestId("step-company");
+        const city = screen.getByTestId("business-city");
+        await userEvent.type(city, "بدبد");
+        expect(city).toHaveValue("بدبد");
+
+        await userEvent.click(screen.getAllByRole("tab")[1]);
+        const step = await screen.findByTestId("step-sector");
         // لا قائمةَ اختيارٍ ولا قائمةَ نظام التشغيل في الخطوة: الحقلان نصّيّان
         expect(step.querySelector("select")).toBeNull();
         expect(step.querySelector("datalist")).toBeNull();
         const type = screen.getByTestId("business-type");
-        const city = screen.getByTestId("business-city");
         await userEvent.type(type, "مشتل نباتات");
-        await userEvent.type(city, "بدبد");
         expect(type).toHaveValue("مشتل نباتات");
-        expect(city).toHaveValue("بدبد");
     });
 
     it("يتنقّل بالتالي والسابق وبالتبويب مباشرةً ويُبقي ما كُتب", async () => {
@@ -203,9 +279,9 @@ describe("معالج إضافة الشركة", () => {
 
         await user.type(screen.getAllByRole("textbox")[0], "زهور الندى");
         await user.click(screen.getByRole("button", { name: /التالي/ }));
-        expect(await screen.findByTestId("step-owner")).toBeInTheDocument();
+        expect(await screen.findByTestId("step-sector")).toBeInTheDocument();
 
-        await user.click(screen.getAllByRole("tab")[4]);
+        await user.click(screen.getAllByRole("tab")[5]);
         expect(await screen.findByTestId("step-pricing")).toBeInTheDocument();
 
         await user.click(screen.getAllByRole("tab")[0]);
@@ -227,7 +303,7 @@ describe("معالج إضافة الشركة", () => {
 
         await user.click(screen.getAllByRole("tab")[1]);
         expect(await screen.findByText(/خطواتٌ غيرُ مكتملة/)).toHaveTextContent(
-            "بيانات الشركة والقطاع",
+            "بيانات الشركة",
         );
     });
 
@@ -265,7 +341,7 @@ describe("معالج إضافة الشركة", () => {
 
         // المسوّدةُ لا تُحفظ بلا اسم شركةٍ أو هاتف
         await user.type(screen.getAllByRole("textbox")[0], "زهور الندى");
-        await user.click(screen.getAllByRole("tab")[4]);
+        await user.click(screen.getAllByRole("tab")[5]);
         expect(await screen.findByTestId("step-pricing")).toBeInTheDocument();
         expect(
             screen.getByText("بندٌ ماليّ فقط — لا يفتح أيّ خدمة أو صلاحيّة"),
@@ -303,7 +379,7 @@ describe("معالج إضافة الشركة", () => {
         ]);
 
         // والحذفُ يُزيل الصفّ
-        await user.click(screen.getAllByRole("tab")[4]);
+        await user.click(screen.getAllByRole("tab")[5]);
         await user.click(await screen.findByTestId("custom-line-1-remove"));
         expect(screen.queryByTestId("custom-line-1")).not.toBeInTheDocument();
         expect(screen.getByTestId("custom-line-0")).toBeInTheDocument();
@@ -337,9 +413,10 @@ describe("معالج إضافة الشركة", () => {
         expect(screen.getByDisplayValue("محل قديم")).toBeInTheDocument();
         await user.click(screen.getAllByRole("tab")[3]);
         expect(await screen.findByTestId("step-features")).toBeInTheDocument();
-        expect(
-            screen.getByRole("checkbox", { name: /اشتراك مخصّص/ }),
-        ).toBeChecked();
+        // ما خُصِّص يُقرأ من مفتاحه: المتجرُ مفتوحٌ بتخصيصٍ إداريّ لا بالباقة
+        const store = screen.getByTestId("feature-website");
+        expect(within(store).getByRole("switch")).toBeChecked();
+        expect(store).toHaveTextContent("تخصيص إداري");
         expect(screen.getByDisplayValue("4")).toBeInTheDocument();
     });
 
@@ -410,5 +487,98 @@ describe("معالج إضافة الشركة", () => {
                         ),
                 ),
         ).toBe(true);
+    });
+
+    it("يُسأل أوّلًا: تجربةٌ أم اشتراك — والتجربةُ ثلاثُ خطواتٍ بلا تسعير", async () => {
+        mount(null, null);
+        const user = userEvent.setup();
+        render(<Wizard />);
+
+        expect(screen.queryAllByRole("tab")).toHaveLength(0);
+        await user.click(screen.getByTestId("choose-trial"));
+
+        const tabs = screen.getAllByRole("tab").map((t) => t.textContent);
+        expect(tabs).toHaveLength(3);
+        expect(tabs.join()).not.toMatch(/التسعير|الباقة/);
+        await user.type(screen.getAllByRole("textbox")[0], "زهور الندى");
+
+        await user.click(screen.getAllByRole("tab")[1]);
+        await user.click(await screen.findByRole("button", { name: "واتساب API" }));
+        await user.click(screen.getAllByRole("tab")[0]);
+        await waitFor(() => {
+            const saved = [...calls].reverse().find((c) => /signup-requests\.(store|update)/.test(c.url));
+            expect(saved?.body.payload.interests.addons).toEqual([6]);
+            // الاهتمامُ ليس إضافة
+            expect(saved?.body.payload.addons).toEqual([]);
+            expect(saved?.body.payload.subscription.mode).toBe("trial");
+        });
+        expect(calls.some((c) => c.url.includes("quote"))).toBe(false);
+
+        // وتحويلُها إلى اشتراكٍ لا يضيّع ما كُتب
+        await user.click(screen.getByRole("button", { name: "تحويل إلى اشتراك مدفوع" }));
+        expect(screen.getAllByRole("tab")).toHaveLength(7);
+        expect(screen.getByDisplayValue("زهور الندى")).toBeInTheDocument();
+    });
+
+    it("القطاعان معًا: باقةٌ واحدةٌ تُختار وحدَها، والمشمولُ لا يُباع، وما لم يُنفَّذ لا يُختار", async () => {
+        mount();
+        const user = userEvent.setup();
+        render(<Wizard />);
+
+        await user.click(screen.getAllByRole("tab")[1]);
+        await user.click(await screen.findByTestId("sector-1"));
+        await user.click(screen.getByTestId("sector-2"));
+        expect(screen.getByTestId("combined-note")).toBeInTheDocument();
+
+        await user.click(screen.getAllByRole("tab")[2]);
+        await waitFor(() =>
+            expect(screen.getByTestId("plan-2")).toHaveAttribute("aria-pressed", "true"),
+        );
+        expect(screen.queryByTestId("plan-1")).toBeNull();
+
+        await user.click(screen.getAllByRole("tab")[3]);
+        const box = (id: number) =>
+            within(screen.getByTestId(`addon-${id}`)).getByRole("checkbox");
+        await screen.findByTestId("step-features");
+        expect(box(8)).toBeDisabled();
+        expect(screen.getByTestId("addon-8")).toHaveTextContent("مشمول");
+        expect(box(9)).toBeDisabled();
+        expect(box(9)).not.toBeChecked();
+        expect(screen.getByTestId("addon-9")).toHaveTextContent("لم يُنفَّذ بعد");
+
+        await user.click(box(5));
+        await user.click(within(screen.getByTestId("feature-module_payroll")).getByRole("switch"));
+        await waitFor(() => {
+            const q = [...calls].reverse().find((c) => c.url.includes("quote"));
+            expect(q?.body.payload.addons.map((a: any) => a.addon_id)).toEqual([5]);
+            expect(q?.body.payload.agreement).toMatchObject({ custom: true, features: { module_payroll: false } });
+            expect(q?.body.payload.business.sector_ids).toEqual([1, 2]);
+        });
+    });
+
+    it("ترقيةُ شركةٍ قائمة تنتهي بالتفعيل لا بالإنشاء — بلا كلمة مرور", async () => {
+        mount({
+            ...DETAIL,
+            status: "ready",
+            approval_status: "approved",
+            payment_status: "paid",
+            converts: { id: 3, name: "متجر التجربة" },
+            payload: {
+                business: { name: "م", type: "محل ورود", sector_ids: [1] },
+                owner: { name: "س", phone: "91234567" },
+                subscription: { mode: "paid", plan_id: "1", cycle: "monthly" },
+            },
+        });
+        const user = userEvent.setup();
+        render(<Wizard />);
+
+        await user.click(screen.getAllByRole("tab")[6]);
+        expect(await screen.findByTestId("convert-card")).toHaveTextContent("متجر التجربة");
+        expect(screen.queryByRole("button", { name: /إنشاء الشركة والحساب/ })).toBeNull();
+        await user.click(screen.getByRole("button", { name: "تفعيل الاشتراك المدفوع" }));
+        await waitFor(() =>
+            expect(calls.some((c) => c.url.includes("signup-requests.convert"))).toBe(true),
+        );
+        expect(JSON.stringify(calls)).not.toMatch(/password/i);
     });
 });

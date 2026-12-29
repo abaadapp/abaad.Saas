@@ -272,6 +272,11 @@ class User extends Authenticatable
             return false;
         }
 
+        // وقسمٌ أغلقه اتفاقُ الشركة مغلقٌ على كلّ من فيها — ولو مالكَها (`Addons\Modules`)
+        if ($allowed && \App\Support\Addons\Modules::closes($this->business, $section)) {
+            return false;
+        }
+
         return $allowed;
     }
 

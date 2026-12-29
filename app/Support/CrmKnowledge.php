@@ -32,7 +32,7 @@ final class CrmKnowledge
      */
     public static function plans(): array
     {
-        return Plan::orderBy('monthly_price')->get()->map(fn (Plan $p) => [
+        return Plan::offered()->orderBy('monthly_price')->get()->map(fn (Plan $p) => [
             'name' => $p->name,
             /* والسعرُ نصًّا كما يُعرض — لا رقمًا يُعيد النموذج تنسيقَه */
             'monthly' => self::price($p->monthly_price),

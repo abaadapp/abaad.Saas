@@ -114,7 +114,7 @@ class PlatformDocuments
         $cycle = array_key_exists($cycle, self::CYCLES) ? $cycle : 'monthly';
         $price = match ($cycle) {
             'yearly' => (float) $plan->yearly_price,
-            'semiannual' => round((float) $plan->monthly_price * 6, 3),
+            'semiannual' => Plan::cyclePrices($plan->monthly_price, $plan->semiannual_price, $plan->yearly_price)['semiannual'],
             default => (float) $plan->monthly_price,
         };
 

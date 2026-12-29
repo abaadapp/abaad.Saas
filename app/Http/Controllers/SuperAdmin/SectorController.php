@@ -38,7 +38,11 @@ class SectorController extends Controller
         ])->orderBy('sort')->orderBy('id')->get();
 
         return $this->page('Platform/Sectors/Index', [
-            'sectors' => $sectors->map(fn (Sector $s) => self::card($s))->all(),
+            // وباقاتُ كلّ قطاعٍ معه — «القطاعات والباقات» قسمٌ واحد
+            'sectors' => $sectors->map(fn (Sector $s) => self::card($s) + [
+                'plans' => PageController::planCards(Plan::where('sector_id', $s->id)->orderBy('monthly_price')->orderBy('id')->get()),
+            ])->all(),
+            'capabilityOptions' => PlanFeatures::options(),
             'icons' => Sector::ICONS,
         ]);
     }

@@ -14,6 +14,7 @@ use App\Support\Agreements\UnifiedAgreement;
 use App\Support\Billing;
 use App\Support\Platform\PlatformInvoiceDesign;
 use App\Support\Platform\PlatformPaper;
+use App\Support\Sectors;
 use DomainException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -143,6 +144,10 @@ final class AddonOrders
         if (! $addon->for_sale || ! $addon->for_new_merchants || ! self::offeredTo($business, $addon)) {
             throw new DomainException(__('هذه الإضافة لا تُباع الآن.'));
         }
+        IntegrationApps::assertSellable($addon);
+        if (! IntegrationApps::fitsSectors($addon, Sectors::of($business))) {
+            throw new DomainException(__('«:n» لا تُباع في قطاع الشركة.', ['n' => $addon->name]));
+        }
 
         $mode = self::modeFor($business, $addon);
         if ($mode === Catalog::INCLUDED) {
@@ -264,6 +269,9 @@ final class AddonOrders
                 'note' => filled($note) ? mb_substr(trim((string) $note), 0, 500) : $order->note,
             ]);
 
+            // تطبيقٌ مدفوعٌ لا يُباع وحدَه: يلزمه اشتراكٌ فعّالٌ في أبعاد (والطلبُ من التجربة يبقى طلبًا)
+            IntegrationApps::assertSubscribed($order->business, $order->addon);
+
             if ($amount <= 0) {
                 self::activate($order);
             } else {
@@ -332,6 +340,7 @@ final class AddonOrders
                     'unit_price' => $unit, 'amount' => $amount,
                     'note' => filled($item['note'] ?? null) ? mb_substr(trim((string) $item['note']), 0, 500) : $order->note,
                 ]);
+                IntegrationApps::assertSubscribed($business, $item['addon']);
                 $orders[] = $order;
                 $total += $amount;
             }
@@ -628,6 +637,10 @@ final class AddonOrders
     {
         if (mb_strlen(trim($reason)) < 5) {
             throw new DomainException(__('اكتب سبب المنحة.'));
+        }
+        // ما لم يُبنَ لا يُمنح، وما هو لكلّ الباقات لا يحتاج منحة — والموقوفُ بيعُه يُمنح باليد كما كان
+        if (in_array(IntegrationApps::technical($addon), [IntegrationApps::PLANNED, IntegrationApps::OPEN], true)) {
+            IntegrationApps::assertSellable($addon);
         }
 
         $quantity = Catalog::counted($addon->unit) ? $quantity : 1;

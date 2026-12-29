@@ -95,6 +95,21 @@ class ASectorGathersItsPlansAndShopsTest extends TestCase
         ];
     }
 
+    /** الصفوفُ كلُّها باقية، وكلُّ عمودٍ لم يُسقطه الرجوعُ على قيمته. */
+    private function assertSameWhereBothSpeak(array $whole, array $left): void
+    {
+        foreach ($whole as $table => $rows) {
+            $this->assertCount(count($rows), $left[$table], $table);
+            foreach ($rows as $i => $row) {
+                $this->assertNotEmpty($left[$table][$i]);
+                $this->assertEquals(array_intersect_key($row, $left[$table][$i]), $left[$table][$i], $table);
+                if ($table !== 'plans') {
+                    $this->assertSame(array_keys($row), array_keys($left[$table][$i]), $table);
+                }
+            }
+        }
+    }
+
     private function assertAllLinkedToRetail(): void
     {
         $retail = Sector::where('code', Sector::CODE_RETAIL)->sole();
@@ -137,7 +152,13 @@ class ASectorGathersItsPlansAndShopsTest extends TestCase
         }
 
         $snapshot = $this->shopsWithMoney();
+        $whole = $snapshot();
+
+        // كما يرجع `migrate:rollback`: الأحدثُ أوّلًا — جداولُه تشير إلى `sectors`
+        $newer = require database_path('migrations/2027_01_19_090000_the_platform_sells_by_sector_and_prices_each_cycle.php');
+        $newer->down();
         $before = $snapshot();
+        $this->assertSameWhereBothSpeak($whole, $before);
 
         $migration = require database_path('migrations/'.self::MIGRATION);
         $migration->down();
@@ -148,6 +169,16 @@ class ASectorGathersItsPlansAndShopsTest extends TestCase
         $migration->up();
         $this->assertEquals($before, $snapshot());
         $this->assertAllLinkedToRetail();
+
+        // والأحدثُ يعود: كلُّ صفٍّ كما كان في قطاعه، ولا يزيد إلّا باقةُ التجارة الإلكترونية
+        $retail = Sector::where('code', Sector::CODE_RETAIL)->sole()->id;
+        $newer->up();
+        $again = $snapshot();
+        $added = array_splice($again['plans'], count($whole['plans']));
+        $this->assertEquals($whole, $again, 'لم يعد الأحدثُ إلى ما كان');
+        $this->assertSame(['ecommerce_basic'], array_column($added, 'code'));
+        $this->assertSame(0, DB::table('businesses')->where('sector_id', '!=', $retail)->count());
+        $this->assertSame(1, DB::table('plans')->where('sector_id', '!=', $retail)->count());
     }
 
     public function test_on_sqlite_rolling_back_with_shops_in_place_is_refused_and_destroys_nothing(): void

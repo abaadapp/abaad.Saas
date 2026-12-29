@@ -2,6 +2,8 @@ import { type FormEvent, useState } from 'react';
 import { useForm } from '@inertiajs/react';
 import { Check, Layers, Pencil, Star } from 'lucide-react';
 import Field, { Select } from '@/Components/Field';
+import Toggle from '@/Components/Toggle';
+import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
@@ -16,7 +18,17 @@ export interface PlanCard {
     name: string;
     name_en?: string | null;
     monthly: number;
+    /** سعرُ نصف السنة المكتوب — والفراغُ ستّةُ أشهرٍ بسعر الشهر */
+    semiannual?: number | null;
     yearly: number;
+    /** نظامُ الإضافات مفتوح: الاشتراكُ الجديد بـ`new_price` وما فوقه للسياسة السابقة */
+    addons_policy?: boolean;
+    new_price?: { monthly: number; semiannual: number | null; yearly: number } | null;
+    businesses?: number;
+    /** تُعرض للاشتراكات الجديدة — وإيقافُها لا يمسّ مشتركًا */
+    offered?: boolean;
+    /** تُعرض لمن اختار أكثر من قطاع */
+    combined?: boolean;
     color: string;
     popular: boolean;
     features: string[];
@@ -33,6 +45,13 @@ export interface PlanCard {
     /** قطاعُ الباقة — يُختم عند إنشائها ولا يتبدّل (`Plan::booted`) */
     sector_id?: number | null;
 }
+
+type Prices = { monthly: number; semiannual?: number | null; yearly: number };
+
+/** السعرُ الذي يدفعه المشتركُ الجديد — من نظام الإضافات إن فُتح، وإلّا سعرُ الباقة */
+const priceOf = (p: PlanCard): Prices => (p.addons_policy && p.new_price ? p.new_price : p);
+
+const halfYearOf = (p: Prices) => p.semiannual ?? Math.round(p.monthly * 6 * 1000) / 1000;
 
 export interface CapabilityOption {
     key: string;
@@ -93,6 +112,7 @@ export default function PlanCards({ plans, capabilityOptions, currency, sectorId
                             className={cn(
                                 'relative flex flex-col p-6',
                                 plan.popular && 'ring-2 ring-[#111]',
+                                plan.offered === false && 'opacity-75',
                             )}
                         >
                             {plan.popular && (
@@ -111,18 +131,29 @@ export default function PlanCards({ plans, capabilityOptions, currency, sectorId
                                     {sectorName?.(plan.sector_id) && (
                                         <p className="text-[12px] text-[#9ca3af]">{t(sectorName(plan.sector_id)!)}</p>
                                     )}
+                                    <div className="mt-1 flex flex-wrap gap-1.5">
+                                        {plan.offered === false && <Badge variant="neutral">{t('موقوفة عن الاشتراكات الجديدة')}</Badge>}
+                                        {plan.combined && <Badge variant="info">{t('تُعرض للقطاعين معًا')}</Badge>}
+                                        {plan.businesses !== undefined && (
+                                            <span className="text-[12px] text-[#9ca3af]">{t(':n شركة', { n: plan.businesses })}</span>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
 
                             <div className="mb-1">
                                 <span className="text-[28px] font-bold tabular-nums text-[#111]">
-                                    {money(plan.monthly, currency)}
+                                    {money(priceOf(plan).monthly, currency)}
                                 </span>
                                 <span className="ms-1 text-sm text-[#9ca3af]">{t('/ شهريًا')}</span>
                             </div>
-                            {/* ونصفُ السنة ستّةُ أشهرٍ بسعر الشهر — بلا عمودٍ ولا خصم (`PricingPolicy::planPrice`) */}
-                            <p className="mb-5 text-sm text-[#6b7280]" data-testid={`plan-${plan.id}-cycles`}>
-                                {money(Math.round(plan.monthly * 6 * 1000) / 1000, currency)} {t('نصف سنويًا')} · {money(plan.yearly, currency)} {t('سنويًا')}
+                            <p className="text-sm text-[#6b7280]" data-testid={`plan-${plan.id}-cycles`}>
+                                {money(halfYearOf(priceOf(plan)), currency)} {t('نصف سنويًا')} · {money(priceOf(plan).yearly, currency)} {t('سنويًا')}
+                            </p>
+                            <p className="mb-5 mt-1 text-[12px] text-[#9ca3af]">
+                                {plan.addons_policy && plan.new_price
+                                    ? t('سعر الاشتراكات الجديدة — ومتاجر السياسة السابقة: :p شهريًا', { p: money(plan.monthly, currency) })
+                                    : ' '}
                             </p>
 
                             <ul className="mb-6 flex-1 space-y-3">
@@ -189,6 +220,16 @@ function PlanDialog({
         name: plan?.name ?? '',
         name_en: plan?.name_en ?? '',
         monthly_price: plan ? String(plan.monthly) : '',
+        semiannual_price: plan?.semiannual != null ? String(plan.semiannual) : '',
+        new_price: {
+            monthly: plan?.new_price ? String(plan.new_price.monthly) : '',
+            semiannual: plan?.new_price?.semiannual != null ? String(plan.new_price.semiannual) : '',
+            yearly: plan?.new_price ? String(plan.new_price.yearly) : '',
+        },
+        apply_price_to_existing: false,
+        confirm_existing: false,
+        for_new_subscriptions: plan?.offered ?? true,
+        for_combined: plan?.combined ?? false,
         yearly_price: plan ? String(plan.yearly) : '',
         color: plan?.color ?? 'primary',
         features: (plan?.features ?? []).join('\n'),
@@ -207,6 +248,10 @@ function PlanDialog({
         sector_id: sectorId ? String(sectorId) : '',
     });
 
+    // نظامُ الإضافات مفتوح: للباقة سعران — الجديدُ يُكتب أوّلًا، والسابقُ تحته لمتاجره
+    const twoPrices = !!plan?.addons_policy;
+    const errs = form.errors as Record<string, string | undefined>;
+
     const toggleCapability = (key: string, on: boolean) =>
         form.setData(
             'capabilities',
@@ -217,10 +262,13 @@ function PlanDialog({
         e.preventDefault();
         const done = { onSuccess: () => onClose() };
         if (plan) {
-            form.transform(({ sector_id: _sector, ...data }) => data);
+            form.transform(({ sector_id: _sector, new_price, ...data }) => ({
+                ...data,
+                ...(twoPrices && new_price.monthly && new_price.yearly ? { new_price: { ...new_price, semiannual: new_price.semiannual || null } } : {}),
+            }));
             form.put(route('super-admin.plans.update', plan.id), done);
         } else {
-            form.transform((data) => (data.sector_id ? data : { ...data, sector_id: undefined }));
+            form.transform(({ new_price: _new, apply_price_to_existing: _a, confirm_existing: _c, ...data }) => (data.sector_id ? data : { ...data, sector_id: undefined }));
             form.post(route('super-admin.plans.store'), done);
         }
     };
@@ -264,7 +312,35 @@ function PlanDialog({
                         />
                     </Field>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    {twoPrices && (
+                        <fieldset data-testid="plan-new-price">
+                            <legend className="mb-2 text-sm font-medium text-[#374151]">{t('سعر الاشتراكات الجديدة')}</legend>
+                            <div className="grid grid-cols-3 gap-3">
+                                {(
+                                    [
+                                        ['monthly', 'شهري'],
+                                        ['semiannual', 'نصف سنوي'],
+                                        ['yearly', 'سنوي'],
+                                    ] as const
+                                ).map(([key, label]) => (
+                                    <Field key={key} label={label} error={errs[`new_price.${key}`]}>
+                                        <Input
+                                            type="number"
+                                            step="0.001"
+                                            min="0"
+                                            dir="ltr"
+                                            value={form.data.new_price[key]}
+                                            placeholder={key === 'semiannual' && form.data.new_price.monthly ? String(Math.round(Number(form.data.new_price.monthly) * 6000) / 1000) : undefined}
+                                            onChange={(e) => form.setData('new_price', { ...form.data.new_price, [key]: e.target.value })}
+                                        />
+                                    </Field>
+                                ))}
+                            </div>
+                        </fieldset>
+                    )}
+
+                    {twoPrices && <p className="-mb-2 text-sm font-medium text-[#374151]">{t('سعر متاجر السياسة السابقة')}</p>}
+                    <div className="grid grid-cols-3 gap-3">
                         <Field label="السعر الشهري" required error={form.errors.monthly_price}>
                             <Input
                                 type="number"
@@ -274,6 +350,17 @@ function PlanDialog({
                                 value={form.data.monthly_price}
                                 onChange={(e) => form.setData('monthly_price', e.target.value)}
                                 required
+                            />
+                        </Field>
+                        <Field label="نصف السنوي" error={errs.semiannual_price}>
+                            <Input
+                                type="number"
+                                step="0.001"
+                                min="0"
+                                dir="ltr"
+                                value={form.data.semiannual_price}
+                                placeholder={form.data.monthly_price ? String(Math.round(Number(form.data.monthly_price) * 6000) / 1000) : undefined}
+                                onChange={(e) => form.setData('semiannual_price', e.target.value)}
                             />
                         </Field>
                         <Field label="السعر السنوي" required error={form.errors.yearly_price}>
@@ -287,6 +374,27 @@ function PlanDialog({
                                 required
                             />
                         </Field>
+                    </div>
+
+                    <p className="text-[12px] text-[#9ca3af]">{t('نصف السنوي فارغًا = ستّة أشهر بالسعر الشهري.')}</p>
+                    {plan && (
+                        <label className="flex cursor-pointer items-start justify-between gap-3 rounded-[12px] border border-[var(--ui-border,#e8e8e8)] px-4 py-3">
+                            <span>
+                                <span className="block text-sm font-medium text-[#374151]">{t('طبّق السعر الجديد على المشتركين الحاليين عند تجديدهم')}</span>
+                                <span className="mt-0.5 block text-[12px] text-[#9ca3af]">{t('بدونه يبقى كل مشترك على سعره، والجديد للاشتراكات الجديدة وحدها.')}</span>
+                            </span>
+                            <input
+                                type="checkbox"
+                                className="mt-0.5 size-5 rounded accent-[#111]"
+                                checked={form.data.apply_price_to_existing}
+                                onChange={(e) => form.setData('apply_price_to_existing', e.target.checked)}
+                            />
+                        </label>
+                    )}
+
+                    <div className="divide-y divide-[var(--ui-border,#e8e8e8)] rounded-[12px] border border-[var(--ui-border,#e8e8e8)] px-4 py-1">
+                        <Toggle on={form.data.for_new_subscriptions} label="تُعرض للاشتراكات الجديدة" hint="إيقافها لا يمسّ من هو مشترك فيها — يعمل ويجدّد" onChange={(v) => form.setData('for_new_subscriptions', v)} />
+                        <Toggle on={form.data.for_combined} label="تُعرض لمن اختار أكثر من قطاع" hint="اشتراك واحد يغطي القطاعين" onChange={(v) => form.setData('for_combined', v)} />
                     </div>
 
                     {/*
@@ -394,6 +502,18 @@ function PlanDialog({
                             className="size-5 rounded accent-[#111]"
                         />
                     </label>
+
+                    {(errs.confirm_existing || form.data.confirm_existing) && (
+                        <label className="flex cursor-pointer items-start gap-3 rounded-[12px] border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-[13px] text-[#92400e]" role="alert">
+                            <input
+                                type="checkbox"
+                                className="mt-0.5 size-5 shrink-0 rounded accent-[#111]"
+                                checked={form.data.confirm_existing}
+                                onChange={(e) => form.setData('confirm_existing', e.target.checked)}
+                            />
+                            <span>{errs.confirm_existing ?? t('يسري التضييق على الشركات القائمة عليها أيضًا.')}</span>
+                        </label>
+                    )}
 
                     <div className="flex justify-end gap-2 pt-1">
                         <Button type="button" variant="outline" onClick={onClose}>

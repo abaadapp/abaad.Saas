@@ -256,7 +256,7 @@ final class SignupDocuments
                 'company' => $biz['name'] ?? null, 'type' => $biz['type'] ?? null, 'city' => $biz['city'] ?? null,
                 'address' => $biz['address'] ?? null, 'owner' => $owner['name'] ?? null,
                 'phone' => $owner['phone'] ?? null, 'email' => $owner['email'] ?? null,
-            ],
+            ] + array_filter(['company_en' => $biz['name_en'] ?? null, 'cr' => $biz['cr'] ?? null, 'vat_number' => $biz['vat_number'] ?? null]),
             'provider' => PlatformDocuments::provider(),
             'platform' => PlatformBilling::snapshot(),
             // تصميمُ الورقة يُجمَّد مع الوثيقة: تغييرُ التصميم لاحقًا لا يمسّ ما صدر (والأقدمُ بلا `paper` يبقى بقالبه)

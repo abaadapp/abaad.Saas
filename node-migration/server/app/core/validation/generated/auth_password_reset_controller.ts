@@ -9,7 +9,7 @@ export const send = (): RuleSet => ({
   },
 })
 
-/** Auth\PasswordResetController@store#1 — app/Http/Controllers/Auth/PasswordResetController.php:139
+/** Auth\PasswordResetController@store#1 — app/Http/Controllers/Auth/PasswordResetController.php:143
  * في المصدر: PasswordRule::min */
 export const store = (): RuleSet => ({
   rules: {

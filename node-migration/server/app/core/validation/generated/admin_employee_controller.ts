@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\EmployeeController@store#1 — app/Http/Controllers/Admin/EmployeeController.php:35
+/** Admin\EmployeeController@store#1 — app/Http/Controllers/Admin/EmployeeController.php:36
  * في المصدر: MerchantAccount::usernameRules، $request->filled، $request->boolean، Permissions::sections، Permissions::actions، MerchantAccount::messages */
 export const store = (p: { context: 'no-hire-date' | 'hire-date' }): RuleSet => {
   switch (p.context) {
@@ -120,7 +120,7 @@ export const store = (p: { context: 'no-hire-date' | 'hire-date' }): RuleSet => 
   }
 }
 
-/** Admin\EmployeeController@update#1 — app/Http/Controllers/Admin/EmployeeController.php:633
+/** Admin\EmployeeController@update#1 — app/Http/Controllers/Admin/EmployeeController.php:646
  * في المصدر: MerchantAccount::usernameRules، $request->filled، $request->boolean، Permissions::sections، Permissions::actions، MerchantAccount::messages */
 export const update = (p: { context: 'no-hire-date' | 'hire-date' }): RuleSet => {
   switch (p.context) {
@@ -239,21 +239,21 @@ export const update = (p: { context: 'no-hire-date' | 'hire-date' }): RuleSet =>
   }
 }
 
-/** Admin\EmployeeController@inboxGrant#1 — app/Http/Controllers/Admin/EmployeeController.php:988 */
+/** Admin\EmployeeController@inboxGrant#1 — app/Http/Controllers/Admin/EmployeeController.php:1007 */
 export const inboxGrant = (): RuleSet => ({
   rules: {
     whatsapp_inbox: ['nullable', 'string', 'in:"none","view","reply"'],
   },
 })
 
-/** Admin\EmployeeController@moneyGrant#1 — app/Http/Controllers/Admin/EmployeeController.php:1043 */
+/** Admin\EmployeeController@moneyGrant#1 — app/Http/Controllers/Admin/EmployeeController.php:1062 */
 export const moneyGrant = (): RuleSet => ({
   rules: {
     dashboard_money: ['boolean'],
   },
 })
 
-/** Admin\EmployeeController@inboxAccess#1 — app/Http/Controllers/Admin/EmployeeController.php:1190 */
+/** Admin\EmployeeController@inboxAccess#1 — app/Http/Controllers/Admin/EmployeeController.php:1209 */
 export const inboxAccess = (): RuleSet => ({
   rules: {
     'levels': ['required', 'array', 'max:500'],

@@ -1271,6 +1271,7 @@ export const SITES: Record<string, [() => Promise<any>, string]> = {
     () => import('./whats_app_client_link_controller.js'),
     'register',
   ],
+  'Support\\OverlapAck@from#1': [() => import('./support_overlap_ack.js'), 'from'],
   'Support\\Signup\\SignupRequests@clean#1': [
     () => import('./support_signup_signup_requests.js'),
     'clean',

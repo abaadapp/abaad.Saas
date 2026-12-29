@@ -78,7 +78,7 @@ export const syncAccount = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\BusinessController@validateAccount#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:686
+/** SuperAdmin\BusinessController@validateAccount#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:690
  * في المصدر: MerchantAccount::usernameRules، MerchantAccount::messages */
 export const validateAccount = (): RuleSet => ({
   rules: {
@@ -102,7 +102,7 @@ export const validateAccount = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\BusinessController@validateData#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:730
+/** SuperAdmin\BusinessController@validateData#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:734
  * في المصدر: $business->plan */
 export const validateData = (): RuleSet => ({
   rules: {

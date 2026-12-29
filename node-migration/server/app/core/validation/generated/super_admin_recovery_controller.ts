@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** SuperAdmin\RecoveryController@setEmail#1 — app/Http/Controllers/SuperAdmin/RecoveryController.php:54
+/** SuperAdmin\RecoveryController@setEmail#1 — app/Http/Controllers/SuperAdmin/RecoveryController.php:57
  * في المصدر: RecoveryEmail::rules، RecoveryEmail::messages */
 export const setEmail = (): RuleSet => ({
   rules: {

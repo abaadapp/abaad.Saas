@@ -1,5 +1,6 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
+import { SaudPurchases } from './SaudPurchases.js'
 import { R, F, DB } from '../../runtime/index.js'
 
 export class SupplierBillMode {
@@ -7,6 +8,8 @@ export class SupplierBillMode {
   static get MONTHLY(): any { return R.once(this, 'MONTHLY', () => "monthly") }
   static get KEY(): any { return R.once(this, 'KEY', () => "supplier_bills.mode") }
   static get DIRECT(): any { return R.once(this, 'DIRECT', () => "direct") }
+  static get LEGACY(): any { return R.once(this, 'LEGACY', () => "legacy") }
+  static get LEGACY_SAUD(): any { return R.once(this, 'LEGACY_SAUD', () => "legacy_saud") }
 
   static async chosen($businessId: any): Promise<any> {
 let $value: any; $businessId = R.int($businessId); 
@@ -22,6 +25,11 @@ return null;
 }
 }
 return (R.at(SupplierBillMode.parse($value), "mode") ?? null);
+  }
+
+  static async of($businessId: any): Promise<any> {
+$businessId = R.int($businessId); 
+return ((await SupplierBillMode.chosen($businessId)) ?? (R.t(SaudPurchases.allowed($businessId)) ? SupplierBillMode.LEGACY_SAUD : SupplierBillMode.LEGACY));
   }
 
   static parse($raw: any): any {

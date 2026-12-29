@@ -278,4 +278,14 @@ class ThePlatformSellsBySectorAndOneSubscriptionCoversTwoTest extends TestCase
         $this->assertTrue(SignupRequests::documentMatches($r));
         $this->assertSame(IntegrationApps::AVAILABLE, $this->addon('pos')->app_status);
     }
+
+    public function test_live_pricing_does_not_use_up_the_limit_of_the_last_step(): void
+    {
+        $r = $this->ready($this->onlineOnly());
+        $this->actingAs($this->platform);
+        for ($i = 0; $i < 15; $i++) {
+            $this->postJson(route('super-admin.signup-requests.quote'), ['payload' => $this->payload($this->onlineOnly())])->assertOk();
+        }
+        $this->postJson(route('super-admin.signup-requests.account', $r->id), ['login_username' => 'lastone', 'login_password' => 'Pa55word!x'])->assertOk();
+    }
 }

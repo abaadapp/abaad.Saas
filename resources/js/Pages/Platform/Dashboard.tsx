@@ -120,7 +120,7 @@ export default function PlatformDashboard() {
                 )}
             </p>
 
-            {insights && <PlatformInsights data={insights} routeName="super-admin.dashboard" currency={currency} />}
+            {insights && <PlatformInsights brief data={insights} routeName="super-admin.dashboard" currency={currency} />}
 
             <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <Card className="p-5">

@@ -56,7 +56,7 @@
     "seo": {
         "title": "ورود مسقط",
         "description": "ورودٌ طازجة كلّ صباح",
-        "image": "http://localhost/storage/logos/wrood.png",
+        "image": "http://127.0.0.1:8090/storage/logos/wrood.png",
         "index": true
     },
     "commerce": {
@@ -190,7 +190,7 @@
                             "name": "باقات",
                             "icon": "tag",
                             "color": "primary",
-                            "image": "http://localhost/storage/products/sample2.jpg"
+                            "image": "http://127.0.0.1:8090/storage/products/sample2.jpg"
                         },
                         {
                             "id": 2,
@@ -222,8 +222,8 @@
                             "price": 4.75,
                             "was": null,
                             "final": 4.75,
-                            "image": "http://localhost/storage/products/sample2.jpg",
-                            "thumb": "http://localhost/storage/products/sample2.jpg",
+                            "image": "http://127.0.0.1:8090/storage/products/sample2.jpg",
+                            "thumb": "http://127.0.0.1:8090/storage/products/sample2.jpg",
                             "srcset": null,
                             "category_id": 1
                         },
@@ -235,8 +235,8 @@
                             "price": 18,
                             "was": 18,
                             "final": 14.4,
-                            "image": "http://localhost/storage/products/sample1.jpg",
-                            "thumb": "http://localhost/storage/products/sample1.jpg",
+                            "image": "http://127.0.0.1:8090/storage/products/sample1.jpg",
+                            "thumb": "http://127.0.0.1:8090/storage/products/sample1.jpg",
                             "srcset": null,
                             "category_id": 1
                         },
@@ -248,8 +248,8 @@
                             "price": 12.5,
                             "was": null,
                             "final": 12.5,
-                            "image": "http://localhost/storage/products/sample0.jpg",
-                            "thumb": "http://localhost/storage/products/sample0.jpg",
+                            "image": "http://127.0.0.1:8090/storage/products/sample0.jpg",
+                            "thumb": "http://127.0.0.1:8090/storage/products/sample0.jpg",
                             "srcset": null,
                             "category_id": 1
                         }
@@ -346,8 +346,8 @@
                             "price": 4.75,
                             "was": null,
                             "final": 4.75,
-                            "image": "http://localhost/storage/products/sample2.jpg",
-                            "thumb": "http://localhost/storage/products/sample2.jpg",
+                            "image": "http://127.0.0.1:8090/storage/products/sample2.jpg",
+                            "thumb": "http://127.0.0.1:8090/storage/products/sample2.jpg",
                             "srcset": null,
                             "category_id": 1
                         },
@@ -359,8 +359,8 @@
                             "price": 18,
                             "was": 18,
                             "final": 14.4,
-                            "image": "http://localhost/storage/products/sample1.jpg",
-                            "thumb": "http://localhost/storage/products/sample1.jpg",
+                            "image": "http://127.0.0.1:8090/storage/products/sample1.jpg",
+                            "thumb": "http://127.0.0.1:8090/storage/products/sample1.jpg",
                             "srcset": null,
                             "category_id": 1
                         },
@@ -372,8 +372,8 @@
                             "price": 12.5,
                             "was": null,
                             "final": 12.5,
-                            "image": "http://localhost/storage/products/sample0.jpg",
-                            "thumb": "http://localhost/storage/products/sample0.jpg",
+                            "image": "http://127.0.0.1:8090/storage/products/sample0.jpg",
+                            "thumb": "http://127.0.0.1:8090/storage/products/sample0.jpg",
                             "srcset": null,
                             "category_id": 1
                         }
@@ -500,8 +500,8 @@
                 "price": 4.75,
                 "was": null,
                 "final": 4.75,
-                "image": "http://localhost/storage/products/sample2.jpg",
-                "thumb": "http://localhost/storage/products/sample2.jpg",
+                "image": "http://127.0.0.1:8090/storage/products/sample2.jpg",
+                "thumb": "http://127.0.0.1:8090/storage/products/sample2.jpg",
                 "srcset": null,
                 "category_id": 1
             },
@@ -513,8 +513,8 @@
                 "price": 18,
                 "was": 18,
                 "final": 14.4,
-                "image": "http://localhost/storage/products/sample1.jpg",
-                "thumb": "http://localhost/storage/products/sample1.jpg",
+                "image": "http://127.0.0.1:8090/storage/products/sample1.jpg",
+                "thumb": "http://127.0.0.1:8090/storage/products/sample1.jpg",
                 "srcset": null,
                 "category_id": 1
             },
@@ -526,8 +526,8 @@
                 "price": 12.5,
                 "was": null,
                 "final": 12.5,
-                "image": "http://localhost/storage/products/sample0.jpg",
-                "thumb": "http://localhost/storage/products/sample0.jpg",
+                "image": "http://127.0.0.1:8090/storage/products/sample0.jpg",
+                "thumb": "http://127.0.0.1:8090/storage/products/sample0.jpg",
                 "srcset": null,
                 "category_id": 1
             }
@@ -538,7 +538,7 @@
                 "name": "باقات",
                 "icon": "tag",
                 "color": "primary",
-                "image": "http://localhost/storage/products/sample2.jpg"
+                "image": "http://127.0.0.1:8090/storage/products/sample2.jpg"
             },
             {
                 "id": 2,
@@ -559,7 +559,7 @@
     },
     "brand": {
         "name": "ورود مسقط",
-        "logo": "http://localhost/storage/logos/wrood.png",
+        "logo": "http://127.0.0.1:8090/storage/logos/wrood.png",
         "tagline": "ورودٌ طازجة كلّ صباح",
         "phone": "96890000000",
         "email": "shop@abaad.om",

@@ -97,7 +97,7 @@ function Bars({ title, rows, empty }: { title: string; rows: { name: string; cou
  *
  * والمالُ مالُ أبعاد (فواتيرُ الاشتراكات) لا مبيعاتُ التجّار: يحسبه `PlatformInsights` في الخادم.
  */
-export default function PlatformInsights({ data, routeName, currency }: { data: Insights; routeName: string; currency: Currency }) {
+export default function PlatformInsights({ data, routeName, currency, brief = false }: { data: Insights; routeName: string; currency: Currency; /** فوقه بطاقاتٌ تقول الشركاتِ والمشتركين والتجارب — فلا تُعاد */ brief?: boolean }) {
     const t = useTranslate();
     const [custom, setCustom] = useState(data.period.key === 'custom');
     const [from, setFrom] = useState(data.period.from ?? '');
@@ -110,14 +110,18 @@ export default function PlatformInsights({ data, routeName, currency }: { data: 
             <Card className="overflow-hidden">
                 <h3 className="px-5 pb-3 pt-4 text-[15px] font-bold text-[#111]">{t('الوضع الآن')}</h3>
                 <div className="grid grid-cols-2 gap-px bg-[var(--ui-border,#e8e8e8)] sm:grid-cols-4">
-                    <Figure label="إجمالي الشركات" value={number(now.companies)} href={['super-admin.businesses.index']} />
-                    <Figure label="الشركات المشتركة" value={number(now.active)} href={['super-admin.subscriptions.index']} />
-                    <Figure label="التجارب المجانية" value={number(now.trials)} href={['super-admin.trials.index']} />
+                    {!brief && (
+                        <>
+                            <Figure label="إجمالي الشركات" value={number(now.companies)} href={['super-admin.businesses.index']} />
+                            <Figure label="الشركات المشتركة" value={number(now.active)} href={['super-admin.subscriptions.index']} />
+                            <Figure label="التجارب المجانية" value={number(now.trials)} href={['super-admin.trials.index']} />
+                        </>
+                    )}
                     <Figure label="طلبات مفتوحة" value={number(now.open_requests)} href={['super-admin.signup-requests.index']} />
                     <Figure label="تنتهي قريبًا" value={number(now.expiring)} hint={t('خلال :n يومًا', { n: now.expiring_days })} href={['super-admin.subscriptions.index']} tone={now.expiring ? 'warn' : undefined} />
                     <Figure label="اشتراكات منتهية" value={number(now.expired)} href={['super-admin.subscriptions.index']} />
-                    <Figure label="فواتير غير مسددة" value={number(now.unpaid_count)} href={['super-admin.subscriptions.invoices']} tone={now.unpaid_count ? 'warn' : undefined} />
-                    <Figure label="مبلغها" value={money(now.unpaid_amount, currency)} href={['super-admin.subscriptions.invoices']} />
+                    <Figure label="فواتير غير مسددة" value={number(now.unpaid_count)} hint={brief ? money(now.unpaid_amount, currency) : undefined} href={['super-admin.subscriptions.invoices']} tone={now.unpaid_count ? 'warn' : undefined} />
+                    {!brief && <Figure label="مبلغها" value={money(now.unpaid_amount, currency)} href={['super-admin.subscriptions.invoices']} />}
                 </div>
             </Card>
 

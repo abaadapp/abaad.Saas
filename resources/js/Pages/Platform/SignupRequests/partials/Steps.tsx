@@ -391,9 +391,9 @@ export function QuoteTable({ quote }: { quote: Quote }) {
                 <thead>
                     <tr className="border-b text-[12px] text-[#6b7280]">
                         <th className="py-2 text-start">{t("البند")}</th>
-                        <th className="py-2 text-end">{t("الكمية")}</th>
-                        <th className="py-2 text-end">{t("سعر الوحدة")}</th>
-                        <th className="py-2 text-end">{t("الإجمالي")}</th>
+                        <th className="py-2 ps-4 text-end">{t("الكمية")}</th>
+                        <th className="py-2 ps-4 text-end">{t("سعر الوحدة")}</th>
+                        <th className="py-2 ps-4 text-end">{t("الإجمالي")}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -403,11 +403,11 @@ export function QuoteTable({ quote }: { quote: Quote }) {
                             className="border-b border-[var(--ui-border,#f0f0f0)]"
                         >
                             <td className="py-2">{l.name}</td>
-                            <td className="py-2 text-end">{l.quantity}</td>
-                            <td className="py-2 text-end" dir="ltr">
+                            <td className="py-2 ps-4 text-end">{l.quantity}</td>
+                            <td className="py-2 ps-4 text-end" dir="ltr">
                                 {money(l.unit, currency)}
                             </td>
-                            <td className="py-2 text-end" dir="ltr">
+                            <td className="py-2 ps-4 text-end" dir="ltr">
                                 {money(l.total, currency)}
                             </td>
                         </tr>
@@ -419,7 +419,7 @@ export function QuoteTable({ quote }: { quote: Quote }) {
                             <td colSpan={3} className="py-1.5">
                                 {t("الضريبة")} ({quote.tax.rate}%)
                             </td>
-                            <td className="py-1.5 text-end" dir="ltr">
+                            <td className="py-1.5 ps-4 text-end" dir="ltr">
                                 {money(quote.tax.amount, currency)}
                             </td>
                         </tr>
@@ -428,7 +428,7 @@ export function QuoteTable({ quote }: { quote: Quote }) {
                         <td colSpan={3} className="py-2">
                             {t("الإجمالي المستحق")}
                         </td>
-                        <td className="py-2 text-end" dir="ltr">
+                        <td className="py-2 ps-4 text-end" dir="ltr">
                             {money(quote.total, currency)}
                         </td>
                     </tr>
@@ -436,7 +436,7 @@ export function QuoteTable({ quote }: { quote: Quote }) {
                         <td colSpan={3} className="py-1.5">
                             {t("مبلغ التجديد القادم")}
                         </td>
-                        <td className="py-1.5 text-end" dir="ltr">
+                        <td className="py-1.5 ps-4 text-end" dir="ltr">
                             {money(quote.renewal, currency)}
                         </td>
                     </tr>
@@ -1552,7 +1552,11 @@ export function PaymentPanel({
                             onChange={(e) =>
                                 setPay({ ...pay, amount: e.target.value })
                             }
-                            placeholder={detail.total ?? ""}
+                            placeholder={
+                                detail.total == null
+                                    ? ""
+                                    : Number(detail.total).toFixed(3)
+                            }
                         />
                     </Field>
                     <Field label="طريقة السداد">
@@ -1830,6 +1834,16 @@ export function ReviewStep({
                             </span>
                         ))}
                     </div>
+                    {(quote.closed_modules?.length ?? 0) > 0 && (
+                        <p className="text-[13px]">
+                            <span className="text-[#6b7280]">
+                                {t("مغلق لهذه الشركة")}:
+                            </span>{" "}
+                            {quote
+                                .closed_modules!.map((m) => m.label)
+                                .join("، ")}
+                        </p>
+                    )}
                     {options.subscription?.basic_plan_id != null &&
                         String(options.subscription.basic_plan_id) ===
                             draft.subscription.plan_id && (

@@ -34,6 +34,16 @@ const from = new Date(Date.now() + 4 * 36e5 + 60e3).toISOString().slice(0, 16).r
 const step = async (what, cmd, want, ms) => { note(what); const r = await run(cmd), fine = want.test(r.out); console.log(r.out.trim().split('\n').map((l) => '        ' + l.slice(0, 160)).join('\n')); if (!fine) { bad++; console.log(`FAIL  ${what}`) } const s = await run(`${FULL} show`); if (!/ONE OWNER FOR EACH: yes/.test(s.out)) { bad++; console.log('FAIL  owners: ' + s.out) } await wait(ms) }; let bad = 0
 if (!/READY$/.test((await run(`${FULL} check`)).out.trim())) throw new Error('the copy is not ready')
 note('Laravel alone'); await wait(65e3)
+// INSTALL='bash …/install.sh': حزمةٌ جديدةٌ وNode يخدم، والرجوعُ إلى السابقة (deploy/server/next). وإلّا فالتحويلُ نفسُه
+const I = process.env.INSTALL
+if (I) {
+  await step('go, the package before', `${FULL} go`, /FULL: Node serves everything/, 65e3)
+  await step('install', `${I} go`, /INSTALLED-OK/, 95e3)
+  await step('install again changes nothing', `${I} go`, /INSTALLED already/, 1e3)
+  await step('back to the package before', `${I} back`, /BACK-OK/, 65e3)
+  await step('install, second', `${I} go`, /INSTALLED-OK/, 65e3)
+  await step('back to Laravel, from the new one', `${FULL} back`, /BACKGROUND: Laravel owns/, 20e3)
+} else {
 await step('go', `${FULL} go`, /FULL: Node serves everything/, 130e3)
 await step('back', `${FULL} back`, /BACKGROUND: Laravel owns/, 70e3)
 await step('go again', `${FULL} go`, /FULL: Node serves everything/, 65e3)
@@ -43,6 +53,7 @@ await step('go, third', `${FULL} go`, /FULL: Node serves everything/, 65e3)
 crashed.push(new Date(Date.now() + 4 * 36e5).toISOString().slice(0, 16).replace('T', ' '))
 await step('Node’s worker killed, and what systemd does then', `${process.env.KILL_BG}; sleep 1; ${FULL} background-back`, /BACKGROUND: Laravel owns/, 65e3)
 await step('back, last', `${FULL} back`, /screens: +laravel/, 5e3)
+}
 over = true; await Promise.all([...selling, writing, posting]); const to = new Date(Date.now() + 4 * 36e5 - 60e3).toISOString().slice(0, 16).replace('T', ' ')
 for (let i = 0; i < 120 && (await n('select count(*) n from jobs where available_at <= extract(epoch from now())')) > 0; i++) await wait(1000)
 quiet = true; await cron; await wait(8000)

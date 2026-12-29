@@ -134,13 +134,16 @@ export const words = (r: LaravelRequest, k = 'q'): string[] => {
   return wordsOf(phpTrim(text(r, k).replaceAll('%', '')))
 }
 /** ‎->paginate($per)->withQueryString()‎ — `from` من «from» إلى آخر الشروط */
+const flat = (k: string, v: unknown): [string, string | null][] =>
+  v !== null && typeof v === 'object' ? Object.entries(v).flatMap(([i, x]) => flat(`${k}[${i}]`, x)) : [[k, v === null ? null : String(v)]]
 export async function paginate(a: Api, select: string, from: string, order: string, values: unknown[], per: number): Promise<{ rows: Row[]; meta: Meta }> {
   const total = Number((await a.x.one(`select count(*) as n ${from}`, values))!.n)
   const asked = a.request.input('page')
   const page = resolvePage(asked === null || isArr(asked) ? undefined : String(asked))
   const rows = total ? await a.x.q(`select ${select} ${from} order by ${order} limit ${per} offset ${BigInt(page - 1) * BigInt(per)}`, values) : []
   const query = toJs(a.request.all) as Row
-  const pairs = Array.isArray(query) ? [] : (Object.entries(query).map(([k, v]) => [k, v === null ? null : String(v)]) as [string, string | null][])
+  // ‎http_build_query‎: قائمةٌ في العنوان تعود عناصرَ ‎k[0]=…‎، وعنصرُها الفارغ يسقط
+  const pairs = Array.isArray(query) ? [] : Object.entries(query).flatMap(([k, v]) => flat(k, v))
   const { http } = a.c
   const path = `${http.request.protocol()}://${http.request.host()}${http.request.url(false).split('?')[0]}`
   return { rows, meta: paginateMeta(total, per, page, rows.length, path, pairs) }

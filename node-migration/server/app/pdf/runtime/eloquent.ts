@@ -1577,6 +1577,14 @@ export class Model {
     this.exists = false
     return true
   }
+  /** ‎SoftDeletes‎ */
+  trashed(): boolean {
+    return this.getAttribute('deleted_at') != null
+  }
+  async restore(): Promise<boolean> {
+    this.setAttribute('deleted_at', null)
+    return this.save()
+  }
   // ── صانعاتُ العلاقات
   private mkRel(kind: string, c: any): Relation {
     const M = classOf(c)

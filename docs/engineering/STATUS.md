@@ -14,8 +14,8 @@ By the owner, 2026-12-28, until Node.js is stable **and** the owner says so: no 
 
 ## Now
 
-- **The move to Node.js** (C13, `migration/integration`): phase 1 closed, Node reads beside Laravel on the server; phase 2 waits for the owner's word. Order of merges: `node-migration/progress/MERGE-PLAN.md` on that branch.
-- **Requests on WhatsApp and Instagram** (#503, #504, #506 to #508, #510 to #513): C13 merges them one by one at the owner's word. Do not touch these branches.
+- **Node.js serves everything since 2026-12-29 07:47 UTC**, switched by the owner. Laravel stays installed as the way back. Not called stable yet: Paymob, WhatsApp and printing are still to be tried on it. State: `node-migration/progress/SESSION-STATE-C13.md` on `migration/integration`.
+- **No merge into `main` while Node serves**, until C13 and the owner lift it: a deploy of Laravel touches the server that Node runs on.
 - **This way of working** (`engineering/claude-workflow`): preparation accepted by the owner on 2026-12-28, not merged; its merge, the periodic passes and any repository setting each wait for the owner's word. Its merge is a deploy and moves `main` under the requests above, because `.claude/` is not on the documents-only list. So after them.
 
 ## When Node.js is stable

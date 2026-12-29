@@ -62,6 +62,7 @@ return [
             'super-admin.businesses.index',
             'super-admin.subscriptions.index', 'super-admin.subscriptions.plans', 'super-admin.subscriptions.addons',
             'super-admin.users.index',
+            'super-admin.integrations.index', 'super-admin.signup-requests.index', 'super-admin.subscriptions.invoices', 'super-admin.trials.index',
             'super-admin.documents.index', 'super-admin.documents.show', 'super-admin.documents.templates',
             'super-admin.conversations.index',
             'super-admin.crm.dashboard', 'super-admin.crm.leads.index', 'super-admin.crm.leads.show',

@@ -122,10 +122,7 @@ class SignupRequestController extends Controller
     private function inquiryRows(Request $request): array
     {
         $q = self::inquiries();
-        if (($s = Search::term($request)) !== '') {
-            $like = Search::like();
-            $q->where(fn ($w) => $w->where('name', $like, "%{$s}%")->orWhere('phone', $like, "%{$s}%")->orWhere('business_name', $like, "%{$s}%"));
-        }
+        Search::match($q, ['name', 'phone', 'business_name'], Search::term($request));
         $page = $q->latest('id')->paginate(20)->withQueryString();
 
         return [

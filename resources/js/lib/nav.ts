@@ -390,8 +390,8 @@ export const PLATFORM_NAV: NavGroup[] = [
         heading: 'إدارة الحسابات',
         items: [
             { label: 'لوحة التحكم', icon: LayoutDashboard, route: 'super-admin.dashboard' },
-            { label: 'الشركات', icon: Building2, route: 'super-admin.businesses.index', covers: ['super-admin.businesses.show', 'super-admin.businesses.edit', 'super-admin.businesses.purges'] },
-            { label: 'طلبات التسجيل', icon: ClipboardList, route: 'super-admin.signup-requests.index', covers: ['super-admin.signup-requests.new', 'super-admin.signup-requests.edit', 'super-admin.businesses.self-signups.index'] },
+            { label: 'الشركات', icon: Building2, route: 'super-admin.businesses.index' },
+            { label: 'طلبات التسجيل', icon: ClipboardList, route: 'super-admin.signup-requests.index' },
             { label: 'التجارب المجانية', icon: Hourglass, route: 'super-admin.trials.index' },
         ],
     },
@@ -421,7 +421,7 @@ export const PLATFORM_NAV: NavGroup[] = [
         heading: 'إدارة المنصة',
         items: [
             { label: 'التقارير والإحصائيات', icon: BarChart3, route: 'super-admin.reports.index' },
-            { label: 'المستخدمون', icon: Users, route: 'super-admin.users.index', covers: ['super-admin.users.show'] },
+            { label: 'المستخدمون', icon: Users, route: 'super-admin.users.index' },
             { label: 'سجل النشاط', icon: History, route: 'super-admin.activity.index' },
             // الديمو قسمٌ قائم بذاته لا زرٌّ في الإعدادات: يُفتح في كل عرض
             { label: 'الديمو', icon: FlaskConical, route: 'super-admin.demo.index' },

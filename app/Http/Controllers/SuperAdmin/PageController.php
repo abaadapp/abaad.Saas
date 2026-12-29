@@ -623,7 +623,10 @@ class PageController extends Controller
 
     public function reports(): Response
     {
-        return $this->page('Platform/Reports/Index', $this->reportsPayload());
+        // وأرقامُ الفترة للصفحة وحدَها: نبضةٌ في الخلفيّة لا تبدّل فترةً اختيرت
+        return $this->page('Platform/Reports/Index', $this->reportsPayload() + [
+            'insights' => PlatformInsights::build(PlatformInsights::period(request()->query('period'), request()->query('from'), request()->query('to'))),
+        ]);
     }
 
     /**
@@ -661,7 +664,6 @@ class PageController extends Controller
             'revenueSeries' => Demo::revenueSeries(),
             'planDistribution' => $dist,
             'planSummary' => $this->planSummary(),
-            'insights' => PlatformInsights::build(PlatformInsights::period(request()->query('period'), request()->query('from'), request()->query('to'))),
             // والعملةُ كما يضيفها `page` — فالنبضةُ تُرسل ما تُرسله الصفحة
             'currency' => Demo::displayCurrency(),
         ];

@@ -48,7 +48,7 @@ const STATUS: Record<IntegrationApp['app_status'], string> = { available: 'مت�
 /**
  * التطبيقاتُ التكامليّة — من يحقّ له كلُّ تطبيقٍ وبكم، ومن اشترك فيه وحتى متى.
  *
- * والربطُ التقنيّ (Meta وPaymob) ليس هنا: يضبطه التاجرُ من لوحته، وإعداداتُ المنصّة في «الإعدادات».
+ * والربطُ التقنيّ ليس هنا: يضبطه التاجرُ من لوحته، وإعداداتُ المنصّة في «الإعدادات».
  */
 export default function IntegrationsIndex() {
     const { apps, plans, sectors, orders, currency } = usePage<PageProps<Props>>().props;

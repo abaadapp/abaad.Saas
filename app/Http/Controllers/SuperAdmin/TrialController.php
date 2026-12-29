@@ -61,10 +61,7 @@ class TrialController extends Controller
     {
         $state = in_array($request->query('state'), self::STATES, true) ? $request->query('state') : null;
         $q = self::whereState(self::query()->with(['plan:id,name', 'sector:id,name']), $state);
-        if ($s = Search::term($request)) {
-            $op = Search::like();
-            $q->where(fn ($w) => $w->where('name', $op, "%{$s}%")->orWhere('owner_name', $op, "%{$s}%")->orWhere('phone', $op, "%{$s}%"));
-        }
+        Search::match($q, ['name', 'owner_name', 'phone'], Search::term($request));
 
         $page = $q->orderBy('ends_at')->orderByDesc('id')->paginate(20)->withQueryString();
         $requests = SignupRequest::whereIn('business_id', $page->pluck('id'))->get()->keyBy('business_id');

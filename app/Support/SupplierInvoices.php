@@ -199,9 +199,9 @@ final class SupplierInvoices
      *
      * @throws RuntimeException
      */
-    public static function approve(SupplierInvoice $invoice, ?User $by = null, ?string $overrideReason = null): SupplierInvoice
+    public static function approve(SupplierInvoice $invoice, ?User $by = null, ?string $overrideReason = null, ?OverlapAck $ack = null): SupplierInvoice
     {
-        return DB::transaction(function () use ($invoice, $by, $overrideReason) {
+        return DB::transaction(function () use ($invoice, $by, $overrideReason, $ack) {
             // المتجرُ قبل السند — ترتيبُ الأقفال الواحد؛ وما يُقرأ من الدفتر (الخصمُ الوسيط) يُقرأ بعد قفله لا قبله
             Business::whereKey($invoice->business_id)->lockForUpdate()->firstOrFail();
 
@@ -232,6 +232,9 @@ final class SupplierInvoices
                 'purchase_order_id' => $locked->purchase_order_id, 'product_id' => $locked->product_id,
                 'branch_id' => $locked->branch_id,
             ]);
+
+            // ومصروفٌ يدويٌّ سبقه بالثمن نفسِه: اعتمادُه يكتب التكلفةَ ثانيةً (`SupplierBillOverlap`)
+            SupplierBillOverlap::clearBill($locked, $by, $ack);
 
             /*
              * والمطابقةُ تُعاد عند الاعتماد لا تُقرأ من عمودٍ كُتب أمس:

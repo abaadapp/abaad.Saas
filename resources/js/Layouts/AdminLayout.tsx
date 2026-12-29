@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Head, router, usePage } from '@inertiajs/react';
 import { motion } from 'framer-motion';
 import { Toaster, toast } from 'sonner';
+import OverlapGate from '@/Components/OverlapGate';
 import ImpersonationBar from '@/Components/ImpersonationBar';
 import Sidebar from '@/Components/Sidebar';
 import SubscriptionBanner from '@/Components/SubscriptionBanner';
@@ -99,6 +100,7 @@ export default function AdminLayout({ title, children, nav, sidebarSubtitle }: A
             <Head title={title} />
 
             <ImpersonationBar />
+            <OverlapGate />
 
             <Sidebar
                 open={sidebarOpen}

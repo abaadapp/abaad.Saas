@@ -121,6 +121,8 @@ interface Props {
 interface OverlapSuspects {
     message: string;
     reason: string;
+    /** مطابقةٌ تامّة: لا تمضي إلّا بصلاحيةٍ وسببٍ مكتوب */
+    strict?: boolean;
     invoices: { id: number; reference: string; supplier: string | null; issued_at: string | null; total: number; remaining: number; url: string }[];
 }
 
@@ -722,7 +724,7 @@ export default function ExpensesIndex() {
                                 ))}
                             </ul>
                         )}
-                        <Field label="سبب التسجيل رغم التنبيه (اختياري)">
+                        <Field label={overlapSuspects?.strict ? 'سبب المتابعة' : 'سبب التسجيل رغم التنبيه (اختياري)'} required={overlapSuspects?.strict}>
                             <Input value={overlapReason} onChange={(e) => setOverlapReason(e.target.value)} maxLength={255} />
                         </Field>
                         <div className="flex justify-end gap-2 pt-1">

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\OverlapRefused;
 use App\Exceptions\SettlementRefused;
 use App\Http\Controllers\Controller;
 use App\Models\BoutiqueSettlement;
@@ -23,6 +24,7 @@ use App\Support\Demo;
 use App\Support\ExpenseScope;
 use App\Support\ListFilters;
 use App\Support\Lists\ExpensesList;
+use App\Support\OverlapAck;
 use App\Support\Pagination;
 use App\Support\PaymentMethods;
 use App\Support\PayrollAccruals;
@@ -30,8 +32,9 @@ use App\Support\Permissions;
 use App\Support\Refusal;
 use App\Support\ReportingPeriod;
 use App\Support\Sort;
-use App\Support\SupplierBillOverlap;
 use App\Support\StockLosses;
+use App\Support\SupplierBillOverlap;
+use App\Support\SupplierBillRows;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -242,8 +245,7 @@ class ExpenseController extends Controller
             'bank_account_id' => ['nullable', 'integer'],
             'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \App\Rules\RealAttachment],
             // إقرارُ من نُبِّه أنّ مصروفه قد يغطّي سندات مورّدين سُجّلت — انظر `SupplierBillOverlap`
-            'acknowledge_overlap' => ['nullable', 'boolean'],
-            'overlap_reason' => ['nullable', 'string', 'max:255'],
+            ...OverlapAck::RULES,
             /*
              * ومفتاحُ المحاولة — يولّده النموذجُ ويبقى معه حتّى يُرى النجاح (`lib/collection-attempt`).
              *
@@ -276,33 +278,17 @@ class ExpenseController extends Controller
         }
 
         /*
-         * تنبيهُ التكرار — استشاريٌّ لا مانع: مصروفٌ قد يغطّي سندات مورّدين سُجّلت يُعاد إلى صاحبه بالسندات المشتبه بها،
-         * فإن أصرّ (`acknowledge_overlap`) سُجّل وحُفظ إقرارُه عليه وفي سجلّ النشاط. ويسبق رفعَ المرفق: تنبيهٌ لا يترك ملفًّا يتيمًا.
-         * ولا يُسأل إلا لمتجرٍ اختار طريقتَه (وسعودَ القائمة) — وغيرُه لا يتغيّر عنده شيء.
+         * التكرار: مصروفٌ قد يغطّي سندات مورّدين سُجّلت يُعاد إلى صاحبه بالسندات المشتبه بها (`SupplierBillOverlap`)،
+         * فإن أقرّ (`acknowledge_overlap`) سُجّل وحُفظ إقرارُه عليه وفي سجلّ النشاط. ويسبق رفعَ المرفق: ردٌّ لا يترك ملفًّا
+         * يتيمًا. ويُسأل ثانيةً تحت قفل المتجر: سندٌ يُعتمد في اللحظة نفسها لا يفوته.
          */
-        $overlap = null;
-        $suspects = SupplierBillOverlap::suspects($bid, (string) $data['type'], (float) $data['amount'], Carbon::parse($data['spent_at'] ?? now()));
+        $ack = OverlapAck::from($request);
+        $spentAt = Carbon::parse($data['spent_at'] ?? now());
 
-        if ($suspects !== null) {
-            if (! $request->boolean('acknowledge_overlap')) {
-                $payload = $suspects + ['message' => __('يبدو أن هذا المصروف يغطي سندات موردين سُجّلت وظهرت في المصروفات الشهرية — تسجيله قد يحتسب الثمن مرتين.')];
-
-                if ($request->expectsJson()) {
-                    return response()->json(['message' => $payload['message'], 'errors' => ['overlap' => [$payload['message']]], 'overlap' => $payload], 422);
-                }
-
-                session()->flash('overlap', $payload);
-
-                throw ValidationException::withMessages(['overlap' => $payload['message']]);
-            }
-
-            $overlap = [
-                'invoices' => array_column($suspects['invoices'], 'id'),
-                'reason' => $suspects['reason'],
-                'by' => auth()->id(),
-                'at' => now()->toIso8601String(),
-                'note' => $data['overlap_reason'] ?? null,
-            ];
+        try {
+            SupplierBillOverlap::clearExpense($bid, (string) $data['type'], (float) $data['amount'], $spentAt, auth()->user(), $ack);
+        } catch (OverlapRefused $e) {
+            return $this->overlapRefused($request, $bid, $data, $spentAt, $e);
         }
         unset($data['acknowledge_overlap'], $data['overlap_reason']);
 
@@ -330,7 +316,6 @@ class ExpenseController extends Controller
         $data['bank_account_id'] = $this->chosenBank($bid, $data['method'], $data['bank_account_id'] ?? null, $policy[Books::BANK_CHOICE_KEY]);
 
         $data['business_id'] = $bid;
-        $data['overlap_ack'] = $overlap;
         $data['status'] = $data['status'] ?? 'مدفوع';
         $data['spent_at'] = $data['spent_at'] ?? now();
         $data['employee_name'] = auth()->user()->name;
@@ -355,7 +340,7 @@ class ExpenseController extends Controller
         $data['request_fingerprint'] = $fingerprint;
 
         try {
-            $expense = DB::transaction(function () use ($data, $scope, $policy, $bid, $requestKey, $fingerprint) {
+            $expense = DB::transaction(function () use ($data, $scope, $policy, $bid, $requestKey, $fingerprint, $spentAt, $ack) {
                 /*
                  * المتجرُ قبل أوّل كتابة.
                  *
@@ -373,6 +358,7 @@ class ExpenseController extends Controller
                     return $earlier;
                 }
 
+                $data['overlap_ack'] = SupplierBillOverlap::clearExpense($bid, (string) $data['type'], (float) $data['amount'], $spentAt, auth()->user(), $ack);
                 $data['reference'] = $this->nextReference($bid);
 
                 $expense = Expense::create($data);
@@ -391,6 +377,10 @@ class ExpenseController extends Controller
             // ومرفقٌ رُفع قبل المعاملة لا يبقى على القرص بلا صفٍّ يشير إليه
             if ($attachment) {
                 Storage::disk('local')->delete($attachment);
+            }
+
+            if ($e instanceof OverlapRefused) {
+                return $this->overlapRefused($request, $bid, $data, $spentAt, $e);
             }
 
             /*
@@ -415,11 +405,8 @@ class ExpenseController extends Controller
 
         Activity::log('created', 'سجّل مصروف '.$data['type'].' بقيمة '.$data['amount']);
 
-        if ($overlap !== null) {
-            // أرقامُ السندات ومرجعُها لا أسماءُ الموردين — السجلُّ لا يحمل ما تحمله شاشةُ المتجر وحدها
-            Activity::log('created', 'سجّل المصروف '.$expense->reference.' رغم تنبيه أنه قد يغطي سندات موردين (معرّفات: '.implode('، ', $overlap['invoices']).')', [
-                'subject_id' => $expense->id, 'subject_type' => 'expense',
-            ]);
+        if ($expense->overlap_ack !== null) {
+            SupplierBillOverlap::log('المصروف '.$expense->reference, $expense->overlap_ack, $expense);
         }
 
         return redirect()->route('admin.expenses.index')->with('toast', ['msg' => __('تم تسجيل المصروف بنجاح'), 'type' => 'success']);
@@ -468,6 +455,25 @@ class ExpenseController extends Controller
         }
 
         return $earlier;
+    }
+
+    /**
+     * ردُّ التكرار: السنداتُ المشتبه بها ومعها نصُّ الرفض — 422 لمن يطلب JSON، وللنموذج خطأٌ في حقله والسنداتُ مرّةً في الصفحة التالية.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function overlapRefused(Request $request, int $bid, array $data, Carbon $spentAt, OverlapRefused $e): \Illuminate\Http\JsonResponse
+    {
+        $hit = SupplierBillOverlap::suspects($bid, (string) $data['type'], (float) $data['amount'], $spentAt);
+        $payload = ['reason' => $hit['reason'] ?? null, 'strict' => $hit['strict'] ?? false, 'invoices' => $hit['invoices'] ?? [], 'message' => $e->getMessage()];
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $payload['message'], 'errors' => ['overlap' => [$payload['message']]], 'overlap' => $payload], 422);
+        }
+
+        session()->flash('overlap', $payload);
+
+        throw ValidationException::withMessages(['overlap' => $payload['message']]);
     }
 
     /** ردُّ الإعادة: معلومةٌ لا نجاح، ولا يُكتب شيءٌ */
@@ -718,6 +724,7 @@ class ExpenseController extends Controller
             'method' => ['nullable', 'string', Rule::in(PaymentMethods::ALL)],
             'bank_account_id' => ['nullable', 'integer'],
         ]);
+        $ack = OverlapAck::from($request);
         $method = $valid['method'] ?? null;
         $bank = $this->chosenBank((int) $expense->business_id, $method ?? (string) $expense->method, $valid['bank_account_id'] ?? null, Books::bankChoiceOn((int) $expense->business_id));
 
@@ -730,7 +737,7 @@ class ExpenseController extends Controller
          * الدفتر هو العطبُ نفسُه الذي في `store`.
          */
         try {
-            $paid = DB::transaction(function () use ($expense, $method, $bank) {
+            $paid = DB::transaction(function () use ($expense, $method, $bank, $ack) {
                 /*
                  * ويُسأل ثانيةً تحت قفل — «أهي مسدَّدة؟» أعلاه تُسأل بلا قفل.
                  *
@@ -751,6 +758,17 @@ class ExpenseController extends Controller
 
                 if ($locked->isPaid()) {
                     return false;
+                }
+
+                // ومصروفٌ آجلٌ قد يغطّي سندات سُجّلت بعده أو قبله — ما أُقرّ عنه عند كتابته لا يُسأل عنه ثانيةً
+                if ($locked->overlap_ack === null && $locked->sheetItSettles() === null) {
+                    $acknowledged = SupplierBillOverlap::clearExpense((int) $locked->business_id, (string) $locked->type,
+                        (float) $locked->amount, Carbon::parse($locked->spent_at ?? now()), auth()->user(), $ack);
+
+                    if ($acknowledged !== null) {
+                        $locked->update(['overlap_ack' => $acknowledged]);
+                        SupplierBillOverlap::log('سداد المصروف '.$locked->reference, $acknowledged, $locked);
+                    }
                 }
 
                 // ورقةٌ كلُّ ما بقي منها معلَّق لا تُوسم مسدَّدة
@@ -777,6 +795,8 @@ class ExpenseController extends Controller
         } catch (ModelNotFoundException $e) {
             // حُذفت بين قراءتها والقفل — لا تُسدَّد فاتورةٌ في المحذوفات
             abort(404);
+        } catch (OverlapRefused $e) {
+            return back()->withErrors(['overlap' => $e->getMessage()]);
         } catch (SettlementRefused $e) {
             // رفضٌ بسببه — لا عطبَ يُسجَّل
             return back()->withErrors(['pay' => $e->getMessage(), 'method' => $e->getMessage()]);

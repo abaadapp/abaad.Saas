@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { CalendarCheck, Check, FileText, PackagePlus, Plus, Settings2, ShieldAlert, Trash2, Undo2, Wallet, X } from 'lucide-react';
+import BillNatureAtApproval, { natureFields, type ApprovalNature } from '@/Components/BillNatureAtApproval';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import PageHeader from '@/Components/PageHeader';
@@ -166,6 +167,9 @@ export default function SupplierInvoices() {
     }, [adding, bills, stockProducts]);
     // ورسالةُ الردّ تصل في `approve` — فيُحجَز لها موضعٌ في النموذج
     const decide = useForm({ override_reason: '', reason: '', approve: '' });
+    const [nature, setNature] = useState<ApprovalNature>({ purchase_nature: '', expense_type: '' });
+    // سندٌ معلَّقٌ بلا طبيعةٍ عند من اختار طريقتَه: يُصنَّف في نافذة المراجعة
+    const unclassified = bills !== undefined && deciding !== null && deciding.bill?.nature == null && deciding.order_total === null;
 
     const form = useForm({
         supplier_id: '',
@@ -338,6 +342,7 @@ export default function SupplierInvoices() {
                     onReview={() => {
                         decide.clearErrors();
                         decide.setData({ override_reason: '', reason: '' });
+                        setNature({ purchase_nature: '', expense_type: '' });
                         setDeciding(i);
                     }}
                     onPay={() => {
@@ -962,6 +967,10 @@ export default function SupplierInvoices() {
                                 )
                             )}
 
+                            {unclassified && canApprove && (
+                                <BillNatureAtApproval value={nature} onChange={setNature} expenseTypes={bills?.expenseTypes ?? []} errors={decide.errors as Record<string, string>} />
+                            )}
+
                             {/* ولمتجر سعود: يُسدَّد عند الاعتماد من بنكٍ يُختار، أو يبقى آجلًا بلا خصم */}
                             {saudPurchases && canApprove && bills && !canPay && (
                                 <p className="rounded-[10px] bg-[#fffbeb] p-3 text-[12px] text-[#92400e]">
@@ -1052,7 +1061,7 @@ export default function SupplierInvoices() {
                                 )}
                                 {canApprove && (
                                 <Button
-                                    disabled={decide.processing || (deciding.match_status === BLOCKED && !canOverride)}
+                                    disabled={decide.processing || (deciding.match_status === BLOCKED && !canOverride) || (unclassified && nature.purchase_nature === '')}
                                     onClick={() => {
                                         const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, `supplier-bill-approve:${deciding.id}`);
                                         // ولمن اختار طريقتَه: مفتاحُ محاولةٍ للسداد عند الاعتماد — الإعادةُ بعد ردٍّ ضاع تُجاب بما كُتب
@@ -1061,6 +1070,7 @@ export default function SupplierInvoices() {
                                             : {};
                                         decide.transform((d) => ({
                                             override_reason: d.override_reason,
+                                            ...(unclassified ? natureFields(nature) : {}),
                                             // ولمتجر سعود وحده: البنكُ والسدادُ عند الاعتماد
                                             ...(saudPurchases ? (bills && !canPay ? { pay_now: false } : saudApproval) : {}),
                                             ...key,

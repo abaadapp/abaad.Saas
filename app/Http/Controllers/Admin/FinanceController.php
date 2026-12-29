@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\OverlapRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PdfController;
 use App\Models\Order;
@@ -9,6 +10,7 @@ use App\Models\Transaction;
 use App\Support\Books;
 use App\Support\Demo;
 use App\Support\Lists\TransactionsList;
+use App\Support\OverlapAck;
 use App\Support\Pagination;
 use App\Support\Refusal;
 use App\Support\Sort;
@@ -154,10 +156,12 @@ class FinanceController extends Controller
         try {
             $transaction = Books::recordMovement(
                 $bid,
-                $data + ['branch_id' => Demo::currentBranchId()],
+                $data + ['branch_id' => Demo::currentBranchId(), 'overlap' => OverlapAck::from($request)],
                 auth()->id(),
                 auth()->user()->name,
             );
+        } catch (OverlapRefused $e) {
+            return back()->withInput()->withErrors(['overlap' => $e->getMessage()]);
         } catch (RuntimeException $e) {
             /*
              * سبب الرفض يُقال في الشاشة لا في السجلّ: «تعذّر الحفظ» وحدها

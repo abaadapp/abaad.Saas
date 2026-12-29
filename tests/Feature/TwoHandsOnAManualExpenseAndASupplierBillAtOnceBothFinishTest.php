@@ -134,7 +134,7 @@ return 'approved';
 PHP;
         $outs = $this->raceInProcesses([self::SLOW."\n".self::EXPENSE, $approve], $this->ids([
             'invoice' => $late->id,
-            'expense' => ['type' => 'مواد خام', 'amount' => 100, 'method' => 'نقدي', 'spent_at' => '2026-10-20', 'acknowledge_overlap' => 1],
+            'expense' => ['type' => 'مواد خام', 'amount' => 100, 'method' => 'نقدي', 'spent_at' => '2026-10-20', 'acknowledge_overlap' => 1, 'overlap_reason' => 'شراءٌ آخر'],
         ]));
 
         $this->assertSame(['stored', 'approved'], $outs);
@@ -180,11 +180,37 @@ PHP;
         $this->balanced();
     }
 
+    /** والثمنُ الواحد من بابين في اللحظة نفسها: واحدةٌ تكتب والأخرى تُردّ — لا يخرج مرّتين */
+    public function test_an_expense_and_the_payment_of_the_same_bill_at_once_take_the_money_once(): void
+    {
+        $bill = $this->invoice(true, 100);
+        Setting::where('business_id', $this->shop->id)->where('key', 'supplier_bills.mode')->update(['value' => json_encode(['mode' => 'direct', 'since' => '2026-10-01T00:00:00+04:00'])]);
+        $late = $this->invoice(false, 45.125);
+
+        $approve = self::SLOW.<<<'PHP'
+
+try {
+    App\Support\SupplierInvoices::approve(App\Models\SupplierInvoice::findOrFail($ids['invoice']), App\Models\User::findOrFail($ids['owner']));
+    return 'approved';
+} catch (App\Exceptions\OverlapRefused $e) {
+    return 'refused';
+}
+PHP;
+        $outs = $this->raceInProcesses([self::SLOW."\n".self::EXPENSE, $approve], $this->ids([
+            'invoice' => $late->id, 'expense' => ['type' => 'مواد خام', 'amount' => 45.125, 'method' => 'تحويل بنكي', 'spent_at' => '2026-10-31'],
+        ]));
+
+        // أيُّهما سبق إلى القفل كُتب، والآخر رُدّ — لا الاثنان ولا لا شيء
+        $this->assertContains($outs, [['stored', 'refused'], ['invalid:overlap', 'approved']], json_encode($outs));
+        $this->assertSame(0.0, (float) $bill->fresh()->paid);
+        $this->balanced();
+    }
+
     public function test_two_identical_acknowledged_expenses_at_once_are_two_expenses_each_with_its_one_entry(): void
     {
         $this->invoice(true, 100);
         $outs = $this->raceInProcesses([self::SLOW."\n".self::EXPENSE, self::SLOW."\n".self::EXPENSE], $this->ids([
-            'expense' => ['type' => 'مواد خام', 'amount' => 100, 'method' => 'نقدي', 'spent_at' => '2026-10-20', 'acknowledge_overlap' => 1],
+            'expense' => ['type' => 'مواد خام', 'amount' => 100, 'method' => 'نقدي', 'spent_at' => '2026-10-20', 'acknowledge_overlap' => 1, 'overlap_reason' => 'شراءٌ آخر'],
         ]));
 
         // لا مفتاحَ محاولةٍ لباب المصروف اليدويّ (قائمٌ في main): إرسالان = مصروفان، لكلٍّ مرجعُه وقيدُه وإقرارُه — لا يتشاركان شيئًا

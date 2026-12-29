@@ -54,7 +54,20 @@ export const update = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\BusinessController@syncAccount#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:633
+/** SuperAdmin\BusinessController@classify#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:372 */
+export const classify = (): RuleSet => ({
+  rules: {
+    'type': ['required', 'string', 'max:100'],
+    'sector_ids': ['required', 'array', 'min:1', 'max:10'],
+    'sector_ids.*': ['integer', 'distinct', 'exists:sectors,id'],
+  },
+  attributes: {
+    ar: { type: 'نوع النشاط', sector_ids: 'القطاع' },
+    en: { type: 'Business type', sector_ids: 'Sector' },
+  },
+})
+
+/** SuperAdmin\BusinessController@syncAccount#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:661
  * في المصدر: MerchantAccount::usernameRules، MerchantAccount::messages */
 export const syncAccount = (): RuleSet => ({
   rules: {
@@ -78,7 +91,7 @@ export const syncAccount = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\BusinessController@validateAccount#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:686
+/** SuperAdmin\BusinessController@validateAccount#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:718
  * في المصدر: MerchantAccount::usernameRules، MerchantAccount::messages */
 export const validateAccount = (): RuleSet => ({
   rules: {
@@ -102,7 +115,7 @@ export const validateAccount = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\BusinessController@validateData#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:730
+/** SuperAdmin\BusinessController@validateData#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:762
  * في المصدر: $business->plan */
 export const validateData = (): RuleSet => ({
   rules: {

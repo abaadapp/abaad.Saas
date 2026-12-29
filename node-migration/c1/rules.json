@@ -1,6 +1,6 @@
 {
     "generated_by": "c1/inventory.php",
-    "laravel_commit": "82b9c3bff1889eb5726488928b1487afbe49db40",
+    "laravel_commit": "5d3ca8b0e6b768cb804b4189af98031acfc7803a",
     "sites": [
         {
             "id": "Admin\\AccountingPolicyController@update#1",
@@ -88,7 +88,7 @@
         },
         {
             "id": "Admin\\AutomationsController@status#1",
-            "at": "app/Http/Controllers/Admin/AutomationsController.php:89",
+            "at": "app/Http/Controllers/Admin/AutomationsController.php:90",
             "in": "App\\Http\\Controllers\\Admin\\AutomationsController@status",
             "kind": "request",
             "source": "['status' => ['required', Rule::in([ChannelAutomation::PUBLISHED, ChannelAutomation::PAUSED])]]",
@@ -109,7 +109,7 @@
         },
         {
             "id": "Admin\\AutomationsController@validated#1",
-            "at": "app/Http/Controllers/Admin/AutomationsController.php:119",
+            "at": "app/Http/Controllers/Admin/AutomationsController.php:120",
             "in": "App\\Http\\Controllers\\Admin\\AutomationsController@validated",
             "kind": "request",
             "source": "[\n            'name' => ['required', 'string', 'max:'.ChannelAutomations::MAX_NAME],\n            'template' => ['nullable', 'string', 'max:40'],\n            'trigger' => ['nullable', Rule::in(ChannelAutomations::TRIGGERS[$this->channel()])],\n            'posts' => ['nullable', 'array', 'max:'.ChannelAutomations::MAX_POSTS],\n            'posts.*.id' => ['required', 'string', 'regex:'.ChannelAutomations::POST_ID],\n            'posts.*.caption' => ['nullable', 'string', 'max:120'],\n            'public_replies' => ['nullable', 'array', 'max:'.ChannelAutomations::MAX_PUBLIC],\n            'public_replies.*' => ['nullable', 'string', 'max:'.InstagramMessenger::COMMENT_TEXT],\n            'match' => ['required', Rule::in($request->input('trigger') === InstagramAutomations::COMMENT ? [...KeywordMatch::MODES, KeywordMatch::ANY] : KeywordMatch::MODES)],\n            'keywords' => ['array', 'max:'.ChannelAutomations::MAX_KEYWORDS],\n            'keywords.*' => ['string', 'max:'.ChannelAutomations::MAX_KEYWORD],\n            'excluded' => ['nullable', 'array', 'max:'.ChannelAutomations::MAX_KEYWORDS],\n            'excluded.*' => ['string', 'max:'.ChannelAutomations::MAX_KEYWORD],\n            'reply_ar' => ['nullable', 'string', 'max:'.ChannelAutomations::MAX_TEXT],\n            'reply_en' => ['nullable', 'string', 'max:'.ChannelAutomations::MAX_TEXT],\n            'buttons' => ['nullable', 'array', 'max:'.ChannelAutomations::maxButtons($this->channel())],\n            'buttons.*.type' => ['required', Rule::in([ChannelAutomations::BUTTON_REPLY, ChannelAutomations::BUTTON_LINK])],\n            'buttons.*.title' => ['required', 'string', 'max:'.ChannelAutomations::BUTTON_TITLE_MAX],\n            'buttons.*.url' => ['nullable', 'string', 'max:500', function ($attribute, $value, $fail) {\n                $v = trim((string) $value);\n\n                if ($v !== '' && ! in_array($v, [...ChannelAutomations::VARIABLES['store_link'], ...ChannelAutomations::VARIABLES['product_link']], true)\n                    && ! preg_match('~^https://[^\\s]+$~i', $v)) {\n                    $fail(__('رابط الزر يبدأ بـ https:// أو يكون {رابط_المتجر} أو {رابط_المنتج}.'));\n                }\n            }],\n            // ‏‏صورةٌ أو PDF — لواتساب وحدها، وبسقف Meta للصور\n            'attachment' => $this->channel() === ChannelAutomations::WHATSAPP\n                ? ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:'.WhatsAppMedia::MAX_KB, function ($attribute, $value, $fail) {\n                    if ($value instanceof UploadedFile && str_starts_with((string) $value->getMimeType(), 'image/') && $value->getSize() > WhatsAppMedia::IMAGE_MAX_KB * 1024) {\n                        $fail(__('الصورةُ أكبرُ من :n ميجابايت — وهو حدُّ واتساب للصور.', ['n' => (int) (WhatsAppMedia::IMAGE_MAX_KB / 1024)]));\n                    }\n                }]\n                : ['prohibited'],\n            'remove_attachment' => ['nullable', 'boolean'],\n            'product_id' => ['nullable', 'integer', Rule::exists('products', 'id')->where('business_id', $business->id)],\n            'cooldown_minutes' => ['required', 'integer', 'min:1', 'max:'.ChannelAutomations::COOLDOWN_MAX],\n            'status' => ['required', Rule::in([ChannelAutomation::DRAFT, ChannelAutomation::PUBLISHED])],\n        ], [], [\n            'name' => __('اسم الأتمتة'),\n            'trigger' => __('ما يشغّل الأتمتة'),\n            'posts' => __('المنشورات'),\n            'posts.*.id' => __('المنشور'),\n            'posts.*.caption' => __('المنشور'),\n            'public_replies' => __('الردود العلنية'),\n            'public_replies.*' => __('الرد العلني'),\n            'match' => __('طريقة المطابقة'),\n            'keywords' => __('الكلمات'),\n            'keywords.*' => __('الكلمة'),\n            'excluded' => __('الكلمات المستثناة'),\n            'excluded.*' => __('الكلمة المستثناة'),\n            'reply_ar' => __('نص الرد بالعربية'),\n            'reply_en' => __('نص الرد بالإنجليزية'),\n            'buttons' => __('الأزرار'),\n            'buttons.*.type' => __('نوع الزر'),\n            'buttons.*.title' => __('عنوان الزر'),\n            'buttons.*.url' => __('رابط الزر'),\n            'attachment' => __('المرفق'),\n            'remove_attachment' => __('إزالة المرفق'),\n            'product_id' => __('المنتج'),\n            'cooldown_minutes' => __('مدة الانتظار'),\n        ]",
@@ -8160,7 +8160,7 @@
         },
         {
             "id": "Admin\\EmployeeController@store#1",
-            "at": "app/Http/Controllers/Admin/EmployeeController.php:35",
+            "at": "app/Http/Controllers/Admin/EmployeeController.php:36",
             "in": "App\\Http\\Controllers\\Admin\\EmployeeController@store",
             "kind": "request",
             "source": "[\n            'name' => ['required', 'string', 'max:255'],\n            /*\n             * اسمُ الدخول وحده يُكتب، والنطاق يُلحق على الخادم.\n             *\n             * والبريد إلزاميّ: هو الباب الوحيد. كان اختياريًّا لأن الكاشير\n             * يدخل بأربعة أرقام؛ ولمّا رُفع الدخول بالرمز صار الحسابُ بلا\n             * بريدٍ حسابًا بلا باب — يُحفظ بنجاح ثمّ يقف صاحبه أمام الشاشة\n             * ولا يجد ما يدخل به.\n             *\n             * وكان يُكتب كاملًا بيد المدير، فتخرج عناوين على أشكال: `.com`\n             * مكان `.om`، ومسافةٌ في الآخر، وحرفٌ عربيّ سقط من لوحةٍ لم\n             * تُبدَّل. ثمّ لا يدخل الموظف ولا يعرف أحدٌ لماذا.\n             *\n             * وتفرّده على مستوى المنصة يبقى: هو معرّف الدخول لا بيان اتصال.\n             */\n            'login_username' => array_merge(['required'], MerchantAccount::usernameRules()),\n            'phone' => ['nullable', 'string', 'max:50'],\n            'job_title' => ['required', 'string', 'max:100'],\n            'branch' => ['nullable', 'string', 'max:100'],\n            /*\n             * فروع العمل: قائمة معرّفات، والفارغة تعني «كل فروع المتجر».\n             *\n             * كان `branch` نصًّا حرًّا لا يُقارن بشيء ولا يُفحص عند الدخول —\n             * فكاشير الخوير يدخل على جهاز السيب ويبيع. وهذه القائمة هي مصدر\n             * الإذن الآن (انظر User::worksAt).\n             */\n            'branches' => ['nullable', 'array'],\n            'branches.*' => ['integer'],\n            /*\n             * ═══ وقفلُ الموظّف قفلُ صاحب المتجر نفسُه ═══\n             *\n             * كانت `min:4`: أربعةُ أحرفٍ بلا شرطٍ على حسابٍ يفتح نقطة البيع،\n             * ويبيع باسم المتجر، ويقرأ أسماء الزبائن وأرقامهم — ويُصحّح\n             * فاتورةً صدرت إن مُنح ذلك.\n             *\n             * وبابُ الدخول واحدٌ للجميع على الإنترنت العامّ: الموظّفُ يدخل من\n             * صفحة الدخول نفسِها التي يدخل منها صاحبُ المتجر، لا من لوحة\n             * أرقامٍ على الجهاز. وأربعةٌ بلا شرطٍ تعني `1234` و`0000` وسنةَ\n             * ميلاد — وهي أوّلُ ما يُجرَّب.\n             *\n             * ولا تشتري راحةً تُذكر: كلمةُ المرور تُكتب **مرّةً في الوردية**\n             * لا مرّةً في كلّ بيعة — ومبدّلُ الكاشير في نقطة البيع لا يسألها\n             * أصلًا (`PosCashier`: لافتةٌ لا بوّابة).\n             *\n             * ومن لا يريد أن يخترعها يتركها فارغةً فتُولَّد عشرةَ أحرفٍ\n             * وتُعرض مرّةً (`MerchantAccount::temporaryPassword`) — وهي أقوى\n             * ممّا يكتبه أحدٌ بيده.\n             *\n             * وما كُتب من كلماتٍ قديمة لا يُمسّ: الشرطُ على ما يُكتب بعده.\n             */\n            'password' => ['nullable', 'string', 'min:8', 'max:72',\n                'regex:/[A-Za-z]/', 'regex:/[0-9]/'],\n            /*\n             * الراتب وبدلاته — مصدرُ مسيرة الشهر.\n             *\n             * بلا حقلٍ يُدخلان منه كانت المسيرة تُفتح على أصفار: يفتحها\n             * التاجر فيجد كلّ موظّفيه بلا راتب ولا يعرف من أين يُدخلها.\n             */\n            'basic_salary' => ['nullable', 'numeric', 'min:0'],\n            'allowances' => ['nullable', 'numeric', 'min:0'],\n            // تاريخا التعيين والمغادرة: منهما تُحسب حصّةُ الشهر الجزئيّ حين يُفعَّل `payroll_proration`\n            'hired_on' => ['nullable', 'date'],\n            'left_on' => array_filter(['nullable', 'date', $request->filled('hired_on') ? 'after_or_equal:hired_on' : null]),\n            // مشمولٌ بمكافأة م61 (غير المنتفعين بالحماية الاجتماعية) ومشمولٌ بالحماية الاجتماعية — الافتراض: لا (ولا يُكتبان إلا لمن يقرأ الرواتب)\n            'covered_by_art61' => ['sometimes', 'boolean'],\n            'social_protection_covered' => ['sometimes', 'boolean'],\n            /*\n             * الصلاحيات إلزامية: قسمٌ واحد على الأقل. موظفٌ بلا صلاحية حسابٌ\n             * يدخل ولا يجد شيئًا — يُحفظ بنجاح ثمّ يُكتشف عطله عند أوّل دخول.\n             *\n             * ═══ و«حين تُخصَّص» لا «حين يُرسل العلم» ═══\n             *\n             * كانت `required_with` — وهي تعمل على **حضور** الحقل لا على قيمته.\n             * والنموذج يرسل `manual_permissions` في كلّ حفظة، فاختيارُ «اتبع\n             * صلاحيات الوظيفة» (`0`) كان يُردّ بـ«حدّد صلاحيات الموظف» — وهو\n             * لم يُطلَب منه أن يحدّد شيئًا.\n             *\n             * وثمنُه أنّ الرجوعَ عن التخصيص لم يكن يقع أصلًا: المتحكّم يعالج\n             * `null` بعنايةٍ — «اتبع الدور»، تتغيّر صلاحياته مع وظيفته — وبابُه\n             * مسدود. فمن خُصّصت صلاحياتُه مرّةً بقي عليها أبدًا.\n             *\n             * و`min:1` رُفعت لأنّها تكرارٌ: `required` تردّ المصفوفة الفارغة\n             * أصلًا. وببقائها كانت تردّ `[]` حتى حين لا تخصيص — أي تردّ الحال\n             * نفسَها من بابٍ ثانٍ.\n             *\n             * ═══ و«المقبولة» لا «تساوي ١»: العلمُ يصل منطقيًّا لا نصًّا ═══\n             *\n             * `required_if:…,1` تقارن قيمةَ العلم بالنصّ `'1'` — و`in_array`\n             * تقارن المنطقيَّ مقارنةً صارمة. وInertia ترسل جسمًا JSON، فيصل\n             * `true` منطقيًّا لا `'1'` — فالشرطُ لا يتحقّق أبدًا والقاعدةُ\n             * **ميّتةٌ من الشاشة**: قائمةٌ فارغةٌ تمرّ فيُحفظ موظّفٌ لا يفتح\n             * شيئًا. ولم يكشفها اختبارٌ لأنّ اختباراتنا تُرسل القائمةَ مملوءةً\n             * دائمًا — ومن أرسل `true` منها سلك الطريقَ الميّتَ نفسَه.\n             *\n             * و`required_if_accepted` تقرأ `true` و`'1'` و`'on'` و`'yes'` —\n             * وهي القراءةُ نفسُها التي يقرأ بها `$request->boolean()` أدناه،\n             * فلا يفترق الشرطُ عمّا يُكتب في الصفّ.\n             */\n            'permissions' => ['required_if_accepted:manual_permissions', 'array'],\n            // والأفعالُ تُمنح من القائمة نفسها — انظر Permissions::ACTIONS\n            'permissions.*' => ['string', Rule::in([...Permissions::sections(), ...Permissions::actions()])],\n        ], [\n            'permissions.required_if_accepted' => __('حدّد صلاحيات الموظف — قسمٌ واحد على الأقل.'),\n            'login_username.required' => __('اسم المستخدم مطلوب — وبه يدخل الموظف إلى النظام.'),\n            'password.regex' => __('كلمة المرور تحتاج حرفًا ورقمًا على الأقل.'),\n            'password.min' => __('كلمة المرور ثمانية أحرف على الأقل.'),\n        ] + MerchantAccount::messages()",
@@ -8549,7 +8549,7 @@
         },
         {
             "id": "Admin\\EmployeeController@update#1",
-            "at": "app/Http/Controllers/Admin/EmployeeController.php:633",
+            "at": "app/Http/Controllers/Admin/EmployeeController.php:646",
             "in": "App\\Http\\Controllers\\Admin\\EmployeeController@update",
             "kind": "request",
             "source": "[\n            'name' => ['required', 'string', 'max:255'],\n            /*\n             * الاسم اختياريّ هنا وحده — والفارغ يعني «أبقِ عنوانه».\n             *\n             * حساباتٌ قديمة أُنشئت قبل توحيد النطاق تحمل عناوين خارجه. ولو\n             * فُرض الاسم على كلّ حفظ لَنُقلت في صمت: يُصحَّح رقم هاتفٍ فيتبدّل\n             * بريدُ الدخول، ويقف صاحبه غدًا أمام الشاشة بعنوانٍ لا يعرفه.\n             * فالنقل يقع بطلبٍ صريح من الشاشة لا كأثرٍ جانبيّ لحفظ.\n             */\n            'login_username' => array_merge(['nullable'], MerchantAccount::usernameRules()),\n            'phone' => ['nullable', 'string', 'max:50'],\n            'job_title' => ['required', 'string', 'max:100'],\n            'branch' => ['nullable', 'string', 'max:100'],\n            /*\n             * فروع العمل: قائمة معرّفات، والفارغة تعني «كل فروع المتجر».\n             *\n             * كان `branch` نصًّا حرًّا لا يُقارن بشيء ولا يُفحص عند الدخول —\n             * فكاشير الخوير يدخل على جهاز السيب ويبيع. وهذه القائمة هي مصدر\n             * الإذن الآن (انظر User::worksAt).\n             */\n            'branches' => ['nullable', 'array'],\n            'branches.*' => ['integer'],\n            // كان النموذج يعرض حقل كلمة مرور والتحقق لا يقبله: كل محاولة\n            // تغيير كانت تُبتلع بصمت ويظنّ المدير أنه غيّرها.\n            // والشرطُ شرطُ الإنشاء نفسُه — انظره هناك موضَّحًا\n            'password' => ['nullable', 'string', 'min:8', 'max:72',\n                'regex:/[A-Za-z]/', 'regex:/[0-9]/'],\n            'status' => ['nullable', 'boolean'],\n            /*\n             * ولا `commission_rate` معه — رُفع الحقل.\n             *\n             * كان يُدخَل ويُحفظ ولا يُصرف منه شيء: لا مسيرةَ رواتبَ تقرؤه ولا\n             * كشفَ عمولةٍ يُبنى عليه. مقبضٌ لا يُدير شيئًا، ولافتتُه («الهدف\n             * والعمولة») تُوهم أنّه يُدير. والعمود يبقى بما فيه حتى تُحذفه\n             * مهاجرةٌ صريحة — انظر `User`.\n             */\n            'monthly_target' => ['nullable', 'numeric', 'min:0'],\n            /*\n             * الراتب وبدلاته — مصدرُ مسيرة الشهر.\n             *\n             * بلا حقلٍ يُدخلان منه كانت المسيرة تُفتح على أصفار: يفتحها\n             * التاجر فيجد كلّ موظّفيه بلا راتب ولا يعرف من أين يُدخلها.\n             */\n            'basic_salary' => ['nullable', 'numeric', 'min:0'],\n            'allowances' => ['nullable', 'numeric', 'min:0'],\n            // تاريخا التعيين والمغادرة: منهما تُحسب حصّةُ الشهر الجزئيّ حين يُفعَّل `payroll_proration`\n            'hired_on' => ['nullable', 'date'],\n            'left_on' => array_filter(['nullable', 'date', $request->filled('hired_on') ? 'after_or_equal:hired_on' : null]),\n            // مشمولٌ بمكافأة م61 (غير المنتفعين بالحماية الاجتماعية) ومشمولٌ بالحماية الاجتماعية — الافتراض: لا (ولا يُكتبان إلا لمن يقرأ الرواتب)\n            'covered_by_art61' => ['sometimes', 'boolean'],\n            'social_protection_covered' => ['sometimes', 'boolean'],\n            /*\n             * الصلاحيات إلزامية: قسمٌ واحد على الأقل. موظفٌ بلا صلاحية حسابٌ\n             * يدخل ولا يجد شيئًا — يُحفظ بنجاح ثمّ يُكتشف عطله عند أوّل دخول.\n             *\n             * ═══ و«حين تُخصَّص» لا «حين يُرسل العلم» ═══\n             *\n             * كانت `required_with` — وهي تعمل على **حضور** الحقل لا على قيمته.\n             * والنموذج يرسل `manual_permissions` في كلّ حفظة، فاختيارُ «اتبع\n             * صلاحيات الوظيفة» (`0`) كان يُردّ بـ«حدّد صلاحيات الموظف» — وهو\n             * لم يُطلَب منه أن يحدّد شيئًا.\n             *\n             * وثمنُه أنّ الرجوعَ عن التخصيص لم يكن يقع أصلًا: المتحكّم يعالج\n             * `null` بعنايةٍ — «اتبع الدور»، تتغيّر صلاحياته مع وظيفته — وبابُه\n             * مسدود. فمن خُصّصت صلاحياتُه مرّةً بقي عليها أبدًا.\n             *\n             * و`min:1` رُفعت لأنّها تكرارٌ: `required` تردّ المصفوفة الفارغة\n             * أصلًا. وببقائها كانت تردّ `[]` حتى حين لا تخصيص — أي تردّ الحال\n             * نفسَها من بابٍ ثانٍ.\n             *\n             * ═══ و«المقبولة» لا «تساوي ١»: العلمُ يصل منطقيًّا لا نصًّا ═══\n             *\n             * `required_if:…,1` تقارن قيمةَ العلم بالنصّ `'1'` — و`in_array`\n             * تقارن المنطقيَّ مقارنةً صارمة. وInertia ترسل جسمًا JSON، فيصل\n             * `true` منطقيًّا لا `'1'` — فالشرطُ لا يتحقّق أبدًا والقاعدةُ\n             * **ميّتةٌ من الشاشة**: قائمةٌ فارغةٌ تمرّ فيُحفظ موظّفٌ لا يفتح\n             * شيئًا. ولم يكشفها اختبارٌ لأنّ اختباراتنا تُرسل القائمةَ مملوءةً\n             * دائمًا — ومن أرسل `true` منها سلك الطريقَ الميّتَ نفسَه.\n             *\n             * و`required_if_accepted` تقرأ `true` و`'1'` و`'on'` و`'yes'` —\n             * وهي القراءةُ نفسُها التي يقرأ بها `$request->boolean()` أدناه،\n             * فلا يفترق الشرطُ عمّا يُكتب في الصفّ.\n             */\n            'permissions' => ['required_if_accepted:manual_permissions', 'array'],\n            // والأفعالُ تُمنح من القائمة نفسها — انظر Permissions::ACTIONS\n            'permissions.*' => ['string', Rule::in([...Permissions::sections(), ...Permissions::actions()])],\n        ], [\n            'permissions.required_if_accepted' => __('حدّد صلاحيات الموظف — قسمٌ واحد على الأقل.'),\n            'password.regex' => __('كلمة المرور تحتاج حرفًا ورقمًا على الأقل.'),\n            'password.min' => __('كلمة المرور ثمانية أحرف على الأقل.'),\n        ] + MerchantAccount::messages()",
@@ -8952,7 +8952,7 @@
         },
         {
             "id": "Admin\\EmployeeController@inboxGrant#1",
-            "at": "app/Http/Controllers/Admin/EmployeeController.php:988",
+            "at": "app/Http/Controllers/Admin/EmployeeController.php:1007",
             "in": "App\\Http\\Controllers\\Admin\\EmployeeController@inboxGrant",
             "kind": "request",
             "source": "[\n            'whatsapp_inbox' => ['nullable', 'string', Rule::in(['none', ...WhatsAppInbox::LEVELS])],\n        ]",
@@ -8974,7 +8974,7 @@
         },
         {
             "id": "Admin\\EmployeeController@moneyGrant#1",
-            "at": "app/Http/Controllers/Admin/EmployeeController.php:1043",
+            "at": "app/Http/Controllers/Admin/EmployeeController.php:1062",
             "in": "App\\Http\\Controllers\\Admin\\EmployeeController@moneyGrant",
             "kind": "request",
             "source": "['dashboard_money' => ['boolean']]",
@@ -8994,7 +8994,7 @@
         },
         {
             "id": "Admin\\EmployeeController@inboxAccess#1",
-            "at": "app/Http/Controllers/Admin/EmployeeController.php:1190",
+            "at": "app/Http/Controllers/Admin/EmployeeController.php:1209",
             "in": "App\\Http\\Controllers\\Admin\\EmployeeController@inboxAccess",
             "kind": "request",
             "source": "[\n            'levels' => ['required', 'array', 'max:500'],\n            'levels.*' => ['required', 'string', Rule::in(['none', ...WhatsAppInbox::LEVELS])],\n        ]",
@@ -18727,7 +18727,7 @@
         },
         {
             "id": "Admin\\RecoveryEmailController@confirm#1",
-            "at": "app/Http/Controllers/Admin/RecoveryEmailController.php:117",
+            "at": "app/Http/Controllers/Admin/RecoveryEmailController.php:119",
             "in": "App\\Http\\Controllers\\Admin\\RecoveryEmailController@confirm",
             "kind": "request",
             "source": "[\n            'code' => ['required', 'string', 'max:12'],\n        ]",
@@ -22512,7 +22512,7 @@
         },
         {
             "id": "Admin\\WhatsAppController@mode#1",
-            "at": "app/Http/Controllers/Admin/WhatsAppController.php:270",
+            "at": "app/Http/Controllers/Admin/WhatsAppController.php:267",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppController@mode",
             "kind": "request",
             "source": "[\n            'mode' => ['required', Rule::in(WhatsAppMode::ALL)],\n        ]",
@@ -22533,7 +22533,7 @@
         },
         {
             "id": "Admin\\WhatsAppController@connect#1",
-            "at": "app/Http/Controllers/Admin/WhatsAppController.php:385",
+            "at": "app/Http/Controllers/Admin/WhatsAppController.php:382",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppController@connect",
             "kind": "request",
             "source": "[\n                'app_id' => ['required', 'string', 'regex:/^[0-9]{5,25}$/'],\n                'app_secret' => ['nullable', 'string', 'min:16', 'max:200'],\n                'waba_id' => ['required', 'string', 'regex:/^[0-9]{5,25}$/'],\n                'phone_number_id' => ['required', 'string', 'regex:/^[0-9]{5,25}$/'],\n                'access_token' => ['nullable', 'string', 'min:20', 'max:1000'],\n                // والتاجرُ يُقرّ أنّ رسوم ميتا ووسيلةَ دفعها عليه — لا على أبعاد\n                'billing_ack' => ['accepted'],\n            ]",
@@ -22595,7 +22595,7 @@
         },
         {
             "id": "Admin\\WhatsAppController@connect#2",
-            "at": "app/Http/Controllers/Admin/WhatsAppController.php:404",
+            "at": "app/Http/Controllers/Admin/WhatsAppController.php:401",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppController@connect",
             "kind": "request",
             "source": "[\n            'phone_number_id' => ['required', 'string', 'max:100'],\n            'waba_id' => ['nullable', 'string', 'max:100'],\n            'display_phone_number' => ['nullable', 'string', 'max:32'],\n            'access_token' => ['required', 'string', 'min:20', 'max:1000'],\n        ]",
@@ -22642,7 +22642,7 @@
         },
         {
             "id": "Admin\\WhatsAppController@numbers#1",
-            "at": "app/Http/Controllers/Admin/WhatsAppController.php:562",
+            "at": "app/Http/Controllers/Admin/WhatsAppController.php:559",
             "in": "App\\Http\\Controllers\\Admin\\WhatsAppController@numbers",
             "kind": "request",
             "source": "[\n            'notifications' => ['nullable', Rule::in(WhatsAppNumberChoice::KINDS)],\n            'campaigns' => ['nullable', Rule::in(WhatsAppNumberChoice::KINDS)],\n        ]",
@@ -23100,7 +23100,7 @@
         },
         {
             "id": "Auth\\PasswordResetController@store#1",
-            "at": "app/Http/Controllers/Auth/PasswordResetController.php:139",
+            "at": "app/Http/Controllers/Auth/PasswordResetController.php:143",
             "in": "App\\Http\\Controllers\\Auth\\PasswordResetController@store",
             "kind": "request",
             "source": "[\n            'token' => ['required'],\n            'email' => ['required', 'email'],\n            'password' => ['required', 'confirmed', PasswordRule::min(8)],\n        ], [\n            'password.confirmed' => __('كلمتا المرور غير متطابقتين.'),\n            'password.min' => __('كلمة المرور ثمانية أحرف على الأقل.'),\n        ]",
@@ -26047,7 +26047,7 @@
         },
         {
             "id": "ProfileController@update#1",
-            "at": "app/Http/Controllers/ProfileController.php:60",
+            "at": "app/Http/Controllers/ProfileController.php:65",
             "in": "App\\Http\\Controllers\\ProfileController@update",
             "kind": "request",
             "source": "[\n                'phone' => ['nullable', 'string', 'max:50'],\n                'avatar' => ['nullable', 'image', 'max:2048'],\n            ]",
@@ -26077,7 +26077,7 @@
         },
         {
             "id": "ProfileController@update#2",
-            "at": "app/Http/Controllers/ProfileController.php:76",
+            "at": "app/Http/Controllers/ProfileController.php:85",
             "in": "App\\Http\\Controllers\\ProfileController@update",
             "kind": "request",
             "source": "[\n            'name' => ['required', 'string', 'max:255'],\n            /*\n             * الرسالة تُكتب هنا لا تُترك للافتراضية: المستخدم يرى «ما تغيّر\n             * شيء» حين يضع عنوانًا يملكه حسابٌ آخر، لأن النصّ الافتراضي لا\n             * يقول أين ذهب العنوان ولا ماذا يفعل.\n             */\n            'email' => [\n                'required',\n                'email',\n                Rule::unique('users', 'email')->ignore($user->id),\n                /*\n                 * النطاق يُفرض على العنوان الجديد وحده.\n                 *\n                 * لو فُرض على كل حفظ لصار مدير المنصة القائم — وبريده خارج\n                 * النطاق — عاجزًا عن تعديل اسمه أو صورته أو كلمة مروره: يضغط\n                 * «حفظ» فيُرفض بسبب حقلٍ لم يلمسه. القاعدة تمنع الانتقال إلى\n                 * الخارج، لا تعاقب من كان هناك قبلها.\n                 */\n                Rule::when(\n                    $user->usesCrm() && $request->input('email') !== $user->email,\n                    [new \\App\\Rules\\PlatformEmailDomain],\n                ),\n            ],\n            'phone' => ['nullable', 'string', 'max:50'],\n            'avatar' => ['nullable', 'image', 'max:2048'],\n            'current_password' => ['nullable', 'required_with:password', 'current_password'],\n            /*\n             * ═══ وقفلُ هذا الباب قفلُ باب التسجيل نفسُه ═══\n             *\n             * كانت هنا `min:6` وحدها: لا حرفَ يُشترط ولا رقم. وبابُ التسجيل\n             * يشترط ثمانيةً فيها حرفٌ ورقم (`RegisterController`) — فصاحبُ\n             * النشاط يسجّل بكلمةٍ قويّة كما فُرض عليه، ثمّ يفتح ملفَّه\n             * الشخصيّ ويضعها `123456` بضغطتين. **والحسابُ هو هو.**\n             *\n             * فالشرطُ الأقوى كان يُلتفّ عليه من داخل النظام لا من خارجه: بابٌ\n             * يُقفل وآخرُ إلى الغرفة نفسِها مفتوح.\n             *\n             * وليست سياسةً جديدة تُخترع هنا — هي سياسةُ المستودع المعلنة\n             * تُطبَّق على البابين: ثمانيةٌ، وحرفٌ، ورقم، و٧٢ حدًّا أعلى\n             * (bcrypt يقطع ما بعدها، فكلمةٌ أطول تُقبل ثمّ تُبتر صامتة).\n             *\n             * وما كُتب من كلماتٍ قديمة لا يُمسّ: الشرطُ على ما يُكتب بعده.\n             */\n            'password' => ['nullable', 'confirmed', 'string', 'min:8', 'max:72',\n                'regex:/[A-Za-z]/', 'regex:/[0-9]/'],\n        ], [\n            'current_password.current_password' => __('كلمة المرور الحالية غير صحيحة.'),\n            'email.unique' => __('هذا البريد مستعمل في حساب آخر — اختر غيره.'),\n            // وبنصّ الشاشة نفسِه في التسجيل: شرطٌ يُفرض ولا يُقال يجعله يجرّب ويُردّ\n            'password.regex' => __('كلمة المرور تحتاج حرفًا ورقمًا على الأقل.'),\n            'password.min' => __('كلمة المرور ثمانية أحرف على الأقل.'),\n        ]",
@@ -26401,10 +26401,10 @@
         },
         {
             "id": "SuperAdmin\\AddonController@plans#1",
-            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:105",
+            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:107",
             "in": "App\\Http\\Controllers\\SuperAdmin\\AddonController@plans",
             "kind": "request",
-            "source": "[\n            'plans' => ['present', 'array'],\n            'plans.*' => ['nullable', Rule::in(Catalog::MODES)],\n        ]",
+            "source": "[\n            'plans' => ['present', 'array'],\n            'plans.*' => ['nullable', Rule::in(Catalog::MODES)],\n            // القطاعاتُ التي تُباع فيها — وما لم يُرسَل لا يُمسّ\n            'sectors' => ['sometimes', 'array'],\n            'sectors.*' => ['integer', 'distinct', 'exists:sectors,id'],\n        ]",
             "sets": [
                 {
                     "context": "default",
@@ -26422,6 +26422,21 @@
                                 "nullable",
                                 "in:\"eligible\",\"included\""
                             ]
+                        ],
+                        [
+                            "sectors",
+                            [
+                                "sometimes",
+                                "array"
+                            ]
+                        ],
+                        [
+                            "sectors.*",
+                            [
+                                "integer",
+                                "distinct",
+                                "exists:sectors,id"
+                            ]
                         ]
                     ]
                 }
@@ -26429,7 +26444,7 @@
         },
         {
             "id": "SuperAdmin\\AddonController@approve#1",
-            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:138",
+            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:146",
             "in": "App\\Http\\Controllers\\SuperAdmin\\AddonController@approve",
             "kind": "request",
             "source": "[\n            'unit_price' => ['nullable', 'numeric', 'min:0', 'max:100000'],\n            'note' => ['nullable', 'string', 'max:500'],\n        ]",
@@ -26460,7 +26475,7 @@
         },
         {
             "id": "SuperAdmin\\AddonController@order#1",
-            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:157",
+            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:165",
             "in": "App\\Http\\Controllers\\SuperAdmin\\AddonController@order",
             "kind": "request",
             "source": "[\n            'addon_id' => ['required', 'integer', 'exists:subscription_addons,id'],\n            'cycle' => ['required', Rule::in(Catalog::CYCLES)],\n            'quantity' => ['nullable', 'integer', 'min:1', 'max:'.Catalog::MAX_QUANTITY],\n            'unit_price' => ['nullable', 'numeric', 'min:0', 'max:100000'],\n            'note' => ['nullable', 'string', 'max:500'],\n        ]",
@@ -26515,7 +26530,7 @@
         },
         {
             "id": "SuperAdmin\\AddonController@orderMany#1",
-            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:181",
+            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:189",
             "in": "App\\Http\\Controllers\\SuperAdmin\\AddonController@orderMany",
             "kind": "request",
             "source": "[\n            'items' => ['required', 'array', 'min:1', 'max:20'],\n            'items.*.addon_id' => ['required', 'integer', 'distinct', 'exists:subscription_addons,id'],\n            'items.*.cycle' => ['required', Rule::in(Catalog::CYCLES)],\n            'items.*.quantity' => ['nullable', 'integer', 'min:1', 'max:'.Catalog::MAX_QUANTITY],\n            'items.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:100000'],\n            'items.*.note' => ['nullable', 'string', 'max:500'],\n        ]",
@@ -26580,7 +26595,7 @@
         },
         {
             "id": "SuperAdmin\\AddonController@cancelOrder#1",
-            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:202",
+            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:210",
             "in": "App\\Http\\Controllers\\SuperAdmin\\AddonController@cancelOrder",
             "kind": "request",
             "source": "['note' => ['nullable', 'string', 'max:500']]",
@@ -26602,7 +26617,7 @@
         },
         {
             "id": "SuperAdmin\\AddonController@grant#1",
-            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:209",
+            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:217",
             "in": "App\\Http\\Controllers\\SuperAdmin\\AddonController@grant",
             "kind": "request",
             "source": "[\n            'addon_id' => ['required', 'integer', 'exists:subscription_addons,id'],\n            'quantity' => ['nullable', 'integer', 'min:1', 'max:'.Catalog::MAX_QUANTITY],\n            // المنحةُ مؤرّخة: لا تُفتح بلا نهاية (`AddonOrders::grant`)\n            'ends_at' => ['required', 'date'],\n            'reason' => ['required', 'string', 'min:5', 'max:255'],\n        ]",
@@ -26649,7 +26664,7 @@
         },
         {
             "id": "SuperAdmin\\AddonController@renews#1",
-            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:234",
+            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:242",
             "in": "App\\Http\\Controllers\\SuperAdmin\\AddonController@renews",
             "kind": "request",
             "source": "['renews' => ['required', 'boolean']]",
@@ -26670,7 +26685,7 @@
         },
         {
             "id": "SuperAdmin\\AddonController@end#1",
-            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:241",
+            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:249",
             "in": "App\\Http\\Controllers\\SuperAdmin\\AddonController@end",
             "kind": "request",
             "source": "['reason' => ['required', 'string', 'min:5', 'max:255']]",
@@ -26693,7 +26708,7 @@
         },
         {
             "id": "SuperAdmin\\AddonController@launch#1",
-            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:254",
+            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:262",
             "in": "App\\Http\\Controllers\\SuperAdmin\\AddonController@launch",
             "kind": "request",
             "source": "[\n            'enabled' => ['required', 'boolean'],\n            'acknowledged' => ['exclude_unless:enabled,1,true', 'accepted'],\n        ], [\n            'acknowledged.accepted' => __('أكّد أنك قرأت أثر التفعيل قبل تفعيل نظام الإضافات.'),\n        ]",
@@ -26735,10 +26750,10 @@
         },
         {
             "id": "SuperAdmin\\AddonController@planPrice#1",
-            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:268",
+            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:276",
             "in": "App\\Http\\Controllers\\SuperAdmin\\AddonController@planPrice",
             "kind": "request",
-            "source": "[\n            'monthly' => ['required', 'numeric', 'min:0.001', 'max:100000'],\n            'yearly' => ['required', 'numeric', 'min:0.001', 'max:1000000'],\n        ]",
+            "source": "[\n            'monthly' => ['required', 'numeric', 'min:0.001', 'max:100000'],\n            'semiannual' => ['nullable', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],\n            'yearly' => ['required', 'numeric', 'min:0.001', 'max:1000000'],\n            'apply_to_existing' => ['sometimes', 'boolean'],\n        ]",
             "sets": [
                 {
                     "context": "default",
@@ -26753,12 +26768,29 @@
                             ]
                         ],
                         [
+                            "semiannual",
+                            [
+                                "nullable",
+                                "numeric",
+                                "min:0.001",
+                                "max:1000000",
+                                "decimal:0,3"
+                            ]
+                        ],
+                        [
                             "yearly",
                             [
                                 "required",
                                 "numeric",
                                 "min:0.001",
                                 "max:1000000"
+                            ]
+                        ],
+                        [
+                            "apply_to_existing",
+                            [
+                                "sometimes",
+                                "boolean"
                             ]
                         ]
                     ]
@@ -26767,10 +26799,10 @@
         },
         {
             "id": "SuperAdmin\\AddonController@validated#1",
-            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:318",
+            "at": "app/Http/Controllers/SuperAdmin/AddonController.php:329",
             "in": "App\\Http\\Controllers\\SuperAdmin\\AddonController@validated",
             "kind": "request",
-            "source": "[\n            // والرمزُ لا قاعدةَ له هنا: لا يُكتب باليد ولا يُقرأ من الطلب — `store`\n            'name' => ['required', 'string', 'max:100'],\n            'name_en' => ['nullable', 'string', 'max:100'],\n            'description' => ['nullable', 'string', 'max:500'],\n            'description_en' => ['nullable', 'string', 'max:500'],\n            'capability' => ['nullable', Rule::in(array_keys(Catalog::CAPABILITIES)), Rule::unique('subscription_addons', 'capability')->ignore($addon?->id)],\n            'pricing' => ['required', Rule::in(Catalog::PRICING)],\n            'unit' => ['required', Rule::in(Catalog::UNITS)],\n            'monthly_price' => ['nullable', 'required_if:pricing,'.Catalog::PAID, 'numeric', 'min:0.001', 'max:100000'],\n            'yearly_price' => ['nullable', 'required_if:pricing,'.Catalog::PAID, 'numeric', 'min:0.001', 'max:1000000'],\n            // وإضافةٌ جديدةٌ لا تُعرض حتى تُعرض: بلا قيمةٍ = موقوفٌ بيعُها (`store`)\n            'for_sale' => [$addon ? 'required' : 'nullable', 'boolean'],\n            'for_new_merchants' => ['required', 'boolean'],\n            'sort' => ['nullable', 'integer', 'min:0', 'max:10000'],\n        ], [], [\n            'name' => __('الاسم'), 'capability' => __('ما تفتحه'),\n            'monthly_price' => __('السعر الشهري'), 'yearly_price' => __('السعر السنوي'),\n        ]",
+            "source": "[\n            // والرمزُ لا قاعدةَ له هنا: لا يُكتب باليد ولا يُقرأ من الطلب — `store`\n            'name' => ['required', 'string', 'max:100'],\n            'name_en' => ['nullable', 'string', 'max:100'],\n            'description' => ['nullable', 'string', 'max:500'],\n            'description_en' => ['nullable', 'string', 'max:500'],\n            'capability' => ['nullable', Rule::in(array_keys(Catalog::CAPABILITIES)), Rule::unique('subscription_addons', 'capability')->ignore($addon?->id)],\n            'pricing' => ['required', Rule::in(Catalog::PRICING)],\n            'unit' => ['required', Rule::in(Catalog::UNITS)],\n            'monthly_price' => ['nullable', 'required_if:pricing,'.Catalog::PAID, 'numeric', 'min:0.001', 'max:100000'],\n            'semiannual_price' => ['nullable', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],\n            'yearly_price' => ['nullable', 'required_if:pricing,'.Catalog::PAID, 'numeric', 'min:0.001', 'max:1000000'],\n            'setup_fee' => ['nullable', 'numeric', 'min:0', 'max:100000', 'decimal:0,3'],\n            // وإضافةٌ جديدةٌ لا تُعرض حتى تُعرض: بلا قيمةٍ = موقوفٌ بيعُها (`store`)\n            'for_sale' => [$addon ? 'required' : 'nullable', 'boolean'],\n            'for_new_merchants' => ['required', 'boolean'],\n            'sort' => ['nullable', 'integer', 'min:0', 'max:10000'],\n        ], [], [\n            'name' => __('الاسم'), 'capability' => __('ما تفتحه'),\n            'monthly_price' => __('السعر الشهري'), 'yearly_price' => __('السعر السنوي'),\n        ]",
             "sets": [
                 {
                     "context": "create",
@@ -26840,6 +26872,16 @@
                             ]
                         ],
                         [
+                            "semiannual_price",
+                            [
+                                "nullable",
+                                "numeric",
+                                "min:0.001",
+                                "max:1000000",
+                                "decimal:0,3"
+                            ]
+                        ],
+                        [
                             "yearly_price",
                             [
                                 "nullable",
@@ -26847,6 +26889,16 @@
                                 "numeric",
                                 "min:0.001",
                                 "max:1000000"
+                            ]
+                        ],
+                        [
+                            "setup_fee",
+                            [
+                                "nullable",
+                                "numeric",
+                                "min:0",
+                                "max:100000",
+                                "decimal:0,3"
                             ]
                         ],
                         [
@@ -26980,6 +27032,16 @@
                             ]
                         ],
                         [
+                            "semiannual_price",
+                            [
+                                "nullable",
+                                "numeric",
+                                "min:0.001",
+                                "max:1000000",
+                                "decimal:0,3"
+                            ]
+                        ],
+                        [
                             "yearly_price",
                             [
                                 "nullable",
@@ -26987,6 +27049,16 @@
                                 "numeric",
                                 "min:0.001",
                                 "max:1000000"
+                            ]
+                        ],
+                        [
+                            "setup_fee",
+                            [
+                                "nullable",
+                                "numeric",
+                                "min:0",
+                                "max:100000",
+                                "decimal:0,3"
                             ]
                         ],
                         [
@@ -27355,8 +27427,69 @@
             ]
         },
         {
+            "id": "SuperAdmin\\BusinessController@classify#1",
+            "at": "app/Http/Controllers/SuperAdmin/BusinessController.php:372",
+            "in": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@classify",
+            "kind": "request",
+            "source": "[\n            'type' => ['required', 'string', 'max:100'],\n            'sector_ids' => ['required', 'array', 'min:1', 'max:10'],\n            'sector_ids.*' => ['integer', 'distinct', 'exists:sectors,id'],\n        ], [], ['type' => __('نوع النشاط'), 'sector_ids' => __('القطاع')]",
+            "sets": [
+                {
+                    "context": "default",
+                    "rules": [
+                        [
+                            "type",
+                            [
+                                "required",
+                                "string",
+                                "max:100"
+                            ]
+                        ],
+                        [
+                            "sector_ids",
+                            [
+                                "required",
+                                "array",
+                                "min:1",
+                                "max:10"
+                            ]
+                        ],
+                        [
+                            "sector_ids.*",
+                            [
+                                "integer",
+                                "distinct",
+                                "exists:sectors,id"
+                            ]
+                        ]
+                    ],
+                    "attributes": {
+                        "ar": [
+                            [
+                                "type",
+                                "نوع النشاط"
+                            ],
+                            [
+                                "sector_ids",
+                                "القطاع"
+                            ]
+                        ],
+                        "en": [
+                            [
+                                "type",
+                                "Business type"
+                            ],
+                            [
+                                "sector_ids",
+                                "Sector"
+                            ]
+                        ]
+                    }
+                }
+            ]
+        },
+        {
             "id": "SuperAdmin\\BusinessController@syncAccount#1",
-            "at": "app/Http/Controllers/SuperAdmin/BusinessController.php:633",
+            "at": "app/Http/Controllers/SuperAdmin/BusinessController.php:661",
             "in": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@syncAccount",
             "kind": "request",
             "source": "[\n            'login_username' => array_merge(['nullable'], \\App\\Support\\MerchantAccount::usernameRules()),\n            'login_password' => ['nullable', 'string', 'min:8'],\n        ], \\App\\Support\\MerchantAccount::messages(), [\n            'login_username' => __('اسم المستخدم'),\n            'login_password' => __('كلمة المرور'),\n        ]",
@@ -27432,7 +27565,7 @@
         },
         {
             "id": "SuperAdmin\\BusinessController@validateAccount#1",
-            "at": "app/Http/Controllers/SuperAdmin/BusinessController.php:686",
+            "at": "app/Http/Controllers/SuperAdmin/BusinessController.php:718",
             "in": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@validateAccount",
             "kind": "request",
             "source": "[\n            'login_username' => array_merge(['required'], \\App\\Support\\MerchantAccount::usernameRules()),\n            'login_password' => ['required', 'string', 'min:8'],\n        ], \\App\\Support\\MerchantAccount::messages(), [\n            'login_username' => __('اسم المستخدم'),\n            'login_password' => __('كلمة المرور'),\n        ]",
@@ -27508,7 +27641,7 @@
         },
         {
             "id": "SuperAdmin\\BusinessController@validateData#1",
-            "at": "app/Http/Controllers/SuperAdmin/BusinessController.php:730",
+            "at": "app/Http/Controllers/SuperAdmin/BusinessController.php:762",
             "in": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@validateData",
             "kind": "request",
             "source": "[\n            'name' => ['required', 'string', 'max:255'],\n            // النوع والحالة عمودان NOT NULL لهما قيم افتراضية؛ إرسال null صراحةً\n            // يتخطّى الافتراضي ويكسر القيد بخطأ 500 بدل رسالة حقل مفقود.\n            'type' => ['required', 'string', 'max:100'],\n            'owner_name' => ['nullable', 'string', 'max:255'],\n            'phone' => ['nullable', 'string', 'max:50'],\n            'email' => ['nullable', 'email'],\n            'country' => ['nullable', 'string', 'max:100'],\n            'city' => ['nullable', 'string', 'max:100'],\n            'address' => ['nullable', 'string', 'max:255'],\n            /*\n             * الباقة تُتحقَّق من وجودها.\n             *\n             * `integer` وحدها كانت تقبل رقمًا لا باقةَ له، فيصير\n             * `$business->plan` فارغًا — و`PlanLimits::cap` تقرأ الفراغ\n             * «لا سقف». فمتجرٌ بباقةٍ وهميّة يفتح ما شاء من الفروع\n             * والموظفين، وهو عكس ما يُقصَد من إسناد باقة.\n             */\n            'plan_id' => ['nullable', 'integer', 'exists:plans,id'],\n            // والقطاعُ — تصنيفٌ إداريٌّ فوق نوع النشاط، والباقةُ من قطاعه (`Sectors`)\n            'sector_id' => ['nullable', 'integer', 'exists:sectors,id'],\n            'logo' => ['nullable', 'image', 'max:2048'],\n            // لا يُحفظ في العمود — يُقرأ في update ويُستبعد هنا\n            'remove_logo' => ['nullable', 'boolean'],\n            // من القائمة التي تعرضها الشاشة لا نصًّا حرًّا — انظر `PageController::STATUSES`\n            'status' => ['required', Rule::in(PageController::STATUSES)],\n            'starts_at' => ['nullable', 'date'],\n            'ends_at' => ['nullable', 'date'],\n            // الفئةُ والواجهةُ الخاصّة — من قائمةٍ مغلقة، وفراغُهما «كسائر المتاجر»\n            'tier' => ['nullable', Rule::in(\\App\\Models\\Business::TIERS)],\n            'storefront_theme' => ['nullable', Rule::in(\\App\\Models\\Business::THEMES)],\n            /*\n             * وأيُؤوي بوتيكاتٍ تبيع تحت سقفه؟\n             *\n             * مفتاحٌ يفتحه مديرُ المنصّة لمن طلبه — وليس قدرةَ باقةٍ تُشترى:\n             * محلٌّ يُؤجّر أركانَه صفةُ محلٍّ لا درجةُ اشتراك. ومن لم يُفتح\n             * له لا يرى تبويبًا ولا حقلًا، ولا يُكتب على بنوده شيء.\n             */\n            'boutiques_enabled' => ['nullable', 'boolean'],\n            /*\n             * ومستحقّاتُ البوتيك عن مكوّنات الباقات — مفتاحٌ ثانٍ تحت الأوّل،\n             * مطفأٌ لكلّ متجر. لا يُفتح لمتجرٍ يحتسب الضريبة حتى تُعتمد\n             * معالجتُها (`BoutiqueDues::refusal`)، ولا لمن لا يُؤوي بوتيكات.\n             */\n            'boutique_components_enabled' => ['nullable', 'boolean'],\n            /*\n             * والإهداءُ في المتجر الإلكترونيّ — مفتاحٌ يفتحه مديرُ المنصّة لمن\n             * طلبه، كالبوتيكات (`Store\\GiftOrders::on`). لا يفتحه التاجرُ من\n             * إعدادات موقعه، ولا يُكتب إلّا من هذا الباب.\n             */\n            'gift_orders_enabled' => ['nullable', 'boolean'],\n            // وملاحظاتُ العميل وتعديلُ أصناف الفاتورة بعد صدورها (`NotesAndEdits::on`)\n            'order_notes_and_edits_enabled' => ['nullable', 'boolean'],\n            /*\n             * وسندُ التسليم على شريط الصندوق لطلبات الموقع (`DeliveryPaper::thermalOn`)\n             * — يفتحه مديرُ المنصّة لمن طلبه، ولا يفتحه التاجرُ من إعداداته.\n             */\n            'thermal_delivery_note_enabled' => ['nullable', 'boolean'],\n            /*\n             * وتجهيزُ فواتير العملاء بعد الدفع (`CustomerInvoicePreparations::on`)\n             * — يفتحه مديرُ المنصّة لنشاطٍ بعينه، ولا يفتحه التاجرُ لنفسه.\n             */\n            'customer_invoice_preparation_enabled' => ['nullable', 'boolean'],\n        ]",
@@ -29465,6 +29598,237 @@
             ]
         },
         {
+            "id": "SuperAdmin\\IntegrationAppController@links#1",
+            "at": "app/Http/Controllers/SuperAdmin/IntegrationAppController.php:80",
+            "in": "App\\Http\\Controllers\\SuperAdmin\\IntegrationAppController@links",
+            "kind": "request",
+            "source": "[\n            'plans' => ['present', 'array'],\n            'plans.*' => ['nullable', Rule::in(Catalog::MODES)],\n            'sectors' => ['present', 'array'],\n            'sectors.*' => ['integer', 'distinct', 'exists:sectors,id'],\n        ]",
+            "sets": [
+                {
+                    "context": "default",
+                    "rules": [
+                        [
+                            "plans",
+                            [
+                                "present",
+                                "array"
+                            ]
+                        ],
+                        [
+                            "plans.*",
+                            [
+                                "nullable",
+                                "in:\"eligible\",\"included\""
+                            ]
+                        ],
+                        [
+                            "sectors",
+                            [
+                                "present",
+                                "array"
+                            ]
+                        ],
+                        [
+                            "sectors.*",
+                            [
+                                "integer",
+                                "distinct",
+                                "exists:sectors,id"
+                            ]
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "SuperAdmin\\IntegrationAppController@validated#1",
+            "at": "app/Http/Controllers/SuperAdmin/IntegrationAppController.php:103",
+            "in": "App\\Http\\Controllers\\SuperAdmin\\IntegrationAppController@validated",
+            "kind": "request",
+            "source": "[\n            'name' => ['required', 'string', 'max:100'],\n            'name_en' => ['nullable', 'string', 'max:100'],\n            'description' => ['nullable', 'string', 'max:500'],\n            'description_en' => ['nullable', 'string', 'max:500'],\n            'pricing' => ['required', Rule::in(Catalog::PRICING)],\n            'monthly_price' => ['nullable', 'required_if:pricing,'.Catalog::PAID, 'numeric', 'min:0.001', 'max:100000', 'decimal:0,3'],\n            'semiannual_price' => ['nullable', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],\n            'yearly_price' => ['nullable', 'required_if:pricing,'.Catalog::PAID, 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],\n            'setup_fee' => ['nullable', 'numeric', 'min:0', 'max:100000', 'decimal:0,3'],\n            'app_status' => ['required', Rule::in(IntegrationApps::STATUSES)],\n            'for_sale' => ['required', 'boolean'],\n            'activation_terms' => ['nullable', 'string', 'max:2000'],\n            'renewal_terms' => ['nullable', 'string', 'max:2000'],\n            'sort' => ['nullable', 'integer', 'min:0', 'max:10000'],\n        ], [], [\n            'name' => __('الاسم'), 'monthly_price' => __('السعر الشهري'), 'semiannual_price' => __('السعر نصف السنوي'),\n            'yearly_price' => __('السعر السنوي'), 'setup_fee' => __('رسوم التأسيس'), 'app_status' => __('حالة التطبيق'),\n        ]",
+            "sets": [
+                {
+                    "context": "default",
+                    "rules": [
+                        [
+                            "name",
+                            [
+                                "required",
+                                "string",
+                                "max:100"
+                            ]
+                        ],
+                        [
+                            "name_en",
+                            [
+                                "nullable",
+                                "string",
+                                "max:100"
+                            ]
+                        ],
+                        [
+                            "description",
+                            [
+                                "nullable",
+                                "string",
+                                "max:500"
+                            ]
+                        ],
+                        [
+                            "description_en",
+                            [
+                                "nullable",
+                                "string",
+                                "max:500"
+                            ]
+                        ],
+                        [
+                            "pricing",
+                            [
+                                "required",
+                                "in:\"paid\",\"free\",\"quote\""
+                            ]
+                        ],
+                        [
+                            "monthly_price",
+                            [
+                                "nullable",
+                                "required_if:pricing,paid",
+                                "numeric",
+                                "min:0.001",
+                                "max:100000",
+                                "decimal:0,3"
+                            ]
+                        ],
+                        [
+                            "semiannual_price",
+                            [
+                                "nullable",
+                                "numeric",
+                                "min:0.001",
+                                "max:1000000",
+                                "decimal:0,3"
+                            ]
+                        ],
+                        [
+                            "yearly_price",
+                            [
+                                "nullable",
+                                "required_if:pricing,paid",
+                                "numeric",
+                                "min:0.001",
+                                "max:1000000",
+                                "decimal:0,3"
+                            ]
+                        ],
+                        [
+                            "setup_fee",
+                            [
+                                "nullable",
+                                "numeric",
+                                "min:0",
+                                "max:100000",
+                                "decimal:0,3"
+                            ]
+                        ],
+                        [
+                            "app_status",
+                            [
+                                "required",
+                                "in:\"available\",\"paused\",\"coming_soon\""
+                            ]
+                        ],
+                        [
+                            "for_sale",
+                            [
+                                "required",
+                                "boolean"
+                            ]
+                        ],
+                        [
+                            "activation_terms",
+                            [
+                                "nullable",
+                                "string",
+                                "max:2000"
+                            ]
+                        ],
+                        [
+                            "renewal_terms",
+                            [
+                                "nullable",
+                                "string",
+                                "max:2000"
+                            ]
+                        ],
+                        [
+                            "sort",
+                            [
+                                "nullable",
+                                "integer",
+                                "min:0",
+                                "max:10000"
+                            ]
+                        ]
+                    ],
+                    "attributes": {
+                        "ar": [
+                            [
+                                "name",
+                                "الاسم"
+                            ],
+                            [
+                                "monthly_price",
+                                "السعر الشهري"
+                            ],
+                            [
+                                "semiannual_price",
+                                "السعر نصف السنوي"
+                            ],
+                            [
+                                "yearly_price",
+                                "السعر السنوي"
+                            ],
+                            [
+                                "setup_fee",
+                                "رسوم التأسيس"
+                            ],
+                            [
+                                "app_status",
+                                "حالة التطبيق"
+                            ]
+                        ],
+                        "en": [
+                            [
+                                "name",
+                                "Name"
+                            ],
+                            [
+                                "monthly_price",
+                                "Monthly price"
+                            ],
+                            [
+                                "semiannual_price",
+                                "Semiannual price"
+                            ],
+                            [
+                                "yearly_price",
+                                "Yearly price"
+                            ],
+                            [
+                                "setup_fee",
+                                "Setup fee"
+                            ],
+                            [
+                                "app_status",
+                                "App status"
+                            ]
+                        ]
+                    }
+                }
+            ]
+        },
+        {
             "id": "SuperAdmin\\InvoiceCorrectionsSwitchController@update#1",
             "at": "app/Http/Controllers/SuperAdmin/InvoiceCorrectionsSwitchController.php:20",
             "in": "App\\Http\\Controllers\\SuperAdmin\\InvoiceCorrectionsSwitchController@update",
@@ -29508,10 +29872,10 @@
         },
         {
             "id": "SuperAdmin\\PlanController@store#1",
-            "at": "app/Http/Controllers/SuperAdmin/PlanController.php:17",
+            "at": "app/Http/Controllers/SuperAdmin/PlanController.php:21",
             "in": "App\\Http\\Controllers\\SuperAdmin\\PlanController@store",
             "kind": "request",
-            "source": "[\n            'name' => ['required', 'string', 'max:100'],\n            'name_en' => ['nullable', 'string', 'max:100'],\n            'monthly_price' => ['required', 'numeric', 'min:0'],\n            'yearly_price' => ['required', 'numeric', 'min:0'],\n            'color' => ['nullable', 'string', 'max:30'],\n            'features' => ['nullable', 'string'],\n            'is_popular' => ['nullable', 'boolean'],\n            /*\n             * سقوف الباقة — لم يكن لها حقلٌ في هذه الشاشة أصلًا.\n             *\n             * `PlanLimits` تفرضها عند الإنشاء، لكنّ الباقة المصنوعة من هنا\n             * تُولد بأعمدةٍ فارغة، و`cap()` تقرأ الفارغ «لا سقف». فتُباع باقةٌ\n             * مكتوبٌ في مزاياها «فرع واحد» ولا شيء يمنع فتح عشرة. والسقوف\n             * الوحيدة العاملة اليوم هي التي زُرعت مع النظام.\n             *\n             * والفارغ يبقى مسموحًا ويعني «بلا حدّ» صراحةً — لا سهوًا.\n             */\n            /*\n             * ما تفتحه الباقة فعلًا — لا نصًّا تسويقيًّا وحده.\n             *\n             * `features` سطورٌ حرّة تُعرض في صفحة التسعير ولا يقرؤها حارس:\n             * «تقارير متقدمة» كلمةٌ تُقرأ ولا تعمل. فصار للباقة قائمةٌ مغلقة\n             * يقرؤها `CheckPlanFeature` — انظر `PlanFeatures`.\n             *\n             * والغياب يعني «كلّ شيء مفتوح» لا «لا شيء»: باقةٌ تُحفظ من شاشةٍ\n             * لا ترسل الحقل يجب ألّا تُقفل على أصحابها في صمت.\n             */\n            'capabilities' => ['sometimes', 'array'],\n            'capabilities.*' => ['string', Rule::in(PlanFeatures::keys())],\n            'max_branches' => ['nullable', 'integer', 'min:1'],\n            'max_employees' => ['nullable', 'integer', 'min:1'],\n            'max_products' => ['nullable', 'integer', 'min:1'],\n            /*\n             * وقطاعُ الباقة — من صفحة القطاع يصل معها، ومن صفحة الباقات يُختار\n             * حين يتعدّد القطاع. ويُختم مرّةً: التعديلُ لا يقبله (`Plan::booted`).\n             */\n            'sector_id' => ['nullable', 'integer', 'exists:sectors,id'],\n        ], [], ['sector_id' => __('القطاع')]",
+            "source": "[\n            'name' => ['required', 'string', 'max:100'],\n            'name_en' => ['nullable', 'string', 'max:100'],\n            'monthly_price' => ['required', 'numeric', 'min:0'],\n            // نصفُ السنة سعرُه المستقلّ — وفارغًا ستّةُ أشهرٍ بسعر الشهر\n            'semiannual_price' => ['nullable', 'numeric', 'min:0', 'decimal:0,3'],\n            'yearly_price' => ['required', 'numeric', 'min:0'],\n            'for_new_subscriptions' => ['sometimes', 'boolean'],\n            'for_combined' => ['sometimes', 'boolean'],\n            'color' => ['nullable', 'string', 'max:30'],\n            'features' => ['nullable', 'string'],\n            'is_popular' => ['nullable', 'boolean'],\n            /*\n             * سقوف الباقة — لم يكن لها حقلٌ في هذه الشاشة أصلًا.\n             *\n             * `PlanLimits` تفرضها عند الإنشاء، لكنّ الباقة المصنوعة من هنا\n             * تُولد بأعمدةٍ فارغة، و`cap()` تقرأ الفارغ «لا سقف». فتُباع باقةٌ\n             * مكتوبٌ في مزاياها «فرع واحد» ولا شيء يمنع فتح عشرة. والسقوف\n             * الوحيدة العاملة اليوم هي التي زُرعت مع النظام.\n             *\n             * والفارغ يبقى مسموحًا ويعني «بلا حدّ» صراحةً — لا سهوًا.\n             */\n            /*\n             * ما تفتحه الباقة فعلًا — لا نصًّا تسويقيًّا وحده.\n             *\n             * `features` سطورٌ حرّة تُعرض في صفحة التسعير ولا يقرؤها حارس:\n             * «تقارير متقدمة» كلمةٌ تُقرأ ولا تعمل. فصار للباقة قائمةٌ مغلقة\n             * يقرؤها `CheckPlanFeature` — انظر `PlanFeatures`.\n             *\n             * والغياب يعني «كلّ شيء مفتوح» لا «لا شيء»: باقةٌ تُحفظ من شاشةٍ\n             * لا ترسل الحقل يجب ألّا تُقفل على أصحابها في صمت.\n             */\n            'capabilities' => ['sometimes', 'array'],\n            'capabilities.*' => ['string', Rule::in(PlanFeatures::keys())],\n            'max_branches' => ['nullable', 'integer', 'min:1'],\n            'max_employees' => ['nullable', 'integer', 'min:1'],\n            'max_products' => ['nullable', 'integer', 'min:1'],\n            /*\n             * وقطاعُ الباقة — من صفحة القطاع يصل معها، ومن صفحة الباقات يُختار\n             * حين يتعدّد القطاع. ويُختم مرّةً: التعديلُ لا يقبله (`Plan::booted`).\n             */\n            'sector_id' => ['nullable', 'integer', 'exists:sectors,id'],\n        ], [], ['sector_id' => __('القطاع')]",
             "sets": [
                 {
                     "context": "default",
@@ -29541,11 +29905,34 @@
                             ]
                         ],
                         [
+                            "semiannual_price",
+                            [
+                                "nullable",
+                                "numeric",
+                                "min:0",
+                                "decimal:0,3"
+                            ]
+                        ],
+                        [
                             "yearly_price",
                             [
                                 "required",
                                 "numeric",
                                 "min:0"
+                            ]
+                        ],
+                        [
+                            "for_new_subscriptions",
+                            [
+                                "sometimes",
+                                "boolean"
+                            ]
+                        ],
+                        [
+                            "for_combined",
+                            [
+                                "sometimes",
+                                "boolean"
                             ]
                         ],
                         [
@@ -29636,10 +30023,10 @@
         },
         {
             "id": "SuperAdmin\\PlanController@update#1",
-            "at": "app/Http/Controllers/SuperAdmin/PlanController.php:91",
+            "at": "app/Http/Controllers/SuperAdmin/PlanController.php:102",
             "in": "App\\Http\\Controllers\\SuperAdmin\\PlanController@update",
             "kind": "request",
-            "source": "[\n            'name' => ['required', 'string', 'max:100'],\n            'name_en' => ['nullable', 'string', 'max:100'],\n            'monthly_price' => ['required', 'numeric', 'min:0'],\n            'yearly_price' => ['required', 'numeric', 'min:0'],\n            'color' => ['nullable', 'string', 'max:30'],\n            'features' => ['nullable', 'string'],\n            'is_popular' => ['nullable', 'boolean'],\n            /*\n             * ما تفتحه الباقة فعلًا — لا نصًّا تسويقيًّا وحده.\n             *\n             * `features` سطورٌ حرّة تُعرض في صفحة التسعير ولا يقرؤها حارس:\n             * «تقارير متقدمة» كلمةٌ تُقرأ ولا تعمل. فصار للباقة قائمةٌ مغلقة\n             * يقرؤها `CheckPlanFeature` — انظر `PlanFeatures`.\n             *\n             * والغياب يعني «كلّ شيء مفتوح» لا «لا شيء»: باقةٌ تُحفظ من شاشةٍ\n             * لا ترسل الحقل يجب ألّا تُقفل على أصحابها في صمت.\n             */\n            'capabilities' => ['sometimes', 'array'],\n            'capabilities.*' => ['string', Rule::in(PlanFeatures::keys())],\n            // السقوف كما في الإنشاء — انظر التعليق هناك\n            'max_branches' => ['nullable', 'integer', 'min:1'],\n            'max_employees' => ['nullable', 'integer', 'min:1'],\n            'max_products' => ['nullable', 'integer', 'min:1'],\n        ]",
+            "source": "[\n            'name' => ['required', 'string', 'max:100'],\n            'name_en' => ['nullable', 'string', 'max:100'],\n            'monthly_price' => ['required', 'numeric', 'min:0'],\n            // نصفُ السنة سعرُه المستقلّ — وفارغًا ستّةُ أشهرٍ بسعر الشهر\n            'semiannual_price' => ['nullable', 'numeric', 'min:0', 'decimal:0,3'],\n            'yearly_price' => ['required', 'numeric', 'min:0'],\n            'for_new_subscriptions' => ['sometimes', 'boolean'],\n            'for_combined' => ['sometimes', 'boolean'],\n            'color' => ['nullable', 'string', 'max:30'],\n            'features' => ['nullable', 'string'],\n            'is_popular' => ['nullable', 'boolean'],\n            /*\n             * ما تفتحه الباقة فعلًا — لا نصًّا تسويقيًّا وحده.\n             *\n             * `features` سطورٌ حرّة تُعرض في صفحة التسعير ولا يقرؤها حارس:\n             * «تقارير متقدمة» كلمةٌ تُقرأ ولا تعمل. فصار للباقة قائمةٌ مغلقة\n             * يقرؤها `CheckPlanFeature` — انظر `PlanFeatures`.\n             *\n             * والغياب يعني «كلّ شيء مفتوح» لا «لا شيء»: باقةٌ تُحفظ من شاشةٍ\n             * لا ترسل الحقل يجب ألّا تُقفل على أصحابها في صمت.\n             */\n            'capabilities' => ['sometimes', 'array'],\n            'capabilities.*' => ['string', Rule::in(PlanFeatures::keys())],\n            // السعرُ الجديد للاشتراك الجديد وحدَه ما لم يُطلب غيرُه صراحةً (`PricingPolicy::repricing`)\n            'apply_price_to_existing' => ['sometimes', 'boolean'],\n            // وتضييقُ الباقة على من هو عليها يُؤكَّد — لا يقع بصمت\n            'confirm_existing' => ['sometimes', 'boolean'],\n            // السقوف كما في الإنشاء — انظر التعليق هناك\n            'max_branches' => ['nullable', 'integer', 'min:1'],\n            'max_employees' => ['nullable', 'integer', 'min:1'],\n            'max_products' => ['nullable', 'integer', 'min:1'],\n        ]",
             "sets": [
                 {
                     "context": "default",
@@ -29669,11 +30056,34 @@
                             ]
                         ],
                         [
+                            "semiannual_price",
+                            [
+                                "nullable",
+                                "numeric",
+                                "min:0",
+                                "decimal:0,3"
+                            ]
+                        ],
+                        [
                             "yearly_price",
                             [
                                 "required",
                                 "numeric",
                                 "min:0"
+                            ]
+                        ],
+                        [
+                            "for_new_subscriptions",
+                            [
+                                "sometimes",
+                                "boolean"
+                            ]
+                        ],
+                        [
+                            "for_combined",
+                            [
+                                "sometimes",
+                                "boolean"
                             ]
                         ],
                         [
@@ -29713,6 +30123,20 @@
                             ]
                         ],
                         [
+                            "apply_price_to_existing",
+                            [
+                                "sometimes",
+                                "boolean"
+                            ]
+                        ],
+                        [
+                            "confirm_existing",
+                            [
+                                "sometimes",
+                                "boolean"
+                            ]
+                        ],
+                        [
                             "max_branches",
                             [
                                 "nullable",
@@ -29734,6 +30158,55 @@
                                 "nullable",
                                 "integer",
                                 "min:1"
+                            ]
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "SuperAdmin\\PlanController@update#2",
+            "at": "app/Http/Controllers/SuperAdmin/PlanController.php:157",
+            "in": "App\\Http\\Controllers\\SuperAdmin\\PlanController@update",
+            "kind": "request",
+            "source": "[\n            'new_price' => ['sometimes', 'nullable', 'array'],\n            'new_price.monthly' => ['required_with:new_price', 'numeric', 'min:0.001', 'decimal:0,3'],\n            'new_price.semiannual' => ['nullable', 'numeric', 'min:0.001', 'decimal:0,3'],\n            'new_price.yearly' => ['required_with:new_price', 'numeric', 'min:0.001', 'decimal:0,3'],\n        ]",
+            "sets": [
+                {
+                    "context": "default",
+                    "rules": [
+                        [
+                            "new_price",
+                            [
+                                "sometimes",
+                                "nullable",
+                                "array"
+                            ]
+                        ],
+                        [
+                            "new_price.monthly",
+                            [
+                                "required_with:new_price",
+                                "numeric",
+                                "min:0.001",
+                                "decimal:0,3"
+                            ]
+                        ],
+                        [
+                            "new_price.semiannual",
+                            [
+                                "nullable",
+                                "numeric",
+                                "min:0.001",
+                                "decimal:0,3"
+                            ]
+                        ],
+                        [
+                            "new_price.yearly",
+                            [
+                                "required_with:new_price",
+                                "numeric",
+                                "min:0.001",
+                                "decimal:0,3"
                             ]
                         ]
                     ]
@@ -29995,7 +30468,7 @@
         },
         {
             "id": "SuperAdmin\\RecoveryController@setEmail#1",
-            "at": "app/Http/Controllers/SuperAdmin/RecoveryController.php:54",
+            "at": "app/Http/Controllers/SuperAdmin/RecoveryController.php:57",
             "in": "App\\Http\\Controllers\\SuperAdmin\\RecoveryController@setEmail",
             "kind": "request",
             "source": "[\n            'recovery_email' => RecoveryEmail::rules(),\n        ], RecoveryEmail::messages()",
@@ -30040,7 +30513,7 @@
         },
         {
             "id": "SuperAdmin\\SectorController@store#1",
-            "at": "app/Http/Controllers/SuperAdmin/SectorController.php:92",
+            "at": "app/Http/Controllers/SuperAdmin/SectorController.php:96",
             "in": "App\\Http\\Controllers\\SuperAdmin\\SectorController@store",
             "kind": "request",
             "source": "self::rules() + [\n            /*\n             * والرمزُ يُكتب مرّةً: حروفٌ لاتينيّةٌ صغيرة يقرؤها الكود، ولا يُعدَّل بعدها —\n             * الاسمُ يتغيّر، والرمزُ هو ما يربط القطاع بما يُبنى عليه.\n             */\n            'code' => ['required', 'string', 'regex:/^[a-z][a-z0-9_]{1,31}$/', 'unique:sectors,code'],\n            'name' => ['required', 'string', 'max:100', 'unique:sectors,name'],\n        ], self::messages(), self::attributes()",
@@ -30171,7 +30644,7 @@
         },
         {
             "id": "SuperAdmin\\SectorController@update#1",
-            "at": "app/Http/Controllers/SuperAdmin/SectorController.php:121",
+            "at": "app/Http/Controllers/SuperAdmin/SectorController.php:125",
             "in": "App\\Http\\Controllers\\SuperAdmin\\SectorController@update",
             "kind": "request",
             "source": "self::rules() + [\n            // الرمزُ لا يتغيّر — ومن أرسله يرسله كما هو أو لا يرسله\n            'code' => ['nullable', 'string', Rule::in([$sector->code])],\n            'name' => ['required', 'string', 'max:100', Rule::unique('sectors', 'name')->ignore($sector->id)],\n        ], self::messages() + ['code.in' => __('رمز القطاع ثابتٌ لا يتغيّر.')], self::attributes()",
@@ -30823,7 +31296,7 @@
         },
         {
             "id": "SuperAdmin\\SignupRequestController@payment#1",
-            "at": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:130",
+            "at": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:217",
             "in": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@payment",
             "kind": "request",
             "source": "[\n            'amount' => ['required', 'numeric', 'min:0', 'max:1000000'],\n            'method' => ['required', 'string', 'max:40'],\n            'reference' => ['nullable', 'string', 'max:80'],\n            'accept_overpayment' => ['nullable', 'boolean'],\n        ]",
@@ -30869,7 +31342,7 @@
         },
         {
             "id": "SuperAdmin\\SignupRequestController@cancel#1",
-            "at": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:145",
+            "at": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:232",
             "in": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@cancel",
             "kind": "request",
             "source": "['reason' => ['required', 'string', 'min:3', 'max:255']]",
@@ -30892,7 +31365,7 @@
         },
         {
             "id": "SuperAdmin\\SignupRequestController@settle#1",
-            "at": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:153",
+            "at": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:240",
             "in": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@settle",
             "kind": "request",
             "source": "[\n            'method' => ['required', 'string', 'max:40'],\n            'reference' => ['nullable', 'string', 'max:80'],\n            'note' => ['nullable', 'string', 'max:255'],\n        ]",
@@ -30930,7 +31403,7 @@
         },
         {
             "id": "SuperAdmin\\SignupRequestController@createAccount#1",
-            "at": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:214",
+            "at": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:301",
             "in": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@createAccount",
             "kind": "request",
             "source": "['login_username' => ['required', 'string', 'max:60'], 'login_password' => ['required', 'string', 'min:8', 'max:200']]",
@@ -30956,6 +31429,43 @@
                             ]
                         ]
                     ]
+                }
+            ]
+        },
+        {
+            "id": "SuperAdmin\\SignupRequestController@logo#1",
+            "at": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:366",
+            "in": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@logo",
+            "kind": "request",
+            "source": "['file' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096']], [], ['file' => __('الشعار')]",
+            "sets": [
+                {
+                    "context": "default",
+                    "rules": [
+                        [
+                            "file",
+                            [
+                                "required",
+                                "image",
+                                "mimes:jpg,jpeg,png,webp",
+                                "max:4096"
+                            ]
+                        ]
+                    ],
+                    "attributes": {
+                        "ar": [
+                            [
+                                "file",
+                                "الشعار"
+                            ]
+                        ],
+                        "en": [
+                            [
+                                "file",
+                                "Logo"
+                            ]
+                        ]
+                    }
                 }
             ]
         },
@@ -31142,6 +31652,60 @@
                             ]
                         ]
                     ]
+                }
+            ]
+        },
+        {
+            "id": "SuperAdmin\\TrialController@extend#1",
+            "at": "app/Http/Controllers/SuperAdmin/TrialController.php:91",
+            "in": "App\\Http\\Controllers\\SuperAdmin\\TrialController@extend",
+            "kind": "request",
+            "source": "[\n            'days' => ['required', 'integer', 'min:1', 'max:'.self::MAX_EXTENSION],\n            'reason' => ['required', 'string', 'min:5', 'max:255'],\n        ], [], ['days' => __('عدد الأيام'), 'reason' => __('السبب')]",
+            "sets": [
+                {
+                    "context": "default",
+                    "rules": [
+                        [
+                            "days",
+                            [
+                                "required",
+                                "integer",
+                                "min:1",
+                                "max:60"
+                            ]
+                        ],
+                        [
+                            "reason",
+                            [
+                                "required",
+                                "string",
+                                "min:5",
+                                "max:255"
+                            ]
+                        ]
+                    ],
+                    "attributes": {
+                        "ar": [
+                            [
+                                "days",
+                                "عدد الأيام"
+                            ],
+                            [
+                                "reason",
+                                "السبب"
+                            ]
+                        ],
+                        "en": [
+                            [
+                                "days",
+                                "Number of days"
+                            ],
+                            [
+                                "reason",
+                                "Reason"
+                            ]
+                        ]
+                    }
                 }
             ]
         },
@@ -33280,7 +33844,7 @@
         },
         {
             "id": "Support\\Signup\\SignupRequests@clean#1",
-            "at": "app/Support/Signup/SignupRequests.php:143",
+            "at": "app/Support/Signup/SignupRequests.php:181",
             "in": "App\\Support\\Signup\\SignupRequests@clean",
             "kind": "make",
             "source": "self::rules()",
@@ -33317,6 +33881,61 @@
                                 "nullable",
                                 "integer",
                                 "exists:sectors,id"
+                            ]
+                        ],
+                        [
+                            "business.sector_ids",
+                            [
+                                "nullable",
+                                "array",
+                                "max:10"
+                            ]
+                        ],
+                        [
+                            "business.sector_ids.*",
+                            [
+                                "integer",
+                                "distinct",
+                                "exists:sectors,id"
+                            ]
+                        ],
+                        [
+                            "business.name_en",
+                            [
+                                "nullable",
+                                "string",
+                                "max:150"
+                            ]
+                        ],
+                        [
+                            "business.phone",
+                            [
+                                "nullable",
+                                "string",
+                                "max:50"
+                            ]
+                        ],
+                        [
+                            "business.currency",
+                            [
+                                "nullable",
+                                "in:\"OMR\",\"AED\",\"SAR\",\"KWD\",\"BHD\",\"QAR\",\"JOD\",\"EGP\",\"USD\",\"EUR\",\"GBP\""
+                            ]
+                        ],
+                        [
+                            "business.cr",
+                            [
+                                "nullable",
+                                "string",
+                                "max:60"
+                            ]
+                        ],
+                        [
+                            "business.vat_number",
+                            [
+                                "nullable",
+                                "string",
+                                "max:60"
                             ]
                         ],
                         [
@@ -33676,6 +34295,60 @@
                                 "string",
                                 "max:2000"
                             ]
+                        ],
+                        [
+                            "document.payment_method",
+                            [
+                                "nullable",
+                                "string",
+                                "max:40"
+                            ]
+                        ],
+                        [
+                            "interests",
+                            [
+                                "nullable",
+                                "array"
+                            ]
+                        ],
+                        [
+                            "interests.addons",
+                            [
+                                "nullable",
+                                "array",
+                                "max:40"
+                            ]
+                        ],
+                        [
+                            "interests.addons.*",
+                            [
+                                "integer",
+                                "distinct",
+                                "exists:subscription_addons,id"
+                            ]
+                        ],
+                        [
+                            "interests.features",
+                            [
+                                "nullable",
+                                "array",
+                                "max:40"
+                            ]
+                        ],
+                        [
+                            "interests.features.*",
+                            [
+                                "string",
+                                "in:\"reports_advanced\",\"custom_permissions\",\"loyalty\",\"whatsapp\",\"website\",\"marketing_tools\",\"integrations\",\"enterprise_transfers\",\"enterprise_replenishment\",\"enterprise_branch_analytics\",\"enterprise_weekly_report\",\"enterprise_alerts\",\"pos\",\"module_preparation\",\"module_purchases\",\"module_finance\",\"module_payroll\",\"module_reports\""
+                            ]
+                        ],
+                        [
+                            "interests.note",
+                            [
+                                "nullable",
+                                "string",
+                                "max:500"
+                            ]
                         ]
                     ]
                 }
@@ -33683,7 +34356,7 @@
         },
         {
             "id": "Support\\Signup\\SignupRequests@create#1",
-            "at": "app/Support/Signup/SignupRequests.php:622",
+            "at": "app/Support/Signup/SignupRequests.php:665",
             "in": "App\\Support\\Signup\\SignupRequests@create",
             "kind": "helper",
             "source": "[\n            'login_username' => array_merge(['required'], MerchantAccount::usernameRules()),\n            'login_password' => ['required', 'string', 'min:8'],\n        ], MerchantAccount::messages()",
@@ -37536,48 +38209,48 @@
         }
     ],
     "rule_counts": {
-        "nullable": 1322,
-        "max": 1066,
-        "string": 868,
-        "required": 634,
-        "min": 369,
-        "integer": 327,
-        "boolean": 255,
-        "in": 244,
-        "numeric": 185,
-        "sometimes": 165,
-        "array": 140,
+        "nullable": 1351,
+        "max": 1094,
+        "string": 883,
+        "required": 643,
+        "min": 385,
+        "integer": 334,
+        "boolean": 263,
+        "in": 249,
+        "numeric": 197,
+        "sometimes": 174,
+        "array": 149,
         "date": 87,
-        "exists": 70,
+        "exists": 75,
         "regex": 42,
         "gt": 36,
         "unique": 30,
         "email": 22,
         "required_if_accepted": 22,
         "file": 21,
-        "required_if": 19,
+        "required_if": 21,
+        "required_with": 19,
         "accepted": 18,
-        "required_with": 17,
         "after_or_equal": 16,
+        "decimal": 15,
         "{closure}": 14,
         "extensions": 13,
-        "image": 12,
+        "image": 13,
+        "distinct": 10,
+        "present": 8,
         "{RealAttachment}": 7,
         "prohibited": 6,
         "{where-closure}": 6,
-        "present": 6,
-        "distinct": 5,
         "{SafeLink}": 5,
+        "mimes": 4,
         "date_format": 4,
         "{when}": 4,
-        "mimes": 3,
         "prohibits": 3,
         "different": 3,
         "required_without": 3,
         "not_regex": 3,
         "confirmed": 3,
         "{PlatformEmailDomain}": 3,
-        "decimal": 3,
         "lte": 2,
         "prohibited_unless": 2,
         "before": 2,

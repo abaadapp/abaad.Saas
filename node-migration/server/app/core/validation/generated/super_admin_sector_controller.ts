@@ -2,7 +2,7 @@
 import { Rule } from '../rule.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** SuperAdmin\SectorController@store#1 — app/Http/Controllers/SuperAdmin/SectorController.php:92
+/** SuperAdmin\SectorController@store#1 — app/Http/Controllers/SuperAdmin/SectorController.php:96
  * في المصدر: self::rules، self::messages، self::attributes */
 export const store = (): RuleSet => ({
   rules: {
@@ -43,7 +43,7 @@ export const store = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\SectorController@update#1 — app/Http/Controllers/SuperAdmin/SectorController.php:121
+/** SuperAdmin\SectorController@update#1 — app/Http/Controllers/SuperAdmin/SectorController.php:125
  * في المصدر: self::rules، $sector->code، $sector->id، self::messages، self::attributes */
 export const update = (p: { code: string; id: Id }): RuleSet => ({
   rules: {

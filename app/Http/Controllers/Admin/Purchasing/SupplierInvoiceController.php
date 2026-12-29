@@ -514,7 +514,7 @@ class SupplierInvoiceController extends Controller
                 Storage::disk('local')->delete($stored);
             }
 
-            return back()->withInput()->withErrors($e instanceof OverlapRefused ? ['overlap' => $e->getMessage()] : ['subtotal' => Refusal::message($e)]);
+            return back()->withInput()->withErrors($e instanceof OverlapRefused ? ['overlap' => Refusal::message($e)] : ['subtotal' => Refusal::message($e)]);
         }
 
         return back()->with('toast', [

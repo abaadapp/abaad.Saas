@@ -141,7 +141,7 @@ class Bank
      * وورقةٌ غير قابلةٍ للترحيل (مغلقة أو صارت أبًا) تُترك بلا قيد: حفظُ
      * بيانات الحساب لا يُردّ في وجه التاجر لأجل شكل شجرته.
      */
-    public static function syncOpening(BankAccount $account, ?int $userId = null): void
+    public static function syncOpening(BankAccount $account, ?int $userId = null, bool $dateMoved = false): void
     {
         $wanted = round((float) $account->opening_balance, 3);
         $leaf = self::leaf((int) $account->business_id, $account->id);
@@ -181,7 +181,8 @@ class Bank
          */
         $inPlace = $live->every(fn (JournalEntry $e) => $e->lines->contains('account_id', $leaf->id));
 
-        if ($inPlace && abs($posted - $wanted) < 0.0005) {
+        // وتاريخٌ عُدّل وحده ينقل قيدَه: وإلّا قال الكشفُ يومًا وقالت الميزانيةُ يومًا آخر
+        if ($inPlace && ! $dateMoved && abs($posted - $wanted) < 0.0005) {
             return;
         }
 
@@ -193,7 +194,16 @@ class Bank
          * الافتتاحيُّ من الدفتر ويبقى في الشاشة.
          */
         DB::transaction(function () use ($account, $leaf, $live, $wanted, $userId) {
-            $live->each(fn (JournalEntry $e) => Ledger::reverse($e, null, $userId, __('تصحيح الرصيد الافتتاحي')));
+            /*
+             * والعكسُ بيوم القيد الذي يعكسه — أو أوّلَ يومٍ مفتوحٍ إن أُقفلت فترتُه.
+             *
+             * كان بيوم التصحيح والجديدُ بتاريخ الافتتاح: فتقرأ ميزانيةُ كلّ يومٍ بينهما الافتتاحيَّ مرّتين.
+             */
+            $closed = BooksPeriod::closedThrough((int) $account->business_id);
+            $live->each(function (JournalEntry $e) use ($closed, $userId) {
+                $on = Carbon::parse($e->entry_date);
+                Ledger::reverse($e, $closed && $on->lte($closed) ? $closed->copy()->addDay()->min(now()) : $on, $userId, __('تصحيح الرصيد الافتتاحي'));
+            });
 
             if (abs($wanted) < 0.0005) {
                 return;
@@ -222,6 +232,48 @@ class Bank
                 $account,
             );
         });
+    }
+
+    /**
+     * ما في الدفتر على هذا الحساب **قبل** تاريخ رصيده الافتتاحيّ — وما سيقوله الدفترُ والكشفُ لو حُفظ.
+     *
+     * الافتتاحيُّ رصيدُ الحساب في أوّل ذلك اليوم، فما قبله داخلٌ فيه. والدفترُ يجمع الاثنين والكشفُ يستبعد ما قبله:
+     * متجرٌ حركتُه السابقة ‎−٧٠٠ يكتب رصيدَه الحقيقيّ ٣٠٠ بتاريخ اليوم، فيقرأ في بطاقته ‎−٤٠٠ وفي كشفه ٣٠٠. فيُقال له قبل
+     * الحفظ بالرقمين — ولا يُكتب عنه فرقٌ إلى حقوق الملكية: ذاك يدفن خطأً قد يكون دفعةً مكرّرة أو تحويلًا لم يُسجَّل.
+     *
+     * @return array{count: int, net: float, ledger: float, statement: float}|null
+     */
+    public static function beforeOpening(int $businessId, ?BankAccount $account, float $opening, ?Carbon $date): ?array
+    {
+        // وأوّلُ حسابٍ يأخذ ورقةَ «البنك» بما فيها — انظر `BankAccountController::leafFor`
+        $leaf = $account?->account
+            ?? (BankAccount::where('business_id', $businessId)->whereNotNull('account_id')->exists()
+                ? null : Account::where('business_id', $businessId)->where('system_key', 'bank')->first());
+
+        if (! $leaf || ! $date) {
+            return null;
+        }
+
+        $lines = fn () => DB::table('journal_lines as l')->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')
+            ->where('e.business_id', $businessId)->where('l.account_id', $leaf->id)
+            ->where(fn ($q) => $q->whereNull('e.sourceable_type')->orWhere('e.sourceable_type', '!=', BankAccount::class)
+                ->orWhere('e.sourceable_id', '!=', $account?->id ?? 0));
+
+        $before = $lines()->where('e.entry_date', '<', $date->toDateString())
+            ->selectRaw('count(*) as n, coalesce(sum(l.debit - l.credit), 0) as net')->first();
+
+        if ((int) $before->n === 0) {
+            return null;
+        }
+
+        $all = (float) $lines()->sum(DB::raw('l.debit - l.credit'));
+
+        return [
+            'count' => (int) $before->n,
+            'net' => round((float) $before->net, 3),
+            'ledger' => round($opening + $all, 3),
+            'statement' => round($opening + $all - (float) $before->net, 3),
+        ];
     }
 
     /**

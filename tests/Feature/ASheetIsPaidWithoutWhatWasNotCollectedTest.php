@@ -312,6 +312,8 @@ class ASheetIsPaidWithoutWhatWasNotCollectedTest extends TestCase
         Cheques::clear($c->fresh());
         $s = $this->settle();
         $this->assertEquals(19.2, (float) $s->net);
+        // وشيكٌ دخل البنكَ يُعاد إلى التحصيل أوّلًا — وإلّا بقي مالُه في البنك (`Cheques::unclear`)
+        Cheques::unclear($c->fresh(), 'أعاده البنك');
         CustomerPayments::cancel($c->fresh(), 'بلا رصيد');
         $this->assertSame(9.6, BoutiqueHolds::heldOn($s->id));
         $this->assertStringContainsString((string) $c->number, $this->hold()->why);

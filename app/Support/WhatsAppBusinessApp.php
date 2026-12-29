@@ -51,6 +51,18 @@ final class WhatsAppBusinessApp
         return (! $hasApi || $from === 'business') && self::visible($business) ? 'business' : 'api';
     }
 
+    /**
+     * أرقامُ المتجر المربوطة بنوعها — تقولها صفحةُ الردود التلقائية: الردُّ يخرج من الرقم الذي كتب إليه الزبون.
+     *
+     * @return list<array{kind: string, number: ?string}>
+     */
+    public static function lines(Business $business): array
+    {
+        return WhatsAppConnections::allForBusiness((int) $business->id)
+            ->where('status', '!=', WhatsAppConnection::INACTIVE)->unique(fn (WhatsAppConnection $c) => $c->kind())
+            ->map(fn (WhatsAppConnection $c) => ['kind' => $c->kind(), 'number' => $c->display_phone_number])->values()->all();
+    }
+
     /** ‏‏صفحةُ إعدادات رقمٍ بعينه — خبرٌ عن رقم تطبيق الأعمال لا يفتح صفحةَ «واتساب API» */
     public static function urlFor(?WhatsAppConnection $line): string
     {

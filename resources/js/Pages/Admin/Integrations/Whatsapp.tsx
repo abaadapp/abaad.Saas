@@ -180,7 +180,7 @@ export default function IntegrationsWhatsapp() {
             />
 
             <SettingsPage>
-                <WhatsappTabs active="settings" campaigns={automation.campaigns === true} automations={Boolean(automation.keyword_automations)} />
+                <WhatsappTabs active="settings" campaigns={automation.campaigns === true} automations={Boolean(automation.keyword_automations)} from />
                 {automation.first_campaign && <FirstCampaignSteps steps={automation.first_campaign} />}
 
                 <ConnectSteps
@@ -450,7 +450,7 @@ export default function IntegrationsWhatsapp() {
                         }
                         action={
                             <Button asChild variant="outline">
-                                <Link href={route('admin.integrations.whatsapp.automations')}>
+                                <Link href={route('admin.integrations.whatsapp.automations', { app: 'api' })}>
                                     <Bot />
                                     {t('أتمتة واتساب')}
                                 </Link>
@@ -467,7 +467,7 @@ export default function IntegrationsWhatsapp() {
                         icon={Megaphone}
                         action={
                             <Button asChild variant="outline">
-                                <Link href={route('admin.marketing.whatsapp.campaigns')}>
+                                <Link href={route('admin.marketing.whatsapp.campaigns', { app: 'api' })}>
                                     <Megaphone />
                                     {t('حملات واتساب')}
                                 </Link>

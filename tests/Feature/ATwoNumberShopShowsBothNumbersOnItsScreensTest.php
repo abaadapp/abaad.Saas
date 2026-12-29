@@ -54,7 +54,8 @@ class ATwoNumberShopShowsBothNumbersOnItsScreensTest extends TestCase
         $this->number('111', false);
 
         $this->assertSame([], WhatsAppSender::view($this->shop)['lines']);
-        $this->assertNull(WhatsAppCampaigns::view($this->shop, true)['number_kind']);
+        // ورقمٌ واحدٌ يُقال نوعُه أيضًا: صفحةُ الحملات تُفتح من بطاقة «واتساب بزنس» وهي تخرج من رقم API
+        $this->assertSame('api', WhatsAppCampaigns::view($this->shop, true)['number_kind']);
     }
 
     public function test_the_sender_view_lists_both_numbers_with_their_kind(): void

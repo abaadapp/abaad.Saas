@@ -106,6 +106,25 @@ class EveryWhatsAppSettingsLinkOpensItsOwnAppTest extends TestCase
             ->assertInertia(fn (AssertableInertia $p) => $p->where('home', $home));
     }
 
+    /** ومن أيّ رقمٍ يخرج الردّ — أرقامُ المتجر المربوطة وحدها، ولا رقمَ جارٍ ولا مفصول */
+    public function test_the_automations_page_names_the_numbers_replies_leave_from(): void
+    {
+        $said = fn () => $this->actingAs($this->owner)->get(route('admin.integrations.whatsapp.automations', ['app' => 'business']))
+            ->viewData('page')['props']['lines'];
+        $this->assertSame([], $said());
+
+        $this->number('110', false);
+        $other = Business::create(['name' => 'الجار', 'type' => 'محل ورود', 'status' => 'نشط', 'plan_id' => $this->shop->plan_id]);
+        $this->number('119', false, ['business_id' => $other->id]);
+        $this->assertSame([['kind' => 'api', 'number' => '+968 7000 0000']], $said());
+
+        $app = $this->number('111', true);
+        $this->assertEqualsCanonicalizing(['api', 'business_app'], array_column($said(), 'kind'));
+
+        $app->update(['status' => WhatsAppConnection::INACTIVE]);
+        $this->assertSame(['api'], array_column($said(), 'kind'));
+    }
+
     public function test_every_tile_opens_the_page_of_its_own_tool(): void
     {
         $this->number('111', false);

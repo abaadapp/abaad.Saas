@@ -22,6 +22,7 @@ export default [
   S('قيد اليوم وأمسِ مقفل', closed(Y), entry(T)),
   S('قيد أمسِ وأمسِ مقفل', closed(Y), entry(Y)),
   S('قيد آخرِ الشهر الماضي وهو مقفل', closed(M), entry(M)),
+  S('قيد آخرِ الشهر الماضي بلا إقفال', closed(null), entry(M)),
   S('قيد غدًا', closed(Y), entry(day(-1))),
   S('الإقفال إلى أمس يُقبل', closed(null), close(Y)),
   S('الإقفال إلى اليوم يُرفض', closed(null), close(T)),

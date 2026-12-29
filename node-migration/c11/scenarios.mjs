@@ -2,6 +2,7 @@
 import { PDF, PNG, T } from './world.mjs'
 import { xlsx } from './samples.mjs'
 import expenses from './scenarios_expenses.mjs'
+import overlap from './scenarios_overlap.mjs'
 import saud from './scenarios_saud.mjs'
 import { book } from './samples_limits.mjs'
 import { gnumeric, ods, xls, xml2003 } from './samples_formats.mjs'
@@ -281,7 +282,7 @@ export default function scenarios(id) {
       ]
     })(),
     ...saud(id, { seq, set, drop, pay, mode }),
-    ...expenses(id, { one, seq, set, drop, closed, png, pdf, JSON_ }),
+    ...expenses(id, { one, seq, set, drop, closed, png, pdf, JSON_ }), ...overlap(id, { one, seq, set, mode, closed }),
   ]
 }
 export const actorsOf = (defs) => [...new Set(defs.flatMap((d) => [d.as, ...d.steps.flatMap((s) => (s.parallel ?? [s]).map((x) => x.as))]).filter(Boolean))]

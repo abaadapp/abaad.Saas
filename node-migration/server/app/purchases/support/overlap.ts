@@ -5,6 +5,7 @@
 import type { Ctx, Row } from '../../console/ctx.js'
 import { now } from '../../console/clock.js'
 import { expenseAccount } from '../../console/support/books.js'
+import * as rules from '../../core/validation/generated/support_overlap_ack.js'
 import { jsonEncode } from '../../core/validation/php.js'
 import type { RuleSet } from '../../core/validation/rule_set.js'
 import { amount3 } from '../../t3/money.js'
@@ -36,10 +37,9 @@ const APPROVED = K.INVOICES.APPROVED
 const bs = (v: unknown): number => Math.round(num(v) * 1000)
 const outstanding = (i: Row): number => Math.round(Math.max(0, num(i.total) - num(i.paid)) * 1000) / 1000
 
-export const RULES: RuleSet = { rules: { acknowledge_overlap: ['nullable', 'boolean'], overlap_reason: ['nullable', 'string', 'max:255'] } }
 /** OverlapAck::from */
 export async function ackFrom(r: { validateSet: (s: RuleSet) => Promise<Row>; boolean: (k: string) => boolean }): Promise<Ack> {
-  const reason = phpTrim((await r.validateSet(RULES)).overlap_reason)
+  const reason = phpTrim((await r.validateSet(rules.from())).overlap_reason)
   return { given: r.boolean('acknowledge_overlap'), reason: reason === '' ? null : reason }
 }
 

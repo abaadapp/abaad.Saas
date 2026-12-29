@@ -26,6 +26,8 @@ So a rule has no single home here. `verify.py where <PhpClass>` lists its places
 
 ## A change of behaviour, while Laravel is the reference
 
+**New work is for Node, and is tried on Node** (owner, 2026-12-29, DEC-006). Laravel is only what Node is compared with. The steps below are for a server change that must also survive the way back to Laravel; if it is made on Node alone, say to the owner that going back to Laravel would lose it.
+
 1. In Laravel, with its test. 2. `verify.py where` for every class touched. 3. Regenerate the sets that hold it; `--check` shows that nothing else moved. A class the generator lacks something for is reported as MISSING: write the missing piece in the runtime, not in the generated file. 4. The hand-written ports by hand. 5. New route: `node-migration/manifest/routes.json` and `node-migration/server/start/`. 6. A scenario in the section's `scenarios`, and `verify.py node <domain>`: the same act on both systems, the whole database compared. 7. Both halves go live together, or the way back changes what the shops see.
 
 A difference that is right is written in `node-migration/docs/LARAVEL-DIFFERENCES.md`, never excused in the comparison.

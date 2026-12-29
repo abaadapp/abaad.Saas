@@ -9,6 +9,18 @@ A task is complete when its **result was seen**, and the evidence is written. Te
 
 `V` below is `python3 .claude/skills/verify/scripts/verify.py`. **Node serves the shops, Laravel is its reference** (`.claude/rules/node.md`): a change of behaviour is proven on Laravel by its tests, then on Node by comparison. One without the other is not done.
 
+## Five minutes, on Node (owner, 2026-12-29, DEC-006)
+
+The owner waits five minutes at most for a result. So, by what the change touches:
+
+| Change | Run | Time |
+|---|---|---|
+| Screens only (`resources/js`) | `npx vitest related --run <files>` and `npx tsc --noEmit` together, then the screen on Node (`node-screens.sh start`, `browser-check.cjs --node`) | about 1 minute |
+| Server code on Node | the scenarios of that action alone (`node c14/writes.mjs import/ --quiet`), not the whole suite | choose what fits in 5 |
+| Money, stock, points, isolation, permissions | the same, then the long suite **in the background** | the answer does not wait for it |
+
+At five minutes, answer with what was seen, and name what is still running or was not run. Never "all is checked" before the long one ends; nothing of the last row goes live before it does. Prepare both systems while the code is being written, read the change (review) before the live run, and build once. Laravel's own tests are run only when a Laravel file changed.
+
 1. **Scope:** `V plan` lists the domains the change touches, their tests and screens, and whether an independent review is due. Use the domains named by the owner if any. Never the whole suite here: that is CI's work, on the pull request.
 2. **Prepare once per cloud session:** `bash .claude/skills/verify/scripts/cloud-setup.sh --pg` (under a minute; PHP 8.4, dependencies, build, PostgreSQL).
 3. **Tests:**

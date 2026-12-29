@@ -58,3 +58,12 @@ This file records durable product and engineering decisions so future work does 
 - Why: The owner's word.
 - Consequences: Mail is not turned on for merchants before recovery has a switch of its own, off by default. The code for it is written once, by session C13 (`feature/one-password-policy` for Laravel, `migration/password-policy` for Node). It goes in before phase 2 of the move (owner, 2026-12-28); its merge still waits for the owner's word.
 - Revisit when: The owner wants recovery back.
+
+### DEC-006 — Node only, and five minutes at most
+- Date: 2026-12-29
+- Status: Approved (owner)
+- Context: Every change was tried on Laravel and on Node, and the long comparisons took up to twenty minutes each. The owner waited for them.
+- Decision: From now on work is made for Node and tried on Node, and the owner waits five minutes at most, where that is possible. Longer checks run in the background and do not hold the answer.
+- Why: The owner's word: Node serves every shop.
+- Consequences: Node has no tests of its own yet. Until it has, a server change is still compared with Laravel, on the scenarios it touches. What did not finish in five minutes is named as not finished; money, stock and isolation do not go live before their long check ends. No test was removed.
+- Revisit when: Node has tests that stand alone; then the comparison goes.

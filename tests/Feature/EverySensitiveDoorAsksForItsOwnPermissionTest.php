@@ -296,6 +296,8 @@ class EverySensitiveDoorAsksForItsOwnPermissionTest extends TestCase
         ] as $who => $user) {
             $this->assertTrue($who === 'يقرأ «المالية»' || $user->may(Permissions::CUSTOMER_PAYMENT_CREATE), $who);
             $this->actingAs($user)->post(route('admin.finance.cheques.bounce', $cheque->id), ['reason' => 'رصيدٌ لا يكفي'])->assertForbidden();
+            // وإعادتُه إلى التحصيل كذلك: تُخرج من البنك مالًا دخله
+            $this->actingAs($user)->post(route('admin.finance.cheques.unclear', $cheque->id), ['reason' => 'أعاده البنك'])->assertForbidden();
             $this->assertSame($before, $books(), $who.': لا حالَ ولا ذمّةَ ولا قيد');
         }
 

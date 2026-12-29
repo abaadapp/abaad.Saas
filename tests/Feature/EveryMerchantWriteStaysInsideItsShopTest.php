@@ -203,6 +203,7 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['الذمم', 'post', 'admin.finance.customerBill', ['customer' => 'customer']],
                 ['الشيكات', 'post', 'admin.finance.cheques.clear', ['id' => 'payment']],
                 ['الشيكات', 'post', 'admin.finance.cheques.bounce', ['id' => 'payment']],
+                ['الشيكات', 'post', 'admin.finance.cheques.unclear', ['id' => 'payment']],
                 ['روابط الدفع', 'post', 'admin.finance.paymentLinks.cancel', ['id' => 'payment_link']],
                 ['روابط الدفع', 'post', 'admin.finance.paymobSettlements.retry', ['id' => 'paymob_settlement']],
                 ['روابط الدفع', 'post', 'admin.finance.paymobSettlements.cancel', ['id' => 'paymob_settlement']],

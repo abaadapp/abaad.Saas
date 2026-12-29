@@ -4,9 +4,10 @@
 #   bash install.sh go        التركيب. إن فشلت أيُّ خطوةٍ أعاد الحزمةَ السابقةَ وشغّلها وحده
 #   bash install.sh back      الرجوعُ إلى الحزمة السابقة، بالطريقة نفسها
 #   bash install.sh show      أيُّ حزمةٍ تخدم الآن
-# القاعدةُ واحدةٌ للحزمتين ولـLaravel، ولا يتغيّر شكلُها: ما سُجّل قبلُ أو أثناءَ أو بعدُ باقٍ. وإن انقطع الأمرُ في وسطه يُعاد هو نفسُه فيكمل.
+# وإن كان في الحزمة مجلّدُ db: قبل التبديل، والتجارُ يعملون، يوضع جسرُ الرجوع على Laravel ثمّ يُزاد على القاعدة (up.sql، معاملةٌ واحدة). وهما يبقيان إن رُجع: السابقةُ لا تراهما. والرجوعُ يُسأل عنه may_return.sql فيمتنع بنفسه إن كان سيخالف سعرًا أو صلاحيّةً كُتبت.
+# القاعدةُ واحدةٌ للحزمتين ولـLaravel: ما سُجّل قبلُ أو أثناءَ أو بعدُ باقٍ. وإن انقطع الأمرُ في وسطه يُعاد هو نفسُه فيكمل.
 set -uo pipefail
-P="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; R="${ABAAD_OPT:-/opt}"; O="$R/abaad-node"; N="$R/abaad-node.next"; U="${ABAAD_USER:-www-data}"; A="${ABAAD_DIR:-/var/www/abaad}"; URL="http://127.0.0.1:${PORT:-3333}"; LOG="${INSTALL_LOG:-/var/log/abaad-node-install.log}"
+P="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; R="${ABAAD_OPT:-/opt}"; O="$R/abaad-node"; N="$R/abaad-node.next"; U="${ABAAD_USER:-www-data}"; A="${ABAAD_DIR:-/var/www/abaad}"; URL="http://127.0.0.1:${PORT:-3333}"; K="${BACKUP_DIR:-/root}"; LOG="${INSTALL_LOG:-/var/log/abaad-node-install.log}"
 OFF="${UNIT_STOP:-systemctl stop abaad-node}"; ON="${UNIT_START:-systemctl start abaad-node}"; FROM=$(cat "$P/FROM"); TO=$(cat "$P/files/SOURCE_COMMIT"); OLD="$R/abaad-node.${FROM:0:4}"; NEW="$R/abaad-node.${TO:0:4}"
 # شرطُ الذاكرة في full.sh (350) قيس قبل أوّل تحويل. والخادمُ يعمل بالحمل نفسِه منذئذٍ وفيه نحو 300: فالحدُّ هنا 250، ويُفحص قبل أن يُمسّ شيء
 export NEED_MB="${NEED_MB:-250}"
@@ -25,8 +26,34 @@ check() { # check <الحزمةُ المطلوبة> <الحزمةُ التي ي�
   M=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo); [ "$M" -ge "$NEED_MB" ]; ck $? "memory available: $M MB ($NEED_MB needed)"
   n=$(find "${BACKUPS:-/var/backups/abaad}" -name 'abaad-*.dump.cms' -mmin -90 2>/dev/null | grep -c .); [ "$n" -gt 0 ]; ck $? "a backup of the last hour and a half (abaad-backup create)"
   j=$(if [ "$(id -u)" = 0 ]; then runuser -u "$U" -- "${PHP_BIN:-/usr/bin/php}" "$O/tools/laravel.php" "$A" jobs; else "${PHP_BIN:-/usr/bin/php}" "$O/tools/laravel.php" "$A" jobs; fi 2>/dev/null); [ "${j%% *}" = 0 ]; ck $? "no long job is in the middle of its work (${j:-?})"
-  return $bad
+  db_check; return $bad
 }
+# ── القاعدةُ والجسر (مجلّدُ db، إن كان) ──
+# المالكُ «postgres» لا يُنشئ باسمه: ما يُزاد يملكه صاحبُ جدول plans، وهو من يتّصل به النظامان. ولا كلمةَ مرورٍ تُقرأ ولا تُطبع
+DB="${DB_NAME:-abaad}"; su_psql() { if [ -n "${PSQL:-}" ]; then $PSQL "$@"; else (cd / && runuser -u postgres -- psql -X -d "$DB" "$@"); fi; }
+as_owner() { local o; o=$(su_psql -AtX -c "select tableowner from pg_tables where schemaname = 'public' and tablename = 'plans'"); [ -n "$o" ] || return 1; { printf 'set role "%s";\n' "$o"; cat "$1"; } | su_psql -AtXq -v ON_ERROR_STOP=1 -f -; }
+up_done() { [ "$(su_psql -AtX -c "select to_regclass('public.plan_price_locks') is not null")" = t ]; }
+bridge() { (cd "$A" && patch -p1 -s "$@" < "$P/db/laravel-return.patch"); }
+# yes: موضوع، no: يصلح أن يوضع، BAD: لا هذا ولا ذاك
+bridged() { if bridge -f --dry-run -R > /dev/null 2>&1; then echo yes; elif bridge -f --dry-run > /dev/null 2>&1; then echo no; else echo BAD; fi; }
+db_check() {
+  [ -d "$P/db" ] || return 0; local b; b=$(bridged); [ "$b" != BAD ]; ck $? "the way back through Laravel: $([ "$b" = yes ] && echo "in place" || echo "8 files can be put ($b)")"
+  if up_done; then ck 0 "the database has what this package needs"; else [ "$(su_psql -AtX -c "select count(*) from plans where code = 'basic'")" = 1 ]; ck $? "the database can take what this package needs"; fi; }
+facts() { as_owner "$P/db/facts.sql"; }
+db_go() {
+  [ -d "$P/db" ] || return 0; local a b i r; mkdir -p "$K/abaad-bridge-$TO"
+  if [ "$(bridged)" = no ]; then (cd "$A" && grep '^--- a/' "$P/db/laravel-return.patch" | cut -c7- | tar -cf "$K/abaad-bridge-$TO/before.tar" -T -) && bridge -f || { say "STOP  Laravel's files were not changed as meant: $K/abaad-bridge-$TO/before.tar has them"; return 1; }
+    chown --reference="$A/app/Models/User.php" "$A/app/Support/Addons/PlatformReturn.php"; ${FPM_RELOAD:-systemctl reload php8.4-fpm}; sleep 2; [ "$(curl -s --noproxy '*' -o /dev/null -m 20 -w '%{http_code}' ${RESOLVE---resolve app.abaadapp.om:443:127.0.0.1} "${SITE:-https://app.abaadapp.om}/login")" = 200 ] || say "WARNING: the site did not answer 200 just now"
+    say "BRIDGE-OK: Laravel can read what this package will write"; fi
+  up_done && { say "DATABASE-OK (from before)"; return 0; }
+  a=$(facts) || return 1
+  # قفلٌ لثلاث ثوانٍ على الأكثر: لا ينتظره بيع. وإن انشغلت الجداولُ لم يتغيّر شيء، ويُعاد
+  for i in 1 2 3 4 5 6; do r=$(as_owner "$P/db/up.sql" 2>&1) && break; echo "$r" | grep -q 'lock timeout' || { say "STOP  the database did not take it, and nothing of it stayed: $(echo "$r" | grep -m1 -E 'ERROR|STOP')"; return 1; }; sleep 5; done
+  up_done || { say "STOP  the tables are busy. Nothing was changed; run it again"; return 1; }
+  b=$(facts); [ -n "$a" ] && [ "$a" = "$b" ] || { say "STOP  a company, a price or an invoice reads differently: it is taken back"; as_owner "$P/db/back.sql"; return 1; }
+  say "DATABASE-OK: added, and every company, subscription, invoice and price reads as before"; }
+# أيُّ شيءٍ كُتب ولا تعرفه الحزمةُ السابقة؟ فراغٌ: لا شيء
+kept() { [ -d "$P/db" ] && up_done || return 0; as_owner "$P/db/may_return.sql"; }
 # نسخةٌ كاملةٌ بجانب الحاليّة، تُطابَق بصمةُ كلّ ملفٍّ فيها. ملفّاتُ الواجهة القديمةُ تبقى فيها: شاشةٌ مفتوحةٌ من قبلُ تكمل ملفّاتها
 build() {
   local g; rm -rf "$N"; nice -n 19 ionice -c3 cp -a "$O" "$N" && cp -R "$P/files/." "$N/" || return 1
@@ -67,12 +94,14 @@ case "$1" in
     if [ "$(ver "$O")" = "$TO" ]; then bash "$O/full.sh" back > /dev/null 2>&1; serve || { say "EVERYONE IS ON LARAVEL, nothing is lost. Send this screen"; exit 1; }
     else
       if [ -d "$NEW" ] && [ "$(ver "$NEW")" = "$TO" ] && (cd "$NEW" && nice -n 19 sha256sum -c --quiet SHA256SUMS); then I="$NEW"; else say "copying beside the live one; everyone keeps working"; build || { rm -rf "$N"; say "STOP  the files do not match. Nothing was changed"; exit 1; }; I="$N"; fi
-      say "FILES-OK"; change "$I" "$OLD" || exit 1
+      say "FILES-OK"; db_go || { echo "NOT INSTALLED. Everyone is on Node with the package before"; exit 1; }; change "$I" "$OLD" || exit 1
     fi; say "INSTALLED-OK $TO. The way back: bash $P/install.sh back" ;;
   back)
     on "$FROM" && { echo "BACK already: $FROM"; show; exit 0; }
     if [ "$(ver "$O")" = "$FROM" ]; then bash "$O/full.sh" back > /dev/null 2>&1; serve || exit 1; else
     [ "$(ver "$O")" = "$TO" ] && [ "$(ver "$OLD")" = "$FROM" ] || { echo "STOP  the package before is not at $OLD"; exit 1; }
+    w=$(kept) || { echo "STOP  the database could not be asked. Nothing was changed"; exit 1; }
+    [ -z "$w" ] || { say "STOP  the package before does not know what was written since: $w"; echo "It would charge or open the wrong thing. The safe way back is Laravel, which knows: bash $O/full.sh back"; exit 1; }
     # الرجوعُ لا ينتظر ذاكرةً ولا نسخةً: السابقةُ كاملةٌ في مكانها. والجميعُ على Laravel إن امتنع شرط
     change "$OLD" "$NEW" || exit 1; fi; say "BACK-OK $FROM" ;;
 esac

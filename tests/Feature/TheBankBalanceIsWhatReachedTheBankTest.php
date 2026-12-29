@@ -87,7 +87,10 @@ class TheBankBalanceIsWhatReachedTheBankTest extends TestCase
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('الشيكات', $e->getMessage());
         }
+        // ومن الشاشة: رسالةٌ في حقل السبب لا صفحةُ خطأ
+        $this->post(route('admin.customerPayments.cancel', $p->id), ['reason' => 'خطأ'])->assertRedirect()->assertSessionHasErrors('reason');
         $this->assertNull($p->fresh()->cancelled_at);
+        $this->assertSame(1080.125, $this->bank());
 
         $this->post(route('admin.finance.cheques.unclear', $p->id), ['reason' => ''])->assertSessionHasErrors('reason');
         $this->post(route('admin.finance.cheques.unclear', $p->id), ['reason' => 'أعاده البنك'])->assertSessionHasNoErrors();

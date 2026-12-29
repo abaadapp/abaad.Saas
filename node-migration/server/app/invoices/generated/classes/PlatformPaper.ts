@@ -254,12 +254,6 @@ export class PlatformPaper {
           F.filled(R.at($doc, 'agreement_number') ?? null)
             ? R.m(['label', 'رقم الاتفاقية'], ['value', R.s(R.at($doc, 'agreement_number'))])
             : null,
-          F.filled(R.at($doc, 'request_ref') ?? null)
-            ? R.m(
-                ['label', 'مرجع طلب التسجيل'],
-                ['value', F.implode(' ', F.str_split(R.s(R.at($doc, 'request_ref')), 9))]
-              )
-            : null,
           R.cmp(R.at($snapshot, 'revision') ?? 1, 1) > 0
             ? R.m(['label', 'المراجعة'], ['value', R.s(R.at($snapshot, 'revision'))])
             : null
@@ -448,6 +442,14 @@ export class PlatformPaper {
             ),
           ]
         )
+      )
+    }
+    // مرجعُ الطلب أسفلَ الورقة لا في ترويستها: كان يشغل فيها خمسةَ أسطرٍ فيدفع المجاميعَ وحدَها إلى صفحةٍ ثانية
+    if (F.filled(R.at($doc, 'request_ref') ?? null)) {
+      $panels = R.put(
+        $panels,
+        [R.NEXT],
+        R.m(['cap', 'مرجع طلب التسجيل'], ['text', R.s(R.at($doc, 'request_ref'))])
       )
     }
     $tin = R.arr(

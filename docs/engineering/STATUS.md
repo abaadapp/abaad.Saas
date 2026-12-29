@@ -29,9 +29,10 @@ Left, in this order:
 4. To the owner, each at its own word: merge of this branch, protection of `main`, the daily pass.
 5. Proposal to write: life after Laravel. Tests that stand alone on Node, one home for each rule, an own road to production.
 
-## Found, not fixed (freeze)
+## Found, not live (freeze)
 
-- **Live stock on the admin's products and inventory screens does not refresh**, on Laravel and Node alike, since `a0f1ecbe3` (2026-11-19). `useLiveStock` now asks with POST, `admin.products.stockFeed` takes GET only: 405, swallowed, and the quantities stay as the page opened. The till is not touched. Widening the route is not enough: the admin's feed must also answer in the shape `applyStock` reads. Both halves, with a test that sends what the screen sends.
+- **Live stock on the admin's products and inventory screens**: broken on both systems since `a0f1ecbe3` (2026-11-19). **Fix ready, not merged, not live:** branch `fix/admin-stock-refreshes-itself` (`e1e89a7fb`), React only, one commit that applies to `main` and to `migration/integration`. It goes in after Node is called stable and the owner says so; the shops get it only with a Node package (C13). `admin.products.stockFeed` is then used by no screen: remove it on both sides later, as a change of its own.
+- Known and left: a write that lands between a page's rows and its stamp (milliseconds) is seen at the next write or after 5 minutes. Every screen of `useLiveRefresh` has it, before this fix too.
 - `ace serve` on Node (3333) loads two copies of React and its screens fail; the built files are right. Development only. C13 was told of both on 2026-12-29.
 
 ## Waiting for the owner or accountant

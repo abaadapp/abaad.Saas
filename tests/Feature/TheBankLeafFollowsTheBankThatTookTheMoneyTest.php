@@ -74,7 +74,7 @@ class TheBankLeafFollowsTheBankThatTookTheMoneyTest extends TestCase
     private function add(string $label, float $opening = 0): BankAccount
     {
         $this->post(route('admin.finance.banks.store'), [
-            'label' => $label, 'bank_name' => $label, 'opening_balance' => $opening,
+            'label' => $label, 'bank_name' => $label, 'opening_balance' => $opening, 'opening_date' => now()->toDateString(),
         ])->assertSessionHasNoErrors();
 
         return BankAccount::where('business_id', $this->business->id)->latest('id')->firstOrFail();

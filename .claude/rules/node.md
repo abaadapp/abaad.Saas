@@ -47,16 +47,16 @@ git push -u origin <your branch> && bash node-migration/merge.sh
 - **It checks for five minutes at most:** selling, money, stock, permissions, isolation, the types, and the screens that changed. A failure or an unfinished check is not merged.
 - **The same lines changed twice:** the later session merges `origin/migration/integration` into its branch, keeps the meaning of both, and runs it again. The earlier work is never undone. If both meanings cannot stand together, the owner is asked.
 - The area a change touches is still proven by its own test in `node-migration/tests/`, in the same branch.
-- **Merged is not live.** The shops see it when the owner installs a package. And the owner's word for prices, plans, accounting, a policy, Saud's shop or deleting data comes before the merge, not after.
+- **Merged is not live.** The shops see it when the owner approves a merge into `node-production` or installs a package. And the owner's word for prices, plans, accounting, a policy, Saud's shop or deleting data comes before the merge, not after.
 - After it: one line to C13 if the change touches the server's settings, the package or the database's shape.
 
 ## Going live
 
 - **No merge into `main` while Node serves**: it deploys Laravel and touches the queue's service. The database's shape may change again (owner, 2026-12-29), with a package he approves.
-- Node has no automatic deploy: C13 builds a package (`node-migration/deploy/standalone/build.sh`), it is tried alone, and the owner installs it by the written commands. On the server `full.sh check | go | back | show`; the way back takes everyone to Laravel in seconds: `node-migration/deploy/server/full/README.md`.
+- **A merge into `node-production` installs on the live server by itself** (on since 2026-12-30). So nothing is merged or pushed there without the owner's typed word for that very pull request. `merge.sh` goes into `migration/integration` and installs nothing. How it works, its checks and the way back: `node-migration/deploy/github/README.md`. A package installed by hand is the second road; `full.sh back` takes everyone to Laravel in seconds: `node-migration/deploy/server/full/README.md`.
 - The server is one processor and 1 GB. Memory is measured before anything is added to it.
 
 ## Open
 
 - Where Node's code and its road to production live after the seven clean days: not decided, not yet put to the owner (C13, 2026-12-29). Until then the code stays on `migration/integration` and packages are installed by hand.
-- **Tests that stand alone** exist for selling, stock, money, permissions, isolation, the website's orders and Paymob: `node node-migration/tests/run.mjs`, under a minute, no Laravel. Not covered: WhatsApp, PDF, payroll, boutiques, points, reports, schedule. There a change rests on what is run by hand. Then: one home for each rule.
+- **Tests that stand alone:** `node node-migration/tests/run.mjs`, about a minute, no Laravel. What they cover and what they do not: the README beside them. For the rest a change rests on what is run by hand. Then: one home for each rule.

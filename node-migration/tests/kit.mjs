@@ -20,7 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  *   const w = await world()
  * One connection to the database: a request that asks for a second while it holds the first waits for itself, and fails
  * here. A file that lets many come at one moment asks for as many as the live server has: { connections: 5 }
- * `settings`: values of the server's environment that this file needs.
+ * `settings`: lines of the server's .env that this file needs.
  */
 export async function world({ connections = 1, settings = {} } = {}) {
   const w = {}
@@ -53,7 +53,7 @@ export async function world({ connections = 1, settings = {} } = {}) {
     const port = await freePort(), dir = join(NT_TMP, name); mkdirSync(dir); folder = dir
     w.base = `http://127.0.0.1:${port}`
     const set = { APP_KEY: 'base64:' + appKey.toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4', META_WHATSAPP_APP_ID: '1001', META_WHATSAPP_APP_SECRET: 'meta-secret', META_WHATSAPP_VERIFY_TOKEN: 'meta-verify', META_GRAPH_URL: `http://127.0.0.1:${stand.address().port}/graph.facebook.com` }
-    writeFileSync(join(dir, '.env'), readFileSync(join(NT_TMP, 'env.example'), 'utf8').split('\n').map((l) => { const k = l.split('=')[0]; return k in set ? `${k}=${set[k]}` : l }).join('\n'))
+    writeFileSync(join(dir, '.env'), readFileSync(join(NT_TMP, 'env.example'), 'utf8').split('\n').map((l) => { const k = l.split('=')[0]; return k in set ? `${k}=${set[k]}` : l }).concat(Object.entries(settings).map(([k, v]) => `${k}=${v}`)).join('\n'))
     log = join(dir, 'server.log'); const out = openSync(log, 'a')
     env = {
       PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC', NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), LOG_LEVEL: 'error', APP_KEY: randomBytes(24).toString('hex'), APP_URL: w.base,
@@ -61,7 +61,6 @@ export async function world({ connections = 1, settings = {} } = {}) {
       NT_OUTSIDE: `http://127.0.0.1:${stand.address().port}`, ABAAD_PAYMOB_BASE: 'https://oman.paymob.com',
       ABAAD_PDF_CHROMIUM: chromium(), ABAAD_PDF_NO_SANDBOX: '1',
       T4_SESSION_OWNER: 'shared', C10_NODE_ENDS_SESSIONS: '1', T5_PHP_UPLOAD_MAX_FILESIZE: '5M', T5_PHP_POST_MAX_SIZE: '48M',
-      ...settings,
     }
     child = spawn(process.execPath, ['--import=@poppinss/ts-exec', '--import=' + join(import.meta.dirname, 'outside.mjs'), 'bin/server.ts'], {
       cwd: SERVER, stdio: ['ignore', out, out],

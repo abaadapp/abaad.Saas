@@ -1220,7 +1220,8 @@ function CreditNoteForm({ invoice, pieces, vatReview, onDone }: { vatReview?: { 
         basis: '',
         token,
         order_id: '',
-        vat_policy: false,
+        // ولمتجرٍ تُراجع ضريبةُ مرتجعاته وحدَه: أللخصم سياسةٌ معلنة
+        ...(vatReview ? { vat_policy: false } : {}),
         // ومن قطع البوتيك كم رُدّ من كلٍّ — للإرجاع وحده، بمفتاح القطعة (بندٌ أو قطعةُ باقة)
         ...(pieces.length > 0 ? { pieces: {} as Record<string, PieceBack> } : {}),
     });
@@ -1364,7 +1365,7 @@ function CreditNoteForm({ invoice, pieces, vatReview, onDone }: { vatReview?: { 
             </div>
             {vatReview && Number(form.data.tax_amount) > 0 && form.data.basis === 'discount' && (
                 <label className="flex basis-full items-start gap-2 text-[13px]" data-testid="credit-vat-policy">
-                    <input type="checkbox" className="mt-1" checked={form.data.vat_policy} onChange={(e) => form.setData('vat_policy', e.target.checked)} />
+                    <input type="checkbox" className="mt-1" checked={form.data.vat_policy === true} onChange={(e) => form.setData((d) => ({ ...d, vat_policy: e.target.checked }))} />
                     <span>
                         {t('أؤكد أن للمتجر سياسة خصم معلنة وثابتة.')}
                         {!form.data.vat_policy && <span className="block text-[12px] text-[#92400e]">{vatSentence(t, { tax: Number(form.data.tax_amount), on: null, why: 'no_policy' }, m)}</span>}

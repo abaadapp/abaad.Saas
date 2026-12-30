@@ -23,7 +23,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  */
 export async function world({ connections = 1 } = {}) {
   const w = {}
-  let pool, child, log, stand, appKey
+  let pool, child, log, stand, appKey, env, folder
   // The world outside: rules answer, calls are kept. A host nobody expected is answered 418 and stays in `calls`
   w.outside = { rules: [], calls: [] }
   after(async () => { if (child?.exitCode === null) child.kill('SIGKILL'); stand?.closeAllConnections(); stand?.close(); await pool?.end() })
@@ -49,20 +49,21 @@ export async function world({ connections = 1 } = {}) {
     })
     await new Promise((ok) => stand.listen(0, '127.0.0.1', ok))
     appKey = randomBytes(32)
-    const port = await freePort(), dir = join(NT_TMP, name); mkdirSync(dir)
+    const port = await freePort(), dir = join(NT_TMP, name); mkdirSync(dir); folder = dir
     w.base = `http://127.0.0.1:${port}`
-    const set = { APP_KEY: 'base64:' + appKey.toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4', META_WHATSAPP_APP_SECRET: 'meta-secret', META_WHATSAPP_VERIFY_TOKEN: 'meta-verify', META_GRAPH_URL: 'https://graph.facebook.com' }
+    const set = { APP_KEY: 'base64:' + appKey.toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4', META_WHATSAPP_APP_SECRET: 'meta-secret', META_WHATSAPP_VERIFY_TOKEN: 'meta-verify', META_GRAPH_URL: `http://127.0.0.1:${stand.address().port}/graph.facebook.com` }
     writeFileSync(join(dir, '.env'), readFileSync(join(NT_TMP, 'env.example'), 'utf8').split('\n').map((l) => { const k = l.split('=')[0]; return k in set ? `${k}=${set[k]}` : l }).join('\n'))
     log = join(dir, 'server.log'); const out = openSync(log, 'a')
+    env = {
+      PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC', NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), LOG_LEVEL: 'error', APP_KEY: randomBytes(24).toString('hex'), APP_URL: w.base,
+      SESSION_DRIVER: 'cookie', DB_DATABASE: join(dir, 'unused.sqlite3'), ABAAD_LARAVEL_ENV: join(dir, '.env'), ABAAD_DATA_DIR: NT_DATA, ABAAD_DB_POOL: String(connections), ABAAD_NODE_DATABASE: name,
+      NT_OUTSIDE: `http://127.0.0.1:${stand.address().port}`, ABAAD_PAYMOB_BASE: 'https://oman.paymob.com',
+      ABAAD_PDF_CHROMIUM: chromium(), ABAAD_PDF_NO_SANDBOX: '1',
+      T4_SESSION_OWNER: 'shared', C10_NODE_ENDS_SESSIONS: '1', T5_PHP_UPLOAD_MAX_FILESIZE: '5M', T5_PHP_POST_MAX_SIZE: '48M',
+    }
     child = spawn(process.execPath, ['--import=@poppinss/ts-exec', '--import=' + join(import.meta.dirname, 'outside.mjs'), 'bin/server.ts'], {
       cwd: SERVER, stdio: ['ignore', out, out],
-      env: {
-        PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC', NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), LOG_LEVEL: 'error', APP_KEY: randomBytes(24).toString('hex'), APP_URL: w.base,
-        SESSION_DRIVER: 'cookie', DB_DATABASE: join(dir, 'unused.sqlite3'), ABAAD_LARAVEL_ENV: join(dir, '.env'), ABAAD_DATA_DIR: NT_DATA, ABAAD_DB_POOL: String(connections), ABAAD_NODE_DATABASE: name,
-        NT_OUTSIDE: `http://127.0.0.1:${stand.address().port}`, ABAAD_PAYMOB_BASE: 'https://oman.paymob.com',
-        ABAAD_PDF_CHROMIUM: chromium(), ABAAD_PDF_NO_SANDBOX: '1',
-        T4_SESSION_OWNER: 'shared', C10_NODE_ENDS_SESSIONS: '1', T5_PHP_UPLOAD_MAX_FILESIZE: '5M', T5_PHP_POST_MAX_SIZE: '48M',
-      },
+      env,
     })
     let gone; child.on('exit', (c) => { gone = c ?? 'signal' })
     for (let i = 0; ; i++) {
@@ -102,6 +103,30 @@ export async function world({ connections = 1 } = {}) {
       if (r.status >= 500) assert.fail(`${path} answered ${r.status}\n${text.slice(0, 400)}\n${w.log()}`)
       return { status: r.status, location: r.headers.get('location'), json, text }
     }
+  }
+
+  /** Runs one of the console's own files as a process, at an hour of the test's choosing, and gives back what it said and mailed */
+  const console_ = (file, args, now, more = {}) => new Promise((done) => {
+    const box = join(folder, 'mail-' + randomBytes(4).toString('hex')); writeFileSync(box, '')
+    const p = spawn(process.execPath, ['--import=@poppinss/ts-exec', '--import=' + join(import.meta.dirname, 'outside.mjs'), 'app/console/' + file, ...args], { cwd: SERVER, env: { ...env, C3_NOW: now, C3_MAIL: box, ...more } })
+    let out = ''; for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d })
+    p.on('exit', (code) => done({ code, out, mail: readFileSync(box, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) }))
+  })
+  /** A scheduled command by its name: w.command('2026-03-01 00:10:00', 'subscriptions:expire'). The hour is the shops' own */
+  w.command = (now, ...args) => console_('test_entry.ts', args, now)
+  /** The minutes of the schedule itself, one after another: what is due runs, what is not does not */
+  w.minutes = (...at) => console_('test_day.ts', [JSON.stringify(at)], at[0])
+  /** Works the queue until it is empty; at most `most` jobs. Gives back the mail that went out */
+  w.queue = async (now, most = 20) => {
+    const mail = []
+    for (let i = 0; i < most && (await w.one("select count(*) n from jobs where reserved_at is null and available_at <= extract(epoch from ($1::timestamp - interval '4 hours'))", [now])).n; i++) { const r = await console_('test_worker.ts', [], now); if (r.code) assert.fail(r.out); mail.push(...r.mail) }
+    return mail
+  }
+  /** A service as it runs on the server (node:worker, node:schedule), until `enough` says so */
+  w.service = async (name, more, enough, seconds = 25) => {
+    const p = spawn(process.execPath, ['--import=' + join(import.meta.dirname, 'outside.mjs'), 'ace.js', name], { cwd: SERVER, env: { ...env, ...more } }); let out = '', gone = false; for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d })
+    const end = new Promise((r) => p.on('exit', (c) => { gone = true; r(c) })); for (let i = 0; i < seconds * 4 && !gone && !(await enough()); i++) await sleep(250)
+    if (!gone) p.kill('SIGTERM'); const t = setTimeout(() => p.kill('SIGKILL'), 8000), code = await end; clearTimeout(t); return { code, out }
   }
 
   /** Signs in and returns a person who sends requests as the screens do. `who` is the first part of the address: admin_a, cashier_b … */

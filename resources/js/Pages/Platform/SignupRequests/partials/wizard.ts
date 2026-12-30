@@ -31,11 +31,18 @@ export const EMPTY_CUSTOM_LINE: CustomLine = {
 export interface Draft {
     business: {
         name: string;
+        name_en: string;
         type: string;
+        /** قطاعٌ أو قطاعان — والاشتراكُ واحد */
+        sector_ids: number[];
         sector_id: string;
+        phone: string;
         country: string;
         city: string;
         address: string;
+        currency: string;
+        cr: string;
+        vat_number: string;
     };
     owner: {
         name: string;
@@ -72,17 +79,30 @@ export interface Draft {
         custom_lines: CustomLine[];
     };
     addons: AddonRow[];
-    document: { valid_days: string; public_notes: string };
+    document: {
+        valid_days: string;
+        public_notes: string;
+        /** الطريقةُ المتوقَّعة — والسدادُ يُسجَّل بطريقته الفعليّة */
+        payment_method: string;
+    };
+    /** ما أبدى صاحبُ التجربة اهتمامَه به — لا يفتح شيئًا ولا يُفوتَر */
+    interests: { addons: number[]; features: string[]; note: string };
 }
 
 export const EMPTY_DRAFT: Draft = {
     business: {
         name: "",
+        name_en: "",
         type: "",
+        sector_ids: [],
         sector_id: "",
+        phone: "",
         country: "عُمان",
         city: "",
         address: "",
+        currency: "OMR",
+        cr: "",
+        vat_number: "",
     },
     owner: { name: "", phone: "", email: "", login_username: "" },
     subscription: {
@@ -109,7 +129,8 @@ export const EMPTY_DRAFT: Draft = {
         custom_lines: [],
     },
     addons: [],
-    document: { valid_days: "", public_notes: "" },
+    document: { valid_days: "", public_notes: "", payment_method: "" },
+    interests: { addons: [], features: [], note: "" },
 };
 
 /** يدمج ما حفظه الخادم فوق الافتراضيّ — ويُسقط أيَّ مفتاحٍ غريب */
@@ -121,12 +142,28 @@ export function hydrate(saved: Partial<Draft> | null | undefined): Draft {
     });
 
     return {
-        business: m(EMPTY_DRAFT.business, s.business) as Draft["business"],
+        business: {
+            ...m(EMPTY_DRAFT.business, s.business),
+            sector_id:
+                s.business?.sector_id == null
+                    ? ""
+                    : String(s.business.sector_id),
+            // مسوّدةٌ أقدمُ من القطاعَين تحمل واحدًا
+            sector_ids: (Array.isArray(s.business?.sector_ids)
+                ? s.business.sector_ids
+                : [s.business?.sector_id]
+            )
+                .map(Number)
+                .filter((n: number) => n > 0),
+        } as Draft["business"],
         owner: m(EMPTY_DRAFT.owner, s.owner) as Draft["owner"],
-        subscription: m(
-            EMPTY_DRAFT.subscription,
-            s.subscription,
-        ) as Draft["subscription"],
+        subscription: {
+            ...m(EMPTY_DRAFT.subscription, s.subscription),
+            plan_id:
+                s.subscription?.plan_id == null
+                    ? ""
+                    : String(s.subscription.plan_id),
+        } as Draft["subscription"],
         agreement: {
             ...m(EMPTY_DRAFT.agreement, s.agreement),
             features: s.agreement?.features ?? {},
@@ -155,6 +192,11 @@ export function hydrate(saved: Partial<Draft> | null | undefined): Draft {
               }))
             : [],
         document: m(EMPTY_DRAFT.document, s.document) as Draft["document"],
+        interests: {
+            addons: (s.interests?.addons ?? []).map(Number),
+            features: s.interests?.features ?? [],
+            note: s.interests?.note ?? "",
+        },
     };
 }
 
@@ -221,6 +263,16 @@ export function toPayload(d: Draft): Record<string, unknown> {
             })),
     };
     if (p.pricing.custom_lines.length === 0) delete p.pricing.custom_lines;
+    // الاهتماماتُ للتجربة وحدَها، والفارغُ منها لا يُرسَل
+    if (!d.interests.addons.length && !d.interests.features.length && !d.interests.note.trim())
+        delete p.interests;
+    // الحقلُ الأوّلُ أوّلُ ما اختير — يقرؤه ما بُني قبل تعدّد القطاع
+    if (d.business.sector_ids.length)
+        p.business = {
+            ...(p.business ?? {}),
+            sector_ids: d.business.sector_ids,
+            sector_id: String(d.business.sector_ids[0]),
+        };
     p.agreement = {
         ...(p.agreement ?? {}),
         features: d.agreement.features,
@@ -230,29 +282,53 @@ export function toPayload(d: Draft): Record<string, unknown> {
     return p;
 }
 
+/** الاشتراكُ المدفوع (والمنحة): سبعُ خطوات */
 export const STEPS = [
     "company",
-    "owner",
+    "sector",
     "plan",
     "features",
+    "owner",
     "pricing",
-    "invoice",
     "review",
 ] as const;
-export type StepKey = (typeof STEPS)[number];
+
+/** التجربةُ المجّانيّة: ثلاث — بلا تسعيرٍ ولا فاتورة */
+export const TRIAL_STEPS = ["account", "interests", "trial"] as const;
+
+export type StepKey = (typeof STEPS)[number] | (typeof TRIAL_STEPS)[number];
 
 export const STEP_LABELS: Record<StepKey, string> = {
-    company: "بيانات الشركة والقطاع",
-    owner: "المالك وحساب الدخول",
-    plan: "اختيار الباقة",
-    features: "المزايا والإضافات",
-    pricing: "التسعير والمدّة",
-    invoice: "الفاتورة والاتفاقية",
-    review: "التوقيع والسداد وإنشاء الحساب",
+    company: "بيانات الشركة",
+    sector: "القطاع والنشاط",
+    plan: "الباقة والمدة",
+    features: "تخصيص النظام",
+    owner: "حساب المالك",
+    pricing: "التسعير والدفع",
+    review: "المراجعة والتفعيل",
+    account: "الشركة والمالك",
+    interests: "القطاع والاهتمامات",
+    trial: "المراجعة والاعتماد",
 };
 
+export const stepsOf = (d: Draft): readonly StepKey[] =>
+    d.subscription.mode === "trial" ? TRIAL_STEPS : STEPS;
+
 /** أيُّ خطوةٍ يخصّها حقلٌ أخطأ الخادمُ فيه — فينتقل المعالجُ إليها */
-export function stepOfError(key: string): StepKey {
+export function stepOfError(key: string, trial = false): StepKey {
+    const sector =
+        key.startsWith("business.sector") || key.startsWith("business.type");
+    if (trial) {
+        if (sector || key.startsWith("interests")) return "interests";
+        if (key.startsWith("login_password")) return "trial";
+
+        return key.startsWith("business") ||
+            key.startsWith("owner") ||
+            key.startsWith("login_")
+            ? "account"
+            : "trial";
+    }
+    if (sector) return "sector";
     if (key.startsWith("business")) return "company";
     if (key.startsWith("owner") || key.startsWith("login_"))
         return key.startsWith("login_password") ? "review" : "owner";
@@ -260,38 +336,41 @@ export function stepOfError(key: string): StepKey {
     if (key.startsWith("agreement") || key.startsWith("addons"))
         return "features";
     if (key.startsWith("pricing")) return "pricing";
-    if (key.startsWith("document") || key === "reason") return "invoice";
 
     return "review";
 }
 
-/** ما ينقص الخطوة قبل أن تُعدّ مكتملة — أسماءُ حقولٍ تُعرض */
-export function missing(step: StepKey, d: Draft): string[] {
+/** ما ينقص الخطوة قبل أن تُعدّ مكتملة — أسماءُ حقولٍ تُعرض. و`converting`: الشركةُ قائمةٌ وحسابُها حسابُها */
+export function missing(
+    step: StepKey,
+    d: Draft,
+    converting = false,
+): string[] {
     const out: string[] = [];
     const need = (ok: unknown, label: string) => {
         if (!ok) out.push(label);
     };
 
-    if (step === "company") {
+    if (step === "company" || step === "account") {
         need(d.business.name.trim(), "اسم الشركة");
-        need(d.business.type, "نوع النشاط");
-        need(d.business.sector_id, "القطاع");
     }
-    if (step === "owner") {
+    if (step === "sector" || step === "interests") {
+        need(d.business.sector_ids.length > 0, "القطاع");
+        need(d.business.type.trim(), "نوع النشاط");
+    }
+    if (step === "owner" || step === "account") {
         need(d.owner.name.trim(), "اسم المالك");
         need(d.owner.phone.trim(), "هاتف المالك");
-        need(d.owner.login_username.trim(), "اسم المستخدم");
+        if (!converting) need(d.owner.login_username.trim(), "اسم المستخدم");
     }
     if (step === "plan") {
-        if (d.subscription.mode !== "trial")
-            need(d.subscription.plan_id, "الباقة");
+        need(d.subscription.plan_id, "الباقة");
         if (d.subscription.mode === "grant") {
             need(d.subscription.grant_until, "نهاية المنحة");
             need(d.subscription.grant_reason.trim().length >= 5, "سبب المنحة");
+        } else {
+            need(d.subscription.cycle, "مدّة الاشتراك");
         }
-    }
-    if (step === "pricing" && d.subscription.mode === "paid") {
-        need(d.subscription.cycle, "مدّة الاشتراك");
     }
 
     return out;

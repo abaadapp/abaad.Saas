@@ -38,6 +38,7 @@ export interface BusinessOptions {
 
 export interface SectorOption {
     id: number;
+    code?: string;
     name: string;
     name_en?: string | null;
     icon: string;

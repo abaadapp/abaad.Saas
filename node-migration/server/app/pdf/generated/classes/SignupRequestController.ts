@@ -7,6 +7,8 @@ import { R, F } from '../../runtime/index.js'
 
 export class SignupRequestController extends Controller {
   static fqcn = 'App\\Http\\Controllers\\SuperAdmin\\SignupRequestController'
+  p$sectorNames: any = null
+  p$addonNames: any = null
 
   async pdf($request: any, $id: any, $docId: any): Promise<any> {
     let $doc: any

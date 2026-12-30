@@ -1,22 +1,32 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
-import { PricingPolicy } from './PricingPolicy.js'
 import { Catalog } from './Catalog.js'
+import { PricingPolicy } from './PricingPolicy.js'
 import { BusinessAddon } from './BusinessAddon.js'
 import { R, F, PhpWeakMap, DB } from '../../runtime/index.js'
 
 export class Entitlements {
   static fqcn = "App\\Support\\Addons\\Entitlements"
-  static get _included(): any { return R.sget(this, 'included', () => null) }
-  static set _included(v: any) { R.sset(this, 'included', v) }
   static get _epoch(): any { return R.sget(this, 'epoch', () => 0) }
   static set _epoch(v: any) { R.sset(this, 'epoch', v) }
   static get _rows(): any { return R.sget(this, 'rows', () => null) }
   static set _rows(v: any) { R.sset(this, 'rows', v) }
+  static get _included(): any { return R.sget(this, 'included', () => null) }
+  static set _included(v: any) { R.sset(this, 'included', v) }
 
   static async active($business: any, $capability: any): Promise<any> {
 $capability = R.s($capability); 
 return (await R.call((await Entitlements.rows($business)), "contains", [(async ($row: any) => R.same(R.prop((await R.prop($row, "addon")), "capability"), $capability))]));
+  }
+
+  static async extraBranches($business: any): Promise<any> {
+
+return R.int((await R.call((await R.call((await Entitlements.rows($business)), "filter", [(async ($row: any) => R.same(R.prop((await R.prop($row, "addon")), "capability"), Catalog.BRANCHES))])), "sum", ["quantity"])));
+  }
+
+  static flush(): any {
+
+Entitlements._epoch = R.num(Entitlements._epoch) + 1;
   }
 
   static async has($business: any, $capability: any): Promise<any> {

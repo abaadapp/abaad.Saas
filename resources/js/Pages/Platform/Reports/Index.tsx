@@ -17,6 +17,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/Components/ui/table';
+import PlatformInsights, { type Insights } from '../partials/PlatformInsights';
 import useLiveFeed from '@/hooks/useLiveFeed';
 import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
@@ -44,6 +45,7 @@ interface Props {
     revenueSeries: { labels: string[]; data: (number | null)[] };
     planDistribution: { labels: string[]; series: number[] };
     planSummary: PlanSummaryRow[];
+    insights?: Insights;
     currency: Currency;
 }
 
@@ -63,9 +65,9 @@ export default function Reports() {
     const { cards, revenueSeries, planDistribution, planSummary, currency } = live ?? server;
 
     return (
-        <PlatformLayout title="التقارير">
+        <PlatformLayout title="التقارير والإحصائيات">
             <PageHeader
-                title="التقارير"
+                title="التقارير والإحصائيات"
                 subtitle={t('تقارير وتحليلات شاملة لأداء المنصة')}
                 actions={
                     <>
@@ -106,6 +108,9 @@ export default function Reports() {
                     </motion.a>
                 ))}
             </div>
+
+            {/* بفترتها — والنبضةُ لا تحملها: فترةٌ اختيرت لا يبدّلها تحديثٌ في الخلفيّة */}
+            {server.insights && <PlatformInsights data={server.insights} routeName="super-admin.reports.index" currency={currency} />}
 
             <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <Card className="p-5 lg:col-span-2">

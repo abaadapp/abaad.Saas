@@ -4,6 +4,7 @@
  * غير منقول (يؤخذ من Laravel مدخلًا ويُذكر في التقرير): WhatsAppInbox::available ، Boutiques::holds.
  */
 import { permissionList } from '../shell/permission_list.js'
+import { closedSections } from '../settings/business.js'
 import { tr } from '../t5/lang.js'
 import { K, ziggy, laravelBase } from './env.js'
 import type { LaravelUser } from './session.js'
@@ -26,6 +27,7 @@ export function allows(u: LaravelUser, section: string): boolean {
   const list = manual(u)
   const allowed = list ? list.includes(section) : roleAllows(u.role, section)
   if (allowed && section === 'dashboard' && hidesSales(u)) return false
+  if (allowed && closedSections(u.agreement_features).includes(section)) return false // ‎Addons\Modules::closes‎
   return allowed
 }
 

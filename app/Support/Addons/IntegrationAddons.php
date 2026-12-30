@@ -3,6 +3,7 @@
 namespace App\Support\Addons;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * الإضافاتُ الثلاثُ المستقلّة (واتساب بزنس، واتساب API، إنستقرام) في الكتالوج — صفوفُها ومن يزرعها.
@@ -73,6 +74,11 @@ class IntegrationAddons
                     'created_at' => $now, 'updated_at' => $now,
                 ]);
             }
+        }
+
+        // تُدار من «التطبيقات التكاملية» — والعمودُ أحدثُ من الترحيل الذي ينادي هذه أوّلَ مرّة
+        if (Schema::hasColumn('subscription_addons', 'kind')) {
+            DB::table('subscription_addons')->whereIn('code', array_keys(self::ROWS))->update(['kind' => Catalog::KIND_INTEGRATION]);
         }
     }
 }

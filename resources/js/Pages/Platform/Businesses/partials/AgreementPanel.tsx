@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, Check, Lock } from "lucide-react";
+import Toggle from "@/Components/Toggle";
 import { Button } from "@/Components/ui/button";
 import { Badge } from "@/Components/ui/badge";
 import { Input } from "@/Components/ui/input";
@@ -39,7 +40,20 @@ export interface AgreementState {
         setting: Setting;
         plan_gives: boolean;
         paid_until: string | null;
+        /** ما تقوم عليه، وما يقوم عليها — `FeatureDependencies` */
+        needs?: string[];
+        needed_by?: string[];
     }[];
+    /** أقسامُ النظام المشمولة في كلّ باقة — تُغلق لهذه الشركة وحدَها */
+    modules?: {
+        key: string;
+        label: string;
+        hint: string | null;
+        open: boolean;
+        setting: "plan" | "off";
+        needed_by?: string[];
+    }[];
+    core?: string[];
     limits: {
         key: string;
         label: string;
@@ -69,7 +83,7 @@ export interface AgreementState {
     } | null;
     history: {
         version: number;
-        source: "signup" | "edit";
+        source: "signup" | "edit" | "conversion";
         reason: string | null;
         by: string | null;
         at: string | null;
@@ -225,6 +239,10 @@ export default function AgreementPanel({
     const payload = useMemo(() => {
         const f: Record<string, Setting> = {};
         for (const x of agreement.features) {
+            const v = features[x.key];
+            if (v !== undefined && v !== x.setting) f[x.key] = v;
+        }
+        for (const x of agreement.modules ?? []) {
             const v = features[x.key];
             if (v !== undefined && v !== x.setting) f[x.key] = v;
         }
@@ -403,6 +421,42 @@ export default function AgreementPanel({
                         )}
                     </p>
                 </div>
+            )}
+
+            {/* أقسامُ النظام */}
+            {(agreement.modules?.length ?? 0) > 0 && (
+                <section data-testid="agreement-modules">
+                    <h3 className="mb-1 font-bold text-[#111]">
+                        {t("أقسام النظام")}
+                    </h3>
+                    <p className="mb-3 text-[13px] text-[#6b7280]">
+                        {t("مشمولة في كل باقة — أغلق ما لا تحتاجه هذه الشركة")}
+                        {(agreement.core?.length ?? 0) > 0 &&
+                            ` · ${t("أساسية دائمًا")}: ${agreement.core!.join("، ")}`}
+                    </p>
+                    <div className="divide-y divide-[var(--ui-border,#e8e8e8)] rounded-[12px] border border-[var(--ui-border,#e8e8e8)] px-4">
+                        {agreement.modules!.map((m) => (
+                            <div key={m.key}>
+                                <Toggle
+                                    on={(features[m.key] ?? m.setting) !== "off"}
+                                    label={m.label}
+                                    hint={m.hint ?? undefined}
+                                    onChange={(v) =>
+                                        setFeatures({
+                                            ...features,
+                                            [m.key]: v ? "plan" : "off",
+                                        })
+                                    }
+                                />
+                                {errors[`features.${m.key}`] && (
+                                    <p className="pb-2 text-[12px] text-[#b91c1c]">
+                                        {errors[`features.${m.key}`]}
+                                    </p>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                </section>
             )}
 
             {/* المزايا */}

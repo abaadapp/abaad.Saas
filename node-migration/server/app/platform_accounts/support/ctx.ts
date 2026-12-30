@@ -203,12 +203,9 @@ const leave = (): void => { const next = queue.shift(); if (next) next(); else s
 export function intId(v: any): string { if (BigInt(v) > 9223372036854775807n) throw new TypeError('Argument ($id) must be of type int, string given'); return String(v) }
 
 /** رمزُ PostgreSQL لمخالفة قيدٍ فريد */
-export const isUnique = (e: any) => e?.code === '23505'
+const isUnique = (e: any) => e?.code === '23505'
 /** Contention::attempt / retry */
 export async function attempt<T>(x: P, write: () => Promise<T>): Promise<T | null> { try { return await x.tx(write) } catch (e) { if (isUnique(e)) return null; throw e } }
-export async function retry<T>(x: P, write: () => Promise<T>, times = 5): Promise<T> {
-  for (let i = 1; ; i++) try { return await x.tx(write) } catch (e) { if (!isUnique(e) || i === times) throw e }
-}
 export { PhpArray }
 /** Carbon::toIso8601String */
 export const iso = (v: string | null): string | null => (v === null ? null : parse(v).toFormat("yyyy-MM-dd'T'HH:mm:ssZZ"))

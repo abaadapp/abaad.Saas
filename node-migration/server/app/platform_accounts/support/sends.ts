@@ -19,7 +19,7 @@ export async function pick(x: P, business: Row, id: any = null): Promise<Row | n
   return (await x.one('select * from invoices where business_id = $1 and signup_document_id is not null order by id limit 1', [business.id])) ?? x.one('select * from invoices where business_id = $1 and kind = $2 order by id limit 1', [business.id, B.KIND_SUBSCRIPTION])
 }
 type Linked = { agreement: Row | null; own: Row[]; addenda: Row[] }
-export async function linked(x: P, i: Row): Promise<Linked> {
+async function linked(x: P, i: Row): Promise<Linked> {
   const signed = (d: Row | null) => (d !== null && d.status === DOC.SIGNED ? d : null)
   let doc = i.agreement_document_id ? await x.find('platform_documents', i.agreement_document_id) : null
   doc ??= i.signup_document_id ? await x.one('select * from platform_documents where signup_document_id = $1 and kind = $2 and status = $3 order by id desc limit 1', [i.signup_document_id, DOC.KIND_AGREEMENT, DOC.SIGNED]) : await Agreements.addendumOf(x, i)
@@ -30,7 +30,7 @@ export async function linked(x: P, i: Row): Promise<Linked> {
 }
 const keptRow = (x: P, businessId: any, kind: string, ref: string) => x.one('select * from platform_attachments where business_id = $1 and kind = $2 and ref = $3 order by id desc limit 1', [businessId, kind, ref])
 /** أصلٌ محفوظٌ ببصمته — أو null إن غاب أو تغيّر */
-export async function kept(x: P, businessId: any, kind: string, ref: string): Promise<Buffer | null> {
+async function kept(x: P, businessId: any, kind: string, ref: string): Promise<Buffer | null> {
   const row = await keptRow(x, businessId, kind, ref), bytes = row ? Files.read('local', row.path) : null
   return row && bytes && row.sha256 !== null && row.sha256 === createHash('sha256').update(bytes).digest('hex') ? bytes : null
 }
@@ -47,7 +47,7 @@ export async function parts(x: P, business: Row, given: Row | null = null) {
   if (l.agreement === null && !l.own.length) missing.push(x.__('لا اتفاقيةَ موقّعةً ولا ملحقَ مرتبطٌ بهذه الفاتورة.'))
   return { invoice, ...l, missing }
 }
-export async function describe(x: P, i: Row): Promise<Record<string, any>> {
+async function describe(x: P, i: Row): Promise<Record<string, any>> {
   const purpose = json(i.paper)?.purpose ?? null
   return {
     id: i.id, number: i.number, amount: str(i.amount), issued_at: i.issued_at, paid: i.status === B.PAID,
@@ -78,11 +78,11 @@ export async function summary(x: P, business: Row | null, chosen: Row | null = n
 // ───── InvoiceSends ─────
 const phoneOf = (b: Row) => whatsappPhone(str(b.phone))
 async function lead(x: P, b: Row): Promise<Row | null> {
-  const via = await x.value('select crm_lead_id from signup_requests where business_id = $1 and crm_lead_id is not null order by id desc limit 1', [b.id]), phone = phoneOf(b)
+  const via = await x.value('select crm_lead_id from signup_requests where (business_id = $1 or converts_business_id = $1) and crm_lead_id is not null order by id desc limit 1', [b.id]), phone = phoneOf(b)
   return (via ? await x.find('crm_leads', via) : null) ?? (await x.one('select * from crm_leads where converted_business_id = $1 order by id desc limit 1', [b.id])) ?? (phone ? await x.one('select * from crm_leads where phone = $1 order by id desc limit 1', [phone]) : null)
 }
-export const windowOpen = async (x: P, b: Row): Promise<boolean> => { const l = await lead(x, b); return l !== null && l.whatsapp_window_at !== null && parse(l.whatsapp_window_at) > now().minus({ hours: 24 }) }
-export async function contentBlocker(x: P, i: Row, kind: string): Promise<string | null> {
+const windowOpen = async (x: P, b: Row): Promise<boolean> => { const l = await lead(x, b); return l !== null && l.whatsapp_window_at !== null && parse(l.whatsapp_window_at) > now().minus({ hours: 24 }) }
+async function contentBlocker(x: P, i: Row, kind: string): Promise<string | null> {
   if (i.status === B.CANCELLED) return x.__('الفاتورة ملغاة.')
   if (i.status !== B.PAID) return x.__('الفاتورة :n لم تُسدَّد بعد — الإرسالُ للعميل بعد تأكيد السداد. قبلَه حمّل الملفَّ أو شارك الوثيقةَ المبدئيّة يدويًّا.', { n: i.number })
   if (kind === IS.INVOICE) return null
@@ -90,7 +90,7 @@ export async function contentBlocker(x: P, i: Row, kind: string): Promise<string
   const l = await linked(x, i)
   return l.agreement === null && !l.own.length ? x.__('لا اتفاقيةَ موقّعةً ولا ملحقَ مرتبطٌ بهذه الفاتورة.') : null
 }
-export async function unavailable(x: P, b: Row, i: Row, kind: string): Promise<string | null> {
+async function unavailable(x: P, b: Row, i: Row, kind: string): Promise<string | null> {
   const why = await contentBlocker(x, i, kind)
   if (why !== null) return why
   if (phoneOf(b) === null) return x.__('رقمُ العميل غيرُ صالح.')
@@ -98,7 +98,7 @@ export async function unavailable(x: P, b: Row, i: Row, kind: string): Promise<s
   return (await windowOpen(x, b)) ? null : x.__('نافذة محادثة واتساب مع العميل مغلقة (لم يكتب لرقم أبعاد خلال 24 ساعة) — شارك الملفّ أو الرابط يدويًّا.')
 }
 /** SendPlatformInvoiceWhatsApp::dispatch — صفُّ طابور Laravel نفسُه، يعالجه عاملُه */
-export const sendJob = (sendId: number): Job => {
+const sendJob = (sendId: number): Job => {
   const queue = env('META_WHATSAPP_QUEUE', 'whatsapp')!
   return { name: 'App\\Jobs\\SendPlatformInvoiceWhatsApp', tries: 3, backoff: [30, 120], timeout: null, queue, command: new PhpObject('App\\Jobs\\SendPlatformInvoiceWhatsApp', [['sendId', sendId], ['queue', queue], ['afterCommit', true]]) } as Job
 }

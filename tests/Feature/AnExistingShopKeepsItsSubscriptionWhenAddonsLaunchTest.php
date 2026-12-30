@@ -213,6 +213,9 @@ class AnExistingShopKeepsItsSubscriptionWhenAddonsLaunchTest extends TestCase
         Billing::markPaid(Billing::renew($a, 'monthly')['invoice']);
         Billing::renew($b, 'yearly');
 
+        // كما يرجع `migrate:rollback`: الأحدثُ أوّلًا — جداولُه تشير إلى `subscription_addons`
+        (require database_path('migrations/2027_01_19_090000_the_platform_sells_by_sector_and_prices_each_cycle.php'))->down();
+
         $plans = DB::table('plans')->orderBy('id')->get()->map(fn ($p) => (array) $p)->all();
         $subscriptions = DB::table('subscriptions')->orderBy('id')->get()->map(fn ($s) => (array) $s)->all();
         $invoices = DB::table('invoices')->orderBy('id')->get()->map(fn ($i) => (array) $i)->all();

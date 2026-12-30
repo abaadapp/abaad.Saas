@@ -97,7 +97,7 @@ let $lead: any, $data: any, $message: any, _t1: any; $id = R.int($id);
 $lead = (await CrmLead.query().findOrFail($id));
 $data = (await R.call($request, "validate", [R.add(R.m(["body", R.l("required", "string", "max:4000")], ["ai_model", R.l("nullable", "string", "max:60")], ["ai_edited", R.l("nullable", "boolean")]), WhatsAppMedia.rules("files"))]));
 if (!R.t(R.call(R.call($request, "user", []), "isSuperAdmin", []))) {
-if ((R.t(R.call($request, "hasFile", ["files"])) || F.filled(R.call($request, "input", ["files"])))) {
+if ((R.t(R.call($request, "hasFile", ["files"])) || F.filled((await R.call($request, "input", ["files"]))))) {
 R.raise(ValidationException.withMessages(R.m(["files", F.__("الردّ من فريق المبيعات نصٌّ فقط — بلا مرفقات.")])));
 }
 if ((R.t(R.call($request, "filled", ["ai_model"])) || R.t(R.call($request, "has", ["ai_edited"])))) {

@@ -61,6 +61,8 @@ class NormalizeNumbers
         'paid_now', 'credit_limit', 'tax_amount',
         // سعرُ التجديد المتّفق عليه في تعديل اتفاق الشركة — انظر BusinessAgreementController
         'renewal_price',
+        // أسعارُ الدورات ورسومُ التأسيس في مدير المنصّة
+        'semiannual', 'semiannual_price', 'setup_fee',
         /*
          * والمقبوضُ مع الفاتورة: صاحبُ المحلّ يكتب «٤٠٫٥٠٠» بلوحةٍ عربيّة
          * فيُردّ بـ«يجب أن يكون رقمًا» على رقمٍ صحيح — وهو واقفٌ والعميل

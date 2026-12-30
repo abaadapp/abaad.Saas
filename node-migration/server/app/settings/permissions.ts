@@ -24,7 +24,12 @@ export const ACTION_KEYS: string[] = Object.keys(ACTIONS)
 export const ACTIONS_VERSION: string = P.ACTIONS_VERSION
 
 /** ما يُحسب من القاعدة لمتجر المستخدم */
-export type Flags = { inboxAvailable: boolean; boutiquesHold: boolean }
+export type Flags = {
+  inboxAvailable: boolean
+  boutiquesHold: boolean
+  /** أقسامٌ أغلقها اتفاقُ الشركة */
+  closed: string[]
+}
 export type User = {
   id: number
   business_id: number | null
@@ -84,7 +89,11 @@ export function allows(u: User, section: string): boolean {
   const manual = manualList(u)
   const allowed = manual ? manual.includes(section) : roleAllows(u.role, section)
   // BoutiqueAccess::hidesSales
-  return allowed && !(section === 'dashboard' && u.flags.boutiquesHold && productsOnly(u))
+  return (
+    allowed &&
+    !u.flags.closed.includes(section) &&
+    !(section === 'dashboard' && u.flags.boutiquesHold && productsOnly(u))
+  )
 }
 export function may(u: User, action: string): boolean {
   if (isSuperAdmin(u)) return true

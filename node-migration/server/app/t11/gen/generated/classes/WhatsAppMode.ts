@@ -11,6 +11,7 @@ export class WhatsAppMode {
   static get ABAAD_SHARED(): any { return R.once(this, 'ABAAD_SHARED', () => "abaad_shared") }
   static get BUSINESS_OWN(): any { return R.once(this, 'BUSINESS_OWN', () => "business_own") }
   static get PURPOSE_CRM_SALES(): any { return R.once(this, 'PURPOSE_CRM_SALES', () => "crm_sales") }
+  static get DEFAULT(): any { return R.once(this, 'DEFAULT', () => WhatsAppMode.BUSINESS_OWN) }
 
   static label($mode: any): any {
 let _t1: any; $mode = R.s($mode); 

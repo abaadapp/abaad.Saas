@@ -8,7 +8,6 @@ import { tr } from '../t5/lang.js'
 import { money, type Cur } from '../t5/product_view.js'
 import { roundN } from '../t5/round.js'
 import { C12, platformCurrency } from './shared.js'
-import { diffForHumans } from './human.js'
 
 const NOW = `(now() at time zone '${K.APP_TZ}')`
 const TODAY = `(${NOW})::date`
@@ -153,13 +152,6 @@ export function businessRow(b: any, planName: string | null) {
   }
 }
 
-/** Demo::businesses()[0..limit] — الحقيقيّة وحدها، الأحدث أوّلًا */
-export async function businesses(limit: number | null = null) {
-  const rows = (await db.query(
-    `select b.*, p.name as plan_name from businesses b left join plans p on p.id = b.plan_id where b.is_demo = false order by b.id desc ${limit ? 'limit ' + limit : ''}`)).rows
-  return rows.map((b: any) => businessRow(b, b.plan_name))
-}
-
 /** AdminGrants::asked */
 export const grantAsked = (b: any) => b.pricing_policy === 'addons_v1' || b.status === C12.awaitingPayment
 
@@ -176,14 +168,3 @@ export async function subscriptions(limit: number | null = null) {
   }))
 }
 
-/** Demo::activities للمدير: سجلّ النشاط بلا أفعال مديري المنصّة (NOT IN يُسقط صفوف user_id null كما في SQL الأصل) */
-export async function activities(locale: string, limit = 8) {
-  const now = (await db.query(`select to_char(${NOW}, 'YYYY-MM-DD HH24:MI:SS') n`)).rows[0].n as string
-  const rows = (await db.query(
-    `select a.*, to_char(a.created_at, 'YYYY-MM-DD HH24:MI:SS') cr from activity_logs a
-      where a.user_id not in (select id from users where role = 'super_admin' and deleted_at is null) order by a.id desc limit ${limit}`)).rows
-  return rows.map((a: any) => ({
-    text: (a.user_name ?? '') + (a.impersonator_name ? ' (' + tr(locale, 'عبر الدعم') + ')' : '') + ' — ' + String(a.description ?? ''),
-    time: a.cr ? diffForHumans(a.cr, now, locale) : '—', icon: a.icon, color: a.color,
-  }))
-}

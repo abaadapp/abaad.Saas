@@ -16,7 +16,6 @@ import { Input } from "@/Components/ui/input";
 import { PasswordInput } from "@/Components/ui/password-input";
 import { UsernameInput } from "@/Components/ui/username-input";
 import PlatformInvoiceWorkbench from "@/Components/PlatformInvoiceWorkbench";
-import SectorIcon from "@/Components/SectorIcon";
 import UnifiedAgreementPanel from "@/Components/UnifiedAgreementPanel";
 import { money } from "@/lib/format";
 import { useTranslate } from "@/lib/i18n";
@@ -27,7 +26,6 @@ import {
     STEP_LABELS,
     toPayload,
     EMPTY_CUSTOM_LINE,
-    type AddonRow,
     type CustomLine,
     type Draft,
     type StepKey,
@@ -35,13 +33,22 @@ import {
 
 /* ───────────── ما يرسله الخادم ───────────── */
 
+export interface CatalogFeature {
+    key: string;
+    label: string;
+    hint: string | null;
+    enterprise?: boolean;
+    /** ما تحتاجه مفتوحًا معها، وما يعتمد عليها — أسماءٌ تُعرض (`FeatureDependencies`) */
+    needs?: string[];
+    needed_by?: string[];
+}
+
 export interface Catalog {
-    features: {
-        key: string;
-        label: string;
-        hint: string | null;
-        enterprise: boolean;
-    }[];
+    features: CatalogFeature[];
+    /** أقسامُ النظام المشمولة في كلّ باقة — يُغلق منها لهذه الشركة ما لا تحتاجه */
+    modules?: CatalogFeature[];
+    /** وما لا يُغلق: أسماؤه */
+    core?: string[];
     limits: { key: string; label: string }[];
     addons: {
         id: number;
@@ -49,6 +56,13 @@ export interface Catalog {
         capability: string | null;
         pricing: "paid" | "free" | "quote";
         for_sale?: boolean;
+        kind?: "addon" | "integration";
+        /** live يعمل · open لكلّ الباقات · service خدمةٌ يدويّة · planned لم يُبنَ */
+        technical?: "live" | "open" | "service" | "planned";
+        sellable?: boolean;
+        sector_ids?: number[];
+        setup_fee?: number | null;
+        description?: string | null;
         /** تكاملٌ مستقلٌّ بلا سعرٍ معتمد — لا يدخل العرضَ إلّا بسعرٍ متّفقٍ عليه صريح */
         needs_price?: boolean;
         plan_ids?: number[];
@@ -146,12 +160,20 @@ export interface Detail {
         }[];
     } | null;
     attachments?: Attachment[];
+    /** شعارُ المسوّدة — رابطُه الخاصّ */
+    logo?: string | null;
+    /** الشركةُ القائمة التي يرقّيها هذا الطلب */
+    converts?: { id: number; name: string } | null;
+    source?: string;
     /** null = يمكن الإرسال آليًّا؛ نصٌّ = سببُ تعذّره */
     send_ready?: { link: string | null; pdf: string | null } | null;
 }
 
 export interface Quote {
     mode: string;
+    closed_modules?: { key: string; label: string }[];
+    /** يحسبه الخادم ليوم التفعيل — لا يدخل الوثيقة */
+    period?: { starts: string; ends: string } | null;
     cycle: string | null;
     plan: { id: number; name: string } | null;
     lines: {
@@ -202,7 +224,7 @@ export interface Quote {
     features: { key: string; label: string; source: string }[];
 }
 
-interface StepProps {
+export interface StepProps {
     draft: Draft;
     set: (path: string, value: unknown) => void;
     errors: Record<string, string>;
@@ -212,10 +234,12 @@ interface StepProps {
 const textarea =
     "w-full rounded-lg border border-[var(--border-strong,#dcdcdc)] bg-white px-3 py-2 text-sm outline-none focus:border-[#111]";
 
-const CYCLES = [
-    { value: "monthly", label: "شهري" },
-    { value: "semiannual", label: "نصف سنوي" },
-    { value: "yearly", label: "سنوي" },
+export const PAYMENT_METHODS = [
+    "تحويل بنكي",
+    "نقدًا",
+    "بطاقة",
+    "رابط دفع",
+    "شيك",
 ];
 
 function statusText(s: string): string {
@@ -233,98 +257,8 @@ function statusText(s: string): string {
     );
 }
 
-function Grid({ children }: { children: ReactNode }) {
+export function Grid({ children }: { children: ReactNode }) {
     return <div className="grid gap-4 sm:grid-cols-2">{children}</div>;
-}
-
-/* ───────────── ١ · الشركة والقطاع ───────────── */
-
-export function CompanyStep({
-    draft,
-    set,
-    errors,
-    locked,
-    options,
-}: StepProps & { options: BusinessOptions }) {
-    const t = useTranslate();
-    const b = draft.business;
-
-    return (
-        <Card className="space-y-4 p-6" data-testid="step-company">
-            {options.sectors && options.sectors.length > 0 && (
-                <Field
-                    label="القطاع"
-                    required
-                    error={errors["business.sector_id"]}
-                >
-                    <div className="flex flex-wrap gap-2">
-                        {options.sectors.map((s) => (
-                            <button
-                                key={s.id}
-                                type="button"
-                                disabled={locked}
-                                onClick={() =>
-                                    set("business.sector_id", String(s.id))
-                                }
-                                aria-pressed={b.sector_id === String(s.id)}
-                                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${b.sector_id === String(s.id) ? "border-[#111] bg-[#f2f2f0] font-medium" : "border-[var(--border-strong,#dcdcdc)]"}`}
-                            >
-                                <SectorIcon icon={s.icon} />
-                                {t(s.name)}
-                            </button>
-                        ))}
-                    </div>
-                </Field>
-            )}
-            <Grid>
-                <Field
-                    label="اسم الشركة"
-                    required
-                    error={errors["business.name"]}
-                >
-                    <Input
-                        value={b.name}
-                        disabled={locked}
-                        onChange={(e) => set("business.name", e.target.value)}
-                        maxLength={150}
-                    />
-                </Field>
-                <Field
-                    label="نوع النشاط"
-                    required
-                    error={errors["business.type"]}
-                >
-                    {/* كتابةٌ حرّة — لا قائمةَ تقيّد */}
-                    <Input
-                        data-testid="business-type"
-                        value={b.type}
-                        disabled={locked}
-                        onChange={(e) => set("business.type", e.target.value)}
-                        maxLength={100}
-                    />
-                </Field>
-                <Field label="المدينة" error={errors["business.city"]}>
-                    <Input
-                        data-testid="business-city"
-                        value={b.city}
-                        disabled={locked}
-                        onChange={(e) => set("business.city", e.target.value)}
-                        maxLength={100}
-                    />
-                </Field>
-                <Field label="العنوان" error={errors["business.address"]}>
-                    <Input
-                        value={b.address}
-                        disabled={locked}
-                        onChange={(e) =>
-                            set("business.address", e.target.value)
-                        }
-                        maxLength={255}
-                    />
-                </Field>
-            </Grid>
-        </Card>
-    );
 }
 
 /* ───────────── ٢ · المالك وحساب الدخول ───────────── */
@@ -374,18 +308,28 @@ export function OwnerStep({
                         onChange={(e) => set("owner.email", e.target.value)}
                     />
                 </Field>
-                <Field
-                    label="اسم المستخدم"
-                    required
-                    error={
-                        errors["owner.login_username"] ?? errors.login_username
-                    }
-                >
-                    <UsernameInput
-                        value={o.login_username}
-                        onChange={(v) => set("owner.login_username", v)}
-                    />
-                </Field>
+                {detail?.converts ? (
+                    <Field
+                        label="حساب الدخول"
+                        hint="حسابُ الشركة القائم يبقى كما هو — لا يُنشأ حسابٌ ثانٍ"
+                    >
+                        <Input dir="ltr" value={o.login_username} disabled />
+                    </Field>
+                ) : (
+                    <Field
+                        label="اسم المستخدم"
+                        required
+                        error={
+                            errors["owner.login_username"] ??
+                            errors.login_username
+                        }
+                    >
+                        <UsernameInput
+                            value={o.login_username}
+                            onChange={(v) => set("owner.login_username", v)}
+                        />
+                    </Field>
+                )}
             </Grid>
             {pm?.lead_business && (
                 <p
@@ -422,704 +366,14 @@ export function OwnerStep({
                     </ul>
                 </div>
             )}
-            <p className="text-[12px] text-[#6b7280]">
-                {t(
-                    "كلمةُ المرور تُكتب في الخطوة الأخيرة وحدَها ولا تُحفظ في المسوّدة ولا في أيّ مستند.",
-                )}
-            </p>
-        </Card>
-    );
-}
-
-/* ───────────── ٣ · الباقة وطريقة الاشتراك ───────────── */
-
-export function PlanStep({
-    draft,
-    set,
-    errors,
-    locked,
-    options,
-}: StepProps & { options: BusinessOptions }) {
-    const t = useTranslate();
-    const sub = draft.subscription;
-    const sector = draft.business.sector_id;
-    const plans = (options.subscription?.plans ?? []).filter((p) => {
-        const full = options.plans.find((x) => x.value === p.id);
-
-        return !sector || !full?.sector_id || String(full.sector_id) === sector;
-    });
-    const pick = (id: number) => set("subscription.plan_id", String(id));
-
-    return (
-        <Card className="space-y-5 p-6" data-testid="step-plan">
-            <Field label="طريقة الاشتراك" error={errors["subscription.mode"]}>
-                <div className="flex flex-wrap gap-2">
-                    {[
-                        ["paid", "اشتراك مدفوع"],
-                        ["trial", "تجربة مجانية"],
-                        ["grant", "منحة إدارية"],
-                    ].map(([v, l]) => (
-                        <button
-                            key={v}
-                            type="button"
-                            disabled={locked}
-                            aria-pressed={sub.mode === v}
-                            onClick={() => set("subscription.mode", v)}
-                            className={`rounded-lg border px-4 py-2 text-sm ${sub.mode === v ? "border-[#111] bg-[#f2f2f0] font-medium" : "border-[var(--border-strong,#dcdcdc)]"}`}
-                        >
-                            {t(l)}
-                        </button>
-                    ))}
-                </div>
-            </Field>
-
-            {sub.mode === "trial" && (
-                <p className="text-sm text-[#6b7280]">
+            {!detail?.converts && (
+                <p className="text-[12px] text-[#6b7280]">
                     {t(
-                        "تبدأ التجربة على الباقة الأساسية بلا فاتورة ولا سداد، وتنتهي بمدّتها.",
+                        "كلمةُ المرور تُكتب في الخطوة الأخيرة وحدَها ولا تُحفظ في المسوّدة ولا في أيّ مستند.",
                     )}
                 </p>
             )}
-
-            {sub.mode !== "trial" && (
-                <Field
-                    label="الباقة المرجعية"
-                    required
-                    error={errors["subscription.plan_id"]}
-                >
-                    <div className="grid gap-3 sm:grid-cols-3">
-                        {plans.map((p) => (
-                            <button
-                                key={p.id}
-                                type="button"
-                                disabled={locked}
-                                aria-pressed={sub.plan_id === String(p.id)}
-                                onClick={() => pick(p.id)}
-                                className={`rounded-xl border p-4 text-start ${sub.plan_id === String(p.id) ? "border-[#111] bg-[#f2f2f0]" : "border-[var(--border-strong,#dcdcdc)]"}`}
-                            >
-                                <div className="flex items-center justify-between font-semibold">
-                                    {p.name}
-                                    {sub.plan_id === String(p.id) && (
-                                        <Check className="size-4" />
-                                    )}
-                                </div>
-                                {p.included.length > 0 && (
-                                    <div className="mt-2 text-[12px] text-[#6b7280]">
-                                        {t("مشمول:")}{" "}
-                                        {p.included
-                                            .map((i) => i.name)
-                                            .join("، ")}
-                                    </div>
-                                )}
-                            </button>
-                        ))}
-                    </div>
-                </Field>
-            )}
-
-            {sub.mode === "grant" && (
-                <Grid>
-                    <Field
-                        label="نهاية المنحة"
-                        required
-                        error={errors["subscription.grant_until"]}
-                    >
-                        <Input
-                            type="date"
-                            dir="ltr"
-                            value={sub.grant_until}
-                            disabled={locked}
-                            onChange={(e) =>
-                                set("subscription.grant_until", e.target.value)
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="سبب المنحة"
-                        required
-                        error={errors["subscription.grant_reason"]}
-                    >
-                        <Input
-                            value={sub.grant_reason}
-                            disabled={locked}
-                            onChange={(e) =>
-                                set("subscription.grant_reason", e.target.value)
-                            }
-                            maxLength={255}
-                        />
-                    </Field>
-                    <div className="sm:col-span-2">
-                        <label className="flex cursor-pointer items-start gap-3">
-                            <input
-                                type="checkbox"
-                                className="mt-1"
-                                checked={!!sub.grant_paid_cycle}
-                                disabled={locked}
-                                onChange={(e) =>
-                                    set(
-                                        "subscription.grant_paid_cycle",
-                                        e.target.checked,
-                                    )
-                                }
-                            />
-                            <span>
-                                <span className="block text-sm font-medium">
-                                    {t("تتبع المنحةَ دورةٌ مدفوعة")}
-                                </span>
-                                <span className="block text-[12px] text-[#6b7280]">
-                                    {t(
-                                        "تصدر فاتورةُ تجديدٍ معلّقة عند إنشاء الشركة، وتُطبَّق الإضافات كما في الاشتراك المدفوع.",
-                                    )}
-                                </span>
-                            </span>
-                        </label>
-                    </div>
-                    {sub.grant_paid_cycle && (
-                        <Field
-                            label="مدّة الاشتراك"
-                            required
-                            error={errors["subscription.cycle"]}
-                        >
-                            <Select
-                                value={sub.cycle}
-                                disabled={locked}
-                                onChange={(e) =>
-                                    set("subscription.cycle", e.target.value)
-                                }
-                                options={(
-                                    options.subscription?.cycles ?? CYCLES
-                                ).map((c) => ({
-                                    value: c.value,
-                                    label: c.label,
-                                }))}
-                            />
-                        </Field>
-                    )}
-                </Grid>
-            )}
         </Card>
-    );
-}
-
-/* ───────────── ٤ · المزايا والإضافات (الاشتراك المخصّص) ───────────── */
-
-const TRI = [
-    { value: "", label: "حسب الباقة" },
-    { value: "on", label: "مفعّل" },
-    { value: "off", label: "معطّل" },
-];
-
-export function FeaturesStep({
-    draft,
-    set,
-    errors,
-    locked,
-    options,
-    catalog,
-}: StepProps & { options: BusinessOptions; catalog: Catalog }) {
-    const t = useTranslate();
-    const { currency } = usePage<PageProps>().props as unknown as {
-        currency: Currency;
-    };
-    const a = draft.agreement;
-    const planId = Number(draft.subscription.plan_id);
-    const plan = options.subscription?.plans.find((p) => p.id === planId);
-    const eligible = new Set((plan?.eligible ?? []).map((e) => e.id));
-    const included = new Set((plan?.included ?? []).map((e) => e.id));
-    const [pending, setPending] = useState<number[]>([]);
-    const includedHere = (x: Catalog["addons"][number]) =>
-        included.has(x.id) || !!x.included_plan_ids?.includes(planId);
-    const addable = catalog.addons.filter(
-        (x) =>
-            !x.needs_price &&
-            !included.has(x.id) &&
-            (a.custom || eligible.has(x.id)),
-    );
-    const standalone = catalog.addons.filter(
-        (x) => x.needs_price && !includedHere(x),
-    );
-
-    if (draft.subscription.mode === "trial") {
-        return (
-            <Card className="p-6 text-sm text-[#6b7280]">
-                {t(
-                    "التجربة المجانية بلا تخصيص ولا إضافات — تُطلب بعد الاشتراك.",
-                )}
-            </Card>
-        );
-    }
-
-    const triOf = (k: string) =>
-        k in a.features ? (a.features[k] ? "on" : "off") : "";
-    const setTri = (k: string, v: string) => {
-        const next = { ...a.features };
-        if (v === "") delete next[k];
-        else next[k] = v === "on";
-        set("agreement.features", next);
-    };
-    const limitOf = (k: string) => a.limits[k] ?? { mode: "plan" as const };
-    const row = (id: number) => draft.addons.find((x) => x.addon_id === id);
-    const toggle = (id: number, on: boolean) =>
-        set(
-            "addons",
-            on
-                ? [
-                      ...draft.addons,
-                      {
-                          addon_id: id,
-                          quantity: 1,
-                          unit_price: "",
-                          setup_fee: "",
-                          usage_fee: "",
-                          usage_unit: "",
-                      } as AddonRow,
-                  ]
-                : draft.addons.filter((x) => x.addon_id !== id),
-        );
-    const patch = (id: number, k: keyof AddonRow, v: string) =>
-        set(
-            "addons",
-            draft.addons.map((x) =>
-                x.addon_id === id
-                    ? {
-                          ...x,
-                          [k]:
-                              k === "quantity"
-                                  ? Math.max(1, Number(v) || 1)
-                                  : v,
-                      }
-                    : x,
-            ),
-        );
-    /** تكاملٌ بلا سعرٍ معتمد: لا يدخل المسوّدةَ إلّا حين يُكتب له سعرٌ متّفقٌ عليه */
-    const toggleStandalone = (id: number, on: boolean) => {
-        if (on) {
-            setPending((p) => [...p, id]);
-        } else {
-            setPending((p) => p.filter((x) => x !== id));
-            if (row(id)) toggle(id, false);
-        }
-    };
-    const priceStandalone = (id: number, v: string) => {
-        if (row(id)) {
-            if (v.trim() === "") {
-                toggle(id, false);
-                setPending((p) => (p.includes(id) ? p : [...p, id]));
-            } else patch(id, "unit_price", v);
-        } else if (v.trim() !== "") {
-            setPending((p) => p.filter((x) => x !== id));
-            set("addons", [
-                ...draft.addons,
-                {
-                    addon_id: id,
-                    quantity: 1,
-                    unit_price: v,
-                    setup_fee: "",
-                    usage_fee: "",
-                    usage_unit: "",
-                } as AddonRow,
-            ]);
-        }
-    };
-
-    const renderAddon = (x: Catalog["addons"][number], alone: boolean) => {
-        const r = row(x.id);
-        const open = !!r || (alone && pending.includes(x.id));
-        const cat = x.prices
-            ? money(
-                  x.prices[
-                      (draft.subscription.cycle || "monthly") as "monthly"
-                  ] ?? x.prices.monthly,
-                  currency,
-              )
-            : null;
-
-        return (
-            <div
-                key={x.id}
-                className="rounded-lg border border-[var(--ui-border,#e8e8e8)] p-3"
-                data-testid={`addon-${x.id}`}
-            >
-                <label className="flex cursor-pointer items-center gap-3">
-                    <input
-                        type="checkbox"
-                        checked={open}
-                        disabled={locked}
-                        onChange={(e) =>
-                            alone
-                                ? toggleStandalone(x.id, e.target.checked)
-                                : toggle(x.id, e.target.checked)
-                        }
-                    />
-                    <span className="flex-1 text-sm font-medium">{x.name}</span>
-                    <span className="text-[12px] text-[#6b7280]">
-                        {alone || x.pricing === "quote"
-                            ? t("حسب الطلب")
-                            : x.pricing === "free"
-                              ? t("مجانية")
-                              : (cat ?? t("غير مسعّرة"))}
-                    </span>
-                </label>
-                {open && (
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        {x.counted && r && (
-                            <Field label="الكمية">
-                                <Input
-                                    type="number"
-                                    min={1}
-                                    max={50}
-                                    dir="ltr"
-                                    value={r.quantity}
-                                    disabled={locked}
-                                    onChange={(e) =>
-                                        patch(x.id, "quantity", e.target.value)
-                                    }
-                                />
-                            </Field>
-                        )}
-                        <Field
-                            label="سعر الوحدة المتّفق عليه"
-                            required={alone}
-                            hint={
-                                alone
-                                    ? "مطلوب قبل الإضافة — لا يوجد سعر معتمد"
-                                    : x.pricing === "quote" || !x.prices
-                                      ? "مطلوب — لا يوجد سعر معتمد"
-                                      : "اتركه فارغًا لسعر الكتالوج اليوم"
-                            }
-                            error={
-                                r
-                                    ? errors[
-                                          `addons.${draft.addons.indexOf(r)}.unit_price`
-                                      ]
-                                    : undefined
-                            }
-                        >
-                            <Input
-                                type="number"
-                                step="0.001"
-                                min={0}
-                                dir="ltr"
-                                data-testid={`addon-${x.id}-price`}
-                                value={r?.unit_price ?? ""}
-                                disabled={locked}
-                                onChange={(e) =>
-                                    alone
-                                        ? priceStandalone(x.id, e.target.value)
-                                        : patch(
-                                              x.id,
-                                              "unit_price",
-                                              e.target.value,
-                                          )
-                                }
-                            />
-                        </Field>
-                        {r && (
-                            <>
-                                <Field
-                                    label="رسوم تأسيس الإضافة (مرة واحدة)"
-                                    hint="لا تتكرّر عند التجديد"
-                                >
-                                    <Input
-                                        type="number"
-                                        step="0.001"
-                                        min={0}
-                                        dir="ltr"
-                                        data-testid={`addon-${x.id}-setup`}
-                                        value={r.setup_fee}
-                                        disabled={locked}
-                                        onChange={(e) =>
-                                            patch(
-                                                x.id,
-                                                "setup_fee",
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
-                                </Field>
-                                <Field
-                                    label="رسم الاستخدام"
-                                    hint="معلوماتيّ — يُحتسب بما يُستعمل فعلًا وليس ضمن الإجمالي"
-                                >
-                                    <Input
-                                        type="number"
-                                        step="0.001"
-                                        min={0}
-                                        dir="ltr"
-                                        data-testid={`addon-${x.id}-usage`}
-                                        value={r.usage_fee}
-                                        disabled={locked}
-                                        onChange={(e) =>
-                                            patch(
-                                                x.id,
-                                                "usage_fee",
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
-                                </Field>
-                                <Field label="وحدة الاستخدام">
-                                    <Input
-                                        value={r.usage_unit}
-                                        placeholder={t("لكل رسالة")}
-                                        maxLength={40}
-                                        data-testid={`addon-${x.id}-unit`}
-                                        disabled={locked}
-                                        onChange={(e) =>
-                                            patch(
-                                                x.id,
-                                                "usage_unit",
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
-                                </Field>
-                            </>
-                        )}
-                    </div>
-                )}
-            </div>
-        );
-    };
-
-    return (
-        <div className="space-y-4" data-testid="step-features">
-            <Card className="space-y-4 p-6">
-                <label className="flex cursor-pointer items-start gap-3">
-                    <input
-                        type="checkbox"
-                        className="mt-1"
-                        checked={a.custom}
-                        disabled={locked}
-                        onChange={(e) =>
-                            set("agreement.custom", e.target.checked)
-                        }
-                    />
-                    <span>
-                        <span className="block font-medium">
-                            {t("اشتراك مخصّص")}
-                        </span>
-                        <span className="block text-[12px] text-[#6b7280]">
-                            {t(
-                                "تُعدَّل المزايا والحدود لهذه الشركة وحدها — لا تتغيّر الباقة العامة ولا غيرُها من المشتركين.",
-                            )}
-                        </span>
-                    </span>
-                </label>
-
-                {a.custom && (
-                    <>
-                        <div>
-                            <h3 className="mb-2 text-sm font-semibold">
-                                {t("المزايا")}
-                            </h3>
-                            <div className="divide-y divide-[var(--ui-border,#e8e8e8)] rounded-lg border border-[var(--ui-border,#e8e8e8)]">
-                                {catalog.features.map((f) => (
-                                    <div
-                                        key={f.key}
-                                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-                                    >
-                                        <div className="min-w-0">
-                                            <div className="text-sm">
-                                                {f.label}
-                                            </div>
-                                            {f.hint && (
-                                                <div className="text-[12px] text-[#9ca3af]">
-                                                    {f.hint}
-                                                </div>
-                                            )}
-                                            {errors[
-                                                `agreement.features.${f.key}`
-                                            ] && (
-                                                <div className="text-[12px] text-[#b91c1c]">
-                                                    {
-                                                        errors[
-                                                            `agreement.features.${f.key}`
-                                                        ]
-                                                    }
-                                                </div>
-                                            )}
-                                        </div>
-                                        <Select
-                                            className="w-40"
-                                            value={triOf(f.key)}
-                                            disabled={locked}
-                                            onChange={(e) =>
-                                                setTri(f.key, e.target.value)
-                                            }
-                                            options={TRI}
-                                        />
-                                    </div>
-                                ))}
-                            </div>
-                            <p className="mt-1 text-[12px] text-[#9ca3af]">
-                                {t(
-                                    "«معطّل» يُغلق ما تشمله الباقة فقط — الإضافة المشتراة أو المنحة تبقى تعمل.",
-                                )}
-                            </p>
-                        </div>
-
-                        <div>
-                            <h3 className="mb-2 text-sm font-semibold">
-                                {t("الحدود")}
-                            </h3>
-                            <div className="grid gap-3 sm:grid-cols-3">
-                                {catalog.limits.map((l) => {
-                                    const cur = limitOf(l.key);
-
-                                    return (
-                                        <Field
-                                            key={l.key}
-                                            label={l.label}
-                                            error={
-                                                errors[
-                                                    `agreement.limits.${l.key}`
-                                                ]
-                                            }
-                                        >
-                                            <Select
-                                                value={cur.mode}
-                                                disabled={locked}
-                                                onChange={(e) =>
-                                                    set(
-                                                        `agreement.limits.${l.key}`,
-                                                        e.target.value ===
-                                                            "custom"
-                                                            ? {
-                                                                  mode: "custom",
-                                                                  value:
-                                                                      cur.value ??
-                                                                      1,
-                                                              }
-                                                            : {
-                                                                  mode: e.target
-                                                                      .value,
-                                                              },
-                                                    )
-                                                }
-                                                options={[
-                                                    {
-                                                        value: "plan",
-                                                        label: "حسب الباقة",
-                                                    },
-                                                    {
-                                                        value: "custom",
-                                                        label: "عدد مخصّص",
-                                                    },
-                                                    {
-                                                        value: "unlimited",
-                                                        label: "غير محدود",
-                                                    },
-                                                ]}
-                                            />
-                                            {cur.mode === "custom" && (
-                                                <Input
-                                                    className="mt-2"
-                                                    type="number"
-                                                    min={0}
-                                                    dir="ltr"
-                                                    value={cur.value ?? 0}
-                                                    disabled={locked}
-                                                    onChange={(e) =>
-                                                        set(
-                                                            `agreement.limits.${l.key}`,
-                                                            {
-                                                                mode: "custom",
-                                                                value: Math.max(
-                                                                    0,
-                                                                    Math.floor(
-                                                                        Number(
-                                                                            e
-                                                                                .target
-                                                                                .value,
-                                                                        ) || 0,
-                                                                    ),
-                                                                ),
-                                                            },
-                                                        )
-                                                    }
-                                                />
-                                            )}
-                                        </Field>
-                                    );
-                                })}
-                            </div>
-                        </div>
-
-                        <Grid>
-                            <Field
-                                label="سبب التخصيص"
-                                error={errors["agreement.reason"]}
-                            >
-                                <Input
-                                    value={a.reason}
-                                    disabled={locked}
-                                    onChange={(e) =>
-                                        set("agreement.reason", e.target.value)
-                                    }
-                                    maxLength={255}
-                                />
-                            </Field>
-                            <Field
-                                label="ملاحظات داخلية"
-                                hint="لا تظهر في المستند ولا للعميل"
-                                error={errors["agreement.internal_notes"]}
-                            >
-                                <textarea
-                                    className={textarea}
-                                    rows={2}
-                                    value={a.internal_notes}
-                                    disabled={locked}
-                                    onChange={(e) =>
-                                        set(
-                                            "agreement.internal_notes",
-                                            e.target.value,
-                                        )
-                                    }
-                                />
-                            </Field>
-                        </Grid>
-                    </>
-                )}
-            </Card>
-
-            <Card className="space-y-3 p-6">
-                <h3 className="text-sm font-semibold">
-                    {t("الإضافات المدفوعة")}
-                </h3>
-                {included.size > 0 && (
-                    <p className="text-[12px] text-[#6b7280]">
-                        {t("مشمولة في الباقة (لا تُفوتَر):")}{" "}
-                        {(plan?.included ?? []).map((i) => i.name).join("، ")}
-                    </p>
-                )}
-                {addable.length === 0 && (
-                    <p className="text-sm text-[#6b7280]">
-                        {t("لا إضافات متاحة لهذه الباقة.")}
-                    </p>
-                )}
-                {addable.map((x) => renderAddon(x, false))}
-                {errors.addons && (
-                    <p className="text-[12px] text-[#b91c1c]">
-                        {errors.addons}
-                    </p>
-                )}
-            </Card>
-
-            {standalone.length > 0 && (
-                <Card className="space-y-3 p-6" data-testid="standalone-addons">
-                    <h3 className="text-sm font-semibold">
-                        {t("تكاملات مدفوعة مستقلّة")}
-                    </h3>
-                    <p className="text-[12px] text-[#6b7280]">
-                        {t(
-                            "لا سعرَ معتمدًا لها في الكتالوج بعد؛ لا تدخل العرضَ إلّا بسعرٍ متّفقٍ عليه تكتبه صراحةً.",
-                        )}
-                    </p>
-                    {standalone.map((x) => renderAddon(x, true))}
-                </Card>
-            )}
-        </div>
     );
 }
 
@@ -1137,9 +391,9 @@ export function QuoteTable({ quote }: { quote: Quote }) {
                 <thead>
                     <tr className="border-b text-[12px] text-[#6b7280]">
                         <th className="py-2 text-start">{t("البند")}</th>
-                        <th className="py-2 text-end">{t("الكمية")}</th>
-                        <th className="py-2 text-end">{t("سعر الوحدة")}</th>
-                        <th className="py-2 text-end">{t("الإجمالي")}</th>
+                        <th className="py-2 ps-4 text-end">{t("الكمية")}</th>
+                        <th className="py-2 ps-4 text-end">{t("سعر الوحدة")}</th>
+                        <th className="py-2 ps-4 text-end">{t("الإجمالي")}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1149,12 +403,12 @@ export function QuoteTable({ quote }: { quote: Quote }) {
                             className="border-b border-[var(--ui-border,#f0f0f0)]"
                         >
                             <td className="py-2">{l.name}</td>
-                            <td className="py-2 text-end">{l.quantity}</td>
-                            <td className="py-2 text-end" dir="ltr">
-                                {money(l.unit, currency)}
+                            <td className="py-2 ps-4 text-end">{l.quantity}</td>
+                            <td className="py-2 ps-4 text-end">
+                                <span dir="ltr">{money(l.unit, currency)}</span>
                             </td>
-                            <td className="py-2 text-end" dir="ltr">
-                                {money(l.total, currency)}
+                            <td className="py-2 ps-4 text-end">
+                                <span dir="ltr">{money(l.total, currency)}</span>
                             </td>
                         </tr>
                     ))}
@@ -1165,8 +419,8 @@ export function QuoteTable({ quote }: { quote: Quote }) {
                             <td colSpan={3} className="py-1.5">
                                 {t("الضريبة")} ({quote.tax.rate}%)
                             </td>
-                            <td className="py-1.5 text-end" dir="ltr">
-                                {money(quote.tax.amount, currency)}
+                            <td className="py-1.5 ps-4 text-end">
+                                <span dir="ltr">{money(quote.tax.amount, currency)}</span>
                             </td>
                         </tr>
                     )}
@@ -1174,17 +428,17 @@ export function QuoteTable({ quote }: { quote: Quote }) {
                         <td colSpan={3} className="py-2">
                             {t("الإجمالي المستحق")}
                         </td>
-                        <td className="py-2 text-end" dir="ltr">
-                            {money(quote.total, currency)}
-                        </td>
+                        <td className="py-2 ps-4 text-end">
+                                <span dir="ltr">{money(quote.total, currency)}</span>
+                            </td>
                     </tr>
                     <tr className="text-[#6b7280]">
                         <td colSpan={3} className="py-1.5">
                             {t("مبلغ التجديد القادم")}
                         </td>
-                        <td className="py-1.5 text-end" dir="ltr">
-                            {money(quote.renewal, currency)}
-                        </td>
+                        <td className="py-1.5 ps-4 text-end">
+                                <span dir="ltr">{money(quote.renewal, currency)}</span>
+                            </td>
                     </tr>
                 </tfoot>
             </table>
@@ -1434,11 +688,9 @@ export function PricingStep({
     set,
     errors,
     locked,
-    options,
     quote,
     quoteError,
 }: StepProps & {
-    options: BusinessOptions;
     quote: Quote | null;
     quoteError: string | null;
 }) {
@@ -1460,19 +712,20 @@ export function PricingStep({
         >
             <Card className="space-y-4 p-6">
                 <Field
-                    label="مدّة الاشتراك"
-                    required
-                    error={errors["subscription.cycle"]}
+                    label="طريقة الدفع المتوقّعة"
+                    hint="تُسجَّل الطريقة الفعليّة عند تأكيد السداد"
                 >
                     <Select
-                        value={draft.subscription.cycle}
+                        value={draft.document.payment_method}
                         disabled={locked}
+                        placeholder="تُحدَّد عند السداد"
                         onChange={(e) =>
-                            set("subscription.cycle", e.target.value)
+                            set("document.payment_method", e.target.value)
                         }
-                        options={(options.subscription?.cycles ?? CYCLES).map(
-                            (c) => ({ value: c.value, label: c.label }),
-                        )}
+                        options={PAYMENT_METHODS.map((m) => ({
+                            value: m,
+                            label: m,
+                        }))}
                     />
                 </Field>
                 <Grid>
@@ -1638,8 +891,9 @@ export function PricingStep({
 
 /* ───────────── ٦ · الفاتورة المبدئية وإرسالها ───────────── */
 
-type Act = (
+export type Act = (
     name:
+        | "convert"
         | "issue"
         | "approve"
         | "payment"
@@ -1700,13 +954,8 @@ export function InvoiceStep({
     // حمولةُ المعاينة تتغيّر بتغيّر المسوّدة وحدَه — وإلّا أُعيد رسمُ الورقة مع كلّ رسمٍ للشاشة
     const previewPayload = useMemo(() => toPayload(draft), [draft]);
 
-    if (draft.subscription.mode !== "paid") {
-        return (
-            <Card className="p-6 text-sm text-[#6b7280]">
-                {t("التجربة والمنحة بلا فاتورة — انتقل إلى المراجعة.")}
-            </Card>
-        );
-    }
+    // المنحةُ بلا فاتورةٍ ولا اتفاقية: تُراجَع وتُفعَّل مباشرةً
+    if (draft.subscription.mode !== "paid") return null;
 
     const outdated =
         detail?.document_status === "outdated" || doc?.matches === false;
@@ -2095,10 +1344,33 @@ export function InvoiceStep({
                     </Card>
                 )}
 
+                {detail?.id && doc && (
+                    <UnifiedAgreementPanel
+                        requestId={detail.id}
+                        mode="full"
+                        locked={locked}
+                        refreshKey={`${doc.number}-${doc.revision}-${detail.document_status}`}
+                    />
+                )}
+
                 {detail && (
                     <Card className="space-y-3 p-6">
-                        <h3 className="text-sm font-semibold">{t("السداد")}</h3>
+                        <h3 className="text-sm font-semibold">
+                            {t("الاعتماد والسداد")}
+                        </h3>
+                        {doc && detail.status === "awaiting_approval" && (
+                            <Button
+                                variant="outline"
+                                disabled={
+                                    busy || detail.document_status !== "issued"
+                                }
+                                onClick={() => act("approve")}
+                            >
+                                {t("اعتماد الطلب (موافقة العميل)")}
+                            </Button>
+                        )}
                         <PaymentPanel
+                            method={draft.document.payment_method}
                             detail={detail}
                             errors={errors}
                             act={act}
@@ -2216,14 +1488,6 @@ export function InvoiceStep({
                         </ul>
                     </Card>
                 )}
-                {detail?.id && doc && (
-                    <UnifiedAgreementPanel
-                        requestId={detail.id}
-                        mode="full"
-                        locked={locked}
-                        refreshKey={`${doc.number}-${doc.revision}-${detail.document_status}`}
-                    />
-                )}
             </div>
         </PlatformInvoiceWorkbench>
     );
@@ -2235,11 +1499,14 @@ export function PaymentPanel({
     errors,
     act,
     busy,
+    method = "",
 }: {
     detail: Detail;
     errors: Record<string, string>;
     act: Act;
     busy: boolean;
+    /** الطريقةُ المتوقَّعة من خطوة التسعير — تُصحَّح هنا إن اختلفت */
+    method?: string;
 }) {
     const t = useTranslate();
     const { currency } = usePage<PageProps>().props as unknown as {
@@ -2247,7 +1514,7 @@ export function PaymentPanel({
     };
     const [pay, setPay] = useState({
         amount: "",
-        method: "نقدًا",
+        method: method || "نقدًا",
         reference: "",
     });
     const [accept, setAccept] = useState(false);
@@ -2285,7 +1552,11 @@ export function PaymentPanel({
                             onChange={(e) =>
                                 setPay({ ...pay, amount: e.target.value })
                             }
-                            placeholder={detail.total ?? ""}
+                            placeholder={
+                                detail.total == null
+                                    ? ""
+                                    : Number(detail.total).toFixed(3)
+                            }
                         />
                     </Field>
                     <Field label="طريقة السداد">
@@ -2478,7 +1749,11 @@ export function ReviewStep({
     const gaps = (
         Object.entries(missingByStep) as [StepKey, string[]][]
     ).filter(([, v]) => v.length > 0);
-    const canCreate = status === "ready" && gaps.length === 0 && pw.length >= 8;
+    const converts = detail?.converts ?? null;
+    const canCreate =
+        status === "ready" &&
+        gaps.length === 0 &&
+        (converts !== null || pw.length >= 8);
     const username = draft.owner.login_username;
 
     return (
@@ -2559,6 +1834,16 @@ export function ReviewStep({
                             </span>
                         ))}
                     </div>
+                    {(quote.closed_modules?.length ?? 0) > 0 && (
+                        <p className="text-[13px]">
+                            <span className="text-[#6b7280]">
+                                {t("مغلق لهذه الشركة")}:
+                            </span>{" "}
+                            {quote
+                                .closed_modules!.map((m) => m.label)
+                                .join("، ")}
+                        </p>
+                    )}
                     {options.subscription?.basic_plan_id != null &&
                         String(options.subscription.basic_plan_id) ===
                             draft.subscription.plan_id && (
@@ -2596,14 +1881,10 @@ export function ReviewStep({
                     {detail &&
                         detail.approval_status !== "approved" &&
                         ["draft", "awaiting_approval"].includes(status) &&
-                        (mode !== "paid" || detail.document) && (
+                        mode !== "paid" && (
                             <Button
                                 variant="outline"
-                                disabled={
-                                    busy ||
-                                    (mode === "paid" &&
-                                        detail.document_status !== "issued")
-                                }
+                                disabled={busy}
                                 onClick={() => act("approve")}
                             >
                                 {t("اعتماد الطلب (موافقة العميل)")}
@@ -2611,16 +1892,10 @@ export function ReviewStep({
                         )}
                 </div>
 
-                {detail?.id && draft.subscription.mode === "paid" && (
-                    <UnifiedAgreementPanel
-                        requestId={detail.id}
-                        mode="status"
-                        locked={!!detail.business_id}
-                        refreshKey={`${detail.document_status}-${detail.approval_status}`}
-                    />
-                )}
-                {detail && (
+                {/* للمدفوع: الاتفاقيةُ والسدادُ فوقُ مع الفاتورة المبدئية — لا يُعرضان مرّتين */}
+                {detail && mode !== "paid" && (
                     <PaymentPanel
+                        method={draft.document.payment_method}
                         detail={detail}
                         errors={errors}
                         act={act}
@@ -2687,6 +1962,32 @@ export function ReviewStep({
                 )}
             </Card>
 
+            {converts ? (
+                <Card className="space-y-4 p-6" data-testid="convert-card">
+                    <h3 className="text-sm font-semibold">
+                        {t("ترقية «:n» في حسابها", { n: converts.name })}
+                    </h3>
+                    <p className="text-[12px] text-[#6b7280]">
+                        {t(
+                            "الشركة نفسها وحسابها نفسه: لا يُمسّ منتجٌ ولا عميلٌ ولا فاتورةٌ من بياناتها. تبدأ المدّة يوم الترقية، وتصدر فاتورةٌ واحدة.",
+                        )}
+                    </p>
+                    <Button
+                        disabled={!canCreate || busy}
+                        onClick={() => act("convert")}
+                    >
+                        <Check />
+                        {t("تفعيل الاشتراك المدفوع")}
+                    </Button>
+                    {status !== "ready" && (
+                        <p className="text-[12px] text-[#9ca3af]">
+                            {t(
+                                "يُفتح التفعيل حين يكون الطلب جاهزًا: اعتماد وسداد.",
+                            )}
+                        </p>
+                    )}
+                </Card>
+            ) : (
             <Card className="space-y-4 p-6">
                 <h3 className="text-sm font-semibold">{t("إنشاء الحساب")}</h3>
                 <p className="text-[12px] text-[#6b7280]">
@@ -2740,11 +2041,12 @@ export function ReviewStep({
                     </p>
                 )}
             </Card>
+            )}
         </div>
     );
 }
 
-function Row({ k, v }: { k: string; v: string }) {
+export function Row({ k, v }: { k: string; v: string }) {
     const t = useTranslate();
 
     return (

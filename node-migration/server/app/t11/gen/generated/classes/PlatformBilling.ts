@@ -58,6 +58,11 @@ $bank = F.array_filter(R.m(["bank", R.at($s, "billing_bank_name")], ["name", R.a
 return R.m(["app_name", (R.t(_t1 = R.at($s, "app_name")) ? _t1 : F.__("أبعاد"))], ["logo", R.at($s, PlatformBilling.LOGO)], ["payment_methods", R.at($s, "invoice_payment_methods")], ["bank", (R.t(_t2 = $bank) ? _t2 : null)], ["vat_number", R.at($s, "billing_vat_number")], ["footer", R.at($s, "signup_quote_footer")]);
   }
 
+  static async validDays(): Promise<any> {
+let _t1: any; 
+return F.max(1, F.min(90, R.int((R.t(_t1 = (await Tenancy.platform("signup_quote_valid_days", 0))) ? _t1 : 30))));
+  }
+
   static async vatRate(): Promise<any> {
 
 return F.max(0, R.num((await Tenancy.platform("platform_vat_rate", 0))));

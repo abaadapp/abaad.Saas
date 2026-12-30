@@ -119,7 +119,7 @@ describe('the platform documents section', () => {
         expect(screen.getByText('299.000')).toBeInTheDocument();
         expect(screen.getByLabelText('تحميل PDF')).toHaveAttribute('href', '/super-admin/documents/3/pdf');
         expect(screen.getAllByText('عقود التجديد').length).toBeGreaterThan(0);
-        expect([...document.querySelectorAll('a')].some((a) => a.textContent?.startsWith('المستندات'))).toBe(true);
+        expect([...document.querySelectorAll('a')].some((a) => a.textContent?.startsWith('الاتفاقيات والعقود'))).toBe(true);
     });
 
     it('asks the server again while something awaits a signature, and stays quiet when nothing does', () => {

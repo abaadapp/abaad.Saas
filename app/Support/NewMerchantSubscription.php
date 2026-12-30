@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\Addons\AddonOrders;
 use App\Support\Addons\Catalog;
 use App\Support\Addons\PricingPolicy;
+use App\Support\Agreements\Agreement;
 use DomainException;
 use Illuminate\Support\Carbon;
 
@@ -39,10 +40,10 @@ final class NewMerchantSubscription
     {
         $policy = PricingPolicy::forNewMerchant();
         $probe = new Business(['pricing_policy' => $policy]);
-        $plans = Plan::orderBy('monthly_price')->get();
+        $plans = Plan::offered()->orderBy('monthly_price')->get();
 
         $addons = $policy === PricingPolicy::ADDONS
-            ? SubscriptionAddon::with('plans')->where('for_sale', true)->where('for_new_merchants', true)->orderBy('sort')->get()
+            ? SubscriptionAddon::with('plans')->where('for_sale', true)->where('for_new_merchants', true)->orderBy('sort')->orderBy('id')->get()
                 // الشركةُ الجديدة تُختم باتفاقٍ يفصل تطبيقَي واتساب (`NewCompanyAgreement`) — فالإضافةُ القديمةُ التي تفتحهما معًا لا تُعرض لها
                 ->reject(fn (SubscriptionAddon $a) => $a->capability === Catalog::OWN_NUMBER)->values()
             : collect();
@@ -56,7 +57,7 @@ final class NewMerchantSubscription
                 ['value' => 'semiannual', 'label' => 'نصف سنوي'],
                 ['value' => 'yearly', 'label' => 'سنوي'],
             ],
-            'plans' => $plans->map(function (Plan $plan) use ($probe, $addons) {
+            'plans' => $plans->map(function (Plan $plan) use ($probe, $addons, $policy) {
                 $modes = $addons->mapWithKeys(fn (SubscriptionAddon $a) => [
                     $a->id => $a->plans->firstWhere('id', $plan->id)?->pivot?->mode,
                 ]);
@@ -65,6 +66,10 @@ final class NewMerchantSubscription
                     'id' => $plan->id,
                     'name' => $plan->name,
                     'prices' => self::prices($probe, $plan),
+                    'basic' => $plan->isBasic(),
+                    // ما تفتحه وحدَها لشركةٍ جديدة — من الدالّة التي يحكم بها الحارس (`Agreement::planGives`)
+                    'gives' => array_values(array_filter(Agreement::customizable(), fn (string $k) => Agreement::planGives($plan, $k, $policy))),
+                    'combined' => (bool) $plan->for_combined,
                     'included' => $addons->filter(fn ($a) => $modes[$a->id] === Catalog::INCLUDED)
                         ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name])->values(),
                     'eligible' => $addons->filter(fn ($a) => $modes[$a->id] === Catalog::ELIGIBLE)
@@ -73,9 +78,7 @@ final class NewMerchantSubscription
                             'name' => $a->name,
                             'pricing' => $a->pricing,
                             'counted' => Catalog::counted($a->unit),
-                            'prices' => $a->pricing === Catalog::PAID
-                                ? ['monthly' => Catalog::unitPrice($a, 'monthly'), 'semiannual' => Catalog::unitPrice($a, 'semiannual'), 'yearly' => Catalog::unitPrice($a, 'yearly')]
-                                : null,
+                            'prices' => $a->pricing === Catalog::PAID ? Catalog::prices($a) : null,
                         ])->values(),
                 ];
             })->values(),
@@ -127,17 +130,17 @@ final class NewMerchantSubscription
     /**
      * ما يُكتب على صفّ المتجر قبل إنشائه — باقتُه وحالتُه وتاريخاه بحسب الطريقة.
      *
-     * والتجربةُ على الأساسيّة أيًّا كانت الباقةُ المختارة — ومنصّةٌ بلا باقةٍ أساسيّةٍ
+     * والتجربةُ على أساسيّة قطاعها أيًّا كانت الباقةُ المختارة — ومنصّةٌ بلا باقةٍ أساسيّةٍ
      * (قبل زرعها) تُبقي باقتَها الافتراضيّة كما كانت. والمدفوعُ بلا منحةٍ «بانتظار
      * السداد» بلا أيّامٍ قبل السداد؛ والمنحةُ حتى تاريخها.
      */
-    public static function shape(array $data, mixed $planId = null): array
+    public static function shape(array $data, mixed $planId = null, array $sectorIds = []): array
     {
         $today = now()->startOfDay();
 
         return match ($data['subscription_mode']) {
             self::TRIAL => [
-                'plan_id' => Plan::where('code', Plan::CODE_BASIC)->value('id') ?? ($planId ?: null),
+                'plan_id' => Sectors::trialPlan($sectorIds)?->id ?? ($planId ?: null),
                 'status' => 'نشط',
                 'starts_at' => $today->toDateString(),
                 'ends_at' => $today->copy()->addDays(self::trialDays())->toDateString(),

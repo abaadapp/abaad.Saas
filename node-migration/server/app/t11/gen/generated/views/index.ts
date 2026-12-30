@@ -15,6 +15,7 @@ import documents__v1__layout from './documents__v1__layout.js'
 import pdf__layout from './pdf__layout.js'
 import pdf__partials__document_form from './pdf__partials__document-form.js'
 import pdf__platform_invoice from './pdf__platform-invoice.js'
+import agreements__sections from './agreements__sections.js'
 import documents__v1__partials__qr from './documents__v1__partials__qr.js'
 import documents__v1__partials__tokens from './documents__v1__partials__tokens.js'
 import documents__v1__partials__cover from './documents__v1__partials__cover.js'
@@ -25,6 +26,7 @@ import pdf__partials__style from './pdf__partials__style.js'
 import documents__v1__partials__webfont from './documents__v1__partials__webfont.js'
 import documents__v1__partials__fields from './documents__v1__partials__fields.js'
 import documents__v1__platform_invoice from './documents__v1__platform-invoice.js'
+import pdf__signup_quote from './pdf__signup-quote.js'
 
 export const views: Record<string, (env: any, v: any) => Promise<void>> = {
   "instagram.deletion": instagram__deletion,
@@ -43,6 +45,7 @@ export const views: Record<string, (env: any, v: any) => Promise<void>> = {
   "pdf.layout": pdf__layout,
   "pdf.partials.document-form": pdf__partials__document_form,
   "pdf.platform-invoice": pdf__platform_invoice,
+  "agreements.sections": agreements__sections,
   "documents.v1.partials.qr": documents__v1__partials__qr,
   "documents.v1.partials.tokens": documents__v1__partials__tokens,
   "documents.v1.partials.cover": documents__v1__partials__cover,
@@ -53,4 +56,5 @@ export const views: Record<string, (env: any, v: any) => Promise<void>> = {
   "documents.v1.partials.webfont": documents__v1__partials__webfont,
   "documents.v1.partials.fields": documents__v1__partials__fields,
   "documents.v1.platform-invoice": documents__v1__platform_invoice,
+  "pdf.signup-quote": pdf__signup_quote,
 }

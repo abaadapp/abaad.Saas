@@ -2,6 +2,7 @@
 import type { Shop } from '../../settings/business.js'
 import { K } from '../constants.js'
 import * as Agreements from './agreements.js'
+import * as Apps from './apps.js'
 import { extend, nextNumber } from './cycle.js'
 import { carbon, DomainException, filled, mbLen, mbSub, now, num, parse, stamp, trim, truthy, type Casts, type P, type Row } from './ctx.js'
 import { paperLanguage } from './design.js'
@@ -14,7 +15,7 @@ const ENTITLEMENT: Casts = { starts_at: 'date', ends_at: 'date', cancelled_at: '
 type By = { id: number; name: string }
 const day = () => now().toFormat('yyyy-MM-dd')
 
-export async function modeFor(x: P, business: Row, addon: Row): Promise<string | null> {
+async function modeFor(x: P, business: Row, addon: Row): Promise<string | null> {
   return business.plan_id === null ? null : x.value('select mode from subscription_addon_plans where subscription_addon_id = $1 and plan_id = $2 limit 1', [addon.id, business.plan_id])
 }
 const strict = (s: Shop | null) => Boolean(s?.agreement?.strict_integrations)
@@ -23,8 +24,8 @@ export function offeredTo(shop: Shop | null, addon: Row): boolean {
 }
 /** يستدعيها shell/addons.ts (C10) */
 export const quoteOnly = (shop: Shop | null, addon: Row): boolean => addon.pricing === C.QUOTE && separateIntegration(shop, addon)
-export const separateIntegration = (shop: Shop | null, addon: Row): boolean => C.INTEGRATIONS.includes(addon.capability) && strict(shop)
-export const activeFor = (x: P, businessId: any, addonId: any): Promise<Row | null> => x.one(`select * from business_addons where business_id = $1 and subscription_addon_id = $2 and cancelled_at is null
+const separateIntegration = (shop: Shop | null, addon: Row): boolean => C.INTEGRATIONS.includes(addon.capability) && strict(shop)
+const activeFor = (x: P, businessId: any, addonId: any): Promise<Row | null> => x.one(`select * from business_addons where business_id = $1 and subscription_addon_id = $2 and cancelled_at is null
   and starts_at <= $3 and (ends_at is null or ends_at >= $3) order by ends_at desc limit 1`, [businessId, addonId, day()])
 const findOpen = (x: P, key: string) => x.one('select * from addon_orders where open_key = $1 limit 1', [key])
 const range = (x: P) => new DomainException(x.__('العدد بين 1 و:max.', { max: C.MAX_QUANTITY }))
@@ -35,6 +36,8 @@ export async function request(x: P, business: Row, addon: Row, cycle: string, gi
   const shop = await shopOf(x, business.id)
   if (!isAddons(business) && !separateIntegration(shop, addon)) throw new DomainException(x.__('متجرك على سياسة الاشتراك السابقة — ميزاتُه كما هي، والإضافاتُ للمتاجر الجديدة. تواصل مع أبعاد لأيّ تعديل.'))
   if (!addon.for_sale || !addon.for_new_merchants || !offeredTo(shop, addon)) throw new DomainException(x.__('هذه الإضافة لا تُباع الآن.'))
+  Apps.assertSellable(x, addon)
+  if (!(await Apps.fitsSectors(x, addon, await Apps.sectorsOf(x, business)))) throw new DomainException(x.__('«:n» لا تُباع في قطاع الشركة.', { n: addon.name }))
   const mode = await modeFor(x, business, addon)
   if (mode === C.INCLUDED) throw new DomainException(x.__('«:n» مشمولةٌ في باقتك — لا تُشترى مرّتين.', { n: addon.name }))
   if (mode !== C.ELIGIBLE) throw new DomainException(x.__('«:n» لا تُباع في باقتك.', { n: addon.name }))
@@ -83,6 +86,7 @@ export async function approve(x: P, given: Row, price: number | null = null, not
     if (order.status !== O.REQUESTED) throw new DomainException(x.__('هذا الطلب ليس بانتظار الاعتماد.'))
     const unit = agreedUnit(x, order, price, note), amount = round3(unit * Number(order.quantity))
     await x.save('addon_orders', order, { unit_price: unit, amount, note: noteOf(note, order.note) }, ORDER)
+    await Apps.assertSubscribed(x, await x.findOrFail('businesses', order.business_id), await addonOf(x, order))
     if (amount <= 0) await activate(x, order)
     else {
       const invoice = await issueInvoice(x, order, amount)
@@ -111,6 +115,7 @@ export async function orderManyFor(x: P, business: Row, items: Item[], by: By): 
       if (!made.created) throw alreadyOpen(x, item.addon)
       const order = (await x.lock('addon_orders', made.order.id))!, unit = agreedUnit(x, order, item.unit_price ?? null, item.note ?? null)
       await x.save('addon_orders', order, { unit_price: unit, amount: round3(unit * Number(order.quantity)), note: noteOf(item.note, order.note) }, ORDER)
+      await Apps.assertSubscribed(x, business, item.addon)
       orders.push({ row: order, addon: item.addon })
     }
     const paid = orders.filter((o) => num(o.row.amount) > 0)
@@ -143,22 +148,6 @@ async function issueInvoice(x: P, order: Row, amount: number): Promise<Row> {
     note: mbSub(addon.name + (Number(order.quantity) > 1 ? ' × ' + order.quantity : '') + ' — ' + cycleLabel(order.cycle) + (renewal ? ' (تجديد)' : ''), 160),
   })
   return freeze(x, invoice, renewal ? 'addon_renewal' : 'addon', [await paperLine(x, order, addon, (await paperLanguage(x)) === 'en')], order.cycle)
-}
-/** إضافةٌ على فاتورةٍ موجودة (فاتورة طلب التسجيل المجمَّعة) بسعر العرض لا الكتالوج */
-export async function onInvoice(x: P, business: Row, addon: Row, cycle: string, given: number, price: number, invoice: Row, by: By | null = null, frozen: string | null = null): Promise<Row> {
-  if (Number(invoice.business_id) !== Number(business.id)) throw new DomainException(x.__('فاتورةٌ لمتجرٍ آخر.'))
-  if (!C.CYCLES.includes(cycle)) throw badCycle(x)
-  if (frozen === null && (await modeFor(x, business, addon)) === C.INCLUDED) throw new DomainException(x.__('«:n» مشمولةٌ في باقتك — لا تُشترى مرّتين.', { n: addon.name }))
-  const quantity = counted(addon.unit) ? given : 1
-  if (quantity < 1 || quantity > C.MAX_QUANTITY || price < 0) throw range(x)
-  return x.tx(async () => {
-    const order = await x.create('addon_orders', {
-      business_id: business.id, subscription_addon_id: addon.id, kind: O.KIND_NEW, cycle, pricing: C.PRICING.includes(frozen) ? frozen : addon.pricing, quantity, unit_price: round3(price), amount: round3(price * quantity),
-      status: O.INVOICED, open_key: `new:${business.id}:${addon.id}`, invoice_id: invoice.id, requested_by: by?.id ?? null, requested_by_name: by?.name ?? null,
-    })
-    await x.log('created', 'أُضيفت إضافة «' + addon.name + '» إلى فاتورة طلب التسجيل ' + invoice.number, { business_id: business.id, subject_id: order.id, subject_type: 'addon_order' })
-    return order
-  })
 }
 export async function cancel(x: P, given: Row, why: string | null = null): Promise<Row> {
   return x.tx(async () => {
@@ -215,6 +204,7 @@ export async function setRenews(x: P, e: Row, renews: boolean): Promise<void> {
 }
 export async function grant(x: P, business: Row, addon: Row, given: number, endsAt: any, why: string, by: By | null = null): Promise<void> {
   if (mbLen(trim(why)) < 5) throw new DomainException(x.__('اكتب سبب المنحة.'))
+  Apps.assertGrantable(x, addon)
   const quantity = counted(addon.unit) ? given : 1
   if (quantity < 1 || quantity > C.MAX_QUANTITY) throw range(x)
   if (!filled(endsAt)) throw new DomainException(x.__('حدّد تاريخ نهاية المنحة.'))
@@ -253,4 +243,3 @@ async function activate(x: P, order: Row): Promise<void> {
   await x.save('addon_orders', order, { status: O.PAID, open_key: null, decided_at: stamp(), business_addon_id: row.id }, ORDER)
   await x.log('updated', 'فُعّلت إضافة «' + (await addonOf(x, order)).name + '»' + (row.ends_at ? ' حتى ' + row.ends_at : ''), { business_id: null, subject_id: order.business_id, subject_type: 'business' })
 }
-

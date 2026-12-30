@@ -366,6 +366,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           TESTED_SHA: ${{ github.sha }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -378,43 +379,46 @@ jobs:
           [ "$(git rev-parse HEAD)" = "$TESTED_SHA" ] \
             || { echo "::error::المسحوب ليس ${TESTED_SHA}"; exit 1; }
 
-          # ولا إثباتَ لمزيجٍ تقادم: إن تحرّك main أثناء الاختبار (طلبٌ آخر دُمج
-          # في الساعة نفسها) فما اختُبر هو main القديم مع الطلب — ودمجُه الآن
+          # ولا إثباتَ لمزيجٍ تقادم: إن تحرّك الفرعُ أثناء الاختبار (طلبٌ آخر دُمج
+          # في الساعة نفسها) فما اختُبر هو القديمُ منه مع الطلب — ودمجُه الآن
           # يُنتج شجرةً لم تُختبر. فيُقال هنا، قبل الدمج، لا بعده في Main Gate.
-          # والمرجعُ صريح: يكتب origin/main ولو لم يُضبط للبعيد مسارُ تتبّع.
-          git fetch --no-tags --quiet origin +refs/heads/main:refs/remotes/origin/main
+          # والفرعُ المقارَنُ به هو الذي يُدمج فيه الطلبُ نفسُه: main لما يذهب إلى
+          # الإنتاج، وغيرُه لطلبات فرع التكامل — ومقارنتُها بـmain ترفضها أبدًا وهي
+          # لا تُدمج فيه. وMain Gate لا يقبل إلّا طلبًا دُمج في main، فلا يتغيّر عليه شيء.
+          # والمرجعُ صريح: يكتب origin/pr-base ولو لم يُضبط للبعيد مسارُ تتبّع.
+          git fetch --no-tags --quiet origin "+refs/heads/${BASE_REF}:refs/remotes/origin/pr-base"
           TESTED_BASE=$(git rev-parse 'HEAD^1')
-          CURRENT_MAIN=$(git rev-parse origin/main)
+          CURRENT_BASE=$(git rev-parse origin/pr-base)
           # فإن تحرّك يُسأل: ماذا وصل؟ الفرقُ بين الشجرتين لا رسالةُ آخر إيداع —
           # فيشمل كلَّ ما دُفع في الساعة، إيداعًا واحدًا أو عشرة.
-          if [ "$TESTED_BASE" != "$CURRENT_MAIN" ]; then
-            echo "main moved: tested base ${TESTED_BASE}, main now ${CURRENT_MAIN}"
+          if [ "$TESTED_BASE" != "$CURRENT_BASE" ]; then
+            echo "${BASE_REF} moved: tested base ${TESTED_BASE}, ${BASE_REF} now ${CURRENT_BASE}"
             set +e
-            bash .github/scripts/docs-only-change.sh "$TESTED_BASE" "$CURRENT_MAIN"
+            bash .github/scripts/docs-only-change.sh "$TESTED_BASE" "$CURRENT_BASE"
             docs_only=$?
             set -e
 
             if [ "$docs_only" -eq 0 ]; then
-              echo "main changed during CI, but only approved planning/documentation files changed."
+              echo "${BASE_REF} changed during CI, but only approved planning/documentation files changed."
               echo "Existing test result remains valid."
               {
-                echo "### ℹ️ main تحرّك أثناء الاختبار — وثائقُ تخطيطٍ فقط"
+                echo "### ℹ️ ${BASE_REF} تحرّك أثناء الاختبار — وثائقُ تخطيطٍ فقط"
                 echo
-                echo "main changed during CI, but only approved planning/documentation files changed. Existing test result remains valid."
+                echo "${BASE_REF} changed during CI, but only approved planning/documentation files changed. Existing test result remains valid."
                 echo
                 echo "- tested base: \`${TESTED_BASE}\`"
-                echo "- main now: \`${CURRENT_MAIN}\`"
+                echo "- ${BASE_REF} now: \`${CURRENT_BASE}\`"
               } >> "$GITHUB_STEP_SUMMARY"
             else
-              msg="main moved while this PR was being tested and the change is not documentation-only (files marked ✗ above); update the PR with latest main and rerun CI before merging."
-              echo "::error title=PR proof::${msg} (tested base ${TESTED_BASE}, main now ${CURRENT_MAIN})"
+              msg="${BASE_REF} moved while this PR was being tested and the change is not documentation-only (files marked ✗ above); update the PR with latest ${BASE_REF} and rerun CI before merging."
+              echo "::error title=PR proof::${msg} (tested base ${TESTED_BASE}, ${BASE_REF} now ${CURRENT_BASE})"
               {
-                echo "### ⛔ لا إثبات — main تحرّك أثناء الاختبار"
+                echo "### ⛔ لا إثبات — ${BASE_REF} تحرّك أثناء الاختبار"
                 echo
                 echo "**${msg}**"
                 echo
                 echo "- tested base: \`${TESTED_BASE}\`"
-                echo "- main now: \`${CURRENT_MAIN}\`"
+                echo "- ${BASE_REF} now: \`${CURRENT_BASE}\`"
               } >> "$GITHUB_STEP_SUMMARY"
               exit 1
             fi
@@ -424,13 +428,14 @@ jobs:
             --argjson pr_number "$PR_NUMBER" \
             --arg head_sha "$HEAD_SHA" \
             --arg base_sha "$BASE_SHA" \
+            --arg base_ref "$BASE_REF" \
             --arg tested_base_sha "$TESTED_BASE" \
             --arg tested_commit_sha "$TESTED_SHA" \
             --arg tested_ref "$GITHUB_REF" \
             --arg tested_tree_sha "$(git rev-parse 'HEAD^{tree}')" \
             --argjson workflow_run_id "$RUN_ID" \
             --argjson workflow_run_attempt "$RUN_ATTEMPT" \
-            '{pr_number: $pr_number, head_sha: $head_sha, base_sha: $base_sha,
+            '{pr_number: $pr_number, head_sha: $head_sha, base_sha: $base_sha, base_ref: $base_ref,
               tested_base_sha: $tested_base_sha, tested_commit_sha: $tested_commit_sha,
               tested_ref: $tested_ref, tested_tree_sha: $tested_tree_sha,
               workflow_run_id: $workflow_run_id, workflow_run_attempt: $workflow_run_attempt}' \

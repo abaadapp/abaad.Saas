@@ -6,6 +6,8 @@ import { Invoice } from './Invoice.js'
 import { PlatformPaper } from './PlatformPaper.js'
 import { Activity } from './Activity.js'
 import { Setting } from './Setting.js'
+import { Business } from './Business.js'
+import { WhatsAppQuota } from './WhatsAppQuota.js'
 import { R, F, DB } from '../../runtime/index.js'
 
 export class WhatsAppPacks {
@@ -18,6 +20,7 @@ export class WhatsAppPacks {
   static get FALLBACK_PRICE(): any { return R.once(this, 'FALLBACK_PRICE', () => 7.5) }
   static get SIZE_KEY(): any { return R.once(this, 'SIZE_KEY', () => "whatsapp_pack_size") }
   static get FALLBACK_SIZE(): any { return R.once(this, 'FALLBACK_SIZE', () => 500) }
+  static get PAID(): any { return R.once(this, 'PAID', () => "مدفوعة") }
 
   static async approve($pack: any): Promise<any> {
 
@@ -72,6 +75,21 @@ return R.m(["pack", $pack], ["created", true]); })));
 let $raw: any; $key = R.s($key); 
 $raw = (await R.call(R.call(Setting.query().whereNull("business_id"), "where", ["key", $key]), "value", ["value"]));
 return ((($raw == null) || ($raw === "")) ? null : R.s($raw));
+  }
+
+  static async settle($invoice: any): Promise<any> {
+let $pack: any, $business: any; 
+$pack = (await R.call(R.call(WhatsAppMessagePack.query().where("invoice_id", R.prop($invoice, "id")), "where", ["status", WhatsAppPacks.INVOICED]), "first", []));
+if (!R.t($pack)) {
+return null;
+}
+$business = (await Business.query().find(R.prop($pack, "business_id")));
+if (!R.t($business)) {
+return null;
+}
+(await WhatsAppQuota.grant($business, R.int((await R.prop($pack, "messages")))));
+(await R.call($pack, "update", [R.m(["status", WhatsAppPacks.PAID], ["decided_at", F.now()])]));
+(await Activity.log("created", (((("أُضيفت " + R.s((await R.prop($pack, "messages")))) + " رسالة إلى رصيد «") + R.s(R.prop($business, "name"))) + "»"), R.m(["business_id", null], ["subject_id", R.prop($business, "id")], ["subject_type", "business"])));
   }
 
   static async size(): Promise<any> {

@@ -3,6 +3,7 @@ import * as rules from '../core/validation/generated/admin_subscription_addon_co
 import { K as C12 } from '../platform_accounts/constants.js'
 import { DomainException, withP } from '../platform_accounts/support/ctx.js'
 import * as Orders from '../platform_accounts/support/addon_orders.js'
+import { cyclePrices } from '../platform_accounts/support/apps.js'
 import { displayCurrency } from '../reports/money.js'
 import { fl, r3 } from '../reports/php.js'
 import { C } from '../settings/constants.js'
@@ -53,7 +54,7 @@ const merchantAddon = (w: Web, a: Row) => {
     unit: a.unit,
     counted: counted(a),
     monthly_price: price(a.monthly_price),
-    semiannual_price: a.monthly_price === null ? null : r3(fl(a.monthly_price) * 6),
+    semiannual_price: a.monthly_price === null ? null : cyclePrices(a).semiannual,
     yearly_price: price(a.yearly_price),
   }
 }
@@ -175,14 +176,18 @@ async function showcase(w: Web, held: Row[]) {
     })
 }
 /** PricingPolicy::planPrice بدوراتها؛ وnull حين لم يُعتمد سعرُ الأساسيّة في السياسة الجديدة */
-async function planPrices(plan: Row) {
+async function planPrices(plan: Row, bid: number) {
+  const locked = await first(
+    'select * from plan_price_locks where business_id = $1 and plan_id = $2 limit 1',
+    [bid, plan.id]
+  )
+  if (locked) return cyclePrices(locked)
   const row = await first(
     'select * from plan_policy_prices where plan_id = $1 and policy = $2 limit 1',
     [plan.id, C.PRICING.ADDONS]
   )
   if (!row && plan.code === C.PLAN_CODE_BASIC) return null
-  const [monthly, yearly] = [row ?? plan].flatMap((r) => [fl(r.monthly_price), fl(r.yearly_price)])
-  return { monthly, semiannual: r3(monthly * 6), yearly }
+  return cyclePrices(row ?? plan)
 }
 async function forMerchant(w: Web, whatsapp_links: { label: string; url: string }[]) {
   const shop = w.shop!
@@ -223,9 +228,13 @@ async function forMerchant(w: Web, whatsapp_links: { label: string; url: string 
     )
   return {
     ...base,
-    plan: plan && { name: plan.name, price: await planPrices(plan) },
+    plan: plan && { name: plan.name, price: await planPrices(plan, w.bid) },
     showcase: [],
-    included: addons.filter((a) => mode(a) === Catalog.INCLUDED).map((a) => merchantAddon(w, a)),
+    // وتطبيقٌ غيرُ معروضٍ يُدار في لوحة المنصّة وحدَها
+    included: addons
+      .filter((a) => mode(a) === Catalog.INCLUDED)
+      .filter((a) => a.for_sale || a.kind !== Catalog.KIND_INTEGRATION)
+      .map((a) => merchantAddon(w, a)),
     available: addons
       .filter((a) => mode(a) === Catalog.ELIGIBLE && a.for_sale && a.for_new_merchants)
       .filter((a) => Orders.offeredTo(shop, a))

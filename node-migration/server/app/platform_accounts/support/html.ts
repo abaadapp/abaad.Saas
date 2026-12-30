@@ -2,7 +2,7 @@
 import { json, str, type P, type Row } from './ctx.js'
 import { legallyApproved } from './agreements.js'
 /** e() */
-export const e = (v: any): string => str(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;')
+const e = (v: any): string => str(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;')
 const list = (v: any): Row[] => Object.values(json(v) ?? {})
 const items = (v: any) => list(v).map((i) => `<li>${str(i.h ?? '') !== '' ? `<b>${e(i.h)}</b> ` : ''}${e(i.b ?? '')}</li>`).join('')
 export const termsPreview = (x: P, t: Row): string => `<!DOCTYPE html>
@@ -27,20 +27,3 @@ export const termsPreview = (x: P, t: Row): string => `<!DOCTYPE html>
 </body>
 </html>
 `
-/** agreements/sections.blade.php */
-export function sections(all: Row[]): string {
-  const s = (n: number) => ' '.repeat(n)
-  return all.map((sec, i) => {
-    let body = ''
-    if (sec.type === 'kv') body = `${s(12)}<table class="kv">\n${s(16)}` + sec.rows.map(([k, v]: any[]) => `${s(20)}\n${s(20)}<tr><td class="muted">${e(k)}</td><td><bdi>${e(v)}</bdi></td></tr>\n${s(16)}`).join('') + `${s(12)}</table>\n`
-    else if (sec.type === 'table') {
-      const span = Math.max(1, sec.head.length - 1), foot: any[][] = Object.values(sec.foot ?? {})
-      body = `${s(12)}<div class="grid-wrap">\n${s(16)}<table class="grid">\n${s(20)}<thead><tr>${sec.head.map((h: any) => `<th>${e(h)}</th>`).join('')}</tr></thead>\n${s(20)}<tbody>\n${s(24)}`
-        + sec.rows.map((row: any[]) => `${s(28)}<tr>${row.map((c) => `<td>${e(c)}</td>`).join('')}</tr>\n${s(24)}`).join('') + `${s(20)}</tbody>\n${s(20)}`
-        + (foot.length ? `${s(24)}<tfoot>\n${s(28)}` + foot.map(([k, v]) => `${s(32)}\n${s(32)}<tr><td><b>${e(k)}</b></td><td colspan="${span}"><b>${e(v)}</b></td></tr>\n${s(28)}`).join('') + `${s(24)}</tfoot>\n${s(20)}` : '')
-        + `${s(16)}</table>\n${s(12)}</div>\n`
-    } else if (sec.type === 'terms') body = `${s(12)}<ol class="terms">\n${s(16)}` + sec.items.map((t: Row) => `${s(20)}<li>${t.h !== '' ? `<b>${e(t.h)}</b> ` : ''}${e(t.b)}</li>\n${s(16)}`).join('') + `${s(12)}</ol>\n`
-    else if (sec.type === 'text') body = `${s(12)}<p class="para">${e(sec.text)}</p>\n`
-    return `${s(4)}${s(4)}<div class="pad rule" data-section="${e(sec.key)}">\n${s(8)}<h2><span class="n">${String(i + 1).padStart(2, '0')} —</span> ${e(sec.title)}</h2>\n${s(8)}${body}${s(8)}${s(4)}</div>\n`
-  }).join('').replace(/^\s+/, '') // PhpEngine يقصّ ما قبل أوّل حرف
-}

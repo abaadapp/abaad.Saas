@@ -27,7 +27,14 @@ export interface CatalogAddon {
     pricing: 'paid' | 'free' | 'quote';
     unit: 'store' | 'branch' | 'usage';
     monthly_price: number | null;
+    /** كما يُفوتَر — المكتوبُ أو ستّةُ أشهرٍ بسعر الشهر */
+    semiannual_price?: number | null;
+    /** المكتوبُ بعينه */
+    semiannual_own?: number | null;
     yearly_price: number | null;
+    setup_fee?: number | null;
+    kind?: 'addon' | 'integration';
+    sectors?: number[];
     for_sale: boolean;
     for_new_merchants: boolean;
     sort: number;
@@ -40,16 +47,16 @@ export interface PlanRow {
     id: number;
     name: string;
     code: string | null;
-    legacy: { monthly: number; yearly: number };
+    legacy: { monthly: number; semiannual?: number; yearly: number };
     /** سعرُها في سياسة الإضافات — `null` لم يُعتمد */
-    addons: { monthly: number; yearly: number } | null;
+    addons: { monthly: number; semiannual?: number; yearly: number } | null;
     capabilities_set: boolean;
     businesses: { legacy: number; addons: number };
 }
 
 export interface OrderRow {
     id: number;
-    addon: { id: number; name: string; pricing: string };
+    addon: { id: number; name: string; pricing: string; kind?: 'addon' | 'integration' };
     kind: 'new' | 'renewal';
     cycle: 'monthly' | 'semiannual' | 'yearly';
     quantity: number;
@@ -64,7 +71,7 @@ export interface OrderRow {
 
 export interface EntitlementRow {
     id: number;
-    addon: { id: number; name: string; code: string };
+    addon: { id: number; name: string; code: string; kind?: 'addon' | 'integration' };
     quantity: number;
     source: 'purchase' | 'grant';
     cycle: 'monthly' | 'semiannual' | 'yearly' | null;
@@ -89,6 +96,7 @@ export interface LaunchCheck {
 interface Props {
     catalog: CatalogAddon[];
     plans: PlanRow[];
+    sectors?: { id: number; name: string }[];
     orders: OrderRow[];
     subscribers: EntitlementRow[];
     launch: { enabled: boolean; checks?: LaunchCheck[]; blockers: string[]; counts: { legacy: number; addons: number } };
@@ -110,30 +118,34 @@ export const halfYear = (monthly: number | null | undefined) => (monthly == null
 
 const UNIT: Record<string, string> = { store: 'للمتجر', branch: 'لكل فرع', usage: 'لكل وحدة استخدام' };
 
-export function priceText(a: Pick<CatalogAddon, 'pricing' | 'monthly_price' | 'yearly_price'>, currency: Currency, t: (s: string) => string) {
+export function priceText(a: Pick<CatalogAddon, 'pricing' | 'monthly_price' | 'yearly_price' | 'semiannual_price'>, currency: Currency, t: (s: string) => string) {
     if (a.pricing === 'quote') return t('حسب الطلب');
     if (a.pricing === 'free') return t('مجانية');
 
-    return `${money(a.monthly_price, currency)} ${t('/ شهريًا')} · ${money(halfYear(a.monthly_price), currency)} ${t('نصف سنويًا')} · ${money(a.yearly_price, currency)} ${t('سنويًا')}`;
+    return `${money(a.monthly_price, currency)} ${t('/ شهريًا')} · ${money(a.semiannual_price ?? halfYear(a.monthly_price), currency)} ${t('نصف سنويًا')} · ${money(a.yearly_price, currency)} ${t('سنويًا')}`;
 }
 
 export default function Addons() {
-    const { catalog, plans, orders, subscribers, launch, capabilityOptions, currency } = usePage<PageProps<Props>>().props;
+    const { catalog: all, plans, sectors = [], orders: allOrders, subscribers: allSubscribers, launch, capabilityOptions, currency } = usePage<PageProps<Props>>().props;
+    // والتطبيقاتُ التكامليّة لها قسمُها — لا تُعرض هنا ثانيةً
+    const catalog = all.filter((a) => a.kind !== 'integration');
+    const orders = allOrders.filter((o) => o.addon.kind !== 'integration');
+    const subscribers = allSubscribers.filter((s) => s.addon.kind !== 'integration');
     const t = useTranslate();
     const [tab, setTab] = useState('catalog');
     const [editing, setEditing] = useState<CatalogAddon | 'new' | null>(null);
     const [placing, setPlacing] = useState<CatalogAddon | null>(null);
 
     return (
-        <PlatformLayout title="إضافات الاشتراكات">
+        <PlatformLayout title="الإضافات">
             <PageHeader
-                title="إضافات الاشتراكات"
+                title="الإضافات"
                 subtitle={t('خدماتٌ تُشترى فوق الباقة لمتاجر نظام الإضافات — والمتاجر القائمة على اشتراكها كما هو')}
                 actions={
                     <>
                         <Button variant="outline" asChild>
-                            <SmartLink routeName="super-admin.subscriptions.plans" href={route('super-admin.subscriptions.plans')}>
-                                {t('الباقات')}
+                            <SmartLink routeName="super-admin.sectors.index" href={route('super-admin.sectors.index')}>
+                                {t('القطاعات والباقات')}
                             </SmartLink>
                         </Button>
                         <Button onClick={() => setEditing('new')}>
@@ -178,7 +190,7 @@ export default function Addons() {
                     onClose={() => setEditing(null)}
                 />
             )}
-            {placing && <PlacesDialog addon={placing} plans={plans} onClose={() => setPlacing(null)} />}
+            {placing && <PlacesDialog addon={placing} plans={plans} sectors={sectors} onClose={() => setPlacing(null)} />}
         </PlatformLayout>
     );
 }
@@ -287,7 +299,9 @@ function AddonDialog({
         pricing: addon?.pricing ?? 'paid',
         unit: addon?.unit ?? 'store',
         monthly_price: addon?.monthly_price?.toString() ?? '',
+        semiannual_price: addon?.semiannual_own?.toString() ?? '',
         yearly_price: addon?.yearly_price?.toString() ?? '',
+        setup_fee: addon?.setup_fee?.toString() ?? '',
         // والجديدةُ موقوفٌ بيعُها حتى تجهز — لا تظهر لتاجرٍ قبل أن يُقرَّر عرضُها
         for_sale: addon?.for_sale ?? false,
         for_new_merchants: addon?.for_new_merchants ?? true,
@@ -359,18 +373,26 @@ function AddonDialog({
                         </Field>
                     </div>
                     {form.data.pricing === 'paid' && (
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-3 gap-3">
                             <Field label="السعر الشهري" required error={form.errors.monthly_price}>
                                 <Input type="number" step="0.001" min="0.001" dir="ltr" value={form.data.monthly_price} onChange={(e) => form.setData('monthly_price', e.target.value)} />
+                            </Field>
+                            <Field label="نصف السنوي" error={form.errors.semiannual_price}>
+                                <Input type="number" step="0.001" min="0.001" dir="ltr" value={form.data.semiannual_price} placeholder={String(halfYear(Number(form.data.monthly_price) || 0))} onChange={(e) => form.setData('semiannual_price', e.target.value)} />
                             </Field>
                             <Field label="السعر السنوي" required error={form.errors.yearly_price}>
                                 <Input type="number" step="0.001" min="0.001" dir="ltr" value={form.data.yearly_price} onChange={(e) => form.setData('yearly_price', e.target.value)} />
                             </Field>
-                            <p className="col-span-2 text-[12px] text-[#6b7280]" data-testid="addon-semiannual-price">
-                                {t('نصف السنوي: :p — ستّة أشهر بالسعر الشهري، بلا خصم', { p: money(halfYear(Number(form.data.monthly_price) || 0), currency) })}
+                            <p className="col-span-3 text-[12px] text-[#6b7280]" data-testid="addon-semiannual-price">
+                                {form.data.semiannual_price
+                                    ? t('نصف السنوي: :p — سعر مستقلّ', { p: money(Number(form.data.semiannual_price) || 0, currency) })
+                                    : t('نصف السنوي: :p — ستّة أشهر بالسعر الشهري، بلا خصم', { p: money(halfYear(Number(form.data.monthly_price) || 0), currency) })}
                             </p>
                         </div>
                     )}
+                    <Field label="رسوم التأسيس (مرة واحدة)" hint="تُقترح في الاشتراك الجديد ولا تتكرّر مع التجديد" error={form.errors.setup_fee}>
+                        <Input type="number" step="0.001" min="0" dir="ltr" value={form.data.setup_fee} onChange={(e) => form.setData('setup_fee', e.target.value)} />
+                    </Field>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {(
                             [
@@ -412,9 +434,10 @@ function AddonDialog({
     );
 }
 
-function PlacesDialog({ addon, plans, onClose }: { addon: CatalogAddon; plans: PlanRow[]; onClose: () => void }) {
+function PlacesDialog({ addon, plans, sectors, onClose }: { addon: CatalogAddon; plans: PlanRow[]; sectors: { id: number; name: string }[]; onClose: () => void }) {
     const t = useTranslate();
-    const form = useForm<{ plans: Record<string, string> }>({
+    const form = useForm<{ plans: Record<string, string>; sectors: number[] }>({
+        sectors: addon.sectors ?? [],
         plans: Object.fromEntries(plans.map((p) => [String(p.id), addon.plans[String(p.id)] ?? ''])),
     });
 
@@ -443,6 +466,9 @@ function PlacesDialog({ addon, plans, onClose }: { addon: CatalogAddon; plans: P
                             />
                         </Field>
                     ))}
+                    {sectors.length > 1 && (
+                        <SectorPicker sectors={sectors} value={form.data.sectors} onChange={(v) => form.setData('sectors', v)} />
+                    )}
                     {form.errors.plans && <p className="text-[12px] text-[#b91c1c]">{form.errors.plans}</p>}
                     <p className="text-[12px] text-[#9ca3af]">
                         {t('تسري على متاجر سياسة الإضافات وحدها — ما تشمله الباقة للمتاجر القائمة في قدراتها كما هي.')}
@@ -458,6 +484,24 @@ function PlacesDialog({ addon, plans, onClose }: { addon: CatalogAddon; plans: P
                 </form>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** القطاعاتُ التي تُباع فيها — وبلا اختيار: كلُّها */
+export function SectorPicker({ sectors, value, onChange }: { sectors: { id: number; name: string }[]; value: number[]; onChange: (v: number[]) => void }) {
+    const t = useTranslate();
+
+    return (
+        <Field label="القطاعات المسموح لها" hint="بلا اختيار: كل القطاعات">
+            <div className="flex flex-wrap gap-2">
+                {sectors.map((s) => (
+                    <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--ui-border,#e8e8e8)] px-3 py-2 text-[13px]">
+                        <input type="checkbox" className="size-4 accent-[#111]" checked={value.includes(s.id)} onChange={(e) => onChange(e.target.checked ? [...value, s.id] : value.filter((x) => x !== s.id))} />
+                        {t(s.name)}
+                    </label>
+                ))}
+            </div>
+        </Field>
     );
 }
 
@@ -833,7 +877,8 @@ function ActivateDialog({ launch, plans, currency, onClose }: { launch: Props['l
 
 function PlanPriceRow({ plan, currency }: { plan: PlanRow; currency: Currency }) {
     const t = useTranslate();
-    const form = useForm({ monthly: plan.addons?.monthly?.toString() ?? '', yearly: plan.addons?.yearly?.toString() ?? '' });
+    const own = plan.addons?.semiannual != null && plan.addons.semiannual !== halfYear(plan.addons.monthly) ? String(plan.addons.semiannual) : '';
+    const form = useForm({ monthly: plan.addons?.monthly?.toString() ?? '', semiannual: own, yearly: plan.addons?.yearly?.toString() ?? '' });
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -851,7 +896,7 @@ function PlanPriceRow({ plan, currency }: { plan: PlanRow; currency: Currency })
             <div className="min-w-0 rounded-[12px] bg-[#fafafa] px-4 py-2.5 text-[13px]" data-testid="plan-legacy-price">
                 <p className="text-[12px] text-[#6b7280]">{t('السعر الحالي — السياسة السابقة')}</p>
                 <p className="mt-0.5 tabular-nums text-[#111]">
-                    {money(plan.legacy.monthly, currency)} {t('/ شهريًا')} · {money(halfYear(plan.legacy.monthly), currency)} {t('نصف سنويًا')} · {money(plan.legacy.yearly, currency)} {t('سنويًا')}
+                    {money(plan.legacy.monthly, currency)} {t('/ شهريًا')} · {money(plan.legacy.semiannual ?? halfYear(plan.legacy.monthly), currency)} {t('نصف سنويًا')} · {money(plan.legacy.yearly, currency)} {t('سنويًا')}
                 </p>
                 <p className="mt-0.5 text-[11.5px] text-[#9ca3af]">{t('يُعدَّل من شاشة الباقات')}</p>
             </div>
@@ -861,6 +906,9 @@ function PlanPriceRow({ plan, currency }: { plan: PlanRow; currency: Currency })
                     <Field label="شهري" error={form.errors.monthly}>
                         <Input type="number" step="0.001" min="0.001" dir="ltr" className="w-28" value={form.data.monthly} onChange={(e) => form.setData('monthly', e.target.value)} />
                     </Field>
+                    <Field label="نصف سنوي" error={form.errors.semiannual}>
+                        <Input type="number" step="0.001" min="0.001" dir="ltr" className="w-28" value={form.data.semiannual} placeholder={String(halfYear(Number(form.data.monthly) || 0))} onChange={(e) => form.setData('semiannual', e.target.value)} />
+                    </Field>
                     <Field label="سنوي" error={form.errors.yearly}>
                         <Input type="number" step="0.001" min="0.001" dir="ltr" className="w-28" value={form.data.yearly} onChange={(e) => form.setData('yearly', e.target.value)} />
                     </Field>
@@ -868,9 +916,9 @@ function PlanPriceRow({ plan, currency }: { plan: PlanRow; currency: Currency })
                         {t('اعتماد')}
                     </Button>
                 </div>
-                {/* ونصفُ السنة لا يُكتب: ستّةُ أشهرٍ بالشهريّ — كما يُفوتَر */}
+                {/* ونصفُ السنة فارغًا: ستّةُ أشهرٍ بالشهريّ — كما يُفوتَر */}
                 <p className="mt-1 text-[12px] tabular-nums text-[#6b7280]" data-testid="plan-semiannual-price">
-                    {t('نصف سنوي: :p', { p: money(halfYear(Number(form.data.monthly) || 0), currency) })}
+                    {t('نصف سنوي: :p', { p: money(Number(form.data.semiannual) || halfYear(Number(form.data.monthly) || 0), currency) })}
                 </p>
                 {!plan.addons && (
                     <p className="mt-1 text-[12px] text-[#b45309]">

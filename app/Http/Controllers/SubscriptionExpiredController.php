@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Setting;
+use App\Support\Addons\PricingPolicy;
 use App\Support\Tenancy;
 
 /**
@@ -43,7 +44,7 @@ class SubscriptionExpiredController extends Controller
                 : null,
             'plan' => $business?->plan?->name,
             // السعر الشهري: الباقة تحمل شهريًّا وسنويًّا، ولا يُعرض رقمٌ ملزم
-            'amount' => $business?->plan ? (float) $business->plan->monthly_price : null,
+            'amount' => $business?->plan ? (PricingPolicy::lockOf($business, $business->plan)['monthly'] ?? (float) $business->plan->monthly_price) : null,
             'contact' => [
                 'company' => $platform['company'] ?? null,
                 'email' => $platform['official_email'] ?? null,

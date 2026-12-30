@@ -6,6 +6,8 @@ interface Props {
     onChange: (value: boolean) => void;
     label: string;
     hint?: string;
+    /** يُعرض ولا يُبدَّل */
+    disabled?: boolean;
 }
 
 /**
@@ -14,7 +16,7 @@ interface Props {
  * يعتمد الخصائص المنطقية (start) فينعكس مع اتجاه المستند تلقائيًا:
  * المقبض يقف يمينًا في العربية ويسارًا في الإنجليزية بلا كود إضافي.
  */
-export default function Toggle({ on, onChange, label, hint }: Props) {
+export default function Toggle({ on, onChange, label, hint, disabled }: Props) {
     const t = useTranslate();
 
     return (
@@ -28,9 +30,10 @@ export default function Toggle({ on, onChange, label, hint }: Props) {
                 role="switch"
                 aria-checked={on}
                 aria-label={t(label)}
+                disabled={disabled}
                 onClick={() => onChange(!on)}
                 className={cn(
-                    'relative h-6 w-12 shrink-0 rounded-full transition-colors',
+                    'relative h-6 w-12 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                     on ? 'bg-[#111]' : 'bg-[#d1d5db]',
                 )}
             >

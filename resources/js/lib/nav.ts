@@ -24,7 +24,7 @@ import {
     FlaskConical,
     GitBranch,
     History,
-    Layers,
+    Hourglass,
     LifeBuoy,
     LayoutDashboard,
     ScrollText,
@@ -381,29 +381,51 @@ export const NAV: NavGroup[] = [
  */
 export const PLATFORM_NAV: NavGroup[] = [
     {
-        items: [{ label: 'الرئيسية', icon: LayoutDashboard, route: 'super-admin.dashboard' }],
+        /*
+         * من الحساب إلى الاشتراك إلى المال — بترتيب ما يفعله مديرُ المنصّة لشركة.
+         *
+         * كلُّ مدخلٍ قسمٌ واحد: «الباقات» تحت قطاعاتها، و«الإضافات» غيرُ «التطبيقات التكاملية» (كلاهما من
+         * كتالوجٍ واحد)، والتجاربُ نافذةٌ على الشركات لا قائمةٌ ثانية. وما لم يُذكر في الترتيب باقٍ بعده.
+         */
+        heading: 'إدارة الحسابات',
+        items: [
+            { label: 'لوحة التحكم', icon: LayoutDashboard, route: 'super-admin.dashboard' },
+            { label: 'الشركات', icon: Building2, route: 'super-admin.businesses.index' },
+            { label: 'طلبات التسجيل', icon: ClipboardList, route: 'super-admin.signup-requests.index' },
+            { label: 'التجارب المجانية', icon: Hourglass, route: 'super-admin.trials.index' },
+        ],
     },
     {
-        heading: 'الإدارة',
+        heading: 'إدارة المنتجات',
         items: [
-            /*
-             * القطاعاتُ مدخلٌ يجمع باقاتِ كلِّ قطاعٍ وشركاتِه واشتراكاتِها — ولا يحلّ
-             * محلَّ ما تحته: «الشركات» و«الباقات» و«الاشتراكات» تبقى كما هي.
-             */
-            { label: 'القطاعات', icon: Shapes, route: 'super-admin.sectors.index', covers: ['super-admin.sectors.show'] },
-            { label: 'الشركات', icon: Building2, route: 'super-admin.businesses.index' },
-            { label: 'الاشتراكات', icon: RefreshCw, route: 'super-admin.subscriptions.index' },
-            { label: 'الباقات', icon: Layers, route: 'super-admin.subscriptions.plans' },
-            /* إضافاتُ الاشتراكات — كتالوجُها وطلباتُها وإطلاقُ سياستها للمتاجر الجديدة */
-            { label: 'إضافات الاشتراكات', icon: Package, route: 'super-admin.subscriptions.addons' },
-            { label: 'المستخدمون', icon: Users, route: 'super-admin.users.index' },
+            { label: 'القطاعات والباقات', icon: Shapes, route: 'super-admin.sectors.index', covers: ['super-admin.sectors.show', 'super-admin.subscriptions.plans'] },
+            { label: 'الإضافات', icon: Package, route: 'super-admin.subscriptions.addons' },
+            { label: 'التطبيقات التكاملية', icon: Blocks, route: 'super-admin.integrations.index' },
+        ],
+    },
+    {
+        heading: 'الاشتراكات والمالية',
+        items: [
+            { label: 'الاشتراكات والتجديدات', icon: RefreshCw, route: 'super-admin.subscriptions.index' },
+            { label: 'الفواتير والتحصيلات', icon: Wallet, route: 'super-admin.subscriptions.invoices' },
             /* عقودُ أبعاد مع عملائها — تُرسَل برابطٍ وتُوقَّع من الهاتف */
             {
-                label: 'المستندات',
+                label: 'الاتفاقيات والعقود',
                 icon: FileSignature,
                 route: 'super-admin.documents.index',
                 covers: ['super-admin.documents.show', 'super-admin.documents.templates'],
             },
+        ],
+    },
+    {
+        heading: 'إدارة المنصة',
+        items: [
+            { label: 'التقارير والإحصائيات', icon: BarChart3, route: 'super-admin.reports.index' },
+            { label: 'المستخدمون', icon: Users, route: 'super-admin.users.index' },
+            { label: 'سجل النشاط', icon: History, route: 'super-admin.activity.index' },
+            // الديمو قسمٌ قائم بذاته لا زرٌّ في الإعدادات: يُفتح في كل عرض
+            { label: 'الديمو', icon: FlaskConical, route: 'super-admin.demo.index' },
+            { label: 'الإعدادات', icon: Settings, route: 'super-admin.settings.index' },
         ],
     },
     {
@@ -456,16 +478,6 @@ export const PLATFORM_NAV: NavGroup[] = [
             { label: 'مسار البيع', icon: GitBranch, route: 'super-admin.crm.pipeline' },
             { label: 'المهام والمتابعات', icon: ClipboardList, route: 'super-admin.crm.tasks' },
             { label: 'تقارير CRM', icon: BarChart3, route: 'super-admin.crm.reports' },
-        ],
-    },
-    {
-        heading: 'أخرى',
-        items: [
-            // الديمو قسمٌ قائم بذاته لا زرٌّ في الإعدادات: يُفتح في كل عرض
-            { label: 'الديمو', icon: FlaskConical, route: 'super-admin.demo.index' },
-            { label: 'التقارير', icon: BarChart3, route: 'super-admin.reports.index' },
-            { label: 'سجل النشاط', icon: History, route: 'super-admin.activity.index' },
-            { label: 'الإعدادات', icon: Settings, route: 'super-admin.settings.index' },
         ],
     },
 ];

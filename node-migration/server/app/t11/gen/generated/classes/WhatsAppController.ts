@@ -110,7 +110,7 @@ return R.call(F.back(), "with", ["toast", R.m(["msg", (await WhatsAppOnboarding.
   async disconnect($request: any): Promise<any> {
 let $business: any, $kind: any, $connection: any, $otherLinked: any; 
 $business = (await this.business());
-$kind = R.call($request, "input", ["kind"]);
+$kind = (await R.call($request, "input", ["kind"]));
 $connection = (await WhatsAppConnections.forKindOrDefault(R.prop($business, "id"), (F.is_string($kind) ? $kind : null)));
 if (R.t($connection)) {
 (await R.call($connection, "update", [R.m(["status", WhatsAppConnection.INACTIVE], ["disconnected_at", F.now()])]));

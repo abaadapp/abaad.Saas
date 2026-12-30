@@ -42,5 +42,10 @@ return R.m(R.spread(super.share($request)), ["auth", (async () => (R.t($user) ? 
 
 return null
   }
+
+  version($request: any): any {
+
+return super.version($request);
+  }
 }
 R.register(HandleInertiaRequests)

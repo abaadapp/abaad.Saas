@@ -30,7 +30,7 @@ export async function allows(x: Ctx, business: Row | null, key: string): Promise
     let agreed: boolean = features[key]
     const source = json(row.terms ?? null)?.sources?.[key] ?? 'custom'
     if (source === 'plan' && Number(row.reference_plan_id ?? 0) !== Number(business.plan_id ?? 0)) {
-      agreed = key === 'pos' ? (plan === null || plan.code === 'basic' ? false : addons ? await included(x, plan, 'pos') : true)
+      agreed = key === 'pos' ? (plan === null || ['basic', 'ecommerce_basic'].includes(plan.code) ? false : addons ? await included(x, plan, 'pos') : true)
         : addons && sold ? await included(x, plan, key) : allowedBy(plan, key)
     }
     return agreed || (sold && (await active(x, bid, key)))

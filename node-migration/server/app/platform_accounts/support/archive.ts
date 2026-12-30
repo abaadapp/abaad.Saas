@@ -27,13 +27,6 @@ export async function archiveInvoice(x: P, invoiceId: any): Promise<boolean> {
     return true
   } catch (e: any) { x.note('error', 'final invoice archive failed', { invoice: i.number, error: e?.message ?? String(e) }); return false }
 }
-/** SignupDocuments::archive — تكتب حالَها بنفسها (archived أو failed) */
-export async function archiveDocument(x: P, docId: any): Promise<Row> {
-  await paper(x, async (c) => c.SignupDocuments.archive(await c.SignupRequestDocument.query().find(docId)))
-  return (await x.find('signup_request_documents', docId))!
-}
-/** PlatformPaper::html — لقطةٌ ووصفُها */
-export const paperHtml = (x: P, snapshot: any, about: Row): Promise<string> => paper(x, async (c) => String(await c.PlatformPaper.html(c.core.fromJs(snapshot), c.core.fromJs(about))))
 /** ورقةُ فاتورةٍ صدرت — أو null لما صدر قبل الورق الجديد */
 export const invoiceHtml = (x: P, invoice: Row): Promise<string | null> => paper(x, async (c) => {
   const made = await c.PlatformPaper.forInvoice(await c.Invoice.query().find(invoice.id))

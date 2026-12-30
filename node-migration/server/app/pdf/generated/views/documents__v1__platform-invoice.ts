@@ -113,6 +113,10 @@ export default async function (env: any, v: any): Promise<void> {
   }
   env.w('        </tbody>\n    </table>\n\n    ')
   env.w(R.s(await env.render('documents.v1.partials.totals', R.m(['totals', v.totals]), { ...v })))
+  // عنوانُ اللوحة لا يبقى أسفلَ صفحةٍ ونصُّه في التي بعدها. هنا وحدَه: ورقةُ التجّار المشتركةُ لا تُمسّ
+  env.w(
+    '<style>table.stack tr:has(> td.cap) { break-after: avoid; } table.stack td { orphans: 3; widows: 3; }</style>'
+  )
   env.w('\n    ')
   env.w(
     R.s(

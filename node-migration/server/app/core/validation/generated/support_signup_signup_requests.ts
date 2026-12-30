@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Support\Signup\SignupRequests@clean#1 — app/Support/Signup/SignupRequests.php:143
+/** Support\Signup\SignupRequests@clean#1 — app/Support/Signup/SignupRequests.php:181
  * في المصدر: self::rules */
 export const clean = (): RuleSet => ({
   rules: {
@@ -9,6 +9,16 @@ export const clean = (): RuleSet => ({
     'business.name': ['nullable', 'string', 'max:150'],
     'business.type': ['nullable', 'string', 'max:100'],
     'business.sector_id': ['nullable', 'integer', 'exists:sectors,id'],
+    'business.sector_ids': ['nullable', 'array', 'max:10'],
+    'business.sector_ids.*': ['integer', 'distinct', 'exists:sectors,id'],
+    'business.name_en': ['nullable', 'string', 'max:150'],
+    'business.phone': ['nullable', 'string', 'max:50'],
+    'business.currency': [
+      'nullable',
+      'in:"OMR","AED","SAR","KWD","BHD","QAR","JOD","EGP","USD","EUR","GBP"',
+    ],
+    'business.cr': ['nullable', 'string', 'max:60'],
+    'business.vat_number': ['nullable', 'string', 'max:60'],
     'business.country': ['nullable', 'string', 'max:100'],
     'business.city': ['nullable', 'string', 'max:100'],
     'business.address': ['nullable', 'string', 'max:255'],
@@ -54,10 +64,20 @@ export const clean = (): RuleSet => ({
     'document': ['nullable', 'array'],
     'document.valid_days': ['nullable', 'integer', 'min:1', 'max:90'],
     'document.public_notes': ['nullable', 'string', 'max:2000'],
+    'document.payment_method': ['nullable', 'string', 'max:40'],
+    'interests': ['nullable', 'array'],
+    'interests.addons': ['nullable', 'array', 'max:40'],
+    'interests.addons.*': ['integer', 'distinct', 'exists:subscription_addons,id'],
+    'interests.features': ['nullable', 'array', 'max:40'],
+    'interests.features.*': [
+      'string',
+      'in:"reports_advanced","custom_permissions","loyalty","whatsapp","website","marketing_tools","integrations","enterprise_transfers","enterprise_replenishment","enterprise_branch_analytics","enterprise_weekly_report","enterprise_alerts","pos","module_preparation","module_purchases","module_finance","module_payroll","module_reports"',
+    ],
+    'interests.note': ['nullable', 'string', 'max:500'],
   },
 })
 
-/** Support\Signup\SignupRequests@create#1 — app/Support/Signup/SignupRequests.php:622
+/** Support\Signup\SignupRequests@create#1 — app/Support/Signup/SignupRequests.php:665
  * في المصدر: MerchantAccount::usernameRules، MerchantAccount::messages */
 export const create = (): RuleSet => ({
   rules: {

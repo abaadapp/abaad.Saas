@@ -998,6 +998,10 @@ export const SITES: Record<string, [() => Promise<any>, string]> = {
     () => import('./super_admin_business_controller.js'),
     'update',
   ],
+  'SuperAdmin\\BusinessController@classify#1': [
+    () => import('./super_admin_business_controller.js'),
+    'classify',
+  ],
   'SuperAdmin\\BusinessController@syncAccount#1': [
     () => import('./super_admin_business_controller.js'),
     'syncAccount',
@@ -1105,6 +1109,14 @@ export const SITES: Record<string, [() => Promise<any>, string]> = {
     () => import('./super_admin_instagram_platform_controller.js'),
     'mode',
   ],
+  'SuperAdmin\\IntegrationAppController@links#1': [
+    () => import('./super_admin_integration_app_controller.js'),
+    'links',
+  ],
+  'SuperAdmin\\IntegrationAppController@validated#1': [
+    () => import('./super_admin_integration_app_controller.js'),
+    'validated',
+  ],
   'SuperAdmin\\InvoiceCorrectionsSwitchController@update#1': [
     () => import('./super_admin_invoice_corrections_switch_controller.js'),
     'update',
@@ -1117,6 +1129,10 @@ export const SITES: Record<string, [() => Promise<any>, string]> = {
   'SuperAdmin\\PlanController@update#1': [
     () => import('./super_admin_plan_controller.js'),
     'update',
+  ],
+  'SuperAdmin\\PlanController@update#2': [
+    () => import('./super_admin_plan_controller.js'),
+    'update2',
   ],
   'SuperAdmin\\PlatformAttachmentController@store#1': [
     () => import('./super_admin_platform_attachment_controller.js'),
@@ -1166,6 +1182,10 @@ export const SITES: Record<string, [() => Promise<any>, string]> = {
     () => import('./super_admin_signup_request_controller.js'),
     'createAccount',
   ],
+  'SuperAdmin\\SignupRequestController@logo#1': [
+    () => import('./super_admin_signup_request_controller.js'),
+    'logo',
+  ],
   'SuperAdmin\\SubscriptionController@update#1': [
     () => import('./super_admin_subscription_controller.js'),
     'update',
@@ -1181,6 +1201,10 @@ export const SITES: Record<string, [() => Promise<any>, string]> = {
   'SuperAdmin\\TillCatalogSwitchController@update#1': [
     () => import('./super_admin_till_catalog_switch_controller.js'),
     'update',
+  ],
+  'SuperAdmin\\TrialController@extend#1': [
+    () => import('./super_admin_trial_controller.js'),
+    'extend',
   ],
   'SuperAdmin\\UnifiedAgreementController@issue#1': [
     () => import('./super_admin_unified_agreement_controller.js'),

@@ -171,7 +171,7 @@ if ((($kind === "image") && (R.cmp($bytes, (R.num(WhatsAppMedia.IMAGE_MAX_KB) * 
 return WhatsAppMedia.no("image_too_large", F.__("الصورةُ أكبرُ من :n ميجابايت — وهو حدُّ واتساب للصور.", R.m(["n", R.int(R.div(R.num(WhatsAppMedia.IMAGE_MAX_KB), 1024))])));
 }
 try {
-$response = (await R.call(R.call(WhatsAppMedia.client($connection), "attach", ["file", (await R.call(Storage.disk($disk), "get", [$path])), $name, R.m(["Content-Type", $mime])]), "post", [(((R.s(WhatsAppMedia.base()) + "/") + R.s(R.prop($connection, "phone_number_id"))) + "/media"), R.m(["messaging_product", "whatsapp"], ["type", $mime])]));
+$response = (await R.call((await R.call(WhatsAppMedia.client($connection), "attach", ["file", (await R.call(Storage.disk($disk), "get", [$path])), $name, R.m(["Content-Type", $mime])])), "post", [(((R.s(WhatsAppMedia.base()) + "/") + R.s(R.prop($connection, "phone_number_id"))) + "/media"), R.m(["messaging_product", "whatsapp"], ["type", $mime])]));
 } catch (err: any) {
 R.fatal(err);
 {

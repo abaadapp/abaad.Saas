@@ -22,7 +22,7 @@ export interface Resolved {
 async function userById(id: unknown): Promise<LaravelUser | null> {
   if (!/^\d+$/.test(String(id))) return null
   // Eloquent + SoftDeletes: المحذوف لا يُجلب
-  const r = await db.query('select * from users where id = $1 and deleted_at is null', [id])
+  const r = await db.query('select u.*, (select a.features from subscription_agreements a where a.business_id = u.business_id limit 1) as agreement_features from users u where u.id = $1 and u.deleted_at is null', [id])
   return r.rows[0] ?? null
 }
 

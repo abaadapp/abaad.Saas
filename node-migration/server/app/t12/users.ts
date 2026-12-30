@@ -123,6 +123,7 @@ const SECTION_LABELS: Record<string, string> = {
 /** PageController::permissionsFor — الأقسام بتسمياتها وهل يملكها (User::allows) */
 export async function permissionsFor(locale: string, u: any) {
   u.business = await loadBusiness(u)
+  u.agreement_features = (await db.query('select features from subscription_agreements where business_id = $1 limit 1', [u.business_id])).rows[0]?.features ?? null
   const flags = (K.UNPORTED_BUSINESS_FLAGS ??= {})
   const prev = flags[String(u.business_id)]
   flags[String(u.business_id)] = { inboxAvailable: false, boutiquesHold: u.business ? await holdsBoutiques(num(u.business_id), u.business) : false }

@@ -1,6 +1,6 @@
 {
     "generated_from": "laravel-ref (git archive HEAD + laravel-patches)",
-    "count": 1020,
+    "count": 1029,
     "routes": [
         {
             "key": "GET /",
@@ -128,7 +128,7 @@
                 "auth"
             ],
             "action": "Closure",
-            "source": "routes/web.php:3073",
+            "source": "routes/web.php:3096",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -8500,60 +8500,6 @@
             "ref_patch": false
         },
         {
-            "key": "POST /admin/finance/cheques/{id}/unclear",
-            "method": "POST",
-            "uri": "/admin/finance/cheques/{id}/unclear",
-            "name": "admin.finance.cheques.unclear",
-            "domain": null,
-            "middleware": [
-                "web",
-                "auth",
-                "export.tenant",
-                "tenant",
-                "business",
-                "panel",
-                "ability",
-                "plan"
-            ],
-            "middleware_resolved": [
-                "web",
-                "auth",
-                "export.tenant",
-                "tenant",
-                "business",
-                "panel",
-                "ability",
-                "plan"
-            ],
-            "action": "App\\Http\\Controllers\\Admin\\ChequeController@unclear",
-            "source": "app/Http/Controllers/Admin/ChequeController.php:145",
-            "parameters": [
-                {
-                    "name": "id",
-                    "optional": false,
-                    "model": null,
-                    "table": null,
-                    "tenant_scoped": false,
-                    "soft_deletes": false,
-                    "binding_field": null,
-                    "where": "[0-9]+"
-                }
-            ],
-            "inertia_components": [],
-            "form_request": null,
-            "inline_validation": true,
-            "flags": {
-                "writes_db": true,
-                "dispatches_job": false,
-                "calls_http": false,
-                "touches_storage": false,
-                "renders_pdf": false,
-                "sends_mail": false
-            },
-            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
-            "ref_patch": false
-        },
-        {
             "key": "GET /admin/finance/dues",
             "method": "GET",
             "uri": "/admin/finance/dues",
@@ -15111,7 +15057,7 @@
                 "plan"
             ],
             "action": "Closure",
-            "source": "routes/web.php:1556",
+            "source": "routes/web.php:1580",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -15842,7 +15788,7 @@
                 "plan"
             ],
             "action": "Closure",
-            "source": "routes/web.php:1564",
+            "source": "routes/web.php:1588",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -37868,7 +37814,7 @@
                 "tenant"
             ],
             "action": "Closure",
-            "source": "routes/web.php:3061",
+            "source": "routes/web.php:3084",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -38349,7 +38295,7 @@
                 "auth"
             ],
             "action": "App\\Http\\Controllers\\SubscriptionExpiredController@__invoke",
-            "source": "app/Http/Controllers/SubscriptionExpiredController.php:18",
+            "source": "app/Http/Controllers/SubscriptionExpiredController.php:19",
             "parameters": [],
             "inertia_components": [
                 "Auth/SubscriptionExpired"
@@ -38423,7 +38369,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@approve",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:136",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:144",
             "parameters": [
                 {
                     "name": "id",
@@ -38469,7 +38415,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@cancelOrder",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:200",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:208",
             "parameters": [
                 {
                     "name": "id",
@@ -38507,14 +38453,14 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:20,1"
+                "throttle:20,1,agreements.link"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:20,1"
+                "throttle:20,1,agreements.link"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\UnifiedAgreementController@relink",
             "source": "app/Http/Controllers/SuperAdmin/UnifiedAgreementController.php:78",
@@ -38598,7 +38544,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@end",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:239",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:247",
             "parameters": [
                 {
                     "name": "id",
@@ -38644,7 +38590,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@renew",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:227",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:235",
             "parameters": [
                 {
                     "name": "id",
@@ -38690,7 +38636,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@renews",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:232",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:240",
             "parameters": [
                 {
                     "name": "id",
@@ -38808,7 +38754,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@businessesCreate",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:173",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:184",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -38878,7 +38824,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@businessesPurges",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:331",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:358",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -38913,7 +38859,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@purgeDownload",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:511",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:539",
             "parameters": [
                 {
                     "name": "runId",
@@ -39023,14 +38969,14 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:20,1"
+                "throttle:20,1,businesses.addendum"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:20,1"
+                "throttle:20,1,businesses.addendum"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\UnifiedAgreementController@addendum",
             "source": "app/Http/Controllers/SuperAdmin/UnifiedAgreementController.php:90",
@@ -39395,14 +39341,14 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:10,1"
+                "throttle:10,1,businesses.send-documents"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:10,1"
+                "throttle:10,1,businesses.send-documents"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SubscriptionFileController@send",
             "source": "app/Http/Controllers/SuperAdmin/SubscriptionFileController.php:70",
@@ -39497,7 +39443,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@destroy",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:364",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:392",
             "parameters": [
                 {
                     "name": "id",
@@ -39543,7 +39489,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@businessesShow",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:190",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:201",
             "parameters": [
                 {
                     "name": "id",
@@ -39635,7 +39581,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@account",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:589",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:617",
             "parameters": [
                 {
                     "name": "id",
@@ -39681,7 +39627,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@activate",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:553",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:581",
             "parameters": [
                 {
                     "name": "id",
@@ -39727,7 +39673,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@order",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:155",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:163",
             "parameters": [
                 {
                     "name": "id",
@@ -39773,7 +39719,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@orderMany",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:179",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:187",
             "parameters": [
                 {
                     "name": "id",
@@ -39819,7 +39765,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@grant",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:207",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:215",
             "parameters": [
                 {
                     "name": "id",
@@ -39987,6 +39933,52 @@
             "ref_patch": false
         },
         {
+            "key": "PUT /super-admin/businesses/{id}/classification",
+            "method": "PUT",
+            "uri": "/super-admin/businesses/{id}/classification",
+            "name": "super-admin.businesses.classify",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@classify",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:369",
+            "parameters": [
+                {
+                    "name": "id",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
             "key": "GET /super-admin/businesses/{id}/edit",
             "method": "GET",
             "uri": "/super-admin/businesses/{id}/edit",
@@ -40005,7 +39997,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@businessesEdit",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:376",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:403",
             "parameters": [
                 {
                     "name": "id",
@@ -40097,7 +40089,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@purge",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:396",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:424",
             "parameters": [
                 {
                     "name": "id",
@@ -40143,7 +40135,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BusinessController@purgeStatus",
-            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:474",
+            "source": "app/Http/Controllers/SuperAdmin/BusinessController.php:502",
             "parameters": [
                 {
                     "name": "id",
@@ -40328,6 +40320,98 @@
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\BillingController@renew",
             "source": "app/Http/Controllers/SuperAdmin/BillingController.php:19",
+            "parameters": [
+                {
+                    "name": "id",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /super-admin/businesses/{id}/trial/convert",
+            "method": "POST",
+            "uri": "/super-admin/businesses/{id}/trial/convert",
+            "name": "super-admin.trials.convert",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\TrialController@convert",
+            "source": "app/Http/Controllers/SuperAdmin/TrialController.php:119",
+            "parameters": [
+                {
+                    "name": "id",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /super-admin/businesses/{id}/trial/extend",
+            "method": "POST",
+            "uri": "/super-admin/businesses/{id}/trial/extend",
+            "name": "super-admin.trials.extend",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\TrialController@extend",
+            "source": "app/Http/Controllers/SuperAdmin/TrialController.php:89",
             "parameters": [
                 {
                     "name": "id",
@@ -42543,7 +42627,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@dashboard",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:137",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:143",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -43315,7 +43399,7 @@
                 "tenant"
             ],
             "action": "Closure",
-            "source": "routes/web.php:582",
+            "source": "routes/web.php:593",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -43350,7 +43434,7 @@
                 "tenant"
             ],
             "action": "Closure",
-            "source": "routes/web.php:583",
+            "source": "routes/web.php:594",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -43385,7 +43469,7 @@
                 "tenant"
             ],
             "action": "Closure",
-            "source": "routes/web.php:584",
+            "source": "routes/web.php:595",
             "parameters": [
                 {
                     "name": "id",
@@ -43431,7 +43515,7 @@
                 "tenant"
             ],
             "action": "Closure",
-            "source": "routes/web.php:585",
+            "source": "routes/web.php:596",
             "parameters": [
                 {
                     "name": "id",
@@ -43549,6 +43633,124 @@
             "action": "App\\Http\\Controllers\\SuperAdmin\\InstagramPlatformController@mode",
             "source": "app/Http/Controllers/SuperAdmin/InstagramPlatformController.php:32",
             "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "GET /super-admin/integrations",
+            "method": "GET",
+            "uri": "/super-admin/integrations",
+            "name": "super-admin.integrations.index",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\IntegrationAppController@index",
+            "source": "app/Http/Controllers/SuperAdmin/IntegrationAppController.php:31",
+            "parameters": [],
+            "inertia_components": [
+                "Platform/Integrations/Index"
+            ],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": false,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /super-admin/integrations",
+            "method": "POST",
+            "uri": "/super-admin/integrations",
+            "name": "super-admin.integrations.store",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\IntegrationAppController@store",
+            "source": "app/Http/Controllers/SuperAdmin/IntegrationAppController.php:43",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "PUT /super-admin/integrations/{id}",
+            "method": "PUT",
+            "uri": "/super-admin/integrations/{id}",
+            "name": "super-admin.integrations.update",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\IntegrationAppController@update",
+            "source": "app/Http/Controllers/SuperAdmin/IntegrationAppController.php:57",
+            "parameters": [
+                {
+                    "name": "id",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
             "inertia_components": [],
             "form_request": null,
             "inline_validation": true,
@@ -44153,7 +44355,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PlanController@store",
-            "source": "app/Http/Controllers/SuperAdmin/PlanController.php:15",
+            "source": "app/Http/Controllers/SuperAdmin/PlanController.php:19",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -44188,7 +44390,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PlanController@update",
-            "source": "app/Http/Controllers/SuperAdmin/PlanController.php:88",
+            "source": "app/Http/Controllers/SuperAdmin/PlanController.php:99",
             "parameters": [
                 {
                     "name": "id",
@@ -44234,7 +44436,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@planPrice",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:266",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:274",
             "parameters": [
                 {
                     "name": "id",
@@ -44399,14 +44601,14 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:30,1"
+                "throttle:30,1,platform-invoice-design.save"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:30,1"
+                "throttle:30,1,platform-invoice-design.save"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PlatformPaperController@saveDesign",
             "source": "app/Http/Controllers/SuperAdmin/PlatformPaperController.php:60",
@@ -44436,14 +44638,14 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:120,1"
+                "throttle:120,1,platform-invoice-design.preview"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:120,1"
+                "throttle:120,1,platform-invoice-design.preview"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PlatformPaperController@designPreview",
             "source": "app/Http/Controllers/SuperAdmin/PlatformPaperController.php:69",
@@ -44516,7 +44718,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@reports",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:583",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:624",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -44551,7 +44753,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@reportsFeed",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:596",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:640",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -44691,7 +44893,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SectorController@store",
-            "source": "app/Http/Controllers/SuperAdmin/SectorController.php:90",
+            "source": "app/Http/Controllers/SuperAdmin/SectorController.php:94",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -44726,7 +44928,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SectorController@show",
-            "source": "app/Http/Controllers/SuperAdmin/SectorController.php:46",
+            "source": "app/Http/Controllers/SuperAdmin/SectorController.php:50",
             "parameters": [
                 {
                     "name": "id",
@@ -44772,7 +44974,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SectorController@update",
-            "source": "app/Http/Controllers/SuperAdmin/SectorController.php:117",
+            "source": "app/Http/Controllers/SuperAdmin/SectorController.php:121",
             "parameters": [
                 {
                     "name": "id",
@@ -44991,7 +45193,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@settings",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:653",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:697",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -45131,7 +45333,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@index",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:41",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:55",
             "parameters": [],
             "inertia_components": [
                 "Platform/SignupRequests/Index"
@@ -45160,17 +45362,17 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:60,1"
+                "throttle:60,1,signup-requests.store"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:60,1"
+                "throttle:60,1,signup-requests.store"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@save",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:89",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:170",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -45205,7 +45407,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@wizard",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:70",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:148",
             "parameters": [],
             "inertia_components": [
                 "Platform/SignupRequests/Wizard"
@@ -45234,14 +45436,14 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:120,1"
+                "throttle:120,1,signup-requests.preview-paper"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:120,1"
+                "throttle:120,1,signup-requests.preview-paper"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PlatformPaperController@previewPaper",
             "source": "app/Http/Controllers/SuperAdmin/PlatformPaperController.php:30",
@@ -45271,17 +45473,17 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:120,1"
+                "throttle:120,1,signup-requests.quote"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:120,1"
+                "throttle:120,1,signup-requests.quote"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@quote",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:101",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:183",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -45308,17 +45510,17 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:60,1"
+                "throttle:60,1,signup-requests.update"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:60,1"
+                "throttle:60,1,signup-requests.update"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@save",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:89",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:170",
             "parameters": [
                 {
                     "name": "id",
@@ -45356,17 +45558,17 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:10,1"
+                "throttle:10,1,signup-requests.account"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:10,1"
+                "throttle:10,1,signup-requests.account"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@createAccount",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:212",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:299",
             "parameters": [
                 {
                     "name": "id",
@@ -45450,14 +45652,14 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:20,1"
+                "throttle:20,1,signup-requests.agreement.issue"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:20,1"
+                "throttle:20,1,signup-requests.agreement.issue"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\UnifiedAgreementController@issue",
             "source": "app/Http/Controllers/SuperAdmin/UnifiedAgreementController.php:39",
@@ -45498,14 +45700,14 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:20,1"
+                "throttle:20,1,signup-requests.agreement.link"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:20,1"
+                "throttle:20,1,signup-requests.agreement.link"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\UnifiedAgreementController@link",
             "source": "app/Http/Controllers/SuperAdmin/UnifiedAgreementController.php:62",
@@ -45554,7 +45756,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@approve",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:123",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:210",
             "parameters": [
                 {
                     "name": "id",
@@ -45592,17 +45794,17 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:30,1"
+                "throttle:30,1,signup-requests.attach"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:30,1"
+                "throttle:30,1,signup-requests.attach"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@attach",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:262",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:384",
             "parameters": [
                 {
                     "name": "id",
@@ -45648,7 +45850,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@cancel",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:143",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:230",
             "parameters": [
                 {
                     "name": "id",
@@ -45676,6 +45878,54 @@
             "ref_patch": false
         },
         {
+            "key": "POST /super-admin/signup-requests/{id}/convert",
+            "method": "POST",
+            "uri": "/super-admin/signup-requests/{id}/convert",
+            "name": "super-admin.signup-requests.convert",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant",
+                "throttle:10,1,signup-requests.convert"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant",
+                "throttle:10,1,signup-requests.convert"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@convert",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:349",
+            "parameters": [
+                {
+                    "name": "id",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
             "key": "POST /super-admin/signup-requests/{id}/documents/{docId}/archive",
             "method": "POST",
             "uri": "/super-admin/signup-requests/{id}/documents/{docId}/archive",
@@ -45686,17 +45936,17 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:20,1"
+                "throttle:20,1,signup-requests.archive"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:20,1"
+                "throttle:20,1,signup-requests.archive"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@archive",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:165",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:252",
             "parameters": [
                 {
                     "name": "id",
@@ -45752,7 +46002,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@pdf",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:233",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:320",
             "parameters": [
                 {
                     "name": "id",
@@ -45808,7 +46058,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@wizard",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:70",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:148",
             "parameters": [
                 {
                     "name": "id",
@@ -45848,17 +46098,17 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:30,1"
+                "throttle:30,1,signup-requests.issue"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:30,1"
+                "throttle:30,1,signup-requests.issue"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@issue",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:113",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:200",
             "parameters": [
                 {
                     "name": "id",
@@ -45904,7 +46154,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@link",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:201",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:288",
             "parameters": [
                 {
                     "name": "id",
@@ -45932,6 +46182,54 @@
             "ref_patch": false
         },
         {
+            "key": "POST /super-admin/signup-requests/{id}/logo",
+            "method": "POST",
+            "uri": "/super-admin/signup-requests/{id}/logo",
+            "name": "super-admin.signup-requests.logo",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant",
+                "throttle:30,1,signup-requests.logo"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant",
+                "throttle:30,1,signup-requests.logo"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@logo",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:362",
+            "parameters": [
+                {
+                    "name": "id",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": true,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
             "key": "POST /super-admin/signup-requests/{id}/payment",
             "method": "POST",
             "uri": "/super-admin/signup-requests/{id}/payment",
@@ -45950,7 +46248,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@payment",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:128",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:215",
             "parameters": [
                 {
                     "name": "id",
@@ -45988,17 +46286,17 @@
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:10,1"
+                "throttle:10,1,signup-requests.send"
             ],
             "middleware_resolved": [
                 "web",
                 "auth",
                 "role:super_admin",
                 "tenant",
-                "throttle:10,1"
+                "throttle:10,1,signup-requests.send"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@send",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:178",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:265",
             "parameters": [
                 {
                     "name": "id",
@@ -46044,7 +46342,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\SignupRequestController@settle",
-            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:151",
+            "source": "app/Http/Controllers/SuperAdmin/SignupRequestController.php:238",
             "parameters": [
                 {
                     "name": "id",
@@ -46090,7 +46388,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@subscriptionsIndex",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:420",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:447",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -46125,7 +46423,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@index",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:36",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:37",
             "parameters": [],
             "inertia_components": [
                 "Platform/Subscriptions/Addons"
@@ -46162,7 +46460,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@store",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:57",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:59",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -46197,7 +46495,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@launch",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:252",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:260",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -46232,7 +46530,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@update",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:69",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:71",
             "parameters": [
                 {
                     "name": "id",
@@ -46278,7 +46576,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\AddonController@plans",
-            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:102",
+            "source": "app/Http/Controllers/SuperAdmin/AddonController.php:104",
             "parameters": [
                 {
                     "name": "id",
@@ -46324,7 +46622,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@invoices",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:483",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:524",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -46429,7 +46727,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@plans",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:439",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:466",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,
@@ -46528,6 +46826,43 @@
             "inline_validation": true,
             "flags": {
                 "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "GET /super-admin/trials",
+            "method": "GET",
+            "uri": "/super-admin/trials",
+            "name": "super-admin.trials.index",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\TrialController@index",
+            "source": "app/Http/Controllers/SuperAdmin/TrialController.php:60",
+            "parameters": [],
+            "inertia_components": [
+                "Platform/Trials/Index"
+            ],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": false,
                 "dispatches_job": false,
                 "calls_http": false,
                 "touches_storage": false,
@@ -46674,7 +47009,7 @@
                 "tenant"
             ],
             "action": "App\\Http\\Controllers\\SuperAdmin\\PageController@usersShow",
-            "source": "app/Http/Controllers/SuperAdmin/PageController.php:515",
+            "source": "app/Http/Controllers/SuperAdmin/PageController.php:556",
             "parameters": [
                 {
                     "name": "id",
@@ -48051,6 +48386,60 @@
                 "dispatches_job": false,
                 "calls_http": false,
                 "touches_storage": true,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/finance/cheques/{id}/unclear",
+            "method": "POST",
+            "uri": "/admin/finance/cheques/{id}/unclear",
+            "name": "admin.finance.cheques.unclear",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan"
+            ],
+            "action": "App\\Http\\Controllers\\Admin\\ChequeController@unclear",
+            "source": "app/Http/Controllers/Admin/ChequeController.php:145",
+            "parameters": [
+                {
+                    "name": "id",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
                 "renders_pdf": false,
                 "sends_mail": false
             },

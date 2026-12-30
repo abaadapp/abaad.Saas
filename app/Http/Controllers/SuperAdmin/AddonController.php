@@ -7,6 +7,7 @@ use App\Models\AddonOrder;
 use App\Models\Business;
 use App\Models\BusinessAddon;
 use App\Models\Plan;
+use App\Models\Sector;
 use App\Models\SubscriptionAddon;
 use App\Support\Activity;
 use App\Support\Addons\AddonOrders;
@@ -39,6 +40,7 @@ class AddonController extends Controller
             'currency' => Demo::displayCurrency(),
             'catalog' => AddonViews::catalog(),
             'plans' => AddonViews::plans(),
+            'sectors' => Sector::orderBy('sort')->get(['id', 'name', 'name_en'])->all(),
             'orders' => AddonViews::openOrders(),
             'subscribers' => AddonViews::subscribers(),
             'launch' => AddonViews::launch(),
@@ -105,6 +107,9 @@ class AddonController extends Controller
         $data = $request->validate([
             'plans' => ['present', 'array'],
             'plans.*' => ['nullable', Rule::in(Catalog::MODES)],
+            // القطاعاتُ التي تُباع فيها — وما لم يُرسَل لا يُمسّ
+            'sectors' => ['sometimes', 'array'],
+            'sectors.*' => ['integer', 'distinct', 'exists:sectors,id'],
         ]);
 
         $wanted = collect($data['plans'])->filter()->mapWithKeys(fn ($mode, $planId) => [(int) $planId => $mode]);
@@ -122,7 +127,10 @@ class AddonController extends Controller
             }
         }
 
-        $refused = $this->keepingTheLaunch('plans', function () use ($addon, $wanted) {
+        $refused = $this->keepingTheLaunch('plans', function () use ($addon, $wanted, $data) {
+            if (array_key_exists('sectors', $data)) {
+                $addon->sectors()->sync($data['sectors']);
+            }
             $addon->plans()->sync($wanted->map(fn ($mode) => ['mode' => $mode])->all());
             Activity::log('updated', 'عدّل باقات إضافة الاشتراك: '.$addon->name, ['business_id' => null, 'subject_id' => $addon->id]);
         });
@@ -267,10 +275,13 @@ class AddonController extends Controller
     {
         $data = $request->validate([
             'monthly' => ['required', 'numeric', 'min:0.001', 'max:100000'],
+            'semiannual' => ['nullable', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],
             'yearly' => ['required', 'numeric', 'min:0.001', 'max:1000000'],
+            'apply_to_existing' => ['sometimes', 'boolean'],
         ]);
 
-        return $this->attempt(fn () => PricingPolicy::setPlanPrice(Plan::findOrFail($planId), PricingPolicy::ADDONS, (float) $data['monthly'], (float) $data['yearly']), __('اعتُمد سعر الباقة في سياسة الإضافات'));
+        return $this->attempt(fn () => PricingPolicy::setPlanPrice(Plan::findOrFail($planId), PricingPolicy::ADDONS, (float) $data['monthly'], (float) $data['yearly'],
+            isset($data['semiannual']) ? (float) $data['semiannual'] : null, (bool) ($data['apply_to_existing'] ?? false)), __('اعتُمد سعر الباقة في سياسة الإضافات'));
     }
 
     /**
@@ -325,7 +336,9 @@ class AddonController extends Controller
             'pricing' => ['required', Rule::in(Catalog::PRICING)],
             'unit' => ['required', Rule::in(Catalog::UNITS)],
             'monthly_price' => ['nullable', 'required_if:pricing,'.Catalog::PAID, 'numeric', 'min:0.001', 'max:100000'],
+            'semiannual_price' => ['nullable', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],
             'yearly_price' => ['nullable', 'required_if:pricing,'.Catalog::PAID, 'numeric', 'min:0.001', 'max:1000000'],
+            'setup_fee' => ['nullable', 'numeric', 'min:0', 'max:100000', 'decimal:0,3'],
             // وإضافةٌ جديدةٌ لا تُعرض حتى تُعرض: بلا قيمةٍ = موقوفٌ بيعُها (`store`)
             'for_sale' => [$addon ? 'required' : 'nullable', 'boolean'],
             'for_new_merchants' => ['required', 'boolean'],
@@ -341,8 +354,7 @@ class AddonController extends Controller
         }
 
         if ($data['pricing'] !== Catalog::PAID) {
-            $data['monthly_price'] = null;
-            $data['yearly_price'] = null;
+            $data['monthly_price'] = $data['semiannual_price'] = $data['yearly_price'] = null;
         }
 
         $data['sort'] = (int) ($data['sort'] ?? 0);

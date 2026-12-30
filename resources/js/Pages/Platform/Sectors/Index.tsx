@@ -11,11 +11,14 @@ import { number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import SectorDialog, { type SectorCard } from './partials/SectorDialog';
-import type { PageProps } from '@/types';
+import PlanCards, { type CapabilityOption, type PlanCard } from '../Subscriptions/partials/PlanCards';
+import type { Currency, PageProps } from '@/types';
 
 interface Props {
-    sectors: SectorCard[];
+    sectors: (SectorCard & { plans?: PlanCard[] })[];
     icons: string[];
+    capabilityOptions?: CapabilityOption[];
+    currency: Currency;
 }
 
 /**
@@ -24,15 +27,16 @@ interface Props {
  * ولا تحلّ محلّ «الشركات» و«الباقات» و«الاشتراكات»: هي مدخلٌ يجمعها بحسب القطاع.
  */
 export default function SectorsIndex() {
-    const { sectors, icons } = usePage<PageProps<Props>>().props;
+    const { sectors, icons, capabilityOptions = [], currency } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const [editing, setEditing] = useState<SectorCard | 'new' | null>(null);
+    const [adding, setAdding] = useState<number | null>(null);
 
     return (
-        <PlatformLayout title="القطاعات">
+        <PlatformLayout title="القطاعات والباقات">
             <PageHeader
-                title="القطاعات"
-                subtitle={t('كل قطاع يجمع باقاته وشركاته واشتراكاتها، ونوع النشاط يبقى داخله كما هو')}
+                title="القطاعات والباقات"
+                subtitle={t('لكل قطاع باقاته وأسعاره ومزاياه — وتعديل قطاعٍ لا يمسّ غيره ولا المشتركين السابقين')}
                 actions={
                     <Button onClick={() => setEditing('new')} data-testid="sector-new">
                         <Plus />
@@ -103,6 +107,29 @@ export default function SectorsIndex() {
                     ))}
                 </div>
             )}
+
+            {/* باقاتُ كلّ قطاعٍ تحته — مكانٌ واحدٌ لتعديلها (`PlanCards`) */}
+            {sectors
+                .filter((s) => s.plans !== undefined)
+                .map((s) => (
+                    <section key={s.id} className="mt-8" data-testid={`sector-plans-${s.code}`}>
+                        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                            <h2 className="text-[17px] font-bold text-[#111]">{t('باقات «:n»', { n: t(s.name) })}</h2>
+                            <Button variant="outline" size="sm" onClick={() => setAdding(s.id)}>
+                                <Plus />
+                                {t('باقة جديدة')}
+                            </Button>
+                        </div>
+                        <PlanCards
+                            plans={s.plans!}
+                            capabilityOptions={capabilityOptions}
+                            currency={currency}
+                            sectorId={s.id}
+                            creating={adding === s.id}
+                            onCreatingChange={(open) => setAdding(open ? s.id : null)}
+                        />
+                    </section>
+                ))}
 
             {editing && <SectorDialog sector={editing === 'new' ? null : editing} icons={icons} onClose={() => setEditing(null)} />}
         </PlatformLayout>

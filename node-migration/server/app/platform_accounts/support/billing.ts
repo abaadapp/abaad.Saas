@@ -12,11 +12,11 @@ import { assertPlanFits, planPriceFor } from './pricing.js'
 const B = K.Billing
 export const SUB: Casts = { starts_at: 'date', ends_at: 'date', amount: 'dec3' }
 export const BUSINESS: Casts = { starts_at: 'date', ends_at: 'date', is_demo: 'bool' }
-export const GRANTED = `status not in ('${B.SUB_PENDING}', '${B.SUB_CANCELLED}') and ends_at is not null`
+const GRANTED = `status not in ('${B.SUB_PENDING}', '${B.SUB_CANCELLED}') and ends_at is not null`
 /** أحدثُ دورةٍ مُنحت فعلًا */
 export const latestGranted = (x: P, businessId: any) => x.one(`select * from subscriptions where business_id = $1 and ${GRANTED} order by ends_at desc limit 1`, [businessId])
 
-export async function price(x: P, business: Row, cycle: string): Promise<number> {
+async function price(x: P, business: Row, cycle: string): Promise<number> {
   const a = (await loadShop(Number(business.id), x.plain))?.agreement ?? null
   if (a !== null && a.renewal_price !== null && a.cycle === cycle && Number(a.reference_plan_id ?? 0) === Number(business.plan_id ?? 0)) return num(a.renewal_price)
   return planPriceFor(x, business, await x.find('plans', business.plan_id), cycle)
@@ -28,7 +28,7 @@ async function noneOpen(x: P, business: Row): Promise<void> {
   const open = await pendingRenewal(x, business.id)
   if (open) throw new DomainException(x.__('للمتجر فاتورةُ تجديد :n بانتظار السداد. سجّل سدادها أو ألغِها قبل إصدار غيرها.', { n: open.invoice_number ?? '—' }))
 }
-export async function issue(x: P, business: Row, amount: number, given: Row | null = null): Promise<Row> {
+async function issue(x: P, business: Row, amount: number, given: Row | null = null): Promise<Row> {
   const plan = given ?? (await x.find('plans', business.plan_id))
   return x.create('invoices', { number: await nextNumber(x, business.id), business_id: business.id, plan_id: plan?.id ?? business.plan_id, amount, issued_at: stamp(), status: B.UNPAID, kind: B.KIND_SUBSCRIPTION, note: plan?.name ?? null })
 }
@@ -124,4 +124,3 @@ async function settlePack(x: P, invoice: Row): Promise<void> {
   await x.save('whatsapp_message_packs', pack, { status: W.PAID, decided_at: stamp() }, { decided_at: 'datetime' })
   await x.log('created', 'أُضيفت ' + pack.messages + ' رسالة إلى رصيد «' + business.name + '»', { business_id: null, subject_id: business.id, subject_type: 'business' })
 }
-

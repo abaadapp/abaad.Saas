@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
-import { AlertTriangle, Archive, KeyRound, Layers, Loader2, LogIn, Pencil, Phone, Power, Trash2, User } from 'lucide-react';
+import { AlertTriangle, Archive, ArrowUpCircle, CalendarPlus, KeyRound, Layers, Loader2, LogIn, Pencil, Phone, Power, SlidersHorizontal, Trash2, User } from 'lucide-react';
 import PlatformLayout from '@/Layouts/PlatformLayout';
 import PageHeader from '@/Components/PageHeader';
 import DeleteButton from '@/Components/DeleteButton';
@@ -26,6 +26,9 @@ import CompanyPayments, { type CompanyPayment } from './partials/CompanyPayments
 import CompanyAttachments, { type CompanyAttachment } from './partials/CompanyAttachments';
 import CompanyActivity, { type CompanyActivityItem } from './partials/CompanyActivity';
 import type { SignupRequest } from '@/Components/SignupDocuments';
+import ClassificationCard, { type Classification } from './partials/ClassificationCard';
+import CompanyApps, { type CompanyApp } from './partials/CompanyApps';
+import { convertTrial, ExtendDialog } from '../Trials/Index';
 import AddonsPanel, { type BusinessAddons } from './partials/AddonsPanel';
 import {
     Table,
@@ -134,6 +137,11 @@ interface Props {
     documents: BusinessDocumentsData;
     /** سياسةُ التسعير وإضافاتُ الاشتراك — `Addons\AddonViews::forBusiness` */
     addons: BusinessAddons;
+    /** قطاعاتُها ونوعُ نشاطها */
+    classification?: Classification;
+    /** تجربتُها: أهي فيها، وما يمنع ترقيتَها، وطلبُ الترقية المفتوح */
+    trial?: { on: boolean; subscribed: boolean; blocker: string | null; open_request: number | null; interests: string[] };
+    apps?: CompanyApp[];
     /** اتفاقُ الشركة — مزاياها وحدودها وتجديدُها القادم */
     agreement: AgreementState;
     /** ملفُّ الشركة: الطلب الذي أنشأها وفواتيرها ومدفوعاتها ومرفقاتها ونشاطها */
@@ -147,19 +155,31 @@ interface Props {
 }
 
 
+/** ملفُّ الشركة بتسعة أقسام — والفروعُ وآخرُ الطلبات في «نظرة عامة» */
 const TABS = [
     { key: 'overview', label: 'نظرة عامة' },
-    { key: 'company', label: 'بيانات الشركة' },
-    { key: 'agreement', label: 'الاشتراك والمزايا' },
-    { key: 'addons', label: 'الإضافات' },
-    { key: 'invoices', label: 'الفواتير' },
-    { key: 'payments', label: 'المدفوعات' },
-    { key: 'documents', label: 'العقود والمستندات' },
-    { key: 'attachments', label: 'المرفقات' },
-    { key: 'activity', label: 'سجل النشاط' },
-    { key: 'branches', label: 'الفروع' },
-    { key: 'orders', label: 'آخر الطلبات' },
+    { key: 'company', label: 'الشركة والمالك' },
+    { key: 'sector', label: 'القطاع والنشاط' },
+    { key: 'subscription', label: 'الباقة والاشتراك' },
+    { key: 'agreement', label: 'المميزات والإضافات' },
+    { key: 'apps', label: 'التطبيقات التكاملية' },
+    { key: 'invoices', label: 'الفواتير والتحصيلات' },
+    { key: 'documents', label: 'الاتفاقيات والمستندات' },
+    { key: 'activity', label: 'سجل التغييرات' },
 ];
+
+/** يقسم استحقاقاتِ الشركة وطلباتِها بين قسمَي «الإضافات» و«التطبيقات» — لا تُعرض في موضعَين */
+export function addonsOf(data: BusinessAddons, kind: 'addon' | 'integration'): BusinessAddons {
+    const is = (k?: string) => (k ?? 'addon') === kind;
+
+    return {
+        ...data,
+        entitlements: data.entitlements.filter((e) => is(e.addon.kind)),
+        orders: data.orders.filter((o) => is(o.addon.kind)),
+        grantable: data.grantable.filter((g) => is(g.kind)),
+        orderable: data.orderable?.filter((o) => is(o.kind)),
+    };
+}
 
 export default function BusinessShow() {
     const {
@@ -180,10 +200,19 @@ export default function BusinessShow() {
         documents,
         addons,
         agreement,
+        classification,
+        trial,
+        apps = [],
         file,
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
-    const [tab, setTab] = useState('overview');
+    // والرابطُ يفتح قسمَه: `#subscription` من صفحة القطاع
+    const [tab, setTab] = useState(() => {
+        const hash = typeof window === 'undefined' ? '' : window.location.hash.slice(1);
+
+        return TABS.some((x) => x.key === hash) ? hash : 'overview';
+    });
+    const [extending, setExtending] = useState(false);
     const facts = [
         { label: 'الاسم', value: business.name },
         { label: 'النوع', value: t(business.type) },
@@ -207,6 +236,22 @@ export default function BusinessShow() {
                 subtitle={business.name}
                 actions={
                     <>
+                        {trial?.on && (
+                            <Button variant="outline" onClick={() => setExtending(true)} data-testid="extend-trial">
+                                <CalendarPlus />
+                                {t('تمديد التجربة')}
+                            </Button>
+                        )}
+                        {trial && trial.blocker === null && trial.on && (
+                            <Button onClick={() => convertTrial({ id: business.id, conversion_id: trial.open_request })} data-testid="convert-trial">
+                                <ArrowUpCircle />
+                                {t(trial.open_request ? 'استكمال الترقية' : 'ترقية إلى مدفوع')}
+                            </Button>
+                        )}
+                        <Button variant="outline" onClick={() => setTab('agreement')} data-testid="customize">
+                            <SlidersHorizontal />
+                            {t('تخصيص النظام')}
+                        </Button>
                         {/* الدعم يحتاج أن يرى الشاشة التي يشكو منها التاجر لا وصفها */}
                         <Button
                             variant="outline"
@@ -371,62 +416,90 @@ export default function BusinessShow() {
                             })}
                         </div>
 
-                        <RenewalPanel businessId={business.id} renewal={renewal} currency={currency} />
+                        {(trial?.interests.length ?? 0) > 0 && (
+                            <p className="mt-4 text-[13px] text-[#4b4b4b]">
+                                <span className="text-[#9ca3af]">{t('محلّ الاهتمام')}:</span> {trial!.interests.map((i) => t(i)).join('، ')}
+                            </p>
+                        )}
                     </div>
                         </Card>
-                {/* ومرساتُه تفتحها صفحةُ القطاع («الاشتراك») */}
-                        <Card className="scroll-mt-20 p-5" id="subscription">
+                        <Card className="p-5">
                             <h3 className="mb-4 font-bold text-[#111]">{t('الاشتراك الحالي')}</h3>
-                            {subscription ? (
-                                <dl className="space-y-3 text-sm">
-                                    <div className="flex justify-between gap-3">
-                                        <dt className="text-[#6b7280]">{t('الباقة')}</dt>
-                                        <dd className="font-medium text-[#111]">{t(subscription.plan)}</dd>
-                                    </div>
-                                    <div className="flex justify-between gap-3">
-                                        <dt className="text-[#6b7280]">{t('تاريخ البداية')}</dt>
-                                        <dd dir="ltr" className="font-medium text-[#111]">
-                                            {subscription.start}
-                                        </dd>
-                                    </div>
-                                    <div className="flex justify-between gap-3">
-                                        <dt className="text-[#6b7280]">{t('تاريخ الانتهاء')}</dt>
-                                        <dd dir="ltr" className="font-medium text-[#111]">
-                                            {subscription.end}
-                                        </dd>
-                                    </div>
-                                    <div className="flex justify-between gap-3">
-                                        <dt className="text-[#6b7280]">{t('المبلغ')}</dt>
-                                        <dd className="font-medium tabular-nums text-[#111]">
-                                            {money(subscription.amount, currency)}
-                                        </dd>
-                                    </div>
-                                    <div className="flex justify-between gap-3">
-                                        <dt className="text-[#6b7280]">{t('حالة الدفع')}</dt>
-                                        <dd>
-                                            <Badge status={subscription.payment} />
-                                        </dd>
-                                    </div>
-                                    <div className="flex justify-between gap-3">
-                                        <dt className="text-[#6b7280]">{t('حالة الاشتراك')}</dt>
-                                        <dd>
-                                            <Badge status={renewal.status} />
-                                        </dd>
-                                    </div>
-                                    {renewal.pending && (
-                                        <div className="flex justify-between gap-3">
-                                            <dt className="text-[#6b7280]">{t('التجديد')}</dt>
-                                            <dd>
-                                                <Badge status="بانتظار السداد" />
-                                            </dd>
-                                        </div>
-                                    )}
-                                </dl>
-                            ) : (
-                                <p className="py-6 text-center text-sm text-[#9ca3af]">{t('لا يوجد اشتراك')}</p>
-                            )}
+                            <SubscriptionFacts subscription={subscription} renewal={renewal} currency={currency} />
+                            <Button variant="outline" size="sm" className="mt-4 w-full" onClick={() => setTab('subscription')}>
+                                {t('التجديد والترقية')}
+                            </Button>
                         </Card>
                     </div>
+                <Card className="mb-6 overflow-hidden">
+                    <h3 className="border-b border-[var(--ui-border,#e8e8e8)] px-5 py-4 font-bold text-[#111]">{t('الفروع')}</h3>
+                    <Table>
+                        <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                                {['الفرع', 'الهاتف', 'العنوان', 'عدد الموظفين'].map((h) => (
+                                    <TableHead key={h}>{t(h)}</TableHead>
+                                ))}
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {branches.length === 0 ? (
+                                <TableEmpty colSpan={4}>{t('لا توجد فروع مسجلة لهذه الشركة')}</TableEmpty>
+                            ) : (
+                                branches.map((b) => (
+                                    <TableRow key={b.id}>
+                                        <TableCell className="font-medium text-[#111]">{b.name}</TableCell>
+                                        <TableCell dir="ltr" className="text-[#6b7280]">
+                                            {b.phone || '—'}
+                                        </TableCell>
+                                        <TableCell className="text-[#4b4b4b]">{b.address || '—'}</TableCell>
+                                        <TableCell className="tabular-nums text-[#4b4b4b]">
+                                            {number(b.employees)}
+                                        </TableCell>
+                                    </TableRow>
+                                ))
+                            )}
+                        </TableBody>
+                    </Table>
+                </Card>
+                <Card className="mb-6 overflow-hidden">
+                    <h3 className="border-b border-[var(--ui-border,#e8e8e8)] px-5 py-4 font-bold text-[#111]">{t('آخر الطلبات')}</h3>
+                    <Table>
+                        <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                                {['رقم الطلب', 'العميل', 'العناصر', 'الإجمالي', 'الدفع', 'الحالة', 'التاريخ'].map(
+                                    (h) => (
+                                        <TableHead key={h}>{t(h)}</TableHead>
+                                    ),
+                                )}
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {orders.length === 0 ? (
+                                <TableEmpty colSpan={7}>{t('لا توجد طلبات لهذه الشركة بعد')}</TableEmpty>
+                            ) : (
+                                orders.map((o) => (
+                                    <TableRow key={o.id}>
+                                        <TableCell className="font-medium text-[#111]">{o.id}</TableCell>
+                                        <TableCell className="text-[#4b4b4b]">{o.customer}</TableCell>
+                                        <TableCell className="tabular-nums text-[#4b4b4b]">
+                                            {number(o.items_count)}
+                                        </TableCell>
+                                        <TableCell className="font-medium tabular-nums text-[#111]">
+                                            {money(o.total, currency)}
+                                        </TableCell>
+                                        <TableCell className="text-[#4b4b4b]">{t(o.payment)}</TableCell>
+                                        <TableCell>
+                                            <Badge status={o.status} />
+                                        </TableCell>
+                                        <TableCell dir="ltr" className="text-[#6b7280]">
+                                            {o.date}
+                                        </TableCell>
+                                    </TableRow>
+                                ))
+                            )}
+                        </TableBody>
+                    </Table>
+                </Card>
                 </>
             )}
 
@@ -494,46 +567,76 @@ export default function BusinessShow() {
                 </>
             )}
 
-            {tab === 'agreement' && (
-                <Card className="mb-6 overflow-hidden">
-                    <AgreementPanel businessId={business.id} agreement={agreement} currency={currency} />
-                </Card>
+            {tab === 'sector' && classification && <ClassificationCard businessId={business.id} data={classification} />}
+
+            {/* ومرساتُه تفتحها صفحةُ القطاع («الاشتراك») */}
+            {tab === 'subscription' && (
+                <div className="mb-6 grid grid-cols-1 items-start gap-4 lg:grid-cols-3" id="subscription">
+                    <Card className="p-5">
+                        <h3 className="mb-4 font-bold text-[#111]">{t('الاشتراك الحالي')}</h3>
+                        <SubscriptionFacts subscription={subscription} renewal={renewal} currency={currency} />
+                    </Card>
+                    <Card className="p-5 lg:col-span-2">
+                        <h3 className="font-bold text-[#111]">{t('التجديد والترقية')}</h3>
+                        {trial?.on && (
+                            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--ui-border,#e8e8e8)] p-4" data-testid="trial-convert-card">
+                                <p className="min-w-0 flex-1 text-[13px] text-[#4b4b4b]">
+                                    {trial.blocker ?? t('في تجربة مجانية: رقِّها بفاتورةٍ واحدة تجمع الباقة والإضافات، واتفاقيةٍ وسداد — في الحساب نفسه.')}
+                                </p>
+                                {trial.blocker === null && (
+                                    <Button onClick={() => convertTrial({ id: business.id, conversion_id: trial.open_request })}>
+                                        <ArrowUpCircle />
+                                        {t(trial.open_request ? 'استكمال الترقية' : 'ترقية إلى مدفوع')}
+                                    </Button>
+                                )}
+                            </div>
+                        )}
+                        <RenewalPanel businessId={business.id} renewal={renewal} currency={currency} />
+                    </Card>
+                </div>
             )}
 
-            {tab === 'addons' && (
-                <Card className="mb-6 overflow-hidden">
-                    <AddonsPanel businessId={business.id} data={addons} currency={currency} />
-                </Card>
+            {tab === 'agreement' && (
+                <>
+                    <Card className="mb-6 overflow-hidden">
+                        <AgreementPanel businessId={business.id} agreement={agreement} currency={currency} />
+                    </Card>
+                    <Card className="mb-6 overflow-hidden">
+                        <h3 className="px-5 pt-5 font-bold text-[#111]">{t('الإضافات')}</h3>
+                        <AddonsPanel businessId={business.id} data={addonsOf(addons, 'addon')} currency={currency} />
+                    </Card>
+                </>
+            )}
+
+            {tab === 'apps' && (
+                <CompanyApps businessId={business.id} apps={apps} addons={addonsOf(addons, 'integration')} subscribed={trial?.subscribed ?? true} currency={currency} />
             )}
 
             {tab === 'invoices' && (
-                <Card className="mb-6 overflow-hidden">
-                    <CompanyInvoices
-                        request={file.request}
-                        invoices={file.invoices}
-                        currency={currency}
-                        onChanged={() => router.reload({ only: ['file'] })}
-                    />
-                </Card>
-            )}
-
-            {tab === 'payments' && (
-                <Card className="mb-6 overflow-hidden">
-                    <CompanyPayments payments={file.payments} currency={currency} />
-                </Card>
+                <>
+                    <Card className="mb-6 overflow-hidden">
+                        <CompanyInvoices
+                            request={file.request}
+                            invoices={file.invoices}
+                            currency={currency}
+                            onChanged={() => router.reload({ only: ['file'] })}
+                        />
+                    </Card>
+                    <Card className="mb-6 overflow-hidden">
+                        <h3 className="border-b border-[var(--ui-border,#e8e8e8)] px-5 py-4 font-bold text-[#111]">{t('التحصيلات')}</h3>
+                        <CompanyPayments payments={file.payments} currency={currency} />
+                    </Card>
+                </>
             )}
 
             {tab === 'documents' && (
                 <>
                     <SubscriptionFileCard stateUrl={route('super-admin.businesses.send-documents.state', business.id)} />
                     <BusinessDocuments documents={documents} />
+                    <Card className="mb-6 mt-6 overflow-hidden">
+                        <CompanyAttachments businessId={business.id} items={file.attachments} />
+                    </Card>
                 </>
-            )}
-
-            {tab === 'attachments' && (
-                <Card className="mb-6 overflow-hidden">
-                    <CompanyAttachments businessId={business.id} items={file.attachments} />
-                </Card>
             )}
 
             {tab === 'activity' && (
@@ -542,80 +645,7 @@ export default function BusinessShow() {
                 </Card>
             )}
 
-            {tab === 'branches' && (
-                <Card className="mb-6 overflow-hidden">
-                
-                    <Table>
-                        <TableHeader>
-                            <TableRow className="hover:bg-transparent">
-                                {['الفرع', 'الهاتف', 'العنوان', 'عدد الموظفين'].map((h) => (
-                                    <TableHead key={h}>{t(h)}</TableHead>
-                                ))}
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {branches.length === 0 ? (
-                                <TableEmpty colSpan={4}>{t('لا توجد فروع مسجلة لهذه الشركة')}</TableEmpty>
-                            ) : (
-                                branches.map((b) => (
-                                    <TableRow key={b.id}>
-                                        <TableCell className="font-medium text-[#111]">{b.name}</TableCell>
-                                        <TableCell dir="ltr" className="text-[#6b7280]">
-                                            {b.phone || '—'}
-                                        </TableCell>
-                                        <TableCell className="text-[#4b4b4b]">{b.address || '—'}</TableCell>
-                                        <TableCell className="tabular-nums text-[#4b4b4b]">
-                                            {number(b.employees)}
-                                        </TableCell>
-                                    </TableRow>
-                                ))
-                            )}
-                        </TableBody>
-                    </Table>
-                </Card>
-            )}
-
-            {tab === 'orders' && (
-                <Card className="mb-6 overflow-hidden">
-                
-                    <Table>
-                        <TableHeader>
-                            <TableRow className="hover:bg-transparent">
-                                {['رقم الطلب', 'العميل', 'العناصر', 'الإجمالي', 'الدفع', 'الحالة', 'التاريخ'].map(
-                                    (h) => (
-                                        <TableHead key={h}>{t(h)}</TableHead>
-                                    ),
-                                )}
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {orders.length === 0 ? (
-                                <TableEmpty colSpan={7}>{t('لا توجد طلبات لهذه الشركة بعد')}</TableEmpty>
-                            ) : (
-                                orders.map((o) => (
-                                    <TableRow key={o.id}>
-                                        <TableCell className="font-medium text-[#111]">{o.id}</TableCell>
-                                        <TableCell className="text-[#4b4b4b]">{o.customer}</TableCell>
-                                        <TableCell className="tabular-nums text-[#4b4b4b]">
-                                            {number(o.items_count)}
-                                        </TableCell>
-                                        <TableCell className="font-medium tabular-nums text-[#111]">
-                                            {money(o.total, currency)}
-                                        </TableCell>
-                                        <TableCell className="text-[#4b4b4b]">{t(o.payment)}</TableCell>
-                                        <TableCell>
-                                            <Badge status={o.status} />
-                                        </TableCell>
-                                        <TableCell dir="ltr" className="text-[#6b7280]">
-                                            {o.date}
-                                        </TableCell>
-                                    </TableRow>
-                                ))
-                            )}
-                        </TableBody>
-                    </Table>
-                </Card>
-            )}
+            {extending && <ExtendDialog trial={business} onClose={() => setExtending(false)} />}
 
             {purge && <DangerZone name={business.name} id={business.id} run={purgeRun} />}
 
@@ -623,6 +653,64 @@ export default function BusinessShow() {
     );
 }
 
+
+/** الاشتراكُ الحاليّ كما هو — في «نظرة عامة» وفي قسمه */
+function SubscriptionFacts({ subscription, renewal, currency }: { subscription: Subscription | null; renewal: Renewal; currency: Currency }) {
+    const t = useTranslate();
+
+    return (
+        <>
+                            {subscription ? (
+                                <dl className="space-y-3 text-sm">
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-[#6b7280]">{t('الباقة')}</dt>
+                                        <dd className="font-medium text-[#111]">{t(subscription.plan)}</dd>
+                                    </div>
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-[#6b7280]">{t('تاريخ البداية')}</dt>
+                                        <dd dir="ltr" className="font-medium text-[#111]">
+                                            {subscription.start}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-[#6b7280]">{t('تاريخ الانتهاء')}</dt>
+                                        <dd dir="ltr" className="font-medium text-[#111]">
+                                            {subscription.end}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-[#6b7280]">{t('المبلغ')}</dt>
+                                        <dd className="font-medium tabular-nums text-[#111]">
+                                            {money(subscription.amount, currency)}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-[#6b7280]">{t('حالة الدفع')}</dt>
+                                        <dd>
+                                            <Badge status={subscription.payment} />
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-[#6b7280]">{t('حالة الاشتراك')}</dt>
+                                        <dd>
+                                            <Badge status={renewal.status} />
+                                        </dd>
+                                    </div>
+                                    {renewal.pending && (
+                                        <div className="flex justify-between gap-3">
+                                            <dt className="text-[#6b7280]">{t('التجديد')}</dt>
+                                            <dd>
+                                                <Badge status="بانتظار السداد" />
+                                            </dd>
+                                        </div>
+                                    )}
+                                </dl>
+                            ) : (
+                                <p className="py-6 text-center text-sm text-[#9ca3af]">{t('لا يوجد اشتراك')}</p>
+                            )}
+        </>
+    );
+}
 
 /**
  * منطقةُ الخطر — الحذفُ النهائيّ وحدَه فيها.

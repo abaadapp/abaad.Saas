@@ -1,6 +1,6 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
-import { R } from '../../runtime/index.js'
+import { R, F } from '../../runtime/index.js'
 
 export class PlatformDocumentTemplate extends R.Model {
   static fqcn = "App\\Models\\PlatformDocumentTemplate"
@@ -8,15 +8,43 @@ export class PlatformDocumentTemplate extends R.Model {
   static globalScopes: Record<string, any> | null = { "documents": (($q: any): any => { if (R.t(PlatformDocumentTemplate.hasServiceCode(R.call(R.call($q, "getModel", []), "getConnection", [])))) {
 R.call($q, "whereNull", [(R.s(R.call(R.call($q, "getModel", []), "getTable", [])) + ".service_code")]);
 } }) }
+  static get LEGAL_APPROVED(): any { return R.once(this, 'LEGAL_APPROVED', () => "approved") }
+  static get GENERAL(): any { return R.once(this, 'GENERAL', () => "general") }
 
   static boot$() {
 
 void 0;
   }
 
+  content(): any {
+let $own: any, _t1: any; 
+$own = ((R.prop(this, "service_code") == null) ? R.l() : R.m(["service_code", R.prop(this, "service_code")], ["terms_en", F.array_values((R.prop(this, "terms_en") ?? R.l()))]));
+return R.add($own, R.m(["service", R.prop(this, "service")], ["title", R.prop(this, "title")], ["title_en", R.prop(this, "title_en")], ["terms", F.array_values((R.prop(this, "terms") ?? R.l()))], ["form", (R.t(_t1 = R.prop(this, "form")) ? _t1 : null)], ["includes_plan", R.t(R.prop(this, "includes_plan"))], ["includes_amount", R.t(R.prop(this, "includes_amount"))], ["default_amount", ((R.prop(this, "default_amount") == null) ? null : F.number_format(R.num(R.prop(this, "default_amount")), 3, ".", ""))], ["default_amount_label", R.prop(this, "default_amount_label")], ["amount_rule", R.prop(this, "amount_rule")]));
+  }
+
+  contentHash(): any {
+
+return F.hash("sha256", F.json_encode(R.call(this, "content", []), 256));
+  }
+
+  documents(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\PlatformDocument", "template_id"]);
+  }
+
   static hasServiceCode($connection: any): any {
 
 void $connection; return true
+  }
+
+  legallyApproved(): any {
+
+return (((R.same(R.prop(this, "legal_status"), PlatformDocumentTemplate.LEGAL_APPROVED) && R.same(R.int(R.prop(this, "legal_approved_version")), R.int(R.prop(this, "version")))) && (R.prop(this, "legal_approved_hash") != null)) && R.t(F.hash_equals(R.prop(this, "legal_approved_hash"), R.call(this, "contentHash", []))));
+  }
+
+  static serviceTerms(): any {
+
+return R.call(PlatformDocumentTemplate.query().withoutGlobalScope("documents"), "whereNotNull", ["service_code"]);
   }
 }
 R.register(PlatformDocumentTemplate)

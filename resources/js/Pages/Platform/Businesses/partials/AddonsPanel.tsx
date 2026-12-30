@@ -16,7 +16,7 @@ export interface BusinessAddons {
     policy: 'legacy' | 'addons_v1';
     entitlements: EntitlementRow[];
     orders: OrderRow[];
-    grantable: { id: number; name: string; counted: boolean }[];
+    grantable: { id: number; name: string; counted: boolean; kind?: 'addon' | 'integration' }[];
     /** ما يُطلب للتاجر بفاتورة — إضافاتُ باقته المؤهّلة، لسياسة الإضافات وحدها */
     orderable?: OrderableAddon[];
 }
@@ -25,6 +25,7 @@ export interface OrderableAddon {
     id: number;
     name: string;
     pricing: 'paid' | 'free' | 'quote';
+    kind?: 'addon' | 'integration';
     counted: boolean;
     prices: { monthly: number; semiannual: number; yearly: number } | null;
 }

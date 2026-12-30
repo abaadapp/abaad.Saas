@@ -3,12 +3,16 @@
 namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Business;
 use App\Models\Plan;
 use App\Support\Activity;
+use App\Support\Addons\PricingPolicy;
 use App\Support\PlanFeatures;
 use App\Support\Sectors;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PlanController extends Controller
 {
@@ -18,7 +22,11 @@ class PlanController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'name_en' => ['nullable', 'string', 'max:100'],
             'monthly_price' => ['required', 'numeric', 'min:0'],
+            // نصفُ السنة سعرُه المستقلّ — وفارغًا ستّةُ أشهرٍ بسعر الشهر
+            'semiannual_price' => ['nullable', 'numeric', 'min:0', 'decimal:0,3'],
             'yearly_price' => ['required', 'numeric', 'min:0'],
+            'for_new_subscriptions' => ['sometimes', 'boolean'],
+            'for_combined' => ['sometimes', 'boolean'],
             'color' => ['nullable', 'string', 'max:30'],
             'features' => ['nullable', 'string'],
             'is_popular' => ['nullable', 'boolean'],
@@ -68,7 +76,10 @@ class PlanController extends Controller
             'max_employees' => $data['max_employees'] ?? null,
             'max_products' => $data['max_products'] ?? null,
             'monthly_price' => $data['monthly_price'],
+            'semiannual_price' => $data['semiannual_price'] ?? null,
             'yearly_price' => $data['yearly_price'],
+            'for_new_subscriptions' => $data['for_new_subscriptions'] ?? true,
+            'for_combined' => $data['for_combined'] ?? false,
             'color' => $data['color'] ?? 'primary',
             'is_popular' => $request->boolean('is_popular'),
             'features' => array_values(array_filter(array_map('trim', explode("\n", (string) ($data['features'] ?? ''))))),
@@ -92,7 +103,11 @@ class PlanController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'name_en' => ['nullable', 'string', 'max:100'],
             'monthly_price' => ['required', 'numeric', 'min:0'],
+            // نصفُ السنة سعرُه المستقلّ — وفارغًا ستّةُ أشهرٍ بسعر الشهر
+            'semiannual_price' => ['nullable', 'numeric', 'min:0', 'decimal:0,3'],
             'yearly_price' => ['required', 'numeric', 'min:0'],
+            'for_new_subscriptions' => ['sometimes', 'boolean'],
+            'for_combined' => ['sometimes', 'boolean'],
             'color' => ['nullable', 'string', 'max:30'],
             'features' => ['nullable', 'string'],
             'is_popular' => ['nullable', 'boolean'],
@@ -108,6 +123,10 @@ class PlanController extends Controller
              */
             'capabilities' => ['sometimes', 'array'],
             'capabilities.*' => ['string', Rule::in(PlanFeatures::keys())],
+            // السعرُ الجديد للاشتراك الجديد وحدَه ما لم يُطلب غيرُه صراحةً (`PricingPolicy::repricing`)
+            'apply_price_to_existing' => ['sometimes', 'boolean'],
+            // وتضييقُ الباقة على من هو عليها يُؤكَّد — لا يقع بصمت
+            'confirm_existing' => ['sometimes', 'boolean'],
             // السقوف كما في الإنشاء — انظر التعليق هناك
             'max_branches' => ['nullable', 'integer', 'min:1'],
             'max_employees' => ['nullable', 'integer', 'min:1'],
@@ -128,7 +147,20 @@ class PlanController extends Controller
             ->mapWithKeys(fn ($k) => [$k => $data[$k]])
             ->all();
 
-        $plan->update($capabilities + $limits + [
+        if (! $request->boolean('confirm_existing') && ($hit = self::narrows($plan, $capabilities + $limits)) > 0) {
+            throw ValidationException::withMessages(['confirm_existing' => __('هذا التعديل يُنقص ما تفتحه الباقة لـ:n شركةٍ عليها الآن بلا اتفاقٍ يحميها. أكّد أنّك تريده لها أيضًا، أو أنشئ باقةً أخرى للجديد وأوقف عرض هذه.', ['n' => $hit])]);
+        }
+        $offer = collect(['semiannual_price', 'for_new_subscriptions', 'for_combined'])
+            ->filter(fn ($k) => array_key_exists($k, $data))->mapWithKeys(fn ($k) => [$k => $data[$k]])->all();
+
+        // سعرُ الاشتراك الجديد في نظام الإضافات — من النافذة نفسِها، فلا يُبحث عنه في شاشةٍ أخرى
+        $new = $request->validate([
+            'new_price' => ['sometimes', 'nullable', 'array'],
+            'new_price.monthly' => ['required_with:new_price', 'numeric', 'min:0.001', 'decimal:0,3'],
+            'new_price.semiannual' => ['nullable', 'numeric', 'min:0.001', 'decimal:0,3'],
+            'new_price.yearly' => ['required_with:new_price', 'numeric', 'min:0.001', 'decimal:0,3'],
+        ])['new_price'] ?? null;
+        $change = fn () => $plan->update($capabilities + $limits + $offer + [
             'name' => $data['name'],
             'name_en' => filled($data['name_en'] ?? null) ? trim($data['name_en']) : null,
             'monthly_price' => $data['monthly_price'],
@@ -137,8 +169,37 @@ class PlanController extends Controller
             'is_popular' => $request->boolean('is_popular'),
             'features' => array_values(array_filter(array_map('trim', explode("\n", (string) ($data['features'] ?? ''))))),
         ]);
-        Activity::log('updated', 'عدّل الباقة: '.$plan->name, ['subject_id' => $plan->id]);
+        DB::transaction(function () use ($plan, $request, $change, $new) {
+            PricingPolicy::repricing($plan, $request->boolean('apply_price_to_existing'), $change);
+            if ($new) {
+                PricingPolicy::setPlanPrice($plan->fresh(), PricingPolicy::ADDONS, (float) $new['monthly'], (float) $new['yearly'],
+                    isset($new['semiannual']) ? (float) $new['semiannual'] : null, $request->boolean('apply_price_to_existing'));
+            }
+        });
+        Activity::log('updated', 'عدّل الباقة: '.$plan->name.($request->boolean('apply_price_to_existing') ? ' — وسعرُها على المشتركين الحاليّين عند تجديدهم' : ''), ['subject_id' => $plan->id]);
 
         return back()->with('toast', ['msg' => __('تم حفظ تعديلات الباقة بنجاح'), 'type' => 'success']);
+    }
+
+    /**
+     * كم شركةً يُنقصها هذا التعديلُ شيئًا الآن؟
+     *
+     * من له اتفاقٌ على هذه الباقة مجمَّدٌ على ما اتُّفق (`Agreement::feature`)، فلا يمسّه. والباقون
+     * يقرؤون الباقةَ مباشرةً: قدرةٌ تُسحب تُغلق عليهم في الطلب التالي، وحدٌّ يُخفض يوقف إضافتَهم.
+     */
+    private static function narrows(Plan $plan, array $change): int
+    {
+        $lost = array_key_exists('capabilities', $change)
+            && array_diff($plan->capabilities ?? PlanFeatures::baseKeys(), $change['capabilities']) !== [];
+        foreach (['max_branches', 'max_employees', 'max_products'] as $cap) {
+            if (array_key_exists($cap, $change) && $change[$cap] && (! $plan->{$cap} || (int) $change[$cap] < (int) $plan->{$cap})) {
+                $lost = true;
+            }
+        }
+
+        return ! $lost ? 0 : Business::real()->where('plan_id', $plan->id)
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('subscription_agreements as a')
+                ->whereColumn('a.business_id', 'businesses.id')->where('a.reference_plan_id', $plan->id)->where('a.strict_integrations', true))
+            ->count();
     }
 }

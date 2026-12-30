@@ -16,6 +16,16 @@ return R.call(this, "belongsTo", ["App\\Models\\User", "assigned_to"]);
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);
   }
 
+  async currentDocument(): Promise<any> {
+
+return (await R.call(R.call(R.call(this, "documents", []), "where", ["is_current", true]), "first", []));
+  }
+
+  documents(): any {
+
+return R.call(R.call(this, "hasMany", ["App\\Models\\SignupRequestDocument"]), "orderByDesc", ["revision"]);
+  }
+
   lead(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\CrmLead", "crm_lead_id"]);

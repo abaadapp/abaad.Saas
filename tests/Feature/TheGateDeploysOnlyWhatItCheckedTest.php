@@ -75,4 +75,16 @@ class TheGateDeploysOnlyWhatItCheckedTest extends TestCase
         }
         $this->assertStringContainsString('GITHUB_STEP_SUMMARY', $yml);
     }
+
+    /** ما دام Node يخدم المتاجر: الدمجُ في main يحفظ الكودَ ولا ينشر Laravel، حتى يُكتب المتغيّر */
+    public function test_a_merge_deploys_nothing_until_the_owner_turns_it_on(): void
+    {
+        preg_match('/^    if: >-\n((?:      .*\n)+)/m', $this->workflow(), $m);
+
+        $this->assertSame(
+            "github.event_name == 'workflow_dispatch' || (vars.LARAVEL_AUTO_DEPLOY == 'on' && "
+            ."github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')",
+            trim((string) preg_replace('/\s+/', ' ', $m[1] ?? '')),
+        );
+    }
 }

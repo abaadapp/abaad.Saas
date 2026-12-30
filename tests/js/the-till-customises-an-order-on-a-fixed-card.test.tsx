@@ -7,6 +7,7 @@ import CustomArrangementDialog, { NOTE_MAX, type PosTemplate } from '@/Pages/Pos
 import CustomOrderCard from '@/Pages/Pos/partials/CustomOrderCard';
 import type { Addon, Product } from '@/types/models';
 import { pageProps } from './setup';
+import { served } from './served-by-node';
 
 /*
  * الصفحةُ كاملةً تُركَّب مرّةً واحدة — بلا هيكلٍ ولا رصيدٍ حيّ.
@@ -188,11 +189,11 @@ describe('نافذةُ التخصيص', () => {
 
     /** والتفاصيلُ لا تتجاوز ما يقبله الخادم في `items.*.note` */
     it('تقف بالتفاصيل عند حدّ الخادم', () => {
-        const rules = readFileSync(resolve(process.cwd(), 'app/Http/Controllers/Pos/PosController.php'), 'utf8');
-        const m = rules.match(/'items\.\*\.note' => \['nullable', 'string', 'max:(\d+)'\]/);
+        const rules = served('app/core/validation/generated/pos_pos_controller.ts');
+        const limits = [...rules.matchAll(/'items\.\*\.note': \['nullable', 'string', 'max:(\d+)'\]/g)].map((m) => Number(m[1]));
 
-        expect(m).not.toBeNull();
-        expect(NOTE_MAX).toBe(Number(m![1]));
+        // البيعُ والتعليقُ كلاهما — والحدُّ واحد
+        expect(limits).toEqual([NOTE_MAX, NOTE_MAX]);
 
         open();
         expect(screen.getByPlaceholderText('مثال: ٢٠ وردة حمراء، تغليف أسود، شريطة ذهبية')).toHaveAttribute('maxlength', String(NOTE_MAX));

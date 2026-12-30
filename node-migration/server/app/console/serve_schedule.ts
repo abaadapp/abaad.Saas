@@ -10,7 +10,7 @@ import { assertMayRun, reach, say, stopper } from './guard.js'
 import { acquireLock } from './laravel_queue.js'
 import { useConfiguredTransport } from './mail.js'
 import { room, turns } from './room.js'
-import { type Entry, SCHEDULE, assertSharedLocks, deployHolds, dueAt, ownedByNode, runOwned } from './schedule.js'
+import { type Entry, SCHEDULE, assertSharedLocks, deployHolds, dueAt, missedBefore, ownedByNode, ownsAll, runOwned } from './schedule.js'
 import { sweepSessions } from './sweep.js'
 import { commands, nameOf, refusal, whenPasses } from './state.js'
 
@@ -63,17 +63,23 @@ export async function minute(t: DateTime, owned: Entry[], stopped: () => boolean
 /**
  * ما يملكه Node من الجدول. في الإنتاج: القائمةُ التي يقرؤها Laravel نفسُها (SCHEDULE_OWNED_BY_NODE، App\Support\ScheduleOwnership) ولا شيء سواها؛
  * اسمٌ مجهولٌ يردّها كلَّها، واسمٌ لا يستطيع Node تشغيلَه كذلك — فقد تخطّاه Laravel ولن يشغّله أحد. والفارغةُ لا تشغّل شيئًا.
+ * وبعد Laravel لا قائمةَ يقرؤها أحد: ABAAD_NODE_SCHEDULE=all (schedule.ts ownsAll).
  * وعلى خادم الاختبار: كلُّ ما يستطيع، إلّا إن كُتبت قائمةٌ فتُتّبع. تُقرأ مرّةً عند البدء.
  */
 export async function ownership(production: boolean): Promise<{ owned: Entry[]; refused: [string, string][] }> {
-  const all = await plan()
+  const all = await plan(), given = ownsAll()
+  if (given) return { owned: all.owned.filter((e) => !given.except.includes(e.command)), refused: [...all.refused, ...all.owned.filter((e) => given.except.includes(e.command)).map((e): [string, string] => [e.command, 'kept off by the owner'])] }
   if (!production && (env('SCHEDULE_OWNED_BY_NODE') ?? '').trim() === '') return all
   const owned = ownedByNode(), cannot = all.refused.filter(([c]) => owned.some((e) => e.command === c))
   if (cannot.length) throw new Error(`SCHEDULE_OWNED_BY_NODE names what Node does not run, so nobody would: ${cannot.map(([c, why]) => `${c} (${why})`).join('; ')}`)
   return { owned, refused: all.refused }
 }
+/** ABAAD_NODE_CATCH_UP: كم دقيقةً قبل البدء يُستدرك ما فات فيها. الأصلُ صفر، كما عند Laravel */
+const CATCH_UP = Math.min(30, Math.max(0, Math.trunc(Number(process.env.ABAAD_NODE_CATCH_UP ?? 0)) || 0))
 /** حلقةُ الدقائق حتّى الإيقاف. `running` ما يجري الآن منها */
 export async function loop(s: ReturnType<typeof stopper>, owned: Entry[], running: Set<Promise<void>>): Promise<void> {
+  const late = CATCH_UP ? missedBefore(now(), CATCH_UP, owned) : []
+  if (late.length) { const p: Promise<void> = (async () => { for (const { entry, due } of late) await turn(async () => { if (!s.stopped()) await one(entry, due, owned) }) })().finally(() => running.delete(p)); running.add(p) }
   while (!s.stopped()) {
     const next = now().setZone(APP_TZ).startOf('minute').plus({ minutes: 1 }); await s.wait(next.toMillis() - now().toMillis())
     if (s.stopped()) break

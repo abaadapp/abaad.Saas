@@ -80,7 +80,22 @@ NEWB="$(newest)"; cp "$NEWB" "$W/out/abaad-29991231-000000.dump.cms"; cp "$NEWB.
 sed 's/^last_migration=.*/last_migration=2099_01_01_000000_from_the_future/' "$NEWB.manifest" > "$W/out/abaad-29991231-000000.dump.cms.manifest"
 out="$(CONFIRM="RESTORE abaadtest FROM 29991231-000000" T restore 29991231 2>&1)"; rc=$?
 check "T53 a backup whose last migration is not in this code is refused before anything" bash -c "[ $rc -ne 0 ] && grep -q 'NEWER code' <<< '$out' && [ ! -e '$W/state/restore.state' ]"
+out="$(NODE_IS=serving T restore-test 29991231 2>&1)"; rc=$?
+check "T53a …and refused too when Node serves and the live database does not have it" bash -c "[ $rc -ne 0 ] && grep -q 'NEWER code' <<< '$out'"
 rmb "$W/out/abaad-29991231-000000.dump.cms"
+
+# ── Node adds to the database what Laravel's folder never gets ──────────────
+Q abaadtest "insert into migrations (migration, batch) values ('2027_01_19_090000_added_by_node', 2)" >/dev/null
+sleep 1; T create >/dev/null; ND="$(newest)"
+out="$(T restore-test "$ND" 2>&1)"; rc=$?
+check "T53b without Node such a backup is refused, as before" bash -c "[ $rc -ne 0 ] && grep -q 'NEWER code' <<< '$out'"
+out="$(NODE_IS=serving T restore-test "$ND" 2>&1)"; rc=$?
+check "T53c with Node its restore-test runs whole" bash -c "[ $rc -eq 0 ] && grep -q 'invariants=clean' <<< '$out'"
+n3="$(grep -c . "$W/log/events")"; out="$(NODE_IS=serving CONFIRM="RESTORE abaadtest FROM $(basename "$ND" | cut -c7-21)" T restore "$ND" 2>&1)"; rc=$?
+check "T53d a real restore is refused while Node serves the old way: nothing was touched" bash -c "[ $rc -ne 0 ] && grep -q 'maintenance mode does not stop it' <<< '$out' && [ ! -e '$W/state/restore.state' ] && [ \"\$(grep -c . '$W/log/events')\" = '$n3' ]"
+Q abaadtest "alter table migrations rename to migrations_away" >/dev/null; out="$(NODE_IS=live T restore-test "$ND" 2>&1)"; rc=$?; Q abaadtest "alter table migrations_away rename to migrations" >/dev/null
+check "T53e the live database cannot say its migrations: refused, not skipped" bash -c "[ $rc -ne 0 ] && grep -q 'could not be read' <<< '$out'"
+Q abaadtest "delete from migrations where migration = '2027_01_19_090000_added_by_node'" >/dev/null; rmb "$ND"
 
 # ── the encryption: failure stops pre-deploy; two recipients ────────────────
 n3="$(count)"; out="$(CERT="$W/keys/other-cert.pem" T pre-deploy 2>&1)"; rc=$?

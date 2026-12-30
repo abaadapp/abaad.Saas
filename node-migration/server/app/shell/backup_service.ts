@@ -6,7 +6,6 @@ import { appNow } from '../reports/context.js'
 import { iso8601, his, ymd } from '../reports/php.js'
 import type { Queryable } from '../settings/business.js'
 import { avatarUrl } from '../settings/http.js'
-import { scalar } from '../settings/rows.js'
 import { db } from '../t4/env.js'
 import {
   BackupDecryptionFailed,
@@ -121,15 +120,34 @@ async function copyOffsite(): Promise<boolean> {
     console.error(JSON.stringify({ level: 'error', message: `backup disk not reachable: ${disk}` }))
   return false
 }
+/** صفوفُ المتجر وأعدادُها من لحظةٍ واحدة: البيعُ لا يقف أثناء النسخ، فلو عُدّت بعده لظُنّت النسخةُ ناقصةً ومُحيت */
+async function takeAtOnce(bid: number): Promise<{ data: Backup; counts: Record<string, number> }> {
+  const tx = await db.connect()
+  try {
+    await tx.query('begin isolation level repeatable read, read only')
+    const data = await payload(bid, tx)
+    const counts: Record<string, number> = {}
+    for (const table of TABLES)
+      counts[table] = (await tx.query(`select count(*)::int as n from "${table}" where ${owned(table)}`, [bid])).rows[0].n
+    await tx.query('commit')
+    return { data, counts }
+  } catch (e) {
+    await tx.query('rollback').catch(() => {})
+    throw e
+  } finally {
+    tx.release()
+  }
+}
 /** يكتب ثمّ يقرأ ما كتبه ويعدّ صفوفَ كلّ جدول؛ وما لا يطابق يُمحى ولا يُدّعى */
 export async function storeBackup(bid: number, kind: Kind = 'backup') {
   const encrypted = cipherEnabled()
   const name = backupName(bid, kind, encrypted ? '.gz.enc' : '.gz')
   const path = `${DIR}/${ymd(appNow())}/${name}`
   try {
-    const zipped = gzipSync(phpEncode(await payload(bid), false), { level: 6 })
+    const { data, counts } = await takeAtOnce(bid)
+    const zipped = gzipSync(phpEncode(data, false), { level: 6 })
     writeDisk(path, encrypted ? encryptBackup(zipped) : zipped)
-    await verify(path, bid)
+    await verify(path, bid, counts)
   } catch (e) {
     rmSync(diskPath('private', path), { force: true })
     throw e
@@ -141,12 +159,11 @@ export async function storeBackup(bid: number, kind: Kind = 'backup') {
   )
   return { path, name }
 }
-async function verify(path: string, bid: number): Promise<void> {
+async function verify(path: string, bid: number, counts: Record<string, number>): Promise<void> {
   const data = readBackup(readDisk(path), Number.MAX_SAFE_INTEGER)
   if (data?.meta?.business_id !== bid) throw new Error('الملف مكتوب لكنه لا يُقرأ.')
   for (const table of TABLES) {
-    const count = `select count(*)::int from "${table}" where ${owned(table)}`
-    const expected = await scalar(count, [bid])
+    const expected = counts[table]
     if (data[table]?.length !== expected)
       throw new Error(`النسخة لا تطابق المتجر في ${table}: ${data[table]?.length} من ${expected}.`)
   }

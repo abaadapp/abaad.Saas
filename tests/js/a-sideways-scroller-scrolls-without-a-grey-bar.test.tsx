@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import Tabs from '@/Components/Tabs';
 import { Table, TableBody, TableCell, TableRow } from '@/Components/ui/table';
+import { markup } from './served-by-node';
 
 /**
  * ما يُمرَّر أفقيًّا يُمرَّر — ولا يُرسم تحته شريطُ النظام الرماديّ.
@@ -28,7 +29,7 @@ import { Table, TableBody, TableCell, TableRow } from '@/Components/ui/table';
 const SOURCES = import.meta.glob('/resources/js/**/*.{tsx,ts}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 // والـCSS يُقرأ من القرص: Vitest يُفرغ استيرادَه (`css: false`)
 const APP_CSS = readFileSync(resolve(process.cwd(), 'resources/css/app.css'), 'utf8');
-const STORE = readFileSync(resolve(process.cwd(), 'resources/views/store/show.blade.php'), 'utf8');
+const STORE = markup('store__show');
 
 /** كلُّ صنفٍ نصّيٍّ فيه تمريرٌ أفقيّ — `[الملف، النصّ]` */
 const scrollers = () =>
@@ -65,7 +66,7 @@ describe('التمريرُ الأفقيّ بلا شريطٍ ظاهر', () => {
         }
     });
 
-    it('والمتجرُ القديم (`store/show`) لا يُحمِّل app.css — فقاعدتاها مكتوبتان معه', () => {
+    it('والمتجرُ القديم (`store.show`) لا يُحمِّل app.css — فقاعدتاها مكتوبتان معه', () => {
         expect(STORE).toMatch(/nav\.cats\s*\{[^}]*overflow-x:\s*auto[^}]*scrollbar-width:\s*none/);
         expect(STORE).toMatch(/nav\.cats::-webkit-scrollbar\s*\{\s*display:\s*none;?\s*\}/);
     });

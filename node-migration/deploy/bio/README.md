@@ -46,10 +46,14 @@ cd / && O=$(runuser -u postgres -- psql -XAt -d abaad -c "select tableowner from
 ### 3. النسخُ الليليّ في Laravel
 `backup:run` يعمل من Laravel المجمَّد بقائمته هو. `laravel-backup.patch` يزيد الجداولَ الثلاثة فيها (`app/Support/TenantTables.php`)، ويجعل استعادةَ نسخةٍ خلت منها لا تمحو الصفحة (`app/Http/Controllers/BackupController.php`)، بلا كودٍ آخر. **تعديلٌ على Laravel، له كلمتُه وحدَه.**
 ```bash
-cd /var/www/abaad && cp -p app/Support/TenantTables.php /root/TenantTables.before-bio.php && cp -p app/Http/Controllers/BackupController.php /root/BackupController.before-bio.php && patch -p1 --dry-run < /root/abaad-bio/laravel-backup.patch && patch -p1 < /root/abaad-bio/laravel-backup.patch && php -l app/Support/TenantTables.php && php -l app/Http/Controllers/BackupController.php && systemctl reload php8.4-fpm && runuser -u www-data -- php artisan backup:run --business=<متجر العرض>
+cd /var/www/abaad && curl -fsSL -o /root/abaad-bio/laravel-backup.patch https://raw.githubusercontent.com/abaadapp/abaad.saas/e25b16b56c8a3dae9963a9f860ab390e929f0538/node-migration/deploy/bio/laravel-backup.patch && echo "97ae5ee580faf6d50f50885ac779211f3ed6398fd68c2e34ce3a310020ed834b  /root/abaad-bio/laravel-backup.patch" | sha256sum -c && patch -N -p1 --fuzz=0 --dry-run < /root/abaad-bio/laravel-backup.patch && { [ -e /root/abaad-bio/TenantTables.before.php ] || cp -p app/Support/TenantTables.php /root/abaad-bio/TenantTables.before.php; } && { [ -e /root/abaad-bio/BackupController.before.php ] || cp -p app/Http/Controllers/BackupController.php /root/abaad-bio/BackupController.before.php; } && patch -N -p1 --fuzz=0 < /root/abaad-bio/laravel-backup.patch && php -l app/Support/TenantTables.php && php -l app/Http/Controllers/BackupController.php && systemctl reload php8.4-fpm && runuser -u www-data -- php artisan backup:run --business=<متجر العرض> --force && runuser -u www-data -- php -r 'require "vendor/autoload.php"; $a = require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); $l = App\Support\BackupService::latest(<متجر العرض>); $d = App\Support\BackupService::readFile($l["path"]); foreach (["bio_pages", "bio_versions", "bio_handles"] as $t) { if (!isset($d[$t])) { echo "MISSING $t\n"; exit(1); } echo "$t in the backup: ".count($d[$t])."\n"; }' && echo NIGHT-BACKUP-OK
+curl -s -o /dev/null -m 20 -w 'site %{http_code}\n' https://app.abaadapp.om/login; bash /opt/abaad-node/full.sh show | grep -E '^screens|ONE OWNER'
 ```
-**يُقبل:** `--dry-run` بلا رفض، ونسخةُ متجر العرض صُنعت وتُحقّق منها، وفيها المفتاحُ `bio_pages`. ثمّ صباحَ الغد: نسخُ الليل كلُّها صُنعت.
-- **الرجوع:** `patch -R -p1` بالملفّ نفسِه (أو النسختان المحفوظتان)، ثمّ إعادةُ تحميل PHP‑FPM.
+**يُقبل:** `NIGHT-BACKUP-OK`: نسخةُ متجر العرض صُنعت وفيها الجداولُ الثلاثة. ثمّ صباحَ الغد: نسخُ الليل كلُّها صُنعت.
+- **الرجوع** (يطابق الملفَّين بما كانا قبلها):
+```bash
+cd /var/www/abaad && patch -R -p1 --fuzz=0 --dry-run < /root/abaad-bio/laravel-backup.patch && patch -R -p1 --fuzz=0 < /root/abaad-bio/laravel-backup.patch && cmp app/Support/TenantTables.php /root/abaad-bio/TenantTables.before.php && cmp app/Http/Controllers/BackupController.php /root/abaad-bio/BackupController.before.php && systemctl reload php8.4-fpm && echo BACK-AS-IT-WAS
+```
 - **يُمحى** إن نُشر `main` من جديد: يُعاد وضعُه. ويُركَّب بعد الخطوة 2 ليُرى المفتاحُ في النسخة. وبلا الجداول لا يضرّ: Laravel يتخطّى جدولًا غير موجود (جُرّب).
 
 ### 4. الدمجُ والتركيب

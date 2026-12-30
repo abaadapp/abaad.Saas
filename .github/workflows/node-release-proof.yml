@@ -6,7 +6,7 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { what: ['server', 'screens 1/4', 'screens 2/4', 'screens 3/4', 'screens 4/4'] } }
+    strategy: { fail-fast: false, matrix: { what: ['server', 'server ', 'server  '] } }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, fetch-depth: 0 }

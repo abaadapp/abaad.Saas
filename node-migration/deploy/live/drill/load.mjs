@@ -1,6 +1,6 @@
 // تاجرٌ لا يتوقّف: بيعٌ وشاشاتٌ وبريدٌ في الطابور، من أوّل التمرين إلى آخره. وفي النهاية تُعدّ: لا شيءَ ضاع ولا شيءَ مرّتين.
 //   node load.mjs <مجلّدُ حزمةٍ فيها pg> <ملفُّ السجلّ>      يقف حين يظهر /tmp/load.stop، ويكتب /tmp/load.result
-import { randomUUID } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
@@ -18,13 +18,16 @@ await q('update products set quantity = 1000000 where business_id = 1'); await q
 const v = new Till(); await v.go('/login'); const inn = await v.go('/login', { method: 'POST', headers: J, body: JSON.stringify({ email: 'admin_a@poc.test', password: 'test-only' }) }); if (inn.status >= 400) throw new Error('login ' + inn.status + inn.text2.slice(0, 300)); await v.go('/admin/branch/1/switch')
 const cookies = { ...v.j }, till = () => Object.assign(new Till(), { j: { ...cookies } }), top = await n('select coalesce(max(id),0) n from orders'), uuids = [], mails = [], inbox = []
 const box = createServer((s) => { let data = false, to = '', buf = ''; s.on('error', () => {}); s.write('220 drill\r\n'); s.on('data', (d) => { buf += d; for (let i; (i = buf.indexOf(data ? '\r\n.\r\n' : '\r\n')) >= 0;) { const x = buf.slice(0, i); buf = buf.slice(i + (data ? 5 : 2)); if (data) { data = false; inbox.push(to); s.write('250 ok\r\n'); continue } if (/^RCPT TO:/i.test(x)) to = /<([^>]*)>/.exec(x)[1]; if (/^DATA/i.test(x)) { data = true; s.write('354 go\r\n') } else if (/^QUIT/i.test(x)) { s.write('221 bye\r\n'); s.end() } else s.write('250 ok\r\n') } }) }); await new Promise((r) => box.listen(2525, '127.0.0.1', r))
-// مهمّةُ بريدٍ حقيقيّةٌ كتبها Laravel مرّةً (job.json)، بعنوانٍ لا يتكرّر وطوله ثابت
-const job = readFileSync('/tmp/job.json', 'utf8'), failed0 = await n('select count(*) n from failed_jobs')
+// مهمّةُ بريدٍ حقيقيّةٌ كتبها Laravel مرّةً (job.json) مشفّرةً بمفتاح التطبيق: تُفكّ، ويوضع عنوانٌ لا يتكرّر وطوله ثابت، وتُشفّر كما يشفّر Laravel
+const job = JSON.parse(readFileSync('/tmp/job.json', 'utf8')), KEY = Buffer.from(E.APP_KEY.replace('base64:', ''), 'base64'), sealed = JSON.parse(Buffer.from(job.data.command, 'base64').toString()), un = createDecipheriv('aes-256-cbc', KEY, Buffer.from(sealed.iv, 'base64')), letter = Buffer.concat([un.update(sealed.value, 'base64'), un.final()]).toString('latin1')
+if (!letter.includes('m999999@drill.test')) throw new Error('the address is not in the letter')
+const mail = (to) => { const iv = randomBytes(16), c = createCipheriv('aes-256-cbc', KEY, iv), i = iv.toString('base64'), value = Buffer.concat([c.update(Buffer.from(letter.replaceAll('m999999@drill.test', to), 'latin1')), c.final()]).toString('base64'); return JSON.stringify({ ...job, uuid: randomUUID(), data: { ...job.data, command: Buffer.from(JSON.stringify({ iv: i, value, mac: createHmac('sha256', KEY).update(i + value).digest('hex'), tag: '' })).toString('base64') } }) }
+const failed0 = await n('select count(*) n from failed_jobs')
 const [camp] = await q("insert into whatsapp_campaigns (business_id, name, message, audience, status, scheduled_at, created_at, updated_at) values (1, 'drill', '{}', '{}', 'scheduled', '2099-01-01', now(), now()) returning id")
 writeFileSync('/tmp/load.ready', 'ok'); note('ready')
 const selling = [0, 1].map(async () => { const t = till(); while (!stop()) { const u = randomUUID(); uuids.push(u); const r = await until('sale', () => t.go('/pos/checkout', { method: 'POST', headers: J, body: JSON.stringify({ items: [{ id: 1, name: 'x', qty: 1 }], payment_method: 'نقدي', client_uuid: u }) })); if (r.status >= 400) { note(`sale answered ${r.status} ${r.text2.slice(0, 200)}`); faults['sale ' + r.status] = (faults['sale ' + r.status] ?? 0) + 1; uuids.pop(); await wait(1000) } await wait(500) } })
-const looking = (async () => { const t = till(), pages = ['/admin', '/admin/orders', '/admin/products', '/admin/reports', '/pos']; for (let i = 0; !stop(); i++) { const r = await until('screen', () => t.go(pages[i % 5])); if (r.status !== 200) { const k = `screen ${pages[i % 5]} ${r.status}`; faults[k] = (faults[k] ?? 0) + 1 } await wait(300) } })()
-const writing = (async () => { let k = 0; while (!stop()) { const to = `m${String(k++).padStart(6, '0')}@drill.test`; await q("insert into jobs (queue, payload, attempts, available_at, created_at) values ('default', $1, 0, extract(epoch from now())::int, extract(epoch from now())::int)", [job.replaceAll('m999999@drill.test', to)]); mails.push(to); await wait(700) } })()
+const looking = (async () => { const t = till(), pages = ['/admin/customers', '/admin/orders', '/admin/products', '/admin/reports', '/pos']; for (let i = 0; !stop(); i++) { const r = await until('screen', () => t.go(pages[i % 5])); if (r.status !== 200) { const k = `screen ${pages[i % 5]} ${r.status}`; faults[k] = (faults[k] ?? 0) + 1 } await wait(300) } })()
+const writing = (async () => { let k = 0; while (!stop()) { const to = `m${String(k++).padStart(6, '0')}@drill.test`; await q("insert into jobs (queue, payload, attempts, available_at, created_at) values ('default', $1, 0, extract(epoch from now())::int, extract(epoch from now())::int)", [mail(to)]); mails.push(to); await wait(700) } })()
 await Promise.all([...selling, looking, writing])
 for (let i = 0; i < 180 && (await n('select count(*) n from jobs')) > 0; i++) await wait(1000); await wait(3000)
 const seen = {}; for (const m of inbox) seen[m] = (seen[m] ?? 0) + 1; const J1 = "sourceable_type = 'App\\Models\\Order'"

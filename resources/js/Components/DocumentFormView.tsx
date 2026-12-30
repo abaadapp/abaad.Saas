@@ -1,4 +1,5 @@
 import { Input } from '@/Components/ui/input';
+import { SelectBox } from '@/Components/ui/device-free';
 import { useTranslate } from '@/lib/i18n';
 import { formInputs, type DocumentForm, type FormInput, type FormPart, type FormValues } from '@/lib/platformDocuments';
 
@@ -210,7 +211,7 @@ function TeamTable({ part, value, onChange }: { part: Extract<FormInput, { kind:
                                         {type === 'check' ? (
                                             <input type="checkbox" checked={cell === '1'} onChange={(e) => setCell(r, c, e.target.checked ? '1' : '')} />
                                         ) : type === 'pick' ? (
-                                            <select
+                                            <SelectBox
                                                 value={cell}
                                                 onChange={(e) => setCell(r, c, e.target.value)}
                                                 className="w-full rounded-[6px] border border-[#e7e8ea] bg-white px-1 py-1"
@@ -221,7 +222,7 @@ function TeamTable({ part, value, onChange }: { part: Extract<FormInput, { kind:
                                                         {pick}
                                                     </option>
                                                 ))}
-                                            </select>
+                                            </SelectBox>
                                         ) : (
                                             // `Input` لا حقلٌ خام: رقمٌ يُكتب بلوحةٍ عربيّة في خليّةٍ يُحفظ لاتينيًّا كبقيّة الحقول
                                             <Input

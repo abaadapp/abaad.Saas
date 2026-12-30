@@ -1,4 +1,5 @@
 import { Input } from '@/Components/ui/input';
+import { SelectBox } from '@/Components/ui/device-free';
 import { useTranslate } from '@/lib/i18n';
 import type { StoreCollection } from './CollectionsField';
 import type { ListProduct } from './ProductListField';
@@ -125,7 +126,7 @@ export function TargetSelect({
 
     return (
         <div className="space-y-2">
-            <select
+            <SelectBox
                 value={targetKey(value)}
                 onChange={(e) => onChange(fromKey(e.target.value))}
                 aria-label={t(label)}
@@ -176,7 +177,7 @@ export function TargetSelect({
                         <option value="url">{t('رابط تكتبه — داخل متجرك أو خارجه')}</option>
                     </optgroup>
                 )}
-            </select>
+            </SelectBox>
             {typed && (
                 <>
                     <Input

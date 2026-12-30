@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, Eye, FileDown, History, Pencil, Plus, Trash2 } from 'lucide-react';
 import PlatformLayout from '@/Layouts/PlatformLayout';
@@ -327,7 +328,7 @@ function TemplateDialog({ template, onClose }: { template: Template | null; onCl
                                 <Input value={form.data.default_amount_label} onChange={(e) => form.setData('default_amount_label', e.target.value)} />
                             </Field>
                             <Field label="قاعدة المبلغ" error={errors.amount_rule}>
-                                <select
+                                <SelectBox
                                     value={form.data.amount_rule}
                                     onChange={(e) => form.setData('amount_rule', e.target.value as '' | 'fixed' | 'min')}
                                     className="h-10 w-full rounded-[10px] border border-[#e8e8e8] bg-white px-3 text-[13px]"
@@ -336,7 +337,7 @@ function TemplateDialog({ template, onClose }: { template: Template | null; onCl
                                     <option value="">{t('يكتبه المدير عند الإصدار')}</option>
                                     <option value="fixed">{t('رسوم ثابتة')}</option>
                                     <option value="min">{t('يبدأ من الرسوم')}</option>
-                                </select>
+                                </SelectBox>
                             </Field>
                         </div>
                     )}

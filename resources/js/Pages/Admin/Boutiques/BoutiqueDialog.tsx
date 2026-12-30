@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { useForm } from '@inertiajs/react';
 import Field from '@/Components/Field';
 import { Button } from '@/Components/ui/button';
@@ -211,7 +212,7 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
                             hint="كما تنصّ الاتفاقية — وبلا شرطٍ يُعرض المرتجع للمراجعة المحاسبية"
                             error={form.errors.returns_terms}
                         >
-                            <select
+                            <SelectBox
                                 value={form.data.returns_terms ?? ''}
                                 onChange={(e) => form.setData('returns_terms', e.target.value)}
                                 disabled={!canTerms}
@@ -221,7 +222,7 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
                                 <option value="">{t('غير موثّق في الاتفاقية')}</option>
                                 <option value="sellable">{t('البوتيك — إن عادت القطعة سليمة')}</option>
                                 <option value="all">{t('البوتيك — كلّ مرتجع')}</option>
-                            </select>
+                            </SelectBox>
                         </Field>
                         <Field
                             label="مرجع الاتفاقية"
@@ -250,7 +251,7 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
                             </Field>
                             {QUESTIONS.map(([key, question]) => (
                                 <Field key={key} label={question} error={form.errors[key as keyof typeof form.errors]}>
-                                    <select
+                                    <SelectBox
                                         value={(form.data[key] as string | null | undefined) || 'unknown'}
                                         onChange={(e) => form.setData(key, e.target.value)}
                                         disabled={!canTerms}
@@ -260,7 +261,7 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
                                         <option value="unknown">{t('لا أعرف')}</option>
                                         <option value="yes">{t('نعم')}</option>
                                         <option value="no">{t('لا')}</option>
-                                    </select>
+                                    </SelectBox>
                                 </Field>
                             ))}
                             {form.data.accrual_q8 === 'yes' && (
@@ -307,7 +308,7 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
                             hint="لا يُقيَّد يومَ البيع ولا مع الفاتورة إلا ما يبيعه المتجرُ باسمه. ومعالجةُ ضريبة ما يبيعه البوتيكُ باسمه غيرُ مبنيّة بعد: يبقى على الورقة."
                             error={form.errors.sold_in_name}
                         >
-                            <select
+                            <SelectBox
                                 value={form.data.sold_in_name ?? 'shop'}
                                 onChange={(e) => form.setData('sold_in_name', e.target.value)}
                                 disabled={!canTerms}
@@ -316,7 +317,7 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
                             >
                                 <option value="shop">{t('المتجر — وكيلٌ مستتر')}</option>
                                 <option value="boutique">{t('البوتيك — بوكالة رسمية (يبقى على الورقة)')}</option>
-                            </select>
+                            </SelectBox>
                         </Field>
                     )}
 

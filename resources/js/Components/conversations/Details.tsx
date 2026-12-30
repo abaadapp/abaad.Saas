@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { ArrowLeft, FileText } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { fileSize } from '@/lib/format';
@@ -146,7 +147,7 @@ export function DetailSelect({
     return (
         <label className="block">
             <span className="mb-1 block text-[11.5px] text-[var(--cv-muted,#667781)]">{label}</span>
-            <select
+            <SelectBox
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 aria-label={label}
@@ -157,7 +158,7 @@ export function DetailSelect({
                         {o.label}
                     </option>
                 ))}
-            </select>
+            </SelectBox>
         </label>
     );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ColorBox } from "@/Components/ui/device-free";
 import { useForm } from "@inertiajs/react";
 import { Paperclip } from "lucide-react";
 import Field, { Select } from "@/Components/Field";
@@ -404,8 +405,7 @@ export default function InvoiceDesignDialog({
                                 label="اللون الأساسي"
                                 error={form.errors.primary}
                             >
-                                <input
-                                    type="color"
+                                <ColorBox
                                     aria-label={t("اللون الأساسي")}
                                     className="h-9 w-full cursor-pointer rounded-[10px] border border-[var(--border-strong,#dcdcdc)] bg-white"
                                     value={
@@ -425,8 +425,7 @@ export default function InvoiceDesignDialog({
                                 hint="اتركه كما هو ليُشتقّ من الأساسي"
                                 error={form.errors.accent}
                             >
-                                <input
-                                    type="color"
+                                <ColorBox
                                     aria-label={t("اللون الثانوي")}
                                     className="h-9 w-full cursor-pointer rounded-[10px] border border-[var(--border-strong,#dcdcdc)] bg-white"
                                     value={

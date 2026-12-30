@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Bell, CalendarClock, CalendarDays, Globe, Package, Pencil, Plus, Repeat, Search, Store, Trash2, X } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -176,7 +177,7 @@ export default function SeasonShow() {
                     {(cycles?.length ?? 0) > 1 && (
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="text-[13px] text-[#6b7280]">{t('تقرير دورة')}</span>
-                            <select
+                            <SelectBox
                                 value={cycle?.cycle ?? ''}
                                 onChange={(e) =>
                                     router.get(route('admin.seasons.show', season.id), { cycle: e.target.value }, {
@@ -191,7 +192,7 @@ export default function SeasonShow() {
                                         {dateRange(c.starts_at, c.ends_at, locale)}
                                     </option>
                                 ))}
-                            </select>
+                            </SelectBox>
                         </div>
                     )}
                     <Performance seasonId={season.id} data={performance} currency={context.currency} />

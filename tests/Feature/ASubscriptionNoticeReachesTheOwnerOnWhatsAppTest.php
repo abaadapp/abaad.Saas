@@ -8,6 +8,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\WhatsAppConnection;
 use App\Support\SubscriptionWhatsApp;
+use App\Support\Tenancy;
 use App\Support\WhatsAppMode;
 use App\Support\WhatsAppQuota;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -307,6 +308,43 @@ class ASubscriptionNoticeReachesTheOwnerOnWhatsAppTest extends TestCase
         $this->artisan('subscriptions:notify')->assertSuccessful();
 
         $this->assertCount(1, $this->sends());
+    }
+
+    /**
+     * من يوم الانتهاء إلى ما بعد الإقفال، والأمرُ يُشغَّل مرّتين كلَّ يوم: كلُّ مرحلةٍ رسالةٌ واحدة — وإنذارُ
+     * أوّل المهلة منها، وتاريخُ الإقفال في الإنذارين واحد. ولحظةُ الإقفال بعد سبعة أيّامٍ كما كانت.
+     */
+    public function test_through_the_whole_grace_week_each_notice_goes_out_once_and_the_lock_does_not_move(): void
+    {
+        $this->line();
+        $this->travelTo(now()->startOfDay()->setTime(7, 30));
+        $start = now()->copy();
+        $shop = $this->shop(0);
+        $seen = [];
+        $locked = [];
+
+        foreach (range(0, 10) as $day) {
+            $this->travelTo($start->copy()->addDays($day));
+            $before = count($this->sends());
+            $this->artisan('subscriptions:notify')->assertSuccessful();
+            $this->artisan('subscriptions:notify')->assertSuccessful();
+
+            foreach (array_slice($this->sends(), $before) as $send) {
+                $seen[] = [$day, $send['template']['name'], $this->params($send)[2] ?? null];
+            }
+            if (Tenancy::locked($shop->fresh())) {
+                $locked[] = $day;
+            }
+        }
+
+        $last = $start->copy()->addDays(7)->format('Y-m-d');
+        $this->assertSame([
+            [0, 'abaad_subscription_ends_today', null],
+            [1, 'abaad_subscription_grace', $last],
+            [6, 'abaad_subscription_grace', $last],
+            [8, 'abaad_subscription_locked', null],
+        ], $seen);
+        $this->assertSame([8, 9, 10], $locked, 'مدّةُ السماح تبدّلت');
     }
 
     public function test_a_send_meta_refused_is_tried_again_on_the_next_run(): void

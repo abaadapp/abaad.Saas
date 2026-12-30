@@ -48,7 +48,7 @@ cd / || exit 1     # never act relative to the caller's directory
 [ "$(/usr/bin/id -u)" != 0 ] || export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"   # root: a fixed PATH, never the caller's
 CMD="${1:-help}"
 SETTABLE="PURGE_COPIES_DIR KEEP_PREDEPLOY PREDEPLOY_MAX_PER_DAY OUT APP_DIR LOG DAILY_STATUS TEST_STATUS STATE_DIR DB APP_USER KEEP_DAYS KEEP_MIN MIN_FREE_MB MIN_MEM_MB START_LOAD_PCT ABORT_LOAD_PCT WAIT_LOCK_SECS RESTORE_TEST_MAX_SECS WATCH_SECS DRAIN_SECS FILES_KEEP MIN_DISK_FREE_MB QUEUE_UNIT HEALTH_URL HEALTH_HOST SCAN_DIRS DOCS_STATUS DOCS_KEEP_DAYS DOCS_KEEP_MONTHS DOCS_PRUNE"
-TESTONLY="BACKUP_SCRIPT KEYDIR SERVER_KEY LEGACY_KEY OWNER_KEY OWNER_CERT SERVER_CERT DEPLOY_RUN_FILE DB_AS WORKBASE KEY_PASSIN CONFIRM HOOK FAIL_AT"
+TESTONLY="BACKUP_SCRIPT KEYDIR SERVER_KEY LEGACY_KEY OWNER_KEY OWNER_CERT SERVER_CERT DEPLOY_RUN_FILE DB_AS WORKBASE KEY_PASSIN CONFIRM HOOK FAIL_AT NODE_IS"
 TEST_ENV=""
 if [ "$(id -u)" != 0 ] && [ "${ABAAD_BACKUP_TEST:-0}" = 1 ]; then
     for v in $SETTABLE $TESTONLY; do [ -z "${!v+x}" ] || printf -v "TESTENV_$v" '%s' "${!v}"; TEST_ENV="$TEST_ENV $v"; done
@@ -98,7 +98,7 @@ MIN_DISK_FREE_MB=2048
 PURGE_COPIES_DIR=/var/abaad-purge-copies   # BUSINESS_PURGE_LOCAL_ROOT: a purged merchant's local copy — reported, never backed up or touched
 SCAN_DIRS="/root /var/backups /srv /home /tmp /dev/shm /var/www/abaad/storage"
 WORKBASE=/dev/shm
-TEST_MODE=0; KEY_PASSIN=""; CONFIRM=""; HOOK=""; FAIL_AT=""
+TEST_MODE=0; KEY_PASSIN=""; CONFIRM=""; HOOK=""; FAIL_AT=""; NODE_IS=""
 
 bail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 if [ "$(id -u)" = 0 ]; then
@@ -169,6 +169,11 @@ artisan() { if [ "$DB_AS" = "-" ]; then "$PHP_BIN" "$APP_DIR/artisan" "$@"; else
 # After the move to Node alone (node-migration/deploy/live) there is no artisan and no queue unit: one command rests everything and wakes it
 LIVE_TOOL=/usr/local/lib/abaad-node/live.sh
 live() { [ "$TEST_MODE" != 1 ] && [ -L /opt/abaad/current ] && [ -f "$LIVE_TOOL" ]; }
+node_is() {  # live: Node alone · serving: Node serves, Laravel is the way back · installed: Laravel serves, Node's additions are in the database · none
+    if [ "$TEST_MODE" = 1 ]; then echo "${NODE_IS:-none}"; return; fi
+    if live; then echo live; elif [ ! -d /opt/abaad-node ]; then echo none
+    elif systemctl is-active --quiet abaad-node || systemctl is-active --quiet abaad-node-background; then echo serving; else echo installed; fi
+}
 app() {  # down | up | queue-stop | queue-start | migrations | health
     if [ "$TEST_MODE" = 1 ]; then [ -n "$HOOK" ] || return 0; "$HOOK" "$1" </dev/null; return $?; fi
     if live; then case "$1" in
@@ -645,18 +650,23 @@ cmd_verify() {
     log "VERIFY OK file=$(basename "$F")${2:+ decrypted}"
 }
 
-mig_of_code() { ls -1 "$APP_DIR"/database/migrations/*.php 2>/dev/null | sed 's#.*/##; s/\.php$//' | sort | tail -1; }
+mig_known() {  # every migration the serving code answers for, sorted. Node's additions never come to Laravel's folder: the live database, which that code serves, names them
+    { [ "$(node_is)" = live ] || ls -1 "$APP_DIR"/database/migrations/*.php 2>/dev/null | sed 's#.*/##; s/\.php$//'
+      [ "$(node_is)" = none ] || psqlq "$DB" -c "select migration from migrations"; } | grep . | sort -u
+}
 mig_check() {  # sets MIG_NOTE; dies when the backup is NEWER than the code
-    local want code
-    want="$(awk -F= '/^last_migration=/{print $2}' "$F.manifest" 2>/dev/null)"; if live; then code="$(psqlq "$DB" -c "select max(migration) from migrations")"; else code="$(mig_of_code)"; fi
+    local want code known
+    want="$(awk -F= '/^last_migration=/{print $2}' "$F.manifest" 2>/dev/null)"; known="$(mig_known)"; code="$(tail -1 <<< "$known")"
+    [ -n "$code" ] || [ "$(node_is)" = none ] || die "the live database's migrations could not be read: the backup's shape cannot be compared with anything"
     MIG_NOTE="backup's last migration ${want:-unknown}; code's last migration ${code:-unknown}"
     MIG_OLDER=0
     if [ -n "$want" ] && [ -n "$code" ] && [ "$want" != "$code" ]; then
-        if live; then [[ "$want" < "$code" ]] || die "the backup's shape ($want) is newer than the live database's ($code). Install that package first."
-        else [ -f "$APP_DIR/database/migrations/$want.php" ] || die "the backup's last migration ($want) is not in this code — it was made by NEWER code. Deploy that code first."; fi
+        grep -qxF -- "$want" <<< "$known" || die "the backup's last migration ($want) is not in this code — it was made by NEWER code. Deploy that code first."
         MIG_OLDER=1
     fi
 }
+# Until the move to Node alone, maintenance mode stops Laravel only: Node would go on writing while the database is replaced
+node_must_rest() { [ "$(node_is)" != serving ] || die "Node serves the shops, and maintenance mode does not stop it: it would write while the database is replaced. Nothing was changed. First: bash /opt/abaad-node/full.sh back"; }
 
 cmd_restore_test() {
     resolve_db
@@ -872,7 +882,7 @@ swap_in() {
 cmd_restore() {
     resolve_db
     pick "${1:-latest}"
-    STEP=refuse
+    STEP=refuse; node_must_rest
     restore_pending && die "a restore is not finished (phase $(st_get phase)) — run: abaad-backup recover"
     [ ! -s "$DEPLOY_RUN_FILE" ] || die "a deploy is running or was interrupted ($(head -1 "$DEPLOY_RUN_FILE" | tr -cd '[:print:]' | cut -c1-120)) — no restore until it finishes (an interrupted deploy is finished by deploying again)"
     check_file
@@ -896,7 +906,7 @@ cmd_restore() {
     say "  the site goes into maintenance and the queue stops for the whole restore, and STAY so until: abaad-backup resume"
     ask "RESTORE $DB FROM $STAMP_OF"
 
-    STEP=lock; lock 0; sweep
+    STEP=lock; lock 0; sweep; node_must_rest
     [ ! -s "$DEPLOY_RUN_FILE" ] || die "a deploy started meanwhile — nothing was changed"
     restore_pending && die "a restore started meanwhile — nothing was changed"
     OWN_STATE=1; st_set phase confirmed; st_set from "$(basename "$F")"; st_set db "$DB"; st_set started "$(now)"; st_set pid $$
@@ -1002,8 +1012,9 @@ cmd_rollback_restore() {
     local ph; ph="$(st_get phase)"
     case "$ph" in swapped|verified) ;; *) die "the restore stopped before the swap (phase $ph) — production was never replaced: abaad-backup recover";; esac
     say "Puts back $(st_get old) as $DB (the database before the restore of $(st_get from)). The restored copy is kept aside."
+    node_must_rest
     ask "ROLL BACK $DB"
-    STEP=lock; lock 0
+    STEP=lock; lock 0; node_must_rest
     app down || die "could not put the site into maintenance mode"
     app queue-stop || die "could not stop the queue"
     KEEP_DOWN=1

@@ -6,7 +6,7 @@
 | أين | ما هو | بديلُه في هذا الفرع |
 |---|---|---|
 | تركيبُ كلّ حزمة (`server/next/install.sh`) | يخدم Laravel الجميعَ دقيقةً أو دقيقتين، ثمّ يعود Node | `deploy/live/live.sh go`: الجديدةُ تقوم على المنفذ الثاني وnginx ينتقل إليها |
-| الرجوعُ والسقوط (`full.sh back`، `nginx/return.sh`، `background-return`) | إلى Laravel | إلى حزمة Node السابقة: `live.sh back`، و`rescue` وحدَها بعد ستّ سقطات |
+| الرجوعُ والسقوط (`full.sh back`، `nginx/return.sh`، `background-return`) | إلى Laravel | إلى حزمة Node السابقة: `live.sh back`، و`rescue` وحدَها إن سقطت الشاشاتُ ستًّا في خمس دقائق (والسقطةُ الواحدة تعود منها في مكانها) |
 | الحارس (`guard.sh`) | يوقف Node فيخدم Laravel | `live.sh watch` بالحدود نفسها (60MB، وحملُ 6): يُراح العاملُ ثمّ تُعاد الشاشات |
 | الإقلاع | الشاشاتُ لا تبدأ مع الخادم | `abaad-web@` و`abaad-worker` و`abaad-watch` تبدأ معه |
 | المواعيد | 5 أوامر (6 سطور) من 36 يشغّلها cron بـ`artisan` | `ABAAD_NODE_SCHEDULE=all`: عند Node كلُّها إلّا `purge:check` (حذفُ المتاجر نهائيًّا مطفأٌ بقرار المالك) |
@@ -15,7 +15,7 @@
 | استعادةُ القاعدة (`abaad-backup restore`) | توقف Laravel بـ`artisan down` **ولا توقف Node** | `live.sh pause` و`resume` |
 | إصدارُ كتالوج الكاشير | وقتُ `bootstrap/cache/config.php` | رقمُ إيداع الحزمة (`ABAAD_RELEASE`) |
 
-**خللٌ قائمٌ اليوم حتّى التحويل:** لا تُشغَّل `abaad-backup restore` وNode يخدم. الاستعادةُ توقف Laravel وطابورَه وحدهما، فيبقى Node يكتب أثناء تبديل القاعدة.
+**خللان قائمان اليوم في `abaad-backup` المركَّبة، وإصلاحُهما في هذا الفرع ولم يُركَّب:** (1) `measure` و`restore-test` و`restore` ترفض كلَّ نسخةٍ بعد 29 ديسمبر، لأنّ إضافةَ Node إلى القاعدة ليست في مجلّد Laravel. صارت الهجراتُ المعروفةُ تُقرأ من المجلّد ومن جدول `migrations` الحيّ معًا، وما ليس فيهما مرفوضٌ كما كان. (2) الاستعادةُ الحقيقيّةُ توقف Laravel وحده فيبقى Node يكتب: صارت تُرفض صراحةً حتّى يُرجَع إلى Laravel (`full.sh back`) أو يتمّ التحويل. تركيبُ الأداة مستقلٌّ عن المراحل.
 
 ### ليس من PHP، ويقرؤه Node من مجلّد Laravel: **لا يُحذف**
 `/var/www/abaad/.env` (مفتاحُ التشفير والقاعدة) · `/var/www/abaad/storage` (صورُ المتاجر وملفّاتُها) · `/var/www/abaad/public` عدا `index.php`. وقاعدةُ البيانات كلُّها، ومنها `migrations` و`jobs` و`failed_jobs` و`cache` و`cache_locks` و`sessions`: يستعملها Node. و`sessions` فيها دخولُ الناس الآن.
@@ -58,3 +58,4 @@
 
 ## 5. المستودع
 القائمة: كلُّ `*.php` و`composer.*` و`artisan` و`phpunit.xml`، وسيرُ العمل `ci` و`deploy-main` و`main-gate` و`node-migration`، و`scripts/deploy.sh` و`rollback-code.sh`. ويبقى `resources/js` و`resources/css` و`lang/en.json` و`public` و`storefront` و`mobile` و`ops`: منها تُبنى الشاشات. وسمٌ قبل الحذف (`laravel-last`) يُبقي الكودَ كلَّه في التاريخ.
+**قبله:** ستّةَ عشرَ ملفًّا من اختبارات `tests/js` تقرأ قوالبَ blade أو ملفّات PHP، فتسقط إن حُذفت (فحصُ `without-php (screens)` أحمرُ حتّى يُصلَح ذلك، وهو إنذارٌ صادق). تُحوَّل إلى ما يقرؤه Node أوّلًا، بلا حذف اختبار: `a-ribbon-line-carries-its-own-addons` · `a-sideways-scroller-scrolls-without-a-grey-bar` · `a-staff-lock-says-what-it-asks-for` · `an-anonymous-gift-asks-before-its-card-names-the-sender` · `customer-notes-and-issued-line-changes` · `permissions-return-to-the-job-title` · `preview-frame-height` · `the-new-employee-screen-opens-on-his-job-title` · `the-ribbon-cart-takes-a-whole-selection-or-nothing` · `the-ribbon-checkout-draws-only-its-latest-quote` · `the-ribbon-gallery-card-note-and-cart-lines` · `the-ribbon-gift-card-message-costs-nothing` · `the-ribbon-gift-order-asks-for-the-recipient` · `the-ribbon-product-page-adds-its-add-ons-in-one-click` · `the-screen-speaks-the-servers-words` · `the-till-customises-an-order-on-a-fixed-card`. وبناءُ الحزمة واختباراتُ الخادم خضراءُ بلا PHP.

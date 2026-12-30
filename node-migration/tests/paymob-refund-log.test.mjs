@@ -46,6 +46,7 @@ describe('the log', () => {
   })
   test('the same refund six times at one moment: one row', async () => { const i = await s.bought(), id = s.next(); await Promise.all([1, 2, 3, 4, 5, 6].map(() => s.back(i, 1000, { id }))); assert.equal((await log(i)).length, 1) })
   test('a notice signed with another key, a failed one and one in another currency write nothing', async () => { const i = await s.bought(); await s.back(i, 6750, {}, 'not-the-key'); await s.back(i, 6750, { success: false }); await s.back(i, 6750, { currency: 'EGP' }); assert.deepEqual(await log(i), []) })
+  test('a false notice about a refund that is known changes nothing in it', async () => { for (const i of [await s.bought(), await s.linked()]) { const id = s.next(); await s.back(i, 1000, { id }); const had = await log(i); await s.back(i, 9000, { id, parent_transaction: 5 }, 'not-the-key'); assert.deepEqual(await log(i), had) } })
   test('voided is the whole; marked as refunded has no amount until Paymob says one', async () => {
     const i = await s.bought(); await s.notice(i, { is_voided: true }); assert.deepEqual((await log(i)).map((r) => [r.kind, r.amount]), [['void', '6.750']])
     const j = await s.bought(); await s.notice(j, { is_refunded: true }); assert.deepEqual((await log(j)).map((r) => [r.kind, r.amount]), [['marked', null]]); assert.equal((await about(j)).why, 'amount_unknown'); await s.back(j, 6750); assert.equal((await about(j)).why, 'refund_not_handled')

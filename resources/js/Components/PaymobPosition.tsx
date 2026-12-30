@@ -96,8 +96,8 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
             <Card className="p-4">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                     <h3 className="me-auto text-[14px] font-bold text-[#111]">{t('من أين جاء هذا الرصيد؟')}</h3>
-                    <Badge className={data.explained ? 'bg-[#dcfce7] text-[#166534]' : 'bg-[#fee2e2] text-[#991b1b]'} data-testid="paymob-position-explained">
-                        {data.explained ? t('مفسَّر داخليًا') : t('فيه فرق غير مفسَّر')}
+                    <Badge className={!data.explained ? 'bg-[#fee2e2] text-[#991b1b]' : data.apart.count > 0 ? 'bg-[#fef3c7] text-[#92400e]' : 'bg-[#dcfce7] text-[#166534]'} data-testid="paymob-position-explained">
+                        {!data.explained ? t('فيه فرق غير مفسَّر') : data.apart.count > 0 ? t('مفسَّر داخليًا، وفيه ما يُراجع') : t('مفسَّر داخليًا')}
                     </Badge>
                     <Badge className="bg-[#f3f4f6] text-[#4b5563]" data-testid="paymob-position-statement">
                         {t('لم يُطابَق بكشف Paymob بعد')}
@@ -114,7 +114,7 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
                         <div key={l.id} className="py-2" data-testid={`paymob-position-${l.id}`}>
                             <div className="flex items-baseline justify-between gap-3 text-[13px]">
                                 <dt className={cn('font-medium', l.id === 'unexplained' && 'text-[#b91c1c]')}>{l.label}</dt>
-                                <dd dir="ltr" className="font-bold tabular-nums">
+                                <dd className="font-bold tabular-nums">
                                     {money(l.amount)}
                                 </dd>
                             </div>

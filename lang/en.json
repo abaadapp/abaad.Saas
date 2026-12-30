@@ -14504,5 +14504,7 @@
     "وصول الاسترجاع لا يغيّر مبيعاتك ولا ضريبتك ولا مخزونك. عالجه من الطلب أو الفاتورة.": "A refund that arrives changes neither your sales, tax nor stock. Handle it from the order or the invoice.",
     ":n استرجاعًا وصل ولم يُكتب في السجل بعد": ":n refunds arrived and are not in the log yet",
     "رابط دُفع مرتين، ولا يُعرف أي الدفعتين رُدّت — راجعه في لوحة Paymob": "A link that was paid twice, and which payment was refunded is not known — check Paymob's dashboard",
-    "استُرجع — الأصل غير مؤكد": "Refunded — original payment not certain"
+    "استُرجع — الأصل غير مؤكد": "Refunded — original payment not certain",
+    "مفسَّر داخليًا، وفيه ما يُراجع": "Explained by our records, with items to review",
+    "ردّته Paymob لعملائك وتخصمه من تحويل قادم": "Paymob gave it back to your customers and takes it from a coming payout"
 }

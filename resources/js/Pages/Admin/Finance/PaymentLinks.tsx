@@ -290,7 +290,7 @@ export default function PaymentLinksPage() {
 
                 <div className="mb-4 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2">
                     <StatCard
-                        stat={{ label: t('Paymob تحت التسوية'), value: m(clearing), icon: 'wallet', color: 'warning', hint: `${t('رصيد حالي')} — ${t('قبضه عملاؤك ولم يصل بنكك بعد')}` }}
+                        stat={{ label: t('Paymob تحت التسوية'), value: m(clearing), icon: 'wallet', color: 'warning', hint: `${t('رصيد حالي')} — ${t(props.position && clearing < 0 ? 'ردّته Paymob لعملائك وتخصمه من تحويل قادم' : 'قبضه عملاؤك ولم يصل بنكك بعد')}` }}
                         index={0}
                     />
                 </div>

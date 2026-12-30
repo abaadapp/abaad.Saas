@@ -1,0 +1,61 @@
+#!/bin/bash
+# اختبارُ المدخل بلا خادمٍ ولا GitHub: مجلّداتٌ مؤقّتة، ومستودعٌ محلّيّ، والحزمةُ من mknext.sh نفسِه، وأداةُ تركيبٍ مقلَّدة.   bash test.sh
+set -uo pipefail
+H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; bad=0; n=0
+ok() { n=$((n+1)); if [ "$1" = 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; bad=$((bad+1)); echo "$OUT" | head -5; fi; }
+g() { git -C "$T/repo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
+git init -q -b node-production "$T/repo"; g commit -q --allow-empty -m a; A=$(g rev-parse HEAD); g commit -q --allow-empty -m b; B=$(g rev-parse HEAD)
+sums() { (cd "$1" && find app data full.sh SOURCE_COMMIT -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS); }
+tree() { mkdir -p "$1/app" "$1/data"; echo "$2" > "$1/app/x.js"; echo same > "$1/app/same.js"; echo d > "$1/data/d.json"; echo "${2:0:9}" > "$1/SOURCE_COMMIT"
+  printf 'cat "$(dirname "$0")/../SHOW"\n' > "$1/full.sh"; }
+fresh() { rm -rf "$T/opt" "$T/work" "$T/ran" "$T/paused"; mkdir -p "$T/opt"; tree "$T/opt/abaad-node" "$A"; sums "$T/opt/abaad-node"; printf 'screens:   node   (Node: all)\nONE OWNER FOR EACH: yes\n' > "$T/opt/SHOW"; }
+cat > "$T/tool.sh" <<'I'
+P="$(cd "$(dirname "$0")" && pwd)"; echo "tool $1" >> "$RAN"; [ -z "${FAIL:-}" ] || exit 1
+O="$NODE_DIR"; mv "$O" "$O.$(head -c4 "$P/FROM")"; cp -a "$O.$(head -c4 "$P/FROM")" "$O"; cp -R "$P/files/." "$O/"; echo "INSTALLED-OK"
+I
+make() { rm -rf "$T/a" "$T/b" "$T/out"; tree "$T/a" "$A"; sums "$T/a"; tree "$T/b" "$B"; eval "${1:-}"; sums "$T/b"; bash "$H/../server/next/mknext.sh" "$T/a" "$T/b" abaad-next "$T/out" > /dev/null; P="$T/out/abaad-next.txz"; }
+# يُفكّ ويُعبث به ويُجمع من جديد: ما لا يصنعه mknext
+forge() { rm -rf "$T/f"; mkdir "$T/f"; tar -xJf "$P" -C "$T/f"; (cd "$T/f/abaad-next" && eval "$1"); tar -C "$T/f" -cJf "$P" abaad-next; }
+door() { OUT=$(env RAN="$T/ran" FAIL="${FAIL:-}" NODE_DIR="$T/opt/abaad-node" INSTALLER="$T/tool.sh" WORK_DIR="$T/work" REMOTE_URL="$T/repo" PAUSE_FILE="$T/paused" BACKUP_CMD="${BK:-true}" bash "$H/entry.sh" "$1" 2>&1 < "${2:-/dev/null}"); RC=$?; }
+sha() { sha256sum < "$P" | cut -c1-64; }
+# رُدّ برمز 77، ولم تُشغَّل أداةُ التركيب، والمركَّبُ كما هو
+refused() { [ "$RC" = 77 ] && [ ! -e "$T/ran" ] && [ "$(cat "$T/opt/abaad-node/SOURCE_COMMIT")" = "${A:0:9}" ] && { [ -z "${2:-}" ] || grep -q "$2" <<< "$OUT"; }; ok $? "$1"; }
+
+fresh; make; door state; [ "$OUT" = "${A:0:9}" ]; ok $? "state says what is installed"
+door sums; [ "$OUT" = "$(cat "$T/opt/abaad-node/SHA256SUMS")" ]; ok $? "sums gives the installed list"
+mkdir -p "$T/opt/abaad-node.dead" "$T/opt/abaad-node.keep-me" "$T/work/$(printf 'c%.0s' {1..40})"
+door "deploy $B $(sha)" "$P"; [ $RC = 0 ] && grep -q "^INSTALLED-OK ${B:0:9}$" <<< "$OUT" && [ "$(cat "$T/opt/abaad-node/app/x.js")" = "$B" ]; ok $? "a merged package is installed"
+[ ! -e "$T/opt/abaad-node.dead" ] && [ -d "$T/opt/abaad-node.keep-me" ] && [ -d "$T/opt/abaad-node.${A:0:4}" ] && [ -f "$T/work/$B/install.sh" ] && [ ! -e "$T/work/$(printf 'c%.0s' {1..40})" ]; ok $? "the one before is kept for the way back, the older go, and what it does not know stays"
+rm -f "$T/ran"; door "deploy $B $(sha)"; [ $RC = 0 ] && [ ! -e "$T/ran" ]; ok $? "the same one again installs nothing and still says what serves"
+
+for bad_in in "" "deploy" "deploy $B" "deploy ${B:0:9} $(sha)" "deploy $B $(sha) x" "deploy $B $(sha); id" $'deploy '"$B $(sha)"$'\nid' "back" 'state; id'; do fresh; door "$bad_in" "$P"; refused "a line it does not know: $(tr '\n' '~' <<< "$bad_in" | cut -c1-30)"; done
+fresh; touch "$T/paused"; door "deploy $B $(sha)" "$P"; refused "paused by the owner" paused
+fresh; printf 'screens:   laravel   (Node: shadow)\nONE OWNER FOR EACH: yes\n' > "$T/opt/SHOW"; door "deploy $B $(sha)" "$P"; refused "the owner went back to Laravel: a merge does not undo it" "never does"
+fresh; printf 'screens:   node\nONE OWNER FOR EACH: NO\n' > "$T/opt/SHOW"; door "deploy $B $(sha)" "$P"; refused "two owners of the work"
+fresh; door "deploy $A $(sha)" "$P"; refused "a commit that is not the head of the branch" "not the head"
+fresh; door "deploy $B $(printf '0%.0s' {1..64})" "$P"; refused "a sum that is not its own" whole
+fresh; head -c 200 "$P" > "$T/cut"; door "deploy $B $(sha)" "$T/cut"; refused "half a package" whole
+fresh; BK=false; door "deploy $B $(sha)" "$P"; unset BK; refused "no backup, no install" backup
+fresh; mkdir -p "$T/work"; (exec 8> "$T/work/lock"; flock 8; sleep 3) & sleep 0.5; door "deploy $B $(sha)" "$P"; refused "two at once" another; wait
+fresh; FAIL=1; door "deploy $B $(sha)" "$P"; unset FAIL; [ $RC = 1 ] && grep -q "Installed now: ${A:0:9}" <<< "$OUT" && ! grep -q INSTALLED-OK <<< "$OUT"; ok $? "a failed install never says it is installed"
+
+fresh; make 'echo evil >> "$T/b/full.sh"'; door "deploy $B $(sha)" "$P"; refused "a package that changes what root runs" "only the owner"
+fresh; make 'rm "$T/b/app/same.js"'; door "deploy $B $(sha)" "$P"; [ $RC = 0 ]; ok $? "a package that removes a file of app"
+again() { fresh; make; forge "$2"; door "deploy $B $(sha)" "$P"; refused "$1" "${3:-}"; }
+again "a database change" 'mkdir db; echo "drop" > db/up.sql' "only the owner"
+again "a link" 'ln -s /etc/passwd files/app/l' link
+again "a hard link" 'ln files/app/x.js files/app/y.js' link
+again "it removes full.sh" 'echo full.sh >> gone' removes
+again "it removes a path outside" 'echo app/../../../etc/passwd >> gone' removes
+again "its list names full.sh" 'sed -i "s#app/x.js#full.sh#" new.sums' "only the owner"
+again "a file without a sum" 'echo x > files/app/z.js' listed
+again "another commit inside" "echo $A > files/SOURCE_COMMIT" "not of"
+again "built over another package" 'echo 1234567 > FROM' "built over"
+fresh; make; rm -rf "$T/f"; mkdir "$T/f"; tar -xJf "$P" -C "$T/f"; echo x > "$T/f/esc"; tar -C "$T/f" --transform 's#^esc$#abaad-next/files/app/../../../esc#' -cPJf "$P" abaad-next esc; door "deploy $B $(sha)" "$P"; refused "a name that climbs out"; [ ! -e "$T/work/esc" ]; ok $? "and nothing of it was written"
+# أداةُ الحزمة لا تُشغَّل: نسخةُ الخادم وحدها
+fresh; make; forge "echo 'touch $T/pwned' > install.sh"; door "deploy $B $(sha)" "$P"; [ $RC = 0 ] && [ ! -e "$T/pwned" ]; ok $? "the package's own installer is never run"
+# الوسم: التالي، ومرّةً واحدة، ولو سبقه أحد
+git init -q --bare "$T/origin"; g remote add origin "$T/origin"; g tag v6.9; g tag v6.10 "$A"; g tag v6.junk; g push -q origin --tags node-production; g tag -d v6.10 > /dev/null; g tag -d v6.9 > /dev/null; g push -q origin :refs/tags/v6.9
+OUT=$(cd "$T/repo" && bash "$H/tag.sh" "$B" 2>&1); [ "$(git -C "$T/origin" rev-parse 'v6.11^{commit}' 2>/dev/null)" = "$B" ]; ok $? "the next number, 11 after 10, on what was installed"
+OUT=$(cd "$T/repo" && bash "$H/tag.sh" "$B" 2>&1); [ "$(git -C "$T/origin" tag | wc -l)" = 3 ]; ok $? "a second run writes no second tag"
+echo "$([ $bad = 0 ] && echo PASS || echo FAIL)  [node-deploy] $n checks, $bad failed"; exit $((bad > 0))

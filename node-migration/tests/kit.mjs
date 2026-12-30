@@ -1,9 +1,10 @@
 // What a test file needs: a database and a server of its own, people who sign in, and the books to read afterwards.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createCipheriv, createHmac, randomBytes } from 'node:crypto'
 import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { createServer as createHttp } from 'node:http'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
 import { after } from 'node:test'
@@ -15,11 +16,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 /**
  * Opens the world for one test file. Awaited at the top of the file, before anything else:
  *   const w = await world()
+ * One connection to the database: a request that asks for a second while it holds the first waits for itself, and fails
+ * here. A file that lets many come at one moment asks for as many as the live server has: { connections: 5 }
  */
-export async function world() {
+export async function world({ connections = 1 } = {}) {
   const w = {}
-  let pool, child, log
-  after(async () => { if (child?.exitCode === null) child.kill('SIGKILL'); await pool?.end() })
+  let pool, child, log, stand, appKey
+  // The world outside: rules answer, calls are kept. A host nobody expected is answered 418 and stays in `calls`
+  w.outside = { rules: [], calls: [] }
+  after(async () => { if (child?.exitCode === null) child.kill('SIGKILL'); stand?.closeAllConnections(); stand?.close(); await pool?.end() })
   {
     const { NT_TMP, NT_PGPORT, NT_DATA } = process.env
     if (!NT_TMP) throw new Error('run through: node node-migration/tests/run.mjs')
@@ -32,16 +37,27 @@ export async function world() {
     w.q = async (sql, p = []) => (await pool.query(sql, p)).rows
     w.one = async (sql, p = []) => { const r = await w.q(sql, p); assert.equal(r.length, 1, `one row expected, ${r.length} found: ${sql}`); return r[0] }
 
+    stand = createHttp(async (req, res) => {
+      const parts = []; for await (const c of req) parts.push(c)
+      const text = Buffer.concat(parts).toString(), url = req.url.slice(1); let body = text; try { body = JSON.parse(text) } catch {}
+      w.outside.calls.push({ method: req.method, url, body, auth: req.headers.authorization })
+      const rule = w.outside.rules.find((r) => url.includes(r.url)), { status = 200, json = {}, down } = typeof rule?.answer === 'function' ? rule.answer({ url, body }) : (rule?.answer ?? { status: 418 })
+      if (down) return req.socket.destroy()
+      res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(json))
+    })
+    await new Promise((ok) => stand.listen(0, '127.0.0.1', ok))
+    appKey = randomBytes(32)
     const port = await freePort(), dir = join(NT_TMP, name); mkdirSync(dir)
     w.base = `http://127.0.0.1:${port}`
-    const set = { APP_KEY: 'base64:' + randomBytes(32).toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4' }
+    const set = { APP_KEY: 'base64:' + appKey.toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4' }
     writeFileSync(join(dir, '.env'), readFileSync(join(NT_TMP, 'env.example'), 'utf8').split('\n').map((l) => { const k = l.split('=')[0]; return k in set ? `${k}=${set[k]}` : l }).join('\n'))
     log = join(dir, 'server.log'); const out = openSync(log, 'a')
-    child = spawn(process.execPath, ['--import=@poppinss/ts-exec', 'bin/server.ts'], {
+    child = spawn(process.execPath, ['--import=@poppinss/ts-exec', '--import=' + join(import.meta.dirname, 'outside.mjs'), 'bin/server.ts'], {
       cwd: SERVER, stdio: ['ignore', out, out],
       env: {
         PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC', NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), LOG_LEVEL: 'error', APP_KEY: randomBytes(24).toString('hex'), APP_URL: w.base,
-        SESSION_DRIVER: 'cookie', DB_DATABASE: join(dir, 'unused.sqlite3'), ABAAD_LARAVEL_ENV: join(dir, '.env'), ABAAD_DATA_DIR: NT_DATA, ABAAD_DB_POOL: '6', ABAAD_NODE_DATABASE: name,
+        SESSION_DRIVER: 'cookie', DB_DATABASE: join(dir, 'unused.sqlite3'), ABAAD_LARAVEL_ENV: join(dir, '.env'), ABAAD_DATA_DIR: NT_DATA, ABAAD_DB_POOL: String(connections), ABAAD_NODE_DATABASE: name,
+        NT_OUTSIDE: `http://127.0.0.1:${stand.address().port}`, ABAAD_PAYMOB_BASE: 'https://oman.paymob.com',
         T4_SESSION_OWNER: 'shared', C10_NODE_ENDS_SESSIONS: '1', T5_PHP_UPLOAD_MAX_FILESIZE: '5M', T5_PHP_POST_MAX_SIZE: '48M',
       },
     })
@@ -55,6 +71,35 @@ export async function world() {
 
   /** What the server wrote to its log: shown when a request ends in 5xx */
   w.log = () => readFileSync(log, 'utf8').slice(-3000)
+
+  /** A secret as the application keeps it in the database (Laravel's encrypter) */
+  w.sealed = (text) => {
+    const iv = randomBytes(16), c = createCipheriv('aes-256-cbc', appKey, iv), value = c.update(text, 'utf8', 'base64') + c.final('base64'), i = iv.toString('base64')
+    return Buffer.from(JSON.stringify({ iv: i, value, mac: createHmac('sha256', appKey).update(i + value).digest('hex'), tag: '' })).toString('base64')
+  }
+  /** What Paymob sends when a card was used, signed with the shop's own key. `more` changes the transaction */
+  w.paymob = async (key, more = {}) => {
+    const obj = { id: 9001, amount_cents: 0, currency: 'OMR', created_at: '2026-12-23T10:00:00.000000', error_occured: false, has_parent_transaction: false, integration_id: 4569876, is_3d_secure: true, is_auth: false, is_capture: false, is_refunded: false, is_standalone_payment: true, is_voided: false, owner: 5, pending: false, success: true, source_data: { pan: '2346', type: 'card', sub_type: 'MasterCard' }, ...more }
+    // The fields and their order are Paymob's
+    const signed = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
+      .map((f) => String(f.split('.').reduce((v, k) => v?.[k], obj) ?? '')).join('')
+    const r = await fetch(`${w.base}/webhooks/paymob?hmac=${createHmac('sha512', key).update(signed).digest('hex')}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ type: 'TRANSACTION', obj }) })
+    if (r.status >= 500) assert.fail(`the notice was answered ${r.status}\n${w.log()}`)
+    return r.status
+  }
+  /** Limits of requests per minute count by address, and every visitor here has the same one */
+  w.calm = () => w.q('delete from cache')
+  /** A visitor without an account, with the cookies of their own browser */
+  w.visitor = () => {
+    const jar = {}
+    return async (path, body, { headers = {} } = {}) => {
+      const r = await fetch(w.base + path, { method: body === undefined ? 'GET' : 'POST', redirect: 'manual', body: body === undefined ? undefined : JSON.stringify(body), headers: { Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; '), ...(body === undefined ? {} : { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(jar['XSRF-TOKEN'] ?? '') }), ...headers } })
+      for (const c of r.headers.getSetCookie()) { const [p] = c.split(';'), i = p.indexOf('='); jar[p.slice(0, i)] = p.slice(i + 1) }
+      const text = await r.text(); let json = null; try { json = JSON.parse(text) } catch {}
+      if (r.status >= 500) assert.fail(`${path} answered ${r.status}\n${text.slice(0, 400)}\n${w.log()}`)
+      return { status: r.status, location: r.headers.get('location'), json, text }
+    }
+  }
 
   /** Signs in and returns a person who sends requests as the screens do. `who` is the first part of the address: admin_a, cashier_b … */
   w.as = async (who) => {

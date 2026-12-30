@@ -24,7 +24,7 @@ Every session merges its own work into Node, in turn: `bash node-migration/merge
 
 Left, in this order:
 1. Printing tried on Node by the owner.
-2. Tests that stand alone for the website and Paymob, then the areas named in `node-migration/tests/README.md`.
+2. Tests that stand alone for the areas not covered yet, named in `node-migration/tests/README.md`.
 3. Speed: first baseline on Node at the size of a real shop.
 4. To the owner, each at its own word: protection of `main`, the daily pass, an own road to production for Node, retiring Laravel (after 5 January 2027).
 

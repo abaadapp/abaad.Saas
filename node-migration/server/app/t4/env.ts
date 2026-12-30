@@ -76,6 +76,8 @@ export const db = new pg.Pool({
   user: onApp2 ? laravelEnv('DB_USERNAME') : 'abaad_poc',
   password: dbPassword,
   max: Number(process.env.ABAAD_DB_POOL ?? 4),
+  // من لا يجد وصلةً في عشر ثوانٍ يُردّ بخطأ ويترك ما بيده، ولا ينتظر إلى الأبد
+  connectionTimeoutMillis: 10_000,
 })
 holdWrites(db)
 holdToOneShop(db)

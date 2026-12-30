@@ -2,6 +2,7 @@ import * as React from 'react';
 import * as Popover from '@radix-ui/react-popover';
 import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Clock } from 'lucide-react';
 import { useTranslate } from '@/lib/i18n';
+import { useAsciiDigits } from '@/lib/numerals';
 import { cn } from '@/lib/utils';
 
 /**
@@ -433,11 +434,23 @@ export function toHex(h: number, s: number, l: number): string {
     return `#${f(0)}${f(8)}${f(4)}`;
 }
 
+/** ‏‏مؤشّرٌ يُسحب — ولكلّ حقلٍ حارسُ أرقامه، كسائر حقول النظام */
+function Slide({ max, value, label, background, onChange }: { max: number; value: number; label: string; background: string; onChange: (n: number) => void }) {
+    const attach = useAsciiDigits<HTMLInputElement>();
+
+    return (
+        <input ref={attach} type="range" min={0} max={max} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} style={{ background }}
+            className="block h-3 w-full cursor-pointer appearance-none rounded-full touch:h-5 [&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[#111] [&::-webkit-slider-thumb]:bg-white" />
+    );
+}
+
 function Sliders({ value, onPick }: { value: string; onPick: (hex: string) => void }) {
     const t = useTranslate();
     // ‏‏الرماديُّ لا درجةَ له: لو قُرئت من اللون بعد كلّ حركةٍ لعاد المؤشّرُ إلى الصفر
     const [hsl, setHsl] = React.useState(() => toHsl(value));
     const [text, setText] = React.useState(value);
+    // ‏‏رمزُ اللون يُكتب بلوحةٍ عربيّة كذلك: «#٧c٣aed»
+    const attach = useAsciiDigits<HTMLInputElement>();
     const change = (i: number, n: number) => {
         const next = hsl.map((x, j) => (j === i ? n : x)) as [number, number, number];
         setHsl(next);
@@ -449,8 +462,7 @@ function Sliders({ value, onPick }: { value: string; onPick: (hex: string) => vo
     return (
         <div className="space-y-3" dir="ltr">
             {([['اللون', 360, 'linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)'], ['التشبّع', 100, `linear-gradient(to right,${toHex(h, 0, l)},${toHex(h, 100, l)})`], ['الإضاءة', 100, `linear-gradient(to right,#000,${toHex(h, s, 50)},#fff)`]] as const).map(([label, max, background], i) => (
-                <input key={label} type="range" min={0} max={max} value={hsl[i]} aria-label={t(label)} onChange={(e) => change(i, Number(e.target.value))} style={{ background }}
-                    className="block h-3 w-full cursor-pointer appearance-none rounded-full touch:h-5 [&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[#111] [&::-webkit-slider-thumb]:bg-white" />
+                <Slide key={label} max={max} value={hsl[i]} label={t(label)} background={background} onChange={(n) => change(i, n)} />
             ))}
             <div className="grid grid-cols-7 gap-1.5">
                 {SWATCHES.map((c) => (
@@ -458,7 +470,7 @@ function Sliders({ value, onPick }: { value: string; onPick: (hex: string) => vo
                         className={cn('aspect-square rounded-[8px] border border-[#e5e7eb]', c === value && 'ring-2 ring-[#111] ring-offset-1')} />
                 ))}
             </div>
-            <input value={text} aria-label={t('رمز اللون')} maxLength={7} className="h-9 w-full rounded-[8px] border border-[#e8e8e8] px-2 font-mono text-[13px] focus:outline-none touch:h-11 touch:text-base"
+            <input ref={attach} value={text} aria-label={t('رمز اللون')} maxLength={7} className="h-9 w-full rounded-[8px] border border-[#e8e8e8] px-2 font-mono text-[13px] focus:outline-none touch:h-11 touch:text-base"
                 onChange={(e) => { setText(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) { setHsl(toHsl(e.target.value)); onPick(e.target.value.toLowerCase()); } }} />
         </div>
     );

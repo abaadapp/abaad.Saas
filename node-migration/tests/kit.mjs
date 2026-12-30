@@ -124,6 +124,8 @@ export async function world({ connections = 1 } = {}) {
   w.command = (now, ...args) => console_('test_entry.ts', args, now)
   /** The minutes of the schedule itself, one after another: what is due runs, what is not does not */
   w.minutes = (...at) => console_('test_day.ts', [JSON.stringify(at)], at[0])
+  /** What the worker of the server would own with these settings, and what it would make up for when it starts at that hour */
+  w.owned = async (now, more = {}, minutes = 15) => JSON.parse((await console_('test_owned.ts', [now, String(minutes)], now, more)).out.trim().split('\n').at(-1))
   /** Works the queue until it is empty; at most `most` jobs. Gives back the mail that went out */
   w.queue = async (now, most = 20) => {
     const mail = []

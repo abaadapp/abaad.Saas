@@ -5,7 +5,7 @@ name: Laravel exit drill
 on:
   push:
     branches: [migration/laravel-exit]
-    paths: ['node-migration/deploy/**', 'node-migration/server/**', '.github/workflows/laravel-exit-drill.yml']
+    paths: ['node-migration/deploy/**', 'node-migration/server/**', 'node-migration/tests/**', 'ops/backup/**', '.github/workflows/laravel-exit-drill.yml']
 
 permissions:
   contents: read
@@ -33,21 +33,47 @@ jobs:
   drill:
     needs: package
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { part: [ways, refused, falls, database] }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: shivammathur/setup-php@v2
-        with: { php-version: '8.4', extensions: 'pdo_pgsql, mbstring, intl, bcmath, gd, zip', coverage: none }
-      - run: |
+      - name: PHP 8.4 and nginx, as on the server
+        run: |
+          { sudo add-apt-repository -y ppa:ondrej/php && sudo apt-get install -y -qq nginx php8.4-{cli,fpm,pgsql,mbstring,intl,bcmath,gd,zip,xml,curl}; } > /tmp/apt.log 2>&1 || { tail -20 /tmp/apt.log; exit 1; }
+          sudo update-alternatives --set php /usr/bin/php8.4; php -v | head -1
           composer install --no-dev --prefer-dist --no-interaction --no-progress --quiet
-          sudo apt-get install -y -qq php8.4-fpm nginx > /dev/null
       - uses: actions/download-artifact@v4
         with: { name: pack }
       - run: tar -C "$RUNNER_TEMP" --zstd -xf pack.tar.zst && rm pack.tar.zst
       - name: The machine, as production is today
         run: sudo -E bash node-migration/deploy/live/drill/machine.sh "$PWD" "$RUNNER_TEMP/pack"
       - name: The drill
-        run: sudo -E bash node-migration/deploy/live/drill/drill.sh "$PWD"
+        run: sudo -E bash node-migration/deploy/live/drill/drill.sh "$PWD" ${{ matrix.part }}
       - if: failure()
         run: sudo sh -c 'tail -50 /var/log/abaad-live.log; tail -30 /tmp/load.log; cat /tmp/drill/load; journalctl -u "abaad-*" --no-pager -o short-iso | grep -v "\"event\":\"\(job\|schedule\)\"" | tail -120; tail -20 /var/log/nginx/error.log' || true
+
+  # الاختباراتُ نفسُها التي تسبق كلَّ تركيب، وبابُ النشر، وأداةُ النسخ والاستعادة
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { what: ['server', 'screens 1/4', 'screens 2/4', 'screens 3/4', 'screens 4/4'] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - if: matrix.what == 'server'
+        run: sudo rm -f /usr/bin/php*; bash node-migration/deploy/github/test.sh
+      - run: bash node-migration/deploy/github/checks.sh ${{ matrix.what }}
+  backup-tool:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: export PATH="/usr/lib/postgresql/16/bin:$PATH"; bash tests/ops-backup/run.sh

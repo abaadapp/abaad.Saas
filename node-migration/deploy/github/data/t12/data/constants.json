@@ -1,0 +1,220 @@
+{
+    "sectorIcons": [
+        "store",
+        "shopping-bag",
+        "shopping-cart",
+        "package",
+        "flower",
+        "gift",
+        "utensils",
+        "coffee",
+        "scissors",
+        "sparkles",
+        "stethoscope",
+        "briefcase",
+        "building",
+        "graduation-cap",
+        "car",
+        "wrench",
+        "truck",
+        "heart"
+    ],
+    "sectorSystems": {
+        "abaad": {
+            "name": "نظام أبعاد",
+            "name_en": "Abaad"
+        }
+    },
+    "crmStages": {
+        "new": "new",
+        "interested": "interested",
+        "qualified": "qualified",
+        "trial": "trial",
+        "quotation": "quotation",
+        "won": "won",
+        "lost": "lost"
+    },
+    "crmActive": "active",
+    "awaitingPayment": "بانتظار السداد",
+    "panel": {
+        "inquiryShape": "طلب تواصل من الموقع الإلكتروني\nالاسم: _%\nاسم النشاط: _%\nالهاتف: _%\nالبريد: _%\nنوع النشاط: _%\nلغة الصفحة: _%\nالرسالة:\n_%",
+        "inquiryAuthor": "الموقع الإلكتروني",
+        "unreadAfterKey": "crm_website_inquiries_unread_after_note_id",
+        "crmIn": "in",
+        "docSigned": "signed",
+        "selfSignup": "self_signup",
+        "supportLive": [
+            "new",
+            "open",
+            "waiting_abaad"
+        ]
+    },
+    "planOptions": [
+        {
+            "key": "reports_advanced",
+            "label": "التقارير المتقدّمة",
+            "hint": "تحليلات الهالك وتصدير التقارير — والملخّصات على الشاشة تبقى للجميع"
+        },
+        {
+            "key": "custom_permissions",
+            "label": "الصلاحيات المخصّصة",
+            "hint": "تخصيص أقسام كل موظف يدويًّا — وأدوارُ النظام تبقى للجميع"
+        },
+        {
+            "key": "loyalty",
+            "label": "برنامج الولاء",
+            "hint": "النقاط واستبدالها عند الصندوق"
+        },
+        {
+            "key": "whatsapp",
+            "label": "إشعارات واتساب",
+            "hint": "إرسال حالة الطلب إلى العميل"
+        },
+        {
+            "key": "website",
+            "label": "الموقع الإلكتروني",
+            "hint": "بناء الموقع ونشره ونطاقه — والموقع العام وطلباته لا تُخدم بدونها"
+        },
+        {
+            "key": "marketing_tools",
+            "label": "أدوات التسويق",
+            "hint": "تقييمات العملاء والكوبونات والعروض — والولاء وواتساب لهما قدرتاهما"
+        },
+        {
+            "key": "integrations",
+            "label": "التطبيقات التكاملية",
+            "hint": "ربط المتجر بالخدمات الخارجية وضبطها من «التطبيقات التكاملية»"
+        },
+        {
+            "key": "enterprise_transfers",
+            "label": "نقل المخزون بين الفروع",
+            "hint": "سندات النقل والموافقة والإرسال والاستلام ومعالجة الفروقات وسجلّها"
+        },
+        {
+            "key": "enterprise_replenishment",
+            "label": "طلبات تزويد الفروع",
+            "hint": "تطلب الفروع البضاعة وتعتمدها الإدارة سندَ نقل — تحتاج «نقل المخزون بين الفروع»"
+        },
+        {
+            "key": "enterprise_branch_analytics",
+            "label": "أداء الفروع",
+            "hint": "لوحة مركزية تقارن مبيعات الفروع وأرباحها ومخزونها"
+        },
+        {
+            "key": "enterprise_weekly_report",
+            "label": "التقرير الأسبوعي للفروع",
+            "hint": "ملخّص أسبوعيّ لكلّ الفروع داخل اللوحة"
+        },
+        {
+            "key": "enterprise_alerts",
+            "label": "التنبيهات المركزية للفروع",
+            "hint": "تنبيهات طلبات التزويد والتحويلات المتأخرة وفروق الاستلام ونقص مخزون الفروع"
+        }
+    ],
+    "crm": {
+        "stages": [
+            "new",
+            "contacted",
+            "interested",
+            "qualified",
+            "trial",
+            "quotation",
+            "decision",
+            "won",
+            "lost"
+        ],
+        "boardStages": [
+            "new",
+            "contacted",
+            "interested",
+            "qualified",
+            "trial",
+            "quotation",
+            "decision"
+        ],
+        "sources": [
+            "whatsapp",
+            "phone",
+            "manual",
+            "website",
+            "referral",
+            "instagram"
+        ],
+        "statuses": [
+            "active",
+            "converted",
+            "lost"
+        ],
+        "lostReasons": [
+            "price",
+            "competitor",
+            "missing_feature",
+            "not_ready",
+            "no_response",
+            "other"
+        ],
+        "taskPriorities": [
+            "low",
+            "normal",
+            "high"
+        ],
+        "taskStatuses": [
+            "open",
+            "done",
+            "cancelled"
+        ],
+        "stageLabel": {
+            "new": "جديد",
+            "contacted": "تم التواصل",
+            "interested": "مهتم",
+            "qualified": "مؤهل",
+            "trial": "تجربة",
+            "quotation": "عرض سعر",
+            "decision": "قرار",
+            "won": "تم الاشتراك",
+            "lost": "مفقود"
+        },
+        "stageTone": {
+            "new": "info",
+            "contacted": "primary",
+            "interested": "primary",
+            "qualified": "warning",
+            "trial": "warning",
+            "quotation": "warning",
+            "decision": "warning",
+            "won": "success",
+            "lost": "danger"
+        },
+        "sourceLabel": {
+            "whatsapp": "واتساب",
+            "phone": "اتصال هاتفي",
+            "manual": "إدخال يدوي",
+            "website": "الموقع الإلكتروني",
+            "referral": "ترشيح",
+            "instagram": "إنستغرام"
+        },
+        "statusLabel": {
+            "active": "نشط",
+            "converted": "تم الاشتراك",
+            "lost": "مفقود"
+        },
+        "lostReasonLabel": {
+            "price": "السعر",
+            "competitor": "اختار منافسًا",
+            "missing_feature": "ميزة مطلوبة غير متوفرة",
+            "not_ready": "ليس الوقت المناسب",
+            "no_response": "لم يرد",
+            "other": "أخرى"
+        },
+        "taskPriorityLabel": {
+            "low": "منخفضة",
+            "normal": "عادية",
+            "high": "عالية"
+        },
+        "taskStatusLabel": {
+            "open": "مفتوحة",
+            "done": "منجزة",
+            "cancelled": "ملغاة"
+        }
+    }
+}

@@ -1,0 +1,99 @@
+{
+    "SHOPS": {
+        "1": {
+            "loyalty_allowed": true,
+            "portal_on": false,
+            "whatsapp_blocked": true
+        },
+        "2": {
+            "loyalty_allowed": true,
+            "portal_on": false,
+            "whatsapp_blocked": true
+        }
+    },
+    "LOYALTY_DEFAULTS": {
+        "loyalty_enabled": "1",
+        "loyalty_earn_rate": "5",
+        "loyalty_redeem_enabled": "1",
+        "loyalty_redeem_min": "100",
+        "loyalty_redeem_mode": "fixed",
+        "loyalty_redeem_points": "100",
+        "loyalty_redeem_value": "1",
+        "loyalty_redeem_percent": "10",
+        "loyalty_redeem_min_invoice": "0",
+        "loyalty_redeem_max_pct": "50",
+        "loyalty_redeem_max_amount": ""
+    },
+    "FLAGS": {
+        "alerts": "customer_alerts_enabled",
+        "blocking": "customer_sale_blocking_enabled",
+        "override": "customer_block_manager_override",
+        "block": "block"
+    },
+    "BLOCK_OVERRIDE": "customer.block_override",
+    "CREDIT_OVERRIDE": "credit.override",
+    "CREDIT_KEY": "pay_credit",
+    "CANCELLED": "ملغي",
+    "RECEIPT": {
+        "METHODS": [
+            "نقدي",
+            "بطاقة",
+            "تحويل",
+            "شيك"
+        ],
+        "PAYMOB": "Paymob",
+        "SOURCE": "تحصيل عميل",
+        "TRANSFER": "تحويل بنكي",
+        "SOURCEABLE": "App\\Models\\CustomerPayment",
+        "CHEQUE": "شيك"
+    },
+    "COUNTRY_CODE": "968",
+    "LANGUAGES": [
+        "ar",
+        "en"
+    ],
+    "MESSAGES": {
+        "ar": {
+            "blocked": "البيع لهذا العميل موقوف.",
+            "blocked_reason": "البيع لهذا العميل موقوف — اكتب سببَ التجاوز للمتابعة.",
+            "coupon_needs_phone": "هذا الكوبون محدودٌ لكلّ زبون — أضف رقم هاتف الزبون ليُحسب له.",
+            "coupon_customer_limit": "حدُّ هذا الكوبون :n استخدام لكل زبون، وقد بلغه هذا الزبون.",
+            "coupon_used": "انتهت مرات استخدام الكوبون",
+            "language": "اختر لغة رسائل واتساب للعميل قبل إتمام البيع.",
+            "redeem_changed": "تغيّر رصيد نقاط العميل أو قواعد الاستبدال — الرصيد الآن :balance نقطة، والخصم المتاح :discount مقابل :points نقطة. أكّد من جديد قبل الدفع.",
+            "redeem_none": "تغيّر رصيد نقاط العميل أو قواعد الاستبدال — الرصيد الآن :balance نقطة، ولا خصمَ بالنقاط على هذه الفاتورة. أكمل البيع بلا خصم.",
+            "credit_off": "البيع الآجل مُطفأ في إعدادات المتجر — يُفعَّل من الإعدادات: طرق الدفع.",
+            "credit_customer": "اختر العميل لاستخدام البيع الآجل.",
+            "credit_not_allowed": "البيع الآجل غير مفعّل لهذا العميل — يُفعَّل من صفحة العميل.",
+            "credit_over_reason": "سيتجاوز العميل حدَّ الائتمان بمقدار :n — اكتب سببَ التجاوز للمتابعة.",
+            "credit_over": "سيتجاوز العميل حدَّ الائتمان بمقدار :n — يلزم إذنُ صاحب المتجر.",
+            "receipt_entry": "تحصيل "
+        },
+        "en": {
+            "blocked": "Sales to this customer are blocked.",
+            "blocked_reason": "Sales to this customer are blocked — write an override reason to continue.",
+            "coupon_needs_phone": "This coupon is limited per customer — add the customer’s phone number so it can be counted for them.",
+            "coupon_customer_limit": "This coupon allows :n use(s) per customer, and this customer has reached that limit.",
+            "coupon_used": "This coupon has reached its usage limit",
+            "language": "Choose the customer's WhatsApp message language before completing the sale.",
+            "redeem_changed": "The customer's points balance or the redemption rules changed — the balance is now :balance points, and the available discount is :discount for :points points. Confirm again before paying.",
+            "redeem_none": "The customer's points balance or the redemption rules changed — the balance is now :balance points, and no points discount applies to this invoice. Complete the sale without it.",
+            "credit_off": "Credit sales are switched off in the shop settings — enable them under Settings: payment methods.",
+            "credit_customer": "Select a customer to use credit sale.",
+            "credit_not_allowed": "Credit sales are not enabled for this customer — enable them on the customer page.",
+            "credit_over_reason": "This will exceed the customer's credit limit by :n — write a reason to continue.",
+            "credit_over": "This will exceed the customer's credit limit by :n — the owner's approval is required.",
+            "receipt_entry": "Payment "
+        }
+    },
+    "FINGERPRINT": {
+        "PosController": "bd02ae5818293766",
+        "Loyalty": "18aa5090c11df48a",
+        "CustomerFlags": "4f4fa9755e8e97c3",
+        "CouponLimits": "3172a4804320e133",
+        "CreditSales": "6b2561763f7eba11",
+        "Receivables": "a0e6f28fd2c7ddfe",
+        "CustomerPayments": "7c4686186cc01f84",
+        "Books": "1ff4e4c12af301ec"
+    }
+}

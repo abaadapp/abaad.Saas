@@ -54,11 +54,18 @@ OKP='(app|data)/[^[:cntrl:]\\]+'
 ! grep -qvE "^[0-9a-f]{64}  ($OKP|SOURCE_COMMIT)\$" "$X/new.sums" || die "its list names what only the owner installs"
 # ولا ملفَّ بلا بصمةٍ في القائمة، ولا بصمةَ بلا ملفّ
 cmp -s <(cut -c67- "$X/new.sums" | LC_ALL=C sort) <(cd "$X/files" && find . -type f -printf '%P\n' | LC_ALL=C sort) || die "the files are not the listed ones"
+# root يكتب ويمحو داخل المجلّد وحده. app/tmp يكتب فيه www-data، فيستطيع أن يزرع فيه رابطًا إلى النظام؛ وdata/laravel-ref رابطٌ إلى Laravel: لا شيءَ
+# في حزمةٍ يمرّ بهما، ولا بأيّ رابطٍ في المركَّبة. («rm» في build يتبع رابطَ المجلّد، ولا يتبعه cp)
+{ cut -c67- "$X/new.sums"; cat "$X/gone"; } | sed 's#/*$#/#' > "$T/paths"
+! grep -qE '^(app/tmp|data/laravel-ref)/' "$T/paths" || die "it goes through a folder that is not its own: $(grep -m1 -E '^(app/tmp|data/laravel-ref)/' "$T/paths")"
+while read -r d; do p="$O"; while [ -n "$d" ]; do p="$p/${d%%/*}"; d="${d#*/}"; [ ! -L "$p" ] || die "it goes through a link: $p"; done; done < <(sed 's#[^/]*/$##' "$T/paths" | grep . | sort -u)
 [[ "$(cat "$X/all.sum")" =~ ^[0-9a-f]{64}$ ]] || die "no whole sum"
-P="$WORK/$SHA"; rm -rf "$P"; mv "$X" "$P" && install -m 700 "$TOOL" "$P/install.sh" || die "no work folder"
+P="$WORK/$SHA"; rm -rf "$P"; chmod -R u=rwX,go=rX "$X" && mv "$X" "$P" && install -m 700 "$TOOL" "$P/install.sh" || die "no work folder"
 echo "PACKAGE-OK $NOW -> $TO"
 $BACKUP > "$WORK/backup.log" 2>&1 < /dev/null || die "no backup, so no install: see $WORK/backup.log"
 echo "BACKUP-OK"
+# مجلّدٌ جديدٌ في الحزمة يقرؤه www-data: من هنا فصاعدًا كصلاحيّات التركيب بيد المالك
+umask 022
 # لا يرث قفلَ المدخل ما يشغّله التركيب
 bash "$P/install.sh" go < /dev/null 9>&-; r=$?
 [ $r = 0 ] && [ "$(installed)" = "$TO" ] || { echo "NOT-INSTALLED (code $r). Installed now: $(installed)"; bash "$O/full.sh" show 2>/dev/null; exit 1; }

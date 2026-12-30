@@ -14648,5 +14648,6 @@
     "عاد على العميل من طلب": "Owed again by the customer, order",
     "قيد هذا القرار غير موجود — راجع المحاسب.": "The entry of this decision was not found. Ask your accountant.",
     "عُدّل الطلب بعد هذا القرار — صحّح الباقي من الطلب نفسه.": "The order was changed after this decision. Correct the rest from the order itself.",
-    "عولج هذا الاسترجاع — تراجع عن معالجته أولًا.": "This refund has been handled. Undo that first."
+    "عولج هذا الاسترجاع — تراجع عن معالجته أولًا.": "This refund has been handled. Undo that first.",
+    "متجرك بلا موقع منشور، فيصل الرد بلا الرابط. اكتب رابطًا آخر، أو انشر موقعك.": "Your shop has no published website, so the reply arrives without the link. Write another link, or publish your website."
 }

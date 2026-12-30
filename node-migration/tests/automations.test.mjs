@@ -53,6 +53,13 @@ describe('WhatsApp: the language of the customer’s own record', () => {
     }
     await w.q('delete from channel_automations'); await saved('whatsapp', { reply_ar: 'دوامنا: [اكتب ساعاتك]', reply_en: '' }); assert.deepEqual(await w.q('select id from channel_automations'), [])
   })
+  test('a shop without a website: the link goes with the words that lead to it; the price is written in the language of the message', async () => {
+    const texts = () => calls('/messages').filter((b) => b.type === 'text').map((b) => b.text.body), [ar, en] = ['{المنتج} بسعر {السعر}\nتفاصيله وطلبه من هنا: {رابط_المنتج}', '{product} costs {price}\nDetails and ordering: {product_link}']
+    const { price, name } = await w.one('select price, name from products where id = 1'), n = Number(price).toFixed(3)
+    await saved('whatsapp', { reply_ar: ar, reply_en: en, product_id: 1 }); await writes(EN, 'price'); await writes(AR, 'price'); assert.deepEqual(texts(), [`${name} costs ${n} OMR`, `${name} بسعر ${n} ر.ع`])
+    await w.q('delete from channel_automations'); w.outside.calls.length = 0
+    await saved('whatsapp', { reply_ar: 'شكرًا لك — موقعنا:\n{رابط_المتجر}', reply_en: '' }); await writes(AR, 'بكم'); assert.deepEqual(texts(), ['شكرًا لك'])
+  })
   test('a title longer than Meta takes is refused, and another shop’s automation is not reached', async () => {
     await saved('whatsapp', { buttons: [{ type: 'reply', title: 'x', title_en: 'y'.repeat(21) }] }); assert.deepEqual(await w.q('select id from channel_automations'), [])
     const { row } = await saved('whatsapp', { buttons: [{ type: 'reply', title: 'x', title_en: 'y' }] })

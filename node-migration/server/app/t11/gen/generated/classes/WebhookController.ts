@@ -1,4 +1,4 @@
-// وُلِّد من Laravel، ثمّ عُدّل بيدٍ على Node (owner_board): لا يُعاد توليدُه، فذلك يمحو التعديل.
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { Controller } from './Controller.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
@@ -22,7 +22,6 @@ import { MetaWhatsAppClient } from './MetaWhatsAppClient.js'
 import { WhatsAppSender } from './WhatsAppSender.js'
 import { WhatsAppCampaignTemplates } from './WhatsAppCampaignTemplates.js'
 import { R, F, Log, Cache } from '../../runtime/index.js'
-import { pass, takes } from '../../../owner_board.js'
 
 export class WebhookController extends Controller {
   static fqcn = "App\\Http\\Controllers\\WhatsApp\\WebhookController"
@@ -73,11 +72,6 @@ if (((R.at($status, "status") ?? null) === "failed")) {
 }
 L2: for (const [, v2] of R.each(R.arr((R.at($value, "messages") ?? R.l())))) {
 $message = v2;
-// ‏‏رسالةُ مالك المنصّة على خطّ أبعاد: إلى لوحته، ولا يُحفظ منها شيءٌ هنا
-if (takes($connection, R.arr($message))) {
-pass($connection, R.arr($message));
-continue L2;
-}
 if (R.same(R.prop($connection, "purpose"), WhatsAppMode.PURPOSE_CRM_SALES)) {
 (await CrmWhatsApp.receive($connection, R.arr($message)));
 continue L2;

@@ -5,11 +5,11 @@ import { roundN } from './round.js'
 import { books } from './stock.js'
 import { round3 } from '../t3/money.js'
 
-/** Demo::currentBranchId — `current_branch` في الجلسة إن كان فرعًا من متجر المستخدم، وإلّا null */
-export async function currentBranchId(bid: number, session: Record<string, any>): Promise<number | null> {
+/** Demo::currentBranchId — `current_branch` في الجلسة إن كان فرعًا من متجر المستخدم، وإلّا null. ومن في معاملةٍ يمرّر وصلتَها (`q`) */
+export async function currentBranchId(bid: number, session: Record<string, any>, q: { query: (text: string, values: any[]) => Promise<any> } = db): Promise<number | null> {
   const id = Math.trunc(Number(session.current_branch ?? 0)) || 0
   if (id <= 0) return null
-  return (await db.query('select 1 from branches where id = $1 and business_id = $2 and deleted_at is null', [id, bid])).rowCount ? id : null
+  return (await q.query('select 1 from branches where id = $1 and business_id = $2 and deleted_at is null', [id, bid])).rowCount ? id : null
 }
 
 /** Demo::branches — الفروع مع عدد الطلبات المبيعة والأجهزة (نفس استعلام T4) */

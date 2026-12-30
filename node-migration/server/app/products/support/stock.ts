@@ -18,7 +18,7 @@ const MOVEMENT = 'App\\Models\\InventoryMovement'
 
 /** Demo::activeBranchId — الفرعُ المختار في الجلسة، أو أوّلُ فروع المتجر */
 export async function activeBranch(c: Ctx, q: Queryable): Promise<number | null> {
-  const chosen = await currentBranchId(c.bid, c.session)
+  const chosen = await currentBranchId(c.bid, c.session, q)
   if (chosen !== null) return chosen
   const main = await value(q, 'select id from branches where business_id = $1 and deleted_at is null order by id limit 1', [c.bid])
   return main === null ? null : Number(main)

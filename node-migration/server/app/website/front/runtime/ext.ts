@@ -8,7 +8,7 @@ import { UploadedFile as Upload1 } from '../../../core/validation/files.js'
 import { env as envText } from '../../../console/ctx.js'
 import { push, websiteLeadMail, type Job } from '../../../console/laravel_queue.js'
 import { PhpObject } from '../../../console/php_serialize.js'
-import { cacheForget, cacheGet, cachePut } from '../../base.js'
+import { cacheForget as forgetOn, cacheGet as getOn, cachePut as putOn } from '../../base.js'
 import { imageSize } from '../../image_size.js'
 import { target } from '../../outbound.js'
 import { arr, cls, each, fn, fromJs, int, l, m, PArr, PhpError, s, t } from './core.js'
@@ -108,6 +108,7 @@ export const Rule = {
 const js = (x: any): any => (x instanceof PArr ? (x.isList() ? x.vals().map(js) : Object.fromEntries([...x].map(([k, v]) => [k, js(v)]))) : x)
 const secs = (x: any): number => (x instanceof Carbon ? Math.max(0, Math.round((x.getTimestamp() as number) - Date.now() / 1000)) : int(x))
 const FOREVER = 315360000
+const cacheGet = (k: string) => getOn(k, ctx().db), cachePut = (k: string, v: unknown, n: number) => putOn(k, v, n, ctx().db), cacheForget = (k: string) => forgetOn(k, ctx().db)
 export const Cache = {
   get: async (k: any, d: any = null) => fromJs(await cacheGet(s(k))) ?? value(d),
   has: async (k: any) => (await cacheGet(s(k))) !== null,

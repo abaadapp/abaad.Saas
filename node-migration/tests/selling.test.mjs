@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { before, describe, test } from 'node:test'
 import { world } from './kit.mjs'
 
-const w = await world()
+const w = await world({ connections: 5 })
 const ROSE = 1, DISCOUNTED = 3, EXEMPT = 4, TEN = 5, STOPPED = 7, WEB_ONLY = 8, LOW = 9 // world/world.sql: 2.500 | 12.345 less 15% | 1.000 at 0% | 7.777 at 10% | … | two left
 let owner, cashier, n = 0
 const sell = (who, items, more = {}) => who.post('/pos/checkout', { items: items.map(([id, qty]) => ({ id, name: 'x', qty })), payment_method: 'نقدي', client_uuid: `sale-${++n}`, ...more }, { headers: { Accept: 'application/json' } })

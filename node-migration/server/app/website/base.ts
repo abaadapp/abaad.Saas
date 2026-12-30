@@ -96,15 +96,17 @@ export async function saveGroup(bid: number, name: string, values: Record<string
 }
 
 // ───── Cache (DatabaseStore) ─────
+// على وصلة الطلب نفسِها كما في Laravel (`on`): من في معاملةٍ لا يأخذ من المجموعة وصلةً ثانية
+type On = { query: (text: string, values: any[]) => Promise<any> }
 const cacheKey = (key: string) => (K.CACHE_PREFIX as unknown as string) + key
-export async function cacheGet(key: string): Promise<any> {
-  const r = await row('select value from cache where key = $1 and expiration > $2', [cacheKey(key), Math.floor(Date.now() / 1000)])
+export async function cacheGet(key: string, on: On = db): Promise<any> {
+  const r = (await on.query('select value from cache where key = $1 and expiration > $2', [cacheKey(key), Math.floor(Date.now() / 1000)])).rows[0] ?? null
   return r === null ? null : plain(unserialize(/[:;]/.test(r.value) ? r.value : Buffer.from(r.value, 'base64').toString('utf8')))
 }
-export async function cachePut(key: string, v: unknown, seconds: number): Promise<void> {
-  await db.query('insert into cache (key, value, expiration) values ($1, $2, $3) on conflict (key) do update set value = excluded.value, expiration = excluded.expiration', [cacheKey(key), serialize(v), Math.floor(Date.now() / 1000) + seconds])
+export async function cachePut(key: string, v: unknown, seconds: number, on: On = db): Promise<void> {
+  await on.query('insert into cache (key, value, expiration) values ($1, $2, $3) on conflict (key) do update set value = excluded.value, expiration = excluded.expiration', [cacheKey(key), serialize(v), Math.floor(Date.now() / 1000) + seconds])
 }
-export const cacheForget = async (key: string): Promise<void> => void (await db.query('delete from cache where key = $1', [cacheKey(key)]))
+export const cacheForget = async (key: string, on: On = db): Promise<void> => void (await on.query('delete from cache where key = $1', [cacheKey(key)]))
 /** ما يعيده unserialize ⇒ قيمُ JS */
 function plain(v: any): any {
   if (Array.isArray(v)) return v.map(plain)

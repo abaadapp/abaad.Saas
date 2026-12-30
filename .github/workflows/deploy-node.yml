@@ -1,0 +1,108 @@
+name: Deploy Node
+
+# دمجٌ في node-production يُركَّب على الخادم وحده ثمّ يُوسَم. قرارُ المالك في 2026-12-30: «تلقائي بعد الدمج»، فالدمجُ هنا موافقةٌ على النشر.
+# لا يعمل إلّا ومتغيّرُ المستودع NODE_DEPLOY قيمتُه on. وما يقبله الخادمُ وما يردّه: node-migration/deploy/github/README.md
+
+on:
+  push:
+    branches: [node-production]
+
+permissions:
+  contents: read
+
+# لا يُلغى تركيبٌ في وسطه. وما دُمج بعده يُنتظر، والمدخلُ لا يقبل إلّا رأسَ الفرع
+concurrency:
+  group: deploy-node
+  cancel-in-progress: false
+
+jobs:
+  # ما على الخادم الآن: الحزمةُ فرقٌ فوقه
+  installed:
+    if: vars.NODE_DEPLOY == 'on' && github.ref == 'refs/heads/node-production'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: node-production
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - env:
+          KEY: ${{ secrets.NODE_DEPLOY_KEY }}
+          KNOWN: ${{ secrets.NODE_DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ vars.NODE_DEPLOY_HOST }}
+        run: |
+          mkdir installed
+          bash node-migration/deploy/github/ask.sh state > installed/SOURCE_COMMIT
+          bash node-migration/deploy/github/ask.sh sums > installed/SHA256SUMS
+          echo "installed now: $(cat installed/SOURCE_COMMIT)"
+      - uses: actions/upload-artifact@v4
+        with: { name: installed, path: installed, if-no-files-found: error, retention-days: 7 }
+
+  # بلا سرّ: ما يبنيه الكودُ المدموج لا يرى المفتاح
+  build:
+    needs: installed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { name: installed, path: installed }
+      - run: |
+          bash node-migration/deploy/github/package.sh installed out
+          [ "$(ls out/*.txz | wc -l)" = 1 ] || { echo "::error::one package was expected"; exit 1; }
+          mv out/*.txz package.txz; sha256sum package.txz
+      - uses: actions/upload-artifact@v4
+        with: { name: package, path: package.txz, if-no-files-found: error, retention-days: 30 }
+
+  checks:
+    needs: installed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - run: bash node-migration/deploy/github/test.sh
+      - run: bash node-migration/deploy/github/checks.sh
+
+  deploy:
+    needs: [build, checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: node-production
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: package }
+      - name: التركيب
+        env:
+          KEY: ${{ secrets.NODE_DEPLOY_KEY }}
+          KNOWN: ${{ secrets.NODE_DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ vars.NODE_DEPLOY_HOST }}
+        run: |
+          set -o pipefail
+          bash node-migration/deploy/github/ask.sh "deploy $GITHUB_SHA $(sha256sum package.txz | cut -c1-64)" package.txz 2>&1 | tee deploy.log
+      - name: ما يخدم الآن هو ما دُمج
+        env:
+          KEY: ${{ secrets.NODE_DEPLOY_KEY }}
+          KNOWN: ${{ secrets.NODE_DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ vars.NODE_DEPLOY_HOST }}
+        run: |
+          now=$(bash node-migration/deploy/github/ask.sh state)
+          case "$GITHUB_SHA" in "$now"*) ;; *) echo "::error::the server says $now"; exit 1 ;; esac
+          for i in 1 2 3 4 5 6; do [ "$(curl -sS -o /dev/null -m 30 -w '%{http_code}' https://app.abaadapp.om/login)" = 200 ] && exit 0; sleep 10; done
+          echo "::error::the site does not answer 200"; exit 1
+      - if: always()
+        run: '{ echo "### الخادم"; echo "~~~"; grep -aE "^(PACKAGE-OK|BACKUP-OK|INSTALLED-OK|NOT-INSTALLED|REFUSED|STOP|FAILED|EVERYONE|NODE SERVES|screens|queue|ONE OWNER)" deploy.log; echo "~~~"; } >> "$GITHUB_STEP_SUMMARY" || true'
+
+  # بعد أن يقول الخادمُ إنّه رُكّب، ولا قبل. الترقيمُ يكمل ما قبله: v6.N
+  tag:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: bash node-migration/deploy/github/tag.sh "$GITHUB_SHA"

@@ -9,7 +9,7 @@ P=$(openssl rand -hex 16); KEY="base64:$(openssl rand -base64 32)"; (cd /tmp && 
 q() { PGPASSWORD="$P" psql -h 127.0.0.1 -U abaad -d abaad -X -q -v ON_ERROR_STOP=1 "$@"; }
 HASH=$("$B/runtime/node" -e 'const b=require(process.argv[1]+"/app/node_modules/bcryptjs");console.log(b.hashSync("test-only",4).replace(/^\$2[ab]/,"$2y"))' "$B")
 q -f "$R/node-migration/tests/world/schema.sql" > /dev/null
-{ echo 'set session_replication_role = replica;'; HASH="$HASH" perl -pe 's/\@PASSWORD\@/$ENV{HASH}/g' "$R/node-migration/tests/world/world.sql"; echo "update businesses set starts_at = current_date - 365, ends_at = current_date + 365; analyze;"; } > /tmp/world.sql
+{ echo 'set session_replication_role = replica;'; HASH="$HASH" perl -pe 's/\@PASSWORD\@/$ENV{HASH}/g' "$R/node-migration/tests/world/world.sql"; echo "update public.businesses set starts_at = current_date - 365, ends_at = current_date + 365; analyze;"; } > /tmp/world.sql
 chmod 644 /tmp/world.sql; (cd /tmp && runuser -u postgres -- psql -X -q -v ON_ERROR_STOP=1 -d abaad -f /tmp/world.sql > /dev/null)
 # Laravel كما هو على الخادم
 mkdir -p /var/www; cp -a "$R" "$A"; rm -rf "${A:?}/node_modules" "${A:?}/node-migration" "${A:?}/.git"; mkdir -p "$A/storage/app/public" "$A/storage/app/private" "$A/storage/framework/"{cache,sessions,views} "$A/storage/logs" "$A/public/build"; [ -e "$A/public/build/manifest.json" ] || echo '{}' > "$A/public/build/manifest.json"
@@ -51,7 +51,7 @@ as() { (cd "$A" && runuser -u www-data -- php artisan "$@"); }; as config:cache 
 sed '/^\[Unit\]/,$!d' "$R/deploy/abaad-queue.service.example" > /etc/systemd/system/abaad-queue.service; systemctl daemon-reload; systemctl enable --now --quiet abaad-queue
 echo '* * * * * www-data cd /var/www/abaad && php artisan schedule:run >> /dev/null 2>&1' > /etc/cron.d/abaad; chmod 644 /etc/cron.d/abaad; systemctl enable --now cron
 # nginx بشكل ملفّ الخادم
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=app.abaadapp.om -keyout /etc/ssl/private/drill.key -out /etc/ssl/certs/drill.crt 2> /dev/null
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=app.abaadapp.om -addext subjectAltName=DNS:app.abaadapp.om -keyout /etc/ssl/private/drill.key -out /etc/ssl/certs/drill.crt 2> /dev/null; cp /etc/ssl/certs/drill.crt /usr/local/share/ca-certificates/drill.crt; update-ca-certificates > /dev/null 2>&1
 cat > /etc/nginx/sites-available/abaad <<'X'
 server {
     listen 443 ssl http2;

@@ -66,4 +66,9 @@ fresh; make; forge "echo 'touch $T/pwned' > install.sh"; door "deploy $B $(sha)"
 git init -q --bare "$T/origin"; g remote add origin "$T/origin"; g tag v6.9; g tag v6.10 "$A"; g tag v6.junk; g push -q origin --tags node-production; g tag -d v6.10 > /dev/null; g tag -d v6.9 > /dev/null; g push -q origin :refs/tags/v6.9
 OUT=$(cd "$T/repo" && bash "$H/tag.sh" "$B" 2>&1); [ "$(git -C "$T/origin" rev-parse 'v6.11^{commit}' 2>/dev/null)" = "$B" ]; ok $? "the next number, 11 after 10, on what was installed"
 OUT=$(cd "$T/repo" && bash "$H/tag.sh" "$B" 2>&1); [ "$(git -C "$T/origin" tag | wc -l)" = 3 ]; ok $? "a second run writes no second tag"
+# السؤالُ من GitHub: العنوانُ من السرّ، ولا يخرج في السجلّ إلّا سطرَ إخفائه
+mkdir "$T/bin"; printf '#!/bin/bash\nprintf "%%s\\n" "$@" > "$SAID"\necho 9ae44d95b\n' > "$T/bin/ssh"; chmod +x "$T/bin/ssh"
+ask() { OUT=$(env PATH="$T/bin:$PATH" SAID="$T/said" GITHUB_ACTIONS=true KEY=k KNOWN="$1" bash "$H/ask.sh" state 2> "$T/err"); RC=$?; }
+ask '192.0.2.7 ssh-ed25519 AAAA'; [ $RC = 0 ] && [ "$OUT" = 9ae44d95b ] && grep -qx 'abaad-node-deploy@192.0.2.7' "$T/said" && [ "$(cat "$T/err")" = '::add-mask::192.0.2.7' ]; ok $? "the server is read from the secret, and hidden"
+rm -f "$T/said"; ask '|1|abc=|def= ssh-ed25519 AAAA'; [ $RC != 0 ] && [ ! -e "$T/said" ]; ok $? "a hashed line names no server: nothing is asked"
 echo "$([ $bad = 0 ] && echo PASS || echo FAIL)  [node-deploy] $n checks, $bad failed"; exit $((bad > 0))

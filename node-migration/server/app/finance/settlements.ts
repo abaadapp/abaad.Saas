@@ -8,6 +8,8 @@ import { PAYMOB_SETTLE } from './constants.js'
 import { findOrFail, given, id, query, runtimeMessage, toast, type F } from './core.js'
 import { displayName } from './support/bank.js'
 import * as Links from './support/payment_links.js'
+import { enabled, LOG } from './support/paymob_refunds.js'
+import { position } from './support/paymob_position.js'
 import * as S from './support/paymob_settlements.js'
 import { openInvoices } from './support/receivables.js'
 
@@ -36,6 +38,7 @@ export async function links(f: F): Promise<Reply> {
   const panel = await Links.links(f, status)
   const counts = await x.q(`select status, count(*) as n from customer_payment_links where business_id = $1 and status != 'failed' group by status`, [bid])
   const page = await S.candidatesPage(f)
+  const clearing = await S.clearing(f)
   return {
     page: 'Admin/Finance/PaymentLinks',
     props: {
@@ -43,7 +46,9 @@ export async function links(f: F): Promise<Reply> {
       status,
       counts: counts.length ? Object.fromEntries(counts.map((r) => [r.status, Number(r.n)])) : [],
       customers: (await x.q('select id, name, phone from customers where business_id = $1 and deleted_at is null order by name asc limit 1000', [bid])).map((c) => ({ value: String(c.id), label: trim(c.name + (given(c.phone) ? ' — ' + c.phone : '')) })),
-      clearing: await S.clearing(f),
+      clearing,
+      // سجلُّ الاسترجاعات وسببُ الرصيد: لمن فُتح له وحدَه، وإلّا فالصفحةُ كما كانت
+      ...(enabled(LOG, bid) ? { position: await position(f, clearing) } : {}),
       payouts: page.rows,
       payouts_next: page.next,
       payouts_waiting: await S.waiting(f),

@@ -19,6 +19,7 @@ import { money } from '@/lib/format';
 import { csrfHeaders } from '@/lib/csrf';
 import { useTranslate } from '@/lib/i18n';
 import LiveUpdated from '@/Components/LiveUpdated';
+import PaymobPosition, { type PaymobPositionData } from '@/Components/PaymobPosition';
 import useLiveRefresh from '@/hooks/useLiveRefresh';
 import type { PageProps } from '@/types';
 
@@ -83,6 +84,8 @@ interface Props extends PaymentLinksPanel {
     /** أيملك تسجيلَ التسويات وترحيلَها وإلغاءها؟ — من الخادم (`paymob.settle`) */
     may_settle?: boolean;
     settlements: Settlement[];
+    /** سجلُّ الاسترجاعات وسببُ الرصيد — يغيب ما لم يُفتح للمتجر */
+    position?: PaymobPositionData;
     bankAccounts: Option[];
 }
 
@@ -106,7 +109,7 @@ export default function PaymentLinksPage() {
     const { links, ready, can, can_cancel, settings_url, status, counts, customers, clearing, settlements, bankAccounts, context } = props;
     // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
     const { updatedAt, refreshing } = useLiveRefresh({
-        only: ['links', 'counts', 'clearing', 'settlements'],
+        only: props.position ? ['links', 'counts', 'clearing', 'settlements', 'position'] : ['links', 'counts', 'clearing', 'settlements'],
         interval: 20000,
     });
     const t = useTranslate();
@@ -292,6 +295,7 @@ export default function PaymentLinksPage() {
                     />
                 </div>
                 <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-2 mb-4" />
+                {props.position && <PaymobPosition data={props.position} money={m} />}
 
                 <Card className="overflow-x-auto no-scrollbar p-0">
                     <Table data-testid="paymob-settlements-table">

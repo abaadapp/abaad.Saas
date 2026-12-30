@@ -3133,6 +3133,34 @@ CREATE SEQUENCE public.payment_gateways_id_seq
 
 ALTER SEQUENCE public.payment_gateways_id_seq OWNED BY public.payment_gateways.id;
 
+CREATE TABLE public.paymob_refunds (
+    id bigint NOT NULL,
+    business_id bigint NOT NULL,
+    store_payment_intent_id bigint,
+    customer_payment_link_id bigint,
+    provider_refund_id character varying(64) NOT NULL,
+    provider_transaction_id character varying(64),
+    kind character varying(12) NOT NULL,
+    amount numeric(14,3),
+    currency character varying(8) NOT NULL,
+    refunded_at timestamp(0) without time zone,
+    source character varying(12) NOT NULL,
+    created_at timestamp(0) without time zone,
+    updated_at timestamp(0) without time zone,
+    CONSTRAINT paymob_refunds_amount CHECK (((amount IS NULL) OR (amount > (0)::numeric))),
+    CONSTRAINT paymob_refunds_kind CHECK (((kind)::text = ANY ((ARRAY['refund'::character varying, 'void'::character varying, 'marked'::character varying, 'other'::character varying, 'unsure'::character varying])::text[]))),
+    CONSTRAINT paymob_refunds_of_one_payment CHECK (((store_payment_intent_id IS NULL) <> (customer_payment_link_id IS NULL)))
+);
+
+CREATE SEQUENCE public.paymob_refunds_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.paymob_refunds_id_seq OWNED BY public.paymob_refunds.id;
+
 CREATE TABLE public.paymob_settlement_items (
     id bigint NOT NULL,
     business_id bigint NOT NULL,
@@ -6003,6 +6031,8 @@ ALTER TABLE ONLY public.password_recovery_otps ALTER COLUMN id SET DEFAULT nextv
 
 ALTER TABLE ONLY public.payment_gateways ALTER COLUMN id SET DEFAULT nextval('public.payment_gateways_id_seq'::regclass);
 
+ALTER TABLE ONLY public.paymob_refunds ALTER COLUMN id SET DEFAULT nextval('public.paymob_refunds_id_seq'::regclass);
+
 ALTER TABLE ONLY public.paymob_settlement_items ALTER COLUMN id SET DEFAULT nextval('public.paymob_settlement_items_id_seq'::regclass);
 
 ALTER TABLE ONLY public.paymob_settlements ALTER COLUMN id SET DEFAULT nextval('public.paymob_settlements_id_seq'::regclass);
@@ -6784,6 +6814,12 @@ ALTER TABLE ONLY public.payment_gateways
 
 ALTER TABLE ONLY public.payment_gateways
     ADD CONSTRAINT payment_gateways_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.paymob_refunds
+    ADD CONSTRAINT paymob_refunds_once UNIQUE (business_id, provider_refund_id);
+
+ALTER TABLE ONLY public.paymob_refunds
+    ADD CONSTRAINT paymob_refunds_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.paymob_settlement_items
     ADD CONSTRAINT paymob_settlement_items_customer_payment_link_id_unique UNIQUE (customer_payment_link_id);
@@ -7980,6 +8016,10 @@ CREATE INDEX password_recovery_challenges_expires_at_index ON public.password_re
 CREATE INDEX password_recovery_challenges_user_id_state_index ON public.password_recovery_challenges USING btree (user_id, state);
 
 CREATE INDEX password_recovery_otps_challenge_id_purpose_index ON public.password_recovery_otps USING btree (challenge_id, purpose);
+
+CREATE INDEX paymob_refunds_customer_payment_link_id_index ON public.paymob_refunds USING btree (customer_payment_link_id);
+
+CREATE INDEX paymob_refunds_store_payment_intent_id_index ON public.paymob_refunds USING btree (store_payment_intent_id);
 
 CREATE INDEX paymob_settlement_items_account_id_index ON public.paymob_settlement_items USING btree (account_id);
 
@@ -9358,6 +9398,15 @@ ALTER TABLE ONLY public.password_recovery_otps
 
 ALTER TABLE ONLY public.payment_gateways
     ADD CONSTRAINT payment_gateways_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.paymob_refunds
+    ADD CONSTRAINT paymob_refunds_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.paymob_refunds
+    ADD CONSTRAINT paymob_refunds_customer_payment_link_id_foreign FOREIGN KEY (customer_payment_link_id) REFERENCES public.customer_payment_links(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.paymob_refunds
+    ADD CONSTRAINT paymob_refunds_store_payment_intent_id_foreign FOREIGN KEY (store_payment_intent_id) REFERENCES public.store_payment_intents(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.paymob_settlement_items
     ADD CONSTRAINT paymob_settlement_items_account_id_foreign FOREIGN KEY (account_id) REFERENCES public.accounts(id) ON DELETE SET NULL;

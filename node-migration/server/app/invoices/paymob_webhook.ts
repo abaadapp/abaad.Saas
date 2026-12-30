@@ -25,6 +25,7 @@ import { afterLinkPaid, assertPortable } from './preparation.js'
 import { released } from './guided.js'
 import { paidLink } from './render/announce.js'
 import { storeNotice } from './store_intents.js'
+import { enabled, LOG, register, type Notice, type Of } from '../finance/support/paymob_refunds.js'
 
 const THREE = ['OMR', 'KWD', 'BHD', 'JOD', 'TND', 'LYD', 'IQD'], ZERO = ['JPY', 'KRW', 'VND', 'CLP', 'ISK', 'UGX', 'XAF', 'XOF']
 const decimals = (c: string) => (THREE.includes(c.trim().toUpperCase()) ? 3 : ZERO.includes(c.trim().toUpperCase()) ? 0 : 2)
@@ -122,13 +123,19 @@ async function refunded(a: Api, linkId: number, o: Obj): Promise<void> {
   })
 }
 
-async function linkCallback(a: Api, l: Row, o: Obj, hmac: unknown): Promise<void> {
+/** يعيد أكان التوقيعُ صحيحًا */
+async function linkCallback(a: Api, l: Row, o: Obj, hmac: unknown): Promise<boolean> {
   const { x, bid } = a
   const gateway = await x.one("select hmac_secret from payment_gateways where business_id = $1 and provider = 'paymob' limit 1", [bid])
   if (!gateway || !verified(o, hmac, decrypt(gateway.hmac_secret))) {
     if (l.status === 'pending') await note(a, l, 'وصل إشعارُ دفعٍ بتوقيعٍ لا يطابق HMAC المحفوظ — راجع HMAC في إعدادات Paymob.')
-    return
+    return false
   }
+  await heard(a, l, o)
+  return true
+}
+async function heard(a: Api, l: Row, o: Obj): Promise<void> {
+  const { x } = a
   const id = text(o, 'id')
   // عمليّةٌ لها أصلٌ وليست التقاطًا: ردٌّ لا دفعة — ولو لم تُسجَّل الدفعةُ هنا بعد
   if (flag(o, 'has_parent_transaction') && !flag(o, 'is_capture') && id !== (l.provider_transaction_id ?? '')) return refunded(a, l.id, o)
@@ -147,6 +154,21 @@ async function linkCallback(a: Api, l: Row, o: Obj, hmac: unknown): Promise<void
   // النقاطُ بعد أن ثبت المال: سقوطُها يبقى «بانتظار النقاط» للأمر المجدول
   await award(x, l.id).catch((e) => x.report(e))
 }
+
+/**
+ * سجلُّ الاسترجاعات بعد أن عُولج الإشعارُ كما كان يُعالَج: خارجَ معاملته، وسقوطُه لا يردّ إشعارَ مالٍ ولا يُنقص ما كُتب منه.
+ * وما فات منه يبنيه paymob:refunds-sync من المحفوظ. الجدولُ لا يُلمس والمفتاحُ مطفأ.
+ */
+async function logRefunds(ctx: HttpContext, x: { q: (sql: string, values?: any[]) => Promise<Row[]> }, of: Of, id: number, bid: number, o: Obj): Promise<void> {
+  if (!enabled(LOG, bid)) return
+  const parent = text(o, 'parent_transaction'), notice: Notice = { id: text(o, 'id'), parent: /^\d+$/.test(parent) ? parent : null, at: text(o, 'created_at') || null }
+  try {
+    await register(x, of, id, 'notice', notice)
+  } catch (e) {
+    ctx.logger.error({ err: e, of, id }, 'paymob: سجلُّ الاسترجاعات لم يُكتب — الإشعارُ نفسُه عُولج')
+  }
+}
+const pooled = { q: async (sql: string, values: any[] = []): Promise<Row[]> => (await db.query(sql, values)).rows }
 
 /** وسيطُ T11 يقرأ جسمَ كلّ ‎POST /webhooks/*‎ خامًا ويحجبه عن محلّل Adonis: يُعاد هنا إلى مكانه، وإلّا أُجيب Paymob بـ200 والمالُ لم يُسجَّل */
 const RAW = Symbol.for('abaad.t11.raw')
@@ -186,7 +208,11 @@ async function received(ctx: HttpContext): Promise<unknown> {
   const input = toJs(request.all) as Obj, o: Obj = input.obj !== null && typeof input.obj === 'object' ? input.obj : {}
   const hmac = new URL(ctx.request.url(true), 'http://x').searchParams.get('hmac'), ok = () => ctx.response.status(200).header('content-type', 'text/html; charset=utf-8').send('ok')
   // قبل حجز اتّصال: النيّةُ تأخذ اتّصالَها من المجمّع
-  if (await storeNotice(ctx, request, o, hmac)) return ok()
+  const paid = await storeNotice(ctx, request, o, hmac)
+  if (paid) {
+    if (paid.signed) await logRefunds(ctx, pooled, 'intent', paid.id, paid.bid, o)
+    return ok()
+  }
   const client = await db.connect()
   request.opt.db = client
   const x = new Books(client, 'ar', () => {})
@@ -197,7 +223,7 @@ async function received(ctx: HttpContext): Promise<unknown> {
       // لا مستخدمَ داخلًا: الفاعلُ «زائر» كما يكتبه Laravel
       const c = { http: ctx, user: { id: null, name: 'زائر', business_id: l.business_id }, impersonator: null, locale: 'ar', wrote: false } as any
       const a: Api = { c, x, bid: l.business_id, request, t: (k, r) => x.__(k, r as any), log: (what, said, subjectId, subjectType) => logActivity(client, c, what, said, { subjectId, subjectType }) }
-      await linkCallback(a, l, o, hmac)
+      if (await linkCallback(a, l, o, hmac)) await logRefunds(ctx, x, 'link', l.id, l.business_id, o)
     }
     return ok()
   } catch (e) {

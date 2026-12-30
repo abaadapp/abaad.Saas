@@ -16,8 +16,8 @@ import { num } from './kit.js'
 import { flag, get, text, verified, type Obj } from './paymob_notice.js'
 
 const MILLS = 1000
-/** أعُرفت النيّةُ فأُجيب عنها؟ */
-export async function storeNotice(ctx: HttpContext, request: LaravelRequest, o: Obj, hmac: unknown): Promise<boolean> {
+/** أعُرفت النيّةُ فأُجيب عنها؟ وأيُّها، وهل صحّ توقيعُ إشعارها */
+export async function storeNotice(ctx: HttpContext, request: LaravelRequest, o: Obj, hmac: unknown): Promise<{ id: number; bid: number; signed: boolean } | false> {
   const reference = String(get(o, 'order.merchant_order_id') ?? '')
   if (reference === '') return false
   const x = context(ctx, await reqOf(ctx, request, 'webhooks.paymob'), { locale: 'ar', session: {} })
@@ -26,8 +26,9 @@ export async function storeNotice(ctx: HttpContext, request: LaravelRequest, o: 
       const intent = await Intent.query().where('reference', reference).first()
       if (!intent) return false
       const gateway = await Paymob.gateway(R.int(intent.getAttribute('business_id')))
-      if (gateway && verified(o, hmac, R.s(gateway.getAttribute('hmac_secret')))) await settled(intent, o)
-      return true
+      const signed = Boolean(gateway) && verified(o, hmac, R.s(gateway.getAttribute('hmac_secret')))
+      if (signed) await settled(intent, o)
+      return { id: R.int(intent.getKey()), bid: R.int(intent.getAttribute('business_id')), signed }
     })
   } finally {
     await stamp(x.wrote!, 0)

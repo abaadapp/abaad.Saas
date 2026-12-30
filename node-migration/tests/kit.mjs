@@ -20,8 +20,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  *   const w = await world()
  * One connection to the database: a request that asks for a second while it holds the first waits for itself, and fails
  * here. A file that lets many come at one moment asks for as many as the live server has: { connections: 5 }
+ * `env`: settings of the server that this file wants, a switch that is off for everybody else for example.
  */
-export async function world({ connections = 1 } = {}) {
+export async function world({ connections = 1, env: more = {} } = {}) {
   const w = {}
   let pool, child, log, stand, appKey, env, folder
   // The world outside: rules answer, calls are kept. A host nobody expected is answered 418 and stays in `calls`
@@ -59,7 +60,7 @@ export async function world({ connections = 1 } = {}) {
       SESSION_DRIVER: 'cookie', DB_DATABASE: join(dir, 'unused.sqlite3'), ABAAD_LARAVEL_ENV: join(dir, '.env'), ABAAD_DATA_DIR: NT_DATA, ABAAD_DB_POOL: String(connections), ABAAD_NODE_DATABASE: name,
       NT_OUTSIDE: `http://127.0.0.1:${stand.address().port}`, ABAAD_PAYMOB_BASE: 'https://oman.paymob.com',
       ABAAD_PDF_CHROMIUM: chromium(), ABAAD_PDF_NO_SANDBOX: '1',
-      T4_SESSION_OWNER: 'shared', C10_NODE_ENDS_SESSIONS: '1', T5_PHP_UPLOAD_MAX_FILESIZE: '5M', T5_PHP_POST_MAX_SIZE: '48M',
+      T4_SESSION_OWNER: 'shared', C10_NODE_ENDS_SESSIONS: '1', T5_PHP_UPLOAD_MAX_FILESIZE: '5M', T5_PHP_POST_MAX_SIZE: '48M', ...more,
     }
     child = spawn(process.execPath, ['--import=@poppinss/ts-exec', '--import=' + join(import.meta.dirname, 'outside.mjs'), 'bin/server.ts'], {
       cwd: SERVER, stdio: ['ignore', out, out],

@@ -1,7 +1,8 @@
 /** C10 — AlertMetrics::value لتنبيهات الجرس المخصّصة، والعملاءُ الراكدون بأسمائهم. بطاقاتُ اللوحة نفسِها عند C2 */
-import { fl, round, startOfDay, startOfMonth, endOfMonth, addDays, ymd, stamp } from '../reports/php.js'
+import { fl, startOfDay, startOfMonth, endOfMonth, addDays, ymd, stamp } from '../reports/php.js'
 import type { Ctx } from '../reports/context.js'
 import { invoiceSales } from '../reports/dashboard.js'
+import { summary } from '../reports/ledger.js'
 import { C } from '../settings/constants.js'
 import { all, scalar } from '../settings/rows.js'
 
@@ -56,16 +57,9 @@ export async function metricValue(c: Ctx, metric: string): Promise<number> {
       return number("select count(*) from purchase_orders where business_id = $1 and status <> 'مستلم'", [
         c.bid,
       ])
-    case 'today_profit': {
-      const cost = await number(
-        `select sum(case when coalesce(i.cost, 0) > 0 then i.cost else coalesce(p.cost, 0) end * i.quantity)
-           from order_items i join orders o on o.id = i.order_id left join products p on p.id = i.product_id
-          where o.business_id = $1 and o.is_held = false and o.status <> '${C.ORDER_CANCELLED}' and ${today('o.ordered_at')}`,
-        on
-      )
-      const spent = await number(`${expenses} and ${today('spent_at')}`, on)
-      return round((await revenue()) - cost - spent, 3)
-    }
+    // الرقمُ الذي على اللوحة نفسُه
+    case 'today_profit':
+      return summary(c, day, addDays(day, 1)).then((s) => s.net_profit)
     default:
       return 0
   }

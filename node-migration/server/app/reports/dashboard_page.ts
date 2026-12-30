@@ -4,17 +4,15 @@ import * as P from '../t4/permissions.js'
 import type { LaravelUser } from '../t4/session.js'
 import { customerLabel, one, q, roleLabel, type Ctx } from './context.js'
 import { invoiceSales, seesMoney, snapshot } from './dashboard.js'
-import { SOLD } from './ledger.js'
+import { SOLD, summary } from './ledger.js'
 import { displayMoney } from './money.js'
-import { DAY, endOfMonth, fl, r3, round, stamp, startOfDay, startOfMonth, t } from './php.js'
+import { DAY, endOfMonth, fl, round, stamp, startOfDay, startOfMonth, t } from './php.js'
 import { intOf, sortDesc, truthy, ymd } from './php.js'
 import { Period, type Query } from './period.js'
 import { reviewIds } from './phone_review.js'
 import { seller } from './sale_lists.js'
 import { topSelling } from './sales.js'
 import { list, pluck, sql, when, type Frag, type Row } from './sql.js'
-
-const { STR } = C
 
 // ── المؤشّرات (AlertMetrics::value)
 const scalar = async (c: Ctx, what: Frag, from: Frag): Promise<number> =>
@@ -41,21 +39,11 @@ async function dormantCustomers(c: Ctx): Promise<number> {
     and customers.deleted_at is null`
   )
 }
-async function todayProfit(c: Ctx): Promise<number> {
-  const today = ymd(c.now)
-  const revenue = await scalar(c, sql`sum(total)`, soldBy(c, sql` and ordered_at::date = ${today}`))
-  const cost = await scalar(
-    c,
-    sql`sum(case when coalesce(order_items.cost, 0) > 0 then order_items.cost
-      else coalesce(products.cost, 0) end * order_items.quantity)`,
-    sql` from order_items
-    inner join orders on orders.id = order_items.order_id
-    left join products on products.id = order_items.product_id
-    where orders.business_id = ${c.bid} and orders.is_held = false
-    and orders.status <> ${STR.CANCELLED} and orders.ordered_at::date = ${today}`
-  )
-  const expenses = await scalar(c, sql`sum(amount)`, spent(c, sql` and spent_at = ${today}`))
-  return r3(revenue - cost - expenses)
+/** صافي ربح اليوم كما تقوله التقاريرُ والملخّصُ اليوميّ (`summary`): بلا الضريبة، ومعه فواتيرُ العملاء بلا طلب، وما قيّده الدفترُ مصروفًا. وكان يعدّ الضريبةَ ربحًا */
+const todayProfit = async (c: Ctx): Promise<number> => {
+  const day = startOfDay(c.now)
+  const { net_profit: net } = await summary(c, day, day + DAY)
+  return net
 }
 const METRIC: Record<keyof typeof C.METRICS, (c: Ctx) => Promise<number>> = {
   daily_sales: async (c) => {

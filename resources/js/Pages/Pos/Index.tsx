@@ -675,7 +675,12 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
                 `overflow-hidden` فلا تُمرَّر، فلا يرى الكاشير سلّته ولا زرّ
                 دفعه إلّا إذا أدار الجهاز.
             */}
-            <div className="flex h-full flex-col gap-4 overflow-hidden p-4 md:flex-row">
+            {/*
+                والهاتفُ (تحت ٧٦٨) عمودٌ يُمرَّر: المنتجاتُ لها نصفُ الشاشة والسلّةُ تحتها بطولها.
+                كان العمودُ لا يُمرَّر، فتأخذ السلّةُ الارتفاعَ كلَّه ويبقى للمنتجات صفر: لا يُنقر صنفٌ ولا يُباع من هاتف.
+                وما تحت السلّة فراغٌ لرسالة «تمت الإضافة»: كانت تغطّي زرَّ الدفع.
+            */}
+            <div data-testid="pos-columns" className="flex h-full flex-col gap-4 overflow-hidden p-4 max-md:overflow-y-auto max-md:pb-24 md:flex-row">
                 {/*
                   * ===================== المنتجات =====================
                   *
@@ -694,7 +699,7 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
                   *
                   * ولم يظهر على شاشة المطوّر لأنّها ١٩٢٠ — وهناك يتّسع الاثنان.
                   */}
-                <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <section className="flex min-h-0 min-w-0 flex-1 flex-col max-md:flex-none">
                     {/* البحث والباركود */}
                     <div className="mb-4 flex shrink-0 flex-col gap-3 sm:flex-row">
                         <div className="relative flex-1">
@@ -870,7 +875,7 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
                     {view.bar && <AddonsBar addons={activeAddons} money={money} onAdd={cart.add} />}
 
                     {/* شبكة المنتجات */}
-                    <div ref={gridScrollRef} className="-mx-1 flex-1 overflow-y-auto overscroll-contain px-1">
+                    <div ref={gridScrollRef} className="-mx-1 flex-1 overflow-y-auto overscroll-contain px-1 max-md:h-[50dvh] max-md:flex-none max-md:overscroll-auto">
                         {/* القسمُ الكامل فوق المنتجات في «الكل»، ووحدَه في تبويبه */}
                         {view.section && <AddonsSection addons={activeAddons} money={money} onAdd={cart.add} />}
                         {!view.products ? null : visibleProducts.length === 0 && customTemplates.length === 0 ? (
@@ -896,7 +901,7 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
                     داخل شاشةٍ لا تُمرَّر، فيُقصّ ذيلُها على الهاتف كما كان
                     يُقصّ على اللوحيّ. و`min-h` أرضيّتُها فلا تنسحق.
                 */}
-                <aside className="flex min-h-0 w-full flex-col rounded-2xl border border-gray-100 bg-white shadow-sm max-md:min-h-[20rem] md:w-[21rem] md:shrink-0 lg:w-1/3">
+                <aside className="flex min-h-0 w-full flex-col rounded-2xl border border-gray-100 bg-white shadow-sm max-md:shrink-0 md:w-[21rem] md:shrink-0 lg:w-1/3">
                     {/* الرأس + العميل */}
                     <div className="shrink-0 border-b border-gray-100 px-4 py-3">
                         <div className="flex items-center justify-between">
@@ -1028,7 +1033,7 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
                         ينكمش حين يطول (انظر تعليقَه)، والانكماشُ يأكل من
                         البنود حتّى تختفي — فتُقرأ سلّةٌ فارغةٌ وفيها بضاعة.
                     */}
-                    <div className="min-h-[7rem] flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+                    <div className="min-h-[7rem] flex-1 overflow-y-auto overscroll-contain px-3 py-3 max-md:overscroll-auto">
                         {cart.items.length === 0 ? (
                             <div className="flex h-full flex-col items-center justify-center py-10 text-center">
                                 <div className="mb-3 flex size-16 items-center justify-center rounded-2xl bg-gray-100 text-gray-400">
@@ -1154,7 +1159,7 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
                         وزرُّ الدفع خرج منه إلى قاعٍ مثبَّت — فلا يُقصّ ولا
                         يحتاج تمريرًا أصلًا.
                     */}
-                    <div className="min-h-0 space-y-2.5 overflow-y-auto overscroll-contain border-t border-gray-100 p-3" data-testid="pos-summary">
+                    <div className="min-h-0 space-y-2.5 overflow-y-auto overscroll-contain border-t border-gray-100 p-3 max-md:overscroll-auto" data-testid="pos-summary">
                         <div className="flex items-center justify-between text-sm text-gray-600">
                             <span>{t('المجموع الفرعي')}</span>
                             <span className="font-medium text-gray-800">{money(cart.subtotal)}</span>

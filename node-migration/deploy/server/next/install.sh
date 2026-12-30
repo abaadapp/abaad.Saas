@@ -4,17 +4,42 @@
 #   bash install.sh go        التركيب. إن فشلت أيُّ خطوةٍ أعاد الحزمةَ السابقةَ وشغّلها وحده
 #   bash install.sh back      الرجوعُ إلى الحزمة السابقة، بالطريقة نفسها
 #   bash install.sh show      أيُّ حزمةٍ تخدم الآن
+#   bash install.sh room      يُفسح الذاكرةَ وحدَه (ويفعله go بنفسه قبل أن يسأل)
 # وإن كان في الحزمة مجلّدُ db: قبل التبديل، والتجارُ يعملون، يوضع جسرُ الرجوع على Laravel ثمّ يُزاد على القاعدة (up.sql، معاملةٌ واحدة). وهما يبقيان إن رُجع: السابقةُ لا تراهما. والرجوعُ يُسأل عنه may_return.sql فيمتنع بنفسه إن كان سيخالف سعرًا أو صلاحيّةً كُتبت.
 # القاعدةُ واحدةٌ للحزمتين ولـLaravel: ما سُجّل قبلُ أو أثناءَ أو بعدُ باقٍ. وإن انقطع الأمرُ في وسطه يُعاد هو نفسُه فيكمل.
 set -uo pipefail
 P="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; R="${ABAAD_OPT:-/opt}"; O="$R/abaad-node"; N="$R/abaad-node.next"; U="${ABAAD_USER:-www-data}"; A="${ABAAD_DIR:-/var/www/abaad}"; URL="http://127.0.0.1:${PORT:-3333}"; K="${BACKUP_DIR:-/root}"; LOG="${INSTALL_LOG:-/var/log/abaad-node-install.log}"
-OFF="${UNIT_STOP:-systemctl stop abaad-node}"; ON="${UNIT_START:-systemctl start abaad-node}"; FROM=$(cat "$P/FROM"); TO=$(cat "$P/files/SOURCE_COMMIT"); OLD="$R/abaad-node.${FROM:0:4}"; NEW="$R/abaad-node.${TO:0:4}"
+OFF="${UNIT_STOP:-systemctl stop abaad-node}"; ON="${UNIT_START:-systemctl start abaad-node}"; FROM=$(cat "$P/FROM" 2> /dev/null); TO=$(cat "$P/files/SOURCE_COMMIT" 2> /dev/null); OLD="$R/abaad-node.${FROM:0:4}"; NEW="$R/abaad-node.${TO:0:4}"
 # شرطُ الذاكرة في full.sh (350) قيس قبل أوّل تحويل. والخادمُ يعمل بالحمل نفسِه منذئذٍ وفيه نحو 300: فالحدُّ هنا 250، ويُفحص قبل أن يُمسّ شيء
 export NEED_MB="${NEED_MB:-250}"
 say() { echo "$*"; echo "$(date -u '+%F %T') $*" >> "$LOG" 2>/dev/null; }
 ver() { cat "$1/SOURCE_COMMIT" 2>/dev/null || echo none; }
 show() { bash "$O/full.sh" show; }
 up() { for _ in $(seq 60); do [ "$(curl -s --noproxy '*' -o /dev/null -m 10 -w '%{http_code}' "$URL/login")" = 200 ] && return 0; sleep 1; done; return 1; }
+# ── الذاكرةُ قبل التركيب ──
+# ما خمل من ذاكرة Node ينتقل إلى swap بأمر النواة نفسِها (memory.reclaim)، ويعود منه ما يُستعمل ساعةَ يُستعمل. لا تُوقَف خدمةٌ ولا يُخفض حدّ:
+# check يسأل بعدها عن NEED_MB كما كان. وعمليّةُ المهامّ أوّلًا، فلا أحدَ ينتظرها؛ ثمّ الشاشاتُ إن لم تكفِ (أوّلُ طلبٍ بعدها أبطأ).
+avail() { awk '/^MemAvailable/{print int($2/1024)}' "${MEMINFO:-/proc/meminfo}"; }
+# والهدفُ فوق الحدّ بـ60: على معالجٍ واحدٍ تحبس النواةُ في قوائمه نحو 44 م.ب. محرَّرةً لا تعدّها متاحة. تُفرَّغ هنا، وقد تمتلئ قبل أن يُسأل.
+room() ( # في قوسين: ما بُدّل لهذه اللحظة يعود بالخروج، مهما كان سببُه
+  want=$((NEED_MB + 60)); was=$(avail); [ "$was" -lt "$want" ] || exit 0
+  lists="${LISTS:-/proc/sys/vm/percpu_pagelist_high_fraction}"; cap=""; g=""; had=$(cat "$lists" 2> /dev/null)
+  trap '[ -z "$had" ] || echo "$had" > "$lists"; [ -z "$cap" ] || echo "$cap" > "$g/memory.swap.max"' EXIT
+  s=$(awk '/^SwapFree/{print int($2/1024)}' "${MEMINFO:-/proc/meminfo}"); [ "$s" -ge 400 ] || { say "memory available: $was MB, and only $s MB of swap are free: nothing is moved"; exit 0; }
+  [ -z "$had" ] || echo 100000 > "$lists"
+  settle() { for i in $(seq "$1"); do sleep "${ROOM_WAIT:-1}"; [ "$(avail)" -lt "$want" ] || return 0; done; return 1; }
+  anon() { awk '/^anon /{print int($2/1048576)}' "$1/memory.stat" 2> /dev/null || echo 0; }
+  # ما لم تجد النواةُ منه المطلوبَ كلَّه تردّ عليه بخطأ، وقد نقلت ما وجدت
+  move() { { echo "$2M" > "$1/memory.reclaim"; } 2> /dev/null; }
+  settle 4
+  g="${CGROUP:-/sys/fs/cgroup/system.slice}/abaad-node-background.service"
+  if [ "$(avail)" -lt "$want" ] && [ -w "$g/memory.reclaim" ]; then n=$(($(anon "$g") * 9 / 10)); [ "$n" -lt 10 ] || { move "$g" "$n"; settle 8; }; fi
+  # والشاشاتُ بعشرين عشرين حتى يُبلغ المطلوب، وثلاثةُ أخماسها على الأكثر. سقفُها في swap يُرفع لهذه اللحظة ثمّ يعود
+  g="${CGROUP:-/sys/fs/cgroup/system.slice}/abaad-node.service"
+  if [ "$(avail)" -lt "$want" ] && [ -w "$g/memory.reclaim" ]; then
+    cap=$(cat "$g/memory.swap.max"); echo 240M > "$g/memory.swap.max"; n=$(($(anon "$g") * 3 / 5)); k=0
+    while [ $((k + 20)) -le "$n" ]; do move "$g" 20; k=$((k + 20)); settle 4 && break; done; fi
+  say "memory available: $was MB -> $(avail) MB. The idle part of Node moved to swap; nothing was stopped"; )
 bad=0; ck() { if [ "$1" = 0 ]; then echo "OK    $2"; else echo "STOP  $2"; bad=1; fi; }
 check() { # check <الحزمةُ المطلوبة> <الحزمةُ التي يجب أن تكون قائمة>
   local s M n j; s=$(show 2>/dev/null)
@@ -23,7 +48,7 @@ check() { # check <الحزمةُ المطلوبة> <الحزمةُ التي ي�
   [ "$(echo "$s" | grep -c 'ONE OWNER FOR EACH: yes')" = 1 ]; ck $? "one owner for each: $(echo "$s" | sed -n 's/^screens: *//p')"
   [ ! -e "$A/.deploy-hold" ]; ck $? "no deploy is running"
   n=$(df -m --output=avail "$R" | tail -1 | tr -d ' '); [ "$n" -ge 2500 ]; ck $? "free disk: $n MB (2500 needed)"
-  M=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo); [ "$M" -ge "$NEED_MB" ]; ck $? "memory available: $M MB ($NEED_MB needed)"
+  M=$(avail); [ "$M" -ge "$NEED_MB" ]; ck $? "memory available: $M MB ($NEED_MB needed)"
   n=$(find "${BACKUPS:-/var/backups/abaad}" -name 'abaad-*.dump.cms' -mmin -90 2>/dev/null | grep -c .); [ "$n" -gt 0 ]; ck $? "a backup of the last hour and a half (abaad-backup create)"
   j=$(if [ "$(id -u)" = 0 ]; then runuser -u "$U" -- "${PHP_BIN:-/usr/bin/php}" "$O/tools/laravel.php" "$A" jobs; else "${PHP_BIN:-/usr/bin/php}" "$O/tools/laravel.php" "$A" jobs; fi 2>/dev/null); [ "${j%% *}" = 0 ]; ck $? "no long job is in the middle of its work (${j:-?})"
   db_check; return $bad
@@ -76,7 +101,7 @@ change() {
   if serve; then say "NODE SERVES AGAIN with the package before: $(ver "$O")"; else say "EVERYONE IS ON LARAVEL, nothing is lost. Send this screen"; fi; return 1; }
 # انقطاعٌ بين النقلتين: المجلّدُ الحيُّ غائب، فيُعاد السابق
 mend() { [ -d "$O" ] && return; for d in "$OLD" "$NEW"; do [ -d "$d" ] && { mv "$d" "$O"; $ON; up; say "mended: $(ver "$O") is in its place"; return; }; done; }
-[ "${1:-}" = show ] || [ "${1:-}" = check ] || [ "${1:-}" = go ] || [ "${1:-}" = back ] || { sed -n '3,6p' "$0"; exit 1; }
+[ "${1:-}" = show ] || [ "${1:-}" = check ] || [ "${1:-}" = go ] || [ "${1:-}" = back ] || [ "${1:-}" = room ] || { sed -n '3,7p' "$0"; exit 1; }
 # نافذةٌ واحدة، وإغلاقُها لا يقطع ما بدأ ولا يُفشله: العملُ في جلسةٍ وحده ويكتب في ملفّ، والنافذةُ تعرضه. والقفلُ لا يرثه ما يُشغَّل (flock -o)
 if [ "$1" = go ] || [ "$1" = back ]; then
   if [ -z "${HELD:-}" ]; then
@@ -86,10 +111,12 @@ if [ "$1" = go ] || [ "$1" = back ]; then
 # يُقرأ كلُّه ثمّ يُسأل: «grep -q» يترك الأنبوبَ في وسطه، ومع pipefail يُقرأ ذلك فشلًا (كشفه التمرين)
 on() { local s; s=$(show); [ "$(ver "$O")" = "$1" ] && [ "$(echo "$s" | grep -c -e '^screens: *node' -e '^ONE OWNER FOR EACH: yes')" = 2 ]; }
 case "$1" in
+  room) room; echo "memory available: $(avail) MB ($NEED_MB needed)" ;;
   show) echo "package:   $(ver "$O")"; show ;;
   check) check "$TO" "$FROM"; [ $bad = 0 ] && echo "READY" || { echo "NOT READY, nothing was changed"; exit 1; } ;;
   go)
     on "$TO" && { echo "INSTALLED already: $TO"; show; exit 0; }
+    room
     check "$TO" "$FROM"; [ $bad = 0 ] || { echo "NOT READY, nothing was changed"; exit 1; }
     if [ "$(ver "$O")" = "$TO" ]; then bash "$O/full.sh" back > /dev/null 2>&1; serve || { say "EVERYONE IS ON LARAVEL, nothing is lost. Send this screen"; exit 1; }
     else

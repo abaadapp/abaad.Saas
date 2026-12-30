@@ -141,3 +141,38 @@ describe('«واتساب بزنس»', () => {
         expect(within(screen.getByTestId('business-next')).getAllByRole('link')).toHaveLength(1);
     });
 });
+
+describe('القالبُ بلغة الواجهة', () => {
+    const HOURS: AutomationsView = { ...VIEW, templates: [{ ...VIEW.templates[0], keywords: ['الدوام', 'hours'], reply_ar: 'دوامنا: [اكتب ساعاتك]', reply_en: 'Our hours: [write your hours]' }] };
+    afterEach(() => { document.documentElement.lang = ''; });
+
+    it.each([['ar', 'الدوام', 'دوامنا'], ['en', 'hours', 'Our hours']])('%s: البطاقةُ والمُنشئُ بلغتها', async (lang, word, reply) => {
+        document.documentElement.lang = lang;
+        const user = userEvent.setup();
+        render(<AutomationsScreen view={HOURS} channel="instagram" />);
+        expect(screen.getByTestId('template-ig_dm')).toHaveTextContent(word);
+        expect(screen.getByTestId('template-ig_dm')).toHaveTextContent(reply);
+
+        await user.click(screen.getByTestId('template-ig_dm'));
+        expect(screen.getByTestId('preview-customer')).toHaveTextContent(word);
+        expect(screen.getByTestId('preview-reply')).toHaveTextContent(reply);
+    });
+
+    it('أُكمل العربيُّ وبقي الإنجليزيّ: يُقال أيُّهما ويُفتح بضغطة', async () => {
+        document.documentElement.lang = 'ar';
+        const user = userEvent.setup();
+        render(<AutomationsScreen view={HOURS} channel="instagram" />);
+        await user.click(screen.getByTestId('template-ig_dm'));
+        await user.click(screen.getByTestId('wizard-next'));
+        await user.click(screen.getByTestId('wizard-next'));
+        expect(screen.queryByTestId('wizard-other-language')).toBeNull();
+
+        await user.clear(screen.getByTestId('wizard-reply'));
+        await user.type(screen.getByTestId('wizard-reply'), 'من 9 إلى 5');
+        expect(screen.getByTestId('wizard-publish')).toBeDisabled();
+        await user.click(screen.getByTestId('wizard-other-language'));
+        expect((screen.getByTestId('wizard-reply') as HTMLTextAreaElement).value).toContain('Our hours');
+        await user.clear(screen.getByTestId('wizard-reply'));
+        expect(screen.getByTestId('wizard-publish')).toBeEnabled();
+    });
+});

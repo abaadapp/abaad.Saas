@@ -16,6 +16,8 @@ import AutomationWizard, {
     draftFrom,
     draftFromTemplate,
     renderReply,
+    sampleWord,
+    uiLang,
     type AutomationChannel,
     type AutomationDraft,
     type AutomationLimits,
@@ -80,9 +82,10 @@ const TRIGGER_LABEL: Record<string, string> = { comment: 'تعليق على من
 /** ‏‏قالبٌ يُرى قبل أن يُفتح — ما يكتبه الزبون ثمّ ما يصله */
 function TemplateCard({ tpl, context, disabled, onPick, testId }: { tpl: AutomationTemplate; context: WizardContext; disabled: boolean; onPick: () => void; testId: string }) {
     const t = useTranslate();
-    const word = tpl.match === 'any' ? t('أي تعليق') : tpl.keywords[0];
+    const lang = uiLang();
+    const word = tpl.match === 'any' ? t('أي تعليق') : sampleWord(tpl.keywords, lang);
     const link = context.store_link ?? 'https://…';
-    const shown = renderReply(tpl.reply_ar, {
+    const shown = renderReply(lang === 'en' ? tpl.reply_en || tpl.reply_ar : tpl.reply_ar, {
         name: t('سارة'), store: context.store, store_link: link, product: t('باقة الورد'), price: '12.500', product_link: link, last_order: t('طلبك رقم 1024: قيد التجهيز'),
     });
 
@@ -91,7 +94,7 @@ function TemplateCard({ tpl, context, disabled, onPick, testId }: { tpl: Automat
             className="flex flex-col rounded-[14px] border border-[var(--ui-border,#e8e8e8)] bg-white p-2 text-start transition-colors hover:border-[#111] disabled:opacity-50">
             <span className="block h-32 w-full overflow-hidden rounded-[10px] bg-[#f7f7f7] p-3" aria-hidden>
                 {word && <span className="block w-fit max-w-full truncate rounded-[10px] rounded-es-[3px] bg-[#111] px-2.5 py-1 text-[12px] text-white">{word}</span>}
-                <span className="ms-auto mt-2 line-clamp-3 w-fit max-w-[85%] whitespace-pre-line rounded-[10px] rounded-ee-[3px] bg-white px-2.5 py-1.5 text-[12px] leading-relaxed text-[#4b4b4b]">{shown}</span>
+                <span className="ms-auto mt-2 line-clamp-3 w-fit max-w-[85%] whitespace-pre-line rounded-[10px] rounded-ee-[3px] bg-white px-2.5 py-1.5 text-[12px] leading-relaxed text-[#4b4b4b]"><span dir="auto">{shown}</span></span>
             </span>
             <span className="block w-full px-2 pb-2 pt-3">
                 <span className="flex items-start justify-between gap-2">

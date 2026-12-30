@@ -239,6 +239,17 @@ export function publishProblem(
     return null;
 }
 
+/** ‏‏لغةُ الواجهة — بها يُعرض القالبُ ويبدأ المُنشئ */
+export const uiLang = (): 'ar' | 'en' => (document.documentElement.lang === 'en' ? 'en' : 'ar');
+
+/** ‏‏الكلمةُ التي تُعرض مثالًا — بلغة النصّ المعروض إن وُجدت بين الكلمات */
+export const sampleWord = (keywords: string[], lang: 'ar' | 'en'): string | undefined =>
+    keywords.find((k) => /\p{Script=Arabic}/u.test(k) === (lang === 'ar')) ?? keywords[0];
+
+/** ‏‏اللغةُ التي ما زال في نصّها قوسان ينتظران — والتاجرُ قد يكون في تبويب الأخرى فلا يراهما */
+export const waitingLang = (d: Pick<AutomationDraft, 'reply_ar' | 'reply_en'>): 'ar' | 'en' | null =>
+    (PLACEHOLDER.test(d.reply_ar) ? 'ar' : PLACEHOLDER.test(d.reply_en) ? 'en' : null);
+
 /** ‏‏اسمٌ لمن لم يكتب اسمًا — أوّلُ كلمةٍ وما يشغّلها واليوم */
 export function autoName(d: Pick<AutomationDraft, 'keywords' | 'match' | 'trigger'>, t: (key: string) => string, max: number, now = new Date()): string {
     const what = d.match === 'any' ? t('أي تعليق') : (d.keywords[0] ?? t('أتمتة'));
@@ -324,7 +335,7 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
     const [image, setImage] = useState<string | null>(null);
     // ‏‏اختار «منشوراتٍ أختارها» ولم يختر بعد — فلا يمضي وهو يظنّها محدّدةً وهي على كلّ حسابه
     const [unpicked, setUnpicked] = useState(false);
-    const [lang, setLang] = useState<'ar' | 'en'>('ar');
+    const [lang, setLang] = useState<'ar' | 'en'>(uiLang);
     const form = useForm<AutomationDraft>(initial);
     const d = form.data;
     const instagram = channel === 'instagram';
@@ -353,6 +364,8 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
     const replyText = lang === 'en' ? (d.reply_en || d.reply_ar) : (d.reply_ar || d.reply_en);
     const preview = renderReply(replyText, sample);
     const problem = publishProblem(onComment ? { ...d, buttons: [] } : d, limits.bytes ?? null);
+
+    const waiting = waitingLang(d);
 
     const auto = autoName(d, t, limits.name);
 
@@ -668,7 +681,7 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
             preview={(
                 <ChatPreview
                     channel={channel}
-                    customer={(d.match === 'any' ? null : d.keywords[0]) ?? t('كم السعر؟')}
+                    customer={(d.match === 'any' ? null : sampleWord(d.keywords, lang)) ?? t('كم السعر؟')}
                     reply={preview}
                     buttons={onComment ? [] : d.buttons.filter((b) => b.title.trim() !== '')}
                     store={context.store}
@@ -686,7 +699,16 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
                         <p className="text-[12px] text-[#6b7280]">
                             {step < 3
                                 ? t(unpicked ? 'اختر منشورًا واحدًا على الأقل.' : 'أكمل الخطوات لتشغيلها')
-                                : problem && <span className="text-[#b45309]" data-testid="wizard-problem">{t(problem)}</span>}
+                                : problem && (
+                                    <span className="text-[#b45309]" data-testid="wizard-problem">
+                                        {t(problem)}
+                                        {waiting && waiting !== lang && (
+                                            <button type="button" onClick={() => setLang(waiting)} className="ms-1 underline underline-offset-2" data-testid="wizard-other-language">
+                                                {t(waiting === 'en' ? 'افتح النص الإنجليزي' : 'افتح النص العربي')}
+                                            </button>
+                                        )}
+                                    </span>
+                                )}
                         </p>
                         <div className="ms-auto flex flex-wrap gap-2">
                             {step < 3 ? (

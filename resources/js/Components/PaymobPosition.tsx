@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
 
 import { Button } from '@/Components/ui/button';
@@ -5,6 +6,7 @@ import { Input } from '@/Components/ui/input';
 import SmartLink from '@/Components/SmartLink';
 import { Card } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
+import PaymobRefundDecision, { type Decide } from '@/Components/PaymobRefundDecision';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -46,6 +48,12 @@ interface Refund {
     /** كُتب بيده ولم تحمله تسوية */
     removable?: boolean;
     /** رابطٌ رُدّ جزءٌ منه ولم يُعالَج: رقمُه، وما رُدّ */
+    dates?: { refunded: string | null; entered: string | null; settled: string | null };
+    treatments?: Array<{ id: number; kind: 'debt' | 'credit' | 'reduction' | 'compensation'; amount: number; tax: number; number: string | null; on: string; reason: string; by: string | null; undone: boolean; undo: boolean }>;
+    /** ينتظر قرارَ التاجر */
+    decide?: Decide;
+    /** من قبل فتح الإثبات: يُكتب في الدفتر بطلب صاحبه */
+    recognise?: boolean;
     keep?: number;
     back?: number;
     handled: 'none' | 'part' | 'done' | 'over' | 'unknown';
@@ -63,6 +71,7 @@ export interface PaymobPositionData {
     statement: null | { stated_on: string; stated: number; difference: number; state: 'matched' | 'moved' | 'review' | 'differs' };
     may_check?: boolean;
     behind: number;
+    undecided?: { count: number; amount: number };
     refunds: Refund[];
 }
 
@@ -74,6 +83,8 @@ const HANDLED: Record<Refund['handled'], { label: string; className: string }> =
     over: { label: 'أُرجع هنا أكثر مما ردّته Paymob', className: 'bg-[#fee2e2] text-[#991b1b]' },
     unknown: { label: '—', className: 'text-[#9ca3af]' },
 };
+
+const TREATED = { debt: 'على العميل', credit: 'إشعار دائن', reduction: 'تخفيض سعر', compensation: 'تعويض' } as const;
 
 const Badge = ({ className, children, ...rest }: { className: string; children: React.ReactNode; 'data-testid'?: string }) => (
     <span className={cn('inline-block rounded-full px-2 py-0.5 text-[12px] font-bold', className)} {...rest}>
@@ -151,6 +162,7 @@ function AddRefund() {
 export default function PaymobPosition({ data, money }: { data: PaymobPositionData; money: (v: number) => string }) {
     const t = useTranslate();
     const [ask, confirmDialog] = useConfirm();
+    const [deciding, setDeciding] = useState<Refund | null>(null);
     const why = (r: Row): string =>
         ({
             refund_not_handled: t('ردّت Paymob :r ولم يُعالَج هنا بعد', { r: money(r.returned ?? 0) }),
@@ -229,11 +241,21 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
                 {data.may_check && <AddRefund />}
             </Card>
 
+            {(data.undecided?.count ?? 0) > 0 && (
+                <p className="rounded-md bg-[#fffbeb] p-3 text-[13px] text-[#92400e]" data-testid="paymob-undecided">
+                    {t('استرجاعات تنتظر أن تقول سببها: :n بمبلغ :a. سُجّل خروج المال، وبقي السبب.', { n: String(data.undecided!.count), a: money(data.undecided!.amount) })}
+                </p>
+            )}
             {data.refunds.length > 0 && (
                 <Card className="overflow-x-auto no-scrollbar p-0">
                     <div className="px-4 pt-3">
                         <h3 className="text-[14px] font-bold text-[#111]">{t('استرجاعات Paymob')}</h3>
                         <p className="text-[12px] text-[#6b7280]">{t('وصول الاسترجاع لا يغيّر مبيعاتك ولا ضريبتك ولا مخزونك. عالجه من الطلب أو الفاتورة.')}</p>
+                        {data.undecided && (
+                            <SmartLink routeName="admin.finance.salesReturns" href={route('admin.finance.salesReturns')} className="text-[12px] underline">
+                                {t('مردودات المبيعات')}
+                            </SmartLink>
+                        )}
                     </div>
                     <Table data-testid="paymob-refunds-table">
                         <TableHeader>
@@ -249,8 +271,13 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
                         <TableBody>
                             {data.refunds.map((r) => (
                                 <TableRow key={r.id} data-testid="paymob-refund">
-                                    <TableCell dir="ltr" className="text-start text-[12px]">
-                                        {r.at}
+                                    <TableCell className="text-[12px]">
+                                        <span dir="ltr">{r.at}</span>
+                                        {r.dates?.entered && r.dates.entered !== r.at?.slice(0, 10) && (
+                                            <span className="block text-[#6b7280]">
+                                                {t('سُجّل في :d', { d: r.dates.entered })}
+                                            </span>
+                                        )}
                                     </TableCell>
                                     <TableCell className="font-bold tabular-nums">{r.amount === null ? '—' : money(r.amount)}</TableCell>
                                     <TableCell>
@@ -276,12 +303,41 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
                                     </TableCell>
                                     <TableCell>
                                         {t(KIND[r.kind])}
-                                        {r.kind !== 'other' && <span className="block text-[12px] text-[#6b7280]">{r.deducted ? t('خُصم في التسوية #:n', { n: String(r.deducted) }) : r.within ? t('خُصم ضمن صافي دفعته') : r.settled ? t('بعد التسوية') : t('قبل التسوية')}</span>}
+                                        {r.kind !== 'other' && <span className="block text-[12px] text-[#6b7280]">{r.deducted ? t(r.dates?.settled ? 'خُصم في التسوية #:n بتاريخ :d' : 'خُصم في التسوية #:n', { n: String(r.deducted), d: r.dates?.settled ?? '' }) : r.within ? t('خُصم ضمن صافي دفعته') : r.settled ? t('بعد التسوية') : t('قبل التسوية')}</span>}
                                     </TableCell>
                                     <TableCell>
                                         <Badge className={HANDLED[r.handled].className} data-testid="paymob-refund-handled">
                                             {t(HANDLED[r.handled].label)}
                                         </Badge>
+                                        {r.decide && (
+                                            <Button size="sm" className="ms-2" data-testid="paymob-decide" onClick={() => setDeciding(r)}>
+                                                {t('ماذا كان؟')}
+                                            </Button>
+                                        )}
+                                        {r.recognise && (
+                                            <Button size="sm" variant="outline" className="ms-2" data-testid="paymob-recognise" onClick={() => router.post(route('admin.finance.paymobRefunds.recognise', r.id), {}, { preserveScroll: true })}>
+                                                {t('سجّل خروج المال')}
+                                            </Button>
+                                        )}
+                                        {r.treatments
+                                            ?.filter((d) => !d.undone)
+                                            .map((d) => (
+                                                <span key={d.id} className="mt-1 block text-[12px] text-[#6b7280]" data-testid="paymob-treatment">
+                                                    {t(TREATED[d.kind])} {money(d.amount)} {d.number && (d.kind === 'reduction' ? <a href={route('admin.finance.paymobTreatments.note', d.id)} target="_blank" rel="noreferrer" dir="ltr" className="underline">{d.number}</a> : <span dir="ltr">{d.number}</span>)} · <span dir="ltr">{d.on}</span>
+                                                    {d.undo && data.may_check && (
+                                                        <button
+                                                            type="button"
+                                                            className="ms-2 underline"
+                                                            onClick={async () => {
+                                                                if (!(await ask({ message: 'التراجع عن هذا القرار؟ يُعكس قيده، ويعود الاسترجاع ينتظر سببه.', action: 'تراجع' }))) return;
+                                                                router.post(route('admin.finance.paymobTreatments.undo', d.id), {}, { preserveScroll: true });
+                                                            }}
+                                                        >
+                                                            {t('تراجع')}
+                                                        </button>
+                                                    )}
+                                                </span>
+                                            ))}
                                         {r.ask && data.may_check && (
                                             <span className="mt-1 flex flex-wrap gap-1.5" data-testid="paymob-refund-original">
                                                 {[false, true].map((second) => (
@@ -318,6 +374,7 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
                 </Card>
             )}
             {confirmDialog}
+            {deciding?.decide && <PaymobRefundDecision id={deciding.id} decide={deciding.decide} money={money} onClose={() => setDeciding(null)} />}
         </div>
     );
 }

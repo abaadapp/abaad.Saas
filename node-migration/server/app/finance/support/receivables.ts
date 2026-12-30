@@ -1,4 +1,6 @@
 /** C7 — ذممُ العملاء: App\Support\Receivables وأرقامُ CustomerInvoice (المدفوع والمُشعَر والباقي وأيّام التأخّر) */
+import { waiting } from './paymob_entries.js'
+import { enabled, ENTRY } from './paymob_refunds.js'
 import { num, type Row } from '../../console/ctx.js'
 import { diffDays, now, parse, type DateTime } from '../../console/clock.js'
 import { round3 } from '../../t3/money.js'
@@ -128,7 +130,8 @@ export async function aging(x: X, bid: number) {
 }
 export async function reconcile(x: X, bid: number) {
   const t = await totals(x, bid)
-  const operational = t.total - t.credit
+  // استرجاعُ Paymob المُثبتُ ينتظر قرارًا: على العميل حتى يُقرَّر، ولا فاتورةَ له بعد
+  const operational = t.total - t.credit + (enabled(ENTRY, bid) ? await waiting(x, bid) : 0)
   const ledger = await balance(x, bid, 'receivable')
   return { operational: round3(operational), ledger, difference: round3(ledger - operational), balanced: Math.abs(ledger - operational) < 0.005 }
 }

@@ -20,6 +20,7 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `refunds-and-payouts.test.mjs` | what Paymob says it gave back, whole, in parts, before the payment, or falsely; and its payouts to the bank: once each, held with a reason when the money is in doubt |
 | `paymob-refund-log.test.mjs` | behind a switch that is off: the log of what Paymob gave back, whatever the order of its notices, and why the clearing account holds what it holds |
 | `paymob-refund-settle.test.mjs` | behind switches that are off: a refund as a line of a payout, the six examples of the accountant's paper, a net of zero or below, the statements of the bank and of Paymob |
+| `paymob-refund-books.test.mjs` | behind switches that are off: a refund in the books the day it happens, then what it was: a debt, a credit note, a lower price, a compensation; VAT and its conditions, the fees, the returns, what is owed to Paymob |
 | `paymob-refund-chance.test.mjs` | a hundred acts chosen by chance on payments, refunds and payouts, and what must be true after them (`SEED=7`) |
 | `paymob-migration.test.mjs` | the change of the database for the refunds, on a shop that works: every row as it was |
 | `paymob-return.test.mjs` | the version before, or Laravel, takes over after refunds were settled, and we come back; runs only when their folders are given |

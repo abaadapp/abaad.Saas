@@ -733,6 +733,7 @@ export const S = {
             "paymob_settlements",
             "paymob_settlement_items",
             "paymob_statement_checks",
+            "paymob_refund_treatments",
             "customer_invoice_preparations",
             "delivery_notes",
             "delivery_note_items",
@@ -898,9 +899,17 @@ export const S = {
             ]
         },
         "UNDECLARED": {
+            "paymob_refund_treatments": {
+                "paymob_refund_id": "paymob_refunds",
+                "customer_credit_note_id": "customer_credit_notes",
+                "journal_entry_id": "journal_entries",
+                "created_by": "users",
+                "undone_by": "users"
+            },
             "paymob_refunds": {
                 "store_payment_intent_id": "store_payment_intents",
-                "customer_payment_link_id": "customer_payment_links"
+                "customer_payment_link_id": "customer_payment_links",
+                "entry_id": "journal_entries"
             },
             "categories": {
                 "parent_id": "categories"

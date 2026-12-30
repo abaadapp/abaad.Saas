@@ -11,7 +11,7 @@ import { bankLeaf, post, reverse } from './ledger.js'
 import { clearingEntry } from '../finance/cheques.js'
 import { award } from '../console/support/loyalty.js'
 import { reversePayment } from './loyalty.js'
-import { enabled, PARTIAL, register, returned } from '../finance/support/paymob_refunds.js'
+import { enabled, ENTRY, PARTIAL, register, returned } from '../finance/support/paymob_refunds.js'
 import { afterPayment, assertPortable } from './preparation.js'
 import { syncDues } from './render/dues.js'
 
@@ -257,12 +257,32 @@ export const cancelPayment = action(async (a) => {
 })
 
 /**
+ * يُنقص تحصيلَ الرابط بقدرٍ رُدّ منه: يُلغى بقيده العاكس ويُكتب ما بقي تحصيلًا جديدًا على الرابط نفسه، أو لا يُكتب إن لم يبقَ شيء.
+ * داخل معاملة المنادي، والرابطُ مقفولٌ عنده. والنقاطُ: ما اكتسبه الأوّلُ سُحب بإلغائه، ويكتسب ما بقي حين ينادي المنادي award
+ */
+export async function lowerLink(a: Api, id: number, by: number, reason: string): Promise<Row | null> {
+  const { x, bid, c, t } = a
+  const l = (await x.one('select * from customer_payment_links where id = $1 for update', [id]))!, old = l.customer_payment_id === null ? null : await x.one('select * from customer_payments where id = $1 for update', [l.customer_payment_id])
+  if (!old || old.cancelled_at !== null) throw new Refused(t('لا تحصيلَ قائمًا على هذا الرابط.'))
+  const rest = round3(num(old.amount) - by)
+  if (rest < -NEAR) throw new Refused(t('التحصيل القائم أقلُّ ممّا بقي من الدفعة — راجعه.'))
+  await undo(a, old.id, reason)
+  if (rest < NEAR) return null
+  const customer = (await x.one('select * from customers where id = $1 and business_id = $2', [l.customer_id, bid]))!
+  const payment = await collect(a, { customer, amount: rest, method: PAYMOB, reference: l.provider_transaction_id, notes: `${t('ما بقي من رابط دفع')} ${l.reference}`, shares: l.customer_invoice_id === null ? [] : [[l.customer_invoice_id, rest]], userId: c.user.id })
+  const meta = l.meta === null ? {} : typeof l.meta === 'string' ? JSON.parse(l.meta) : l.meta
+  await x.update('customer_payment_links', l, { customer_payment_id: payment.id, ...(meta.loyalty === 'awarded' ? { meta: JSON.stringify({ ...meta, loyalty: 'pending' }) } : {}) }, { meta: 'json' })
+  return payment
+}
+
+/**
  * رُدّ جزءٌ من دفعة رابطٍ والعميلُ ما زال مدينًا به: يُلغى التحصيلُ بقيده العاكس ويُكتب ما بقي تحصيلًا جديدًا على الرابط نفسه، معًا أو لا شيء.
  * فتعود الفاتورةُ مدينةً بما رُدّ، ولا يُعدَّل قيدٌ قديم. (ولمن أُلغي جزءٌ من فاتورته: إشعارٌ دائن، لا هذا)
  */
 export const keepRest = action(async (a) => {
   const { x, bid, c, t } = a
-  if (!enabled(PARTIAL, bid)) throw new Abort(404)
+  // حيث فُتحت المعالجةُ المحاسبيّة فبابُه «ماذا كان؟» وحدَه: يعرف ما قُرّر من قبل
+  if (!enabled(PARTIAL, bid) || enabled(ENTRY, bid)) throw new Abort(404)
   if (!may(c.user, 'customerPayment.cancel') || !may(c.user, 'customerPayment.create')) throw new Abort(403)
   const id = key(c.http.params.id)
   if (!(await x.one('select id from customer_payment_links where business_id = $1 and id = $2', [bid, id]))) throw new Missing('CustomerPaymentLink')
@@ -277,12 +297,7 @@ export const keepRest = action(async (a) => {
       if (rest <= 0) throw new Refused(t('رُدّت الدفعة كلُّها — ألغِ التحصيل.'))
       if (Math.abs(num(old.amount) - rest) < NEAR) return null
       if (Math.abs(num(old.amount) - num(l.amount)) > NEAR && num(old.amount) < rest) throw new Refused(t('التحصيل القائم أقلُّ ممّا بقي من الدفعة — راجعه.'))
-      await undo(a, old.id, t('ردّت Paymob :a من الدفعة', { a: amount3(back) }))
-      const customer = (await x.one('select * from customers where id = $1 and business_id = $2', [l.customer_id, bid]))!
-      const payment = await collect(a, { customer, amount: rest, method: PAYMOB, reference: l.provider_transaction_id, notes: `${t('ما بقي من رابط دفع')} ${l.reference}`, shares: l.customer_invoice_id === null ? [] : [[l.customer_invoice_id, rest]], userId: c.user.id })
-      // ما اكتسبه الأوّلُ سُحب بإلغائه؛ ويكتسب ما بقي
-      const meta = l.meta === null ? {} : typeof l.meta === 'string' ? JSON.parse(l.meta) : l.meta
-      await x.update('customer_payment_links', l, { customer_payment_id: payment.id, ...(meta.loyalty === 'awarded' ? { meta: JSON.stringify({ ...meta, loyalty: 'pending' }) } : {}) }, { meta: 'json' })
+      const payment = (await lowerLink(a, id, round3(num(old.amount) - rest), t('ردّت Paymob :a من الدفعة', { a: amount3(back) })))!
       await a.log('updated', `أبقى ${amount3(rest)} من تحصيل ${old.number} بعد أن ردّت Paymob ${amount3(back)} — التحصيل ${payment.number}`, payment.id, 'customer_payment')
       return payment
     })

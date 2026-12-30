@@ -14,6 +14,8 @@ import { paper } from './paper.js'
 import * as payroll from './payroll.js'
 import * as payments from './payroll_payments.js'
 import * as receivables from './receivables.js'
+import * as refundNote from './refund_note.js'
+import * as returns from './sales_returns.js'
 import * as settlements from './settlements.js'
 import * as uncollected from './uncollected.js'
 import { behind } from '../orders/gate.js'
@@ -80,6 +82,8 @@ export default class FinanceController {
   settlementAttribute = fin(settlements.attribute, 'paymob.settle')
   settlementUnattribute = fin(settlements.unattribute, 'paymob.settle')
   paymobRefundStore = fin(settlements.addRefund, 'paymob.settle')
+  salesReturns = fin(returns.page)
+  refundNote = fin(refundNote.note)
   paymobRefundRemove = fin(settlements.removeRefund, 'paymob.settle')
   paymobStatementCheck = fin(settlements.checkStatement, 'paymob.settle')
 

@@ -8,7 +8,7 @@ type Row = Record<string, any>
 const T = S.TENANT
 export const TABLES: string[] = T.ORDER
 /** جداولُ تأتي مع تغييرٍ للقاعدة لم يُركَّب في كلّ مكان بعد (deploy/paymob-refunds): ما غاب منها لا يُنسخ ولا يُستعاد، ولا يُسقط النسخةَ */
-const COMING = ['paymob_refunds', 'paymob_statement_checks']
+const COMING = ['paymob_refunds', 'paymob_statement_checks', 'paymob_refund_treatments']
 export async function tablesNow(on: Queryable): Promise<string[]> {
   const { rows } = await (on as PoolClient).query('select t from unnest($1::text[]) t where to_regclass(t) is null', [COMING])
   const gone = new Set(rows.map((r: Row) => r.t))

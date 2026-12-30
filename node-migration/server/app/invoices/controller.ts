@@ -1,5 +1,6 @@
 /** C6 — المتحكّمُ الذي تُسجَّل به المسارات (start/routes_c6.ts): كلُّ فعلٍ دالّةٌ في وحدته خلف باب التاجر */
 import type { HttpContext } from '@adonisjs/core/http'
+import * as treatment from './refund_treatment.js'
 import { behind } from '../orders/gate.js'
 import { policied } from './boutique.js'
 import { cancel } from './cancel.js'
@@ -45,6 +46,9 @@ export default class InvoicesController {
   paymentsStore = behind(payments.pay)
   paymentsCancel = behind(payments.cancelPayment)
   paymentsKeepRest = behind(payments.keepRest)
+  refundTreat = behind(treatment.treat)
+  refundUndo = behind(treatment.undo)
+  refundRecognise = behind(treatment.recognise)
 
   invoicesIndex = behind(list.index)
   invoicesStoreCustomer = behind(storeCustomer)

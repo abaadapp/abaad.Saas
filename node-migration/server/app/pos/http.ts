@@ -4,6 +4,7 @@
  * نظيرُ `settings/http.ts` (C4) لمجموعةٍ وسائطُها غيرُ وسائط اللوحة: لا `panel`، والباقةُ تُسأل في كلّ مسار، والفرعُ من جهاز
  * الصندوق (كعكة pos_device). الجلسةُ يملكها Laravel (T4C): ما يهدمها هناك يُحوَّل إلى ‎/session/resume‎ في GET ويُردّ 409 في الكتابة.
  */
+import { afterWrite } from '../finance/support/paymob_after.js'
 import { ziggyFn } from '../core/ziggy_fn.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import { createHash } from 'node:crypto'
@@ -93,7 +94,10 @@ export const till =
       else entered.cookies?.()
       return out
     } finally {
-      if (entered.c?.wrote && entered.c.bid) await stampLive(db, entered.c.bid)
+      if (entered.c?.wrote && entered.c.bid) {
+        await afterWrite(entered.c.bid, entered.c.user?.id ?? null)
+        await stampLive(db, entered.c.bid)
+      }
     }
   }
 

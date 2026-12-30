@@ -1,4 +1,5 @@
 /** C7 — شاشةُ روابط الدفع وتسوياتُ Paymob وفواتيرُ العميل المفتوحة: Admin\Finance\PaymentLinkController بلا إنشاء الرابط وإلغائه (عميلُ Paymob عند C6) */
+import { enabled as vatOn } from '../invoices/vat.js'
 import * as rules from '../core/validation/generated/admin_finance_payment_link_controller.js'
 import { ValidationException } from '../core/validation/index.js'
 import { trim } from '../core/validation/php.js'
@@ -11,7 +12,7 @@ import { PAYMOB_SETTLE } from './constants.js'
 import { findOrFail, given, id, query, runtimeMessage, toast, type F } from './core.js'
 import { displayName } from './support/bank.js'
 import * as Links from './support/payment_links.js'
-import { column, enabled, FEE_TAX, LOG, register, SETTLE } from './support/paymob_refunds.js'
+import { column, thirdShape, enabled, FEE_TAX, LOG, register, SETTLE } from './support/paymob_refunds.js'
 import { check, payments, position } from './support/paymob_position.js'
 import * as S from './support/paymob_settlements.js'
 import { openInvoices } from './support/receivables.js'
@@ -37,7 +38,7 @@ function wider(f: F, set: ReturnType<typeof rules.settle>): ReturnType<typeof ru
   if (!enabled(SETTLE, f.bid)) return set
   const has = (k: string) => k in (set.rules as Record<string, unknown>)
   const items = has('items.*') ? { 'items.*': ['required', 'string', 'regex:/^(intent|link|refund):[0-9]+$/'] } : {}
-  const money = has('net') ? { fee: ['required', 'numeric'], net: ['required', 'numeric'], fee_tax: ['nullable', 'numeric', 'min:0'], fee_invoice: ['nullable', 'string', 'max:80'] } : {}
+  const money = has('net') ? { fee: ['required', 'numeric'], net: ['required', 'numeric'], fee_tax: ['nullable', 'numeric', 'min:0'], fee_invoice: ['nullable', 'string', 'max:80'], fee_returned: ['nullable', 'numeric', 'min:0'], fee_invoice_date: ['nullable', 'date', 'before_or_equal:today'], fee_tax_deductible: ['nullable', 'boolean'] } : {}
   return { ...set, rules: { ...(set.rules as Record<string, unknown>), ...items, ...money } as typeof set.rules }
 }
 const own = (f: F) => findOrFail(f, 'PaymobSettlement', id(f))
@@ -59,7 +60,7 @@ export async function links(f: F): Promise<Reply> {
       customers: (await x.q('select id, name, phone from customers where business_id = $1 and deleted_at is null order by name asc limit 1000', [bid])).map((c) => ({ value: String(c.id), label: trim(c.name + (given(c.phone) ? ' — ' + c.phone : '')) })),
       clearing,
       // سجلُّ الاسترجاعات وسببُ الرصيد: لمن فُتح له وحدَه، وإلّا فالصفحةُ كما كانت
-      ...(enabled(LOG, bid) ? { position: await position(f, clearing), may_fee_tax: enabled(FEE_TAX, bid) } : {}),
+      ...(enabled(LOG, bid) ? { position: await position(f, clearing), may_fee_tax: enabled(FEE_TAX, bid) && (await vatOn(x, bid)) } : {}),
       payouts: page.rows,
       payouts_next: page.next,
       payouts_waiting: await S.waiting(f),
@@ -188,6 +189,7 @@ export async function removeRefund(f: F): Promise<Reply> {
     const r = await f.x.one('select * from paymob_refunds where business_id = $1 and id = $2', [f.bid, id(f)])
     if (!r) throw new Abort(404)
     if (r.source !== 'manual' || (await f.x.has('select 1 from paymob_settlement_items where paymob_refund_id = $1', [r.id]))) throw ValidationException.withMessages({ number: f.t('لا يُحذف إلّا استرجاعٌ كُتب بيده ولم تحمله تسوية.') }, f.c.locale)
+    if ((await thirdShape(f.x)) && (await f.x.has('select 1 from paymob_refund_treatments where paymob_refund_id = $1 and undone_at is null', [r.id]))) throw ValidationException.withMessages({ number: f.t('عولج هذا الاسترجاع — تراجع عن معالجته أولًا.') }, f.c.locale)
     await f.x.q('delete from paymob_refunds where id = $1', [r.id])
     await f.x.log('deleted', `حذف استرجاع Paymob كُتب بيده: ${r.provider_refund_id} بمبلغ ${amount3(num(r.amount))}`, { subjectId: Number(r.id), subjectType: 'paymob_refund' })
   })

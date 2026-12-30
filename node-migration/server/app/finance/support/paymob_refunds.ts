@@ -21,13 +21,15 @@ export const SETTLE = 'PAYMOB_REFUND_SETTLE'
 export const BANK_MATCH = 'PAYMOB_BANK_MATCH'
 /** ردُّ جزءٍ من تحصيل رابط الدفع */
 export const PARTIAL = 'PAYMOB_PARTIAL_COLLECT'
-/** ضريبةُ رسوم Paymob في «ضريبة المدخلات» بفاتورتها. لا يُفتح قبل قرار المحاسب: إقرارُ الضريبة لا يقرأ هذا القيدَ بعد */
+/** المعالجةُ المحاسبيّة: يُثبت الاسترجاعُ حين يُعرف، ثمّ يُقرَّر دينًا أو تخفيضَ بيعٍ أو تعويضًا؛ ومعه المردوداتُ في التقارير ورصيدُ Paymob السالب في الميزانية */
+export const ENTRY = 'PAYMOB_REFUND_ENTRY'
+/** ضريبةُ رسوم Paymob في «ضريبة المدخلات»: بفاتورتها الضريبيّة وتاريخها وتأكيدِ التاجر المسجَّل أنّ له خصمَها */
 export const FEE_TAX = 'PAYMOB_FEE_TAX'
 export function enabled(key: string, bid: number): boolean {
   // كلُّ مرحلةٍ تقف على السجلّ: لا تُفتح بلا فتحه
   if (key !== LOG && !enabled(LOG, bid)) return false
   // والردُّ الجزئيّ وضريبةُ الرسوم يقفان على سطر الاسترجاع في التسوية
-  if ((key === PARTIAL || key === FEE_TAX) && !enabled(SETTLE, bid)) return false
+  if ((key === PARTIAL || key === FEE_TAX || key === ENTRY) && !enabled(SETTLE, bid)) return false
   const said = (env(key) ?? '').toLowerCase().split(',').map((v) => v.trim())
   return said.includes('all') || said.includes(String(bid))
 }
@@ -69,6 +71,12 @@ let second = false
 export async function widened(x: Query): Promise<boolean> {
   second ||= (await x.q("select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'paymob_settlement_items' and column_name = 'paymob_refund_id'")).length > 0
   return second
+}
+/** أوُضعت أعمدةُ المعالجة المحاسبيّة (up3.sql)؟ للقراءة كذلك */
+let third = false
+export async function thirdShape(x: Query): Promise<boolean> {
+  third ||= (await x.q("select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'paymob_settlements' and column_name = 'fee_tax_deductible'")).length > 0
+  return third
 }
 /** ما يُخصم من التسوية: عمليّاتُ الردّ، أو الإلغاءُ كلُّه حين لا عمليّةَ ردّ. SQL على `r` */
 const widenedAndTaken = async (x: Query, id: number) => (await widened(x)) && (await x.q('select 1 from paymob_settlement_items where paymob_refund_id = $1', [id])).length > 0

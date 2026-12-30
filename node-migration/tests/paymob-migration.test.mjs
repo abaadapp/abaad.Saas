@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { today, world } from './kit.mjs'
 import { DOOR, shop } from './paymob-shop.mjs'
 
-const w = await world({ connections: 5 }), file = (n) => readFileSync(resolve(import.meta.dirname, '../deploy/paymob-refunds', n), 'utf8'), run = (n) => w.q(file(n)), s = await (async () => { await run('back2.sql'); await run('back.sql'); return shop(w, { round: true }) })()
+const w = await world({ connections: 5 }), file = (n) => readFileSync(resolve(import.meta.dirname, '../deploy/paymob-refunds', n), 'utf8'), run = (n) => w.q(file(n)), s = await (async () => { await run('back3.sql'); await run('back2.sql'); await run('back.sql'); return shop(w, { round: true }) })()
 const facts = async () => { const out = []; for (const q of file('facts.sql').split('\n').filter((l) => l.startsWith('select'))) out.push(Object.values((await w.q(q))[0])[0]); return out }
 let columns
 /** Every row of every table, in the columns that were there before */
@@ -29,12 +29,12 @@ test('a shop that works: before, after, and with the switches on', async () => {
   // Somebody is writing in the table at that moment: the change does not wait for him, it fails clean and is run again
   const { Client } = (await import('node:module')).createRequire(resolve(import.meta.dirname, '../server/package.json'))('pg'), db = (await w.one('select current_database() d')).d, other = new Client({ host: '127.0.0.1', port: Number(process.env.NT_PGPORT), user: 'abaad_test', password: 'x', database: db }); await other.connect()
   await run('up.sql'); await other.query('begin'); await other.query('update paymob_settlements set notes = notes'); await assert.rejects(run('up2.sql'), /lock timeout/); await w.q('rollback'); await other.query('rollback'); await other.end(); assert.equal((await w.one("select count(*) n from information_schema.columns where column_name in ('paymob_refund_id', 'fee_tax', 'paymob_settlement_id') and table_name in ('paymob_settlement_items', 'paymob_settlements', 'bank_statement_lines') and not (table_name = 'paymob_settlement_items' and column_name = 'paymob_settlement_id')")).n, 0)
-  await run('up2.sql'); assert.deepEqual(await everything(), had, 'a row that was there reads differently'); assert.deepEqual(await facts(), figures); assert.deepEqual(await seen(), page, 'the screen says something else with the switches off')
-  for (const n of ['up.sql', 'up2.sql']) { await assert.rejects(run(n), /already exists/); await w.q('rollback') } assert.deepEqual(await everything(), had)
+  await run('up2.sql'); await run('up3.sql'); assert.deepEqual(await everything(), had, 'a row that was there reads differently'); assert.deepEqual(await facts(), figures); assert.deepEqual(await seen(), page, 'the screen says something else with the switches off')
+  for (const n of ['up.sql', 'up2.sql', 'up3.sql']) { await assert.rejects(run(n), /already exists/); await w.q('rollback') } assert.deepEqual(await everything(), had)
   // The switches: the log is built from what was kept, and nothing else is written
-  await w.turn(null, { env: { PAYMOB_REFUND_LOG: 'all', PAYMOB_REFUND_SETTLE: 'all' } }); s.owner = await w.as('admin_b'); assert.equal((await s.page()).position.behind, 4); const mine = await everything()
+  await w.turn(null, { env: { PAYMOB_REFUND_LOG: 'all', PAYMOB_REFUND_SETTLE: 'all', PAYMOB_REFUND_ENTRY: 'all' } }); s.owner = await w.as('admin_b'); assert.equal((await s.page()).position.behind, 4); const mine = await everything()
   const r = await w.command(`${today()} 10:00:00`, 'paymob:refunds-sync'); assert.equal(r.code, 0, r.out); const now = await everything(); assert.deepEqual(Object.keys(mine).filter((t) => mine[t] !== now[t]), []); assert.equal((await w.one('select count(*) n from paymob_refunds')).n, 4)
   const p = (await s.page()).position; assert.equal((p.waiting.amount + p.owed.amount + p.apart.amount + p.old_payouts + p.unexplained).toFixed(3), p.balance.toFixed(3)); assert.equal(p.unexplained, 0, 'the old payout has no entry, and explains itself'); assert.deepEqual((await seen()).settlements, page.settlements); assert.deepEqual(await facts(), figures); await w.sound()
   // And the way back, while nothing was settled with a refund
-  await run('back2.sql'); await run('back.sql'); assert.deepEqual(await everything(), now); assert.deepEqual(await facts(), figures)
+  await run('back3.sql'); await run('back2.sql'); await run('back.sql'); assert.deepEqual(await everything(), now); assert.deepEqual(await facts(), figures)
 })

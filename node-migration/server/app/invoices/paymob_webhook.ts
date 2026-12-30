@@ -25,6 +25,7 @@ import { afterLinkPaid, assertPortable } from './preparation.js'
 import { released } from './guided.js'
 import { paidLink } from './render/announce.js'
 import { storeNotice } from './store_intents.js'
+import { afterWrite } from '../finance/support/paymob_after.js'
 import { enabled, LOG, register, type Notice, type Of } from '../finance/support/paymob_refunds.js'
 
 const THREE = ['OMR', 'KWD', 'BHD', 'JOD', 'TND', 'LYD', 'IQD'], ZERO = ['JPY', 'KRW', 'VND', 'CLP', 'ISK', 'UGX', 'XAF', 'XOF']
@@ -210,9 +211,13 @@ async function received(ctx: HttpContext): Promise<unknown> {
   // قبل حجز اتّصال: النيّةُ تأخذ اتّصالَها من المجمّع
   const paid = await storeNotice(ctx, request, o, hmac)
   if (paid) {
-    if (paid.signed) await logRefunds(ctx, pooled, 'intent', paid.id, paid.bid, o)
+    if (paid.signed) {
+      await logRefunds(ctx, pooled, 'intent', paid.id, paid.bid, o)
+      await afterWrite(paid.bid, null)
+    }
     return ok()
   }
+  let settled: number | null = null
   const client = await db.connect()
   request.opt.db = client
   const x = new Books(client, 'ar', () => {})
@@ -223,7 +228,10 @@ async function received(ctx: HttpContext): Promise<unknown> {
       // لا مستخدمَ داخلًا: الفاعلُ «زائر» كما يكتبه Laravel
       const c = { http: ctx, user: { id: null, name: 'زائر', business_id: l.business_id }, impersonator: null, locale: 'ar', wrote: false } as any
       const a: Api = { c, x, bid: l.business_id, request, t: (k, r) => x.__(k, r as any), log: (what, said, subjectId, subjectType) => logActivity(client, c, what, said, { subjectId, subjectType }) }
-      if (await linkCallback(a, l, o, hmac)) await logRefunds(ctx, x, 'link', l.id, l.business_id, o)
+      if (await linkCallback(a, l, o, hmac)) {
+        await logRefunds(ctx, x, 'link', l.id, l.business_id, o)
+        settled = Number(l.business_id)
+      }
     }
     return ok()
   } catch (e) {
@@ -235,5 +243,7 @@ async function received(ctx: HttpContext): Promise<unknown> {
   } finally {
     await x.flush()
     client.release()
+    // بعد أن يعود الاتّصال: إثباتُ الاسترجاع معاملةٌ وحدَها
+    if (settled !== null) await afterWrite(settled, null)
   }
 }

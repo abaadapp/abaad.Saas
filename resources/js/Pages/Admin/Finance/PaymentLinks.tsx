@@ -442,7 +442,7 @@ export default function PaymentLinksPage() {
             </section>
 
             <CreateDialog open={creating} onClose={() => setCreating(false)} customers={customers} />
-            <SettleDialog feeTax={props.may_fee_tax === true} open={settling} onClose={() => setSettling(false)} payouts={payouts} more={more} chunk={props.payouts_chunk ?? 500} bankAccounts={bankAccounts} />
+            <SettleDialog feeTax={props.may_fee_tax === true} feeBack={!!props.position?.undecided} open={settling} onClose={() => setSettling(false)} payouts={payouts} more={more} chunk={props.payouts_chunk ?? 500} bankAccounts={bankAccounts} />
             {naming && <LegacyDialog settlement={naming} payouts={payouts} more={more} paused={!!props.payouts_paused} onClose={() => setNaming(null)} ask={ask} />}
             {confirmDialog}
         </AdminLayout>
@@ -718,6 +718,7 @@ function MorePayoutsButton({ more }: { more: MorePayouts }) {
 
 function SettleDialog({
     feeTax,
+    feeBack,
     open,
     onClose,
     payouts,
@@ -725,7 +726,9 @@ function SettleDialog({
     chunk,
     bankAccounts,
 }: {
+    /** المتجرُ مسجَّلٌ في الضريبة وفُتح له فصلُ ضريبة الرسوم */
     feeTax: boolean;
+    feeBack: boolean;
     open: boolean;
     onClose: () => void;
     payouts: Payout[];
@@ -734,11 +737,14 @@ function SettleDialog({
     bankAccounts: Option[];
 }) {
     const t = useTranslate();
-    const form = useForm<{ items: string[]; fee: string; net: string; settled_on: string; bank_account_id: string; reference: string; notes: string; fee_tax: string; fee_invoice: string }>({
+    const form = useForm<{ items: string[]; fee: string; net: string; settled_on: string; bank_account_id: string; reference: string; notes: string; fee_tax: string; fee_invoice: string; fee_returned: string; fee_invoice_date: string; fee_tax_deductible: boolean }>({
         items: [],
         fee: '0',
         fee_tax: '',
         fee_invoice: '',
+        fee_returned: '',
+        fee_invoice_date: '',
+        fee_tax_deductible: false,
         net: '',
         settled_on: new Date().toISOString().slice(0, 10),
         bank_account_id: bankAccounts[0]?.value ?? '',
@@ -761,7 +767,7 @@ function SettleDialog({
         form.setData((d) => {
             const items = d.items.includes(key) ? d.items.filter((k) => k !== key) : [...d.items, key];
 
-            return { ...d, items, net: suggest(total(items), d.fee, items.some((k) => k.startsWith('refund:'))) };
+            return { ...d, items, net: suggest(total(items), String(Number(d.fee) - Number(d.fee_returned || 0)), items.some((k) => k.startsWith('refund:'))) };
         });
 
     /*
@@ -960,22 +966,47 @@ function SettleDialog({
                             dir="ltr"
                             inputMode="decimal"
                             value={form.data.fee}
-                            onChange={(e) => form.setData((d) => ({ ...d, fee: e.target.value, net: suggest(gross, e.target.value) }))}
+                            onChange={(e) => form.setData((d) => ({ ...d, fee: e.target.value, net: suggest(gross, String(Number(e.target.value) - Number(d.fee_returned || 0))) }))}
                             aria-label={t('الرسوم')}
                         />
                     </Field>
                     <Field label="الصافي" hint={back.length > 0 ? 'ما وصل البنك فعلًا — وبالسالب إن خصمته Paymob من البنك' : 'ما وصل البنك فعلًا'} error={form.errors.net}>
                         <Input dir="ltr" inputMode="decimal" value={form.data.net} onChange={(e) => form.setData('net', e.target.value)} aria-label={t('الصافي')} />
                     </Field>
-                    {feeTax && (
-                        <>
-                            <Field label="منها ضريبة" hint="كما في فاتورة Paymob الضريبية — لا تُحسب بنسبة" error={form.errors.fee_tax}>
-                                <Input dir="ltr" inputMode="decimal" value={form.data.fee_tax} onChange={(e) => form.setData('fee_tax', e.target.value)} aria-label={t('منها ضريبة')} />
-                            </Field>
-                            <Field label="رقم فاتورة Paymob" error={form.errors.fee_invoice}>
-                                <Input dir="ltr" value={form.data.fee_invoice} onChange={(e) => form.setData('fee_invoice', e.target.value)} aria-label={t('رقم فاتورة Paymob')} />
-                            </Field>
-                        </>
+                    {(feeTax || feeBack) && (
+                        <details className="rounded-lg border border-[#e5e7eb] p-3 text-[13px] sm:col-span-2" data-testid="paymob-settle-fee-details">
+                            <summary className="cursor-pointer font-medium">{t('تفاصيل الرسوم (إن وُجدت في الكشف)')}</summary>
+                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                {feeBack && (
+                                    <Field label="رسوم أعادتها Paymob" hint="من رسوم سابقة، ويلزم مرجع الكشف" error={form.errors.fee_returned}>
+                                        <Input
+                                            dir="ltr"
+                                            inputMode="decimal"
+                                            value={form.data.fee_returned}
+                                            onChange={(e) => form.setData((d) => ({ ...d, fee_returned: e.target.value, net: suggest(gross, String(Number(d.fee) - Number(e.target.value || 0))) }))}
+                                            aria-label={t('رسوم أعادتها Paymob')}
+                                        />
+                                    </Field>
+                                )}
+                                {feeTax && (
+                                    <>
+                                        <Field label="منها ضريبة" hint="كما في فاتورة Paymob الضريبية — لا تُحسب بنسبة" error={form.errors.fee_tax}>
+                                            <Input dir="ltr" inputMode="decimal" value={form.data.fee_tax} onChange={(e) => form.setData('fee_tax', e.target.value)} aria-label={t('منها ضريبة')} />
+                                        </Field>
+                                        <Field label="رقم فاتورة Paymob" error={form.errors.fee_invoice}>
+                                            <Input dir="ltr" value={form.data.fee_invoice} onChange={(e) => form.setData('fee_invoice', e.target.value)} aria-label={t('رقم فاتورة Paymob')} />
+                                        </Field>
+                                        <Field label="تاريخ فاتورة Paymob" error={form.errors.fee_invoice_date}>
+                                            <Input dir="ltr" type="date" value={form.data.fee_invoice_date} onChange={(e) => form.setData('fee_invoice_date', e.target.value)} aria-label={t('تاريخ فاتورة Paymob')} />
+                                        </Field>
+                                        <label className="flex items-start gap-2 sm:col-span-2">
+                                            <input type="checkbox" className="mt-1" checked={form.data.fee_tax_deductible} onChange={(e) => form.setData('fee_tax_deductible', e.target.checked)} data-testid="paymob-settle-deductible" />
+                                            <span>{t('عندي فاتورة ضريبية صحيحة، ويحق لمتجري خصم هذه الضريبة.')}</span>
+                                        </label>
+                                    </>
+                                )}
+                            </div>
+                        </details>
                     )}
                     <Field label="تاريخ التسوية" error={form.errors.settled_on}>
                         <Input dir="ltr" type="date" value={form.data.settled_on} onChange={(e) => form.setData('settled_on', e.target.value)} aria-label={t('تاريخ التسوية')} />

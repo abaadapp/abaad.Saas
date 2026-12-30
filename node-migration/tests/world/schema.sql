@@ -3134,6 +3134,39 @@ CREATE SEQUENCE public.payment_gateways_id_seq
 
 ALTER SEQUENCE public.payment_gateways_id_seq OWNED BY public.payment_gateways.id;
 
+CREATE TABLE public.paymob_refund_treatments (
+    id bigint NOT NULL,
+    business_id bigint NOT NULL,
+    paymob_refund_id bigint NOT NULL,
+    kind character varying(16) NOT NULL,
+    amount numeric(14,3) NOT NULL,
+    tax numeric(14,3) DEFAULT 0 NOT NULL,
+    basis character varying(12),
+    number character varying(40),
+    request_key character varying(64) NOT NULL,
+    confirmed character varying(255),
+    reason character varying(255) NOT NULL,
+    treated_on date NOT NULL,
+    journal_entry_id bigint,
+    customer_credit_note_id bigint,
+    undone_at timestamp(0) without time zone,
+    undone_by bigint,
+    created_by bigint,
+    created_at timestamp(0) without time zone,
+    updated_at timestamp(0) without time zone,
+    CONSTRAINT paymob_refund_treatments_amount CHECK (((amount > (0)::numeric) AND (tax >= (0)::numeric) AND (tax <= amount))),
+    CONSTRAINT paymob_refund_treatments_kind CHECK (((kind)::text = ANY ((ARRAY['debt'::character varying, 'credit'::character varying, 'reduction'::character varying, 'compensation'::character varying])::text[])))
+);
+
+CREATE SEQUENCE public.paymob_refund_treatments_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.paymob_refund_treatments_id_seq OWNED BY public.paymob_refund_treatments.id;
+
 CREATE TABLE public.paymob_refunds (
     id bigint NOT NULL,
     business_id bigint NOT NULL,
@@ -3150,6 +3183,9 @@ CREATE TABLE public.paymob_refunds (
     updated_at timestamp(0) without time zone,
     created_by bigint,
     note character varying(255),
+    recognise boolean,
+    entry_id bigint,
+    entered_on date,
     CONSTRAINT paymob_refunds_amount CHECK (((amount IS NULL) OR (amount > (0)::numeric))),
     CONSTRAINT paymob_refunds_kind CHECK (((kind)::text = ANY (ARRAY[('refund'::character varying)::text, ('void'::character varying)::text, ('marked'::character varying)::text, ('other'::character varying)::text, ('unsure'::character varying)::text]))),
     CONSTRAINT paymob_refunds_of_one_payment CHECK (((store_payment_intent_id IS NULL) <> (customer_payment_link_id IS NULL)))
@@ -3207,7 +3243,10 @@ CREATE TABLE public.paymob_settlements (
     status character varying(16) DEFAULT 'legacy'::character varying NOT NULL,
     hold_reason character varying(500),
     fee_tax numeric(12,3),
-    fee_invoice character varying(80)
+    fee_invoice character varying(80),
+    fee_returned numeric(12,3),
+    fee_invoice_date date,
+    fee_tax_deductible boolean DEFAULT false NOT NULL
 );
 
 CREATE SEQUENCE public.paymob_settlements_id_seq
@@ -6059,6 +6098,8 @@ ALTER TABLE ONLY public.password_recovery_otps ALTER COLUMN id SET DEFAULT nextv
 
 ALTER TABLE ONLY public.payment_gateways ALTER COLUMN id SET DEFAULT nextval('public.payment_gateways_id_seq'::regclass);
 
+ALTER TABLE ONLY public.paymob_refund_treatments ALTER COLUMN id SET DEFAULT nextval('public.paymob_refund_treatments_id_seq'::regclass);
+
 ALTER TABLE ONLY public.paymob_refunds ALTER COLUMN id SET DEFAULT nextval('public.paymob_refunds_id_seq'::regclass);
 
 ALTER TABLE ONLY public.paymob_settlement_items ALTER COLUMN id SET DEFAULT nextval('public.paymob_settlement_items_id_seq'::regclass);
@@ -6847,6 +6888,15 @@ ALTER TABLE ONLY public.payment_gateways
 
 ALTER TABLE ONLY public.payment_gateways
     ADD CONSTRAINT payment_gateways_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.paymob_refund_treatments
+    ADD CONSTRAINT paymob_refund_treatments_number_unique UNIQUE (business_id, number);
+
+ALTER TABLE ONLY public.paymob_refund_treatments
+    ADD CONSTRAINT paymob_refund_treatments_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.paymob_refund_treatments
+    ADD CONSTRAINT paymob_refund_treatments_request_unique UNIQUE (business_id, request_key);
 
 ALTER TABLE ONLY public.paymob_refunds
     ADD CONSTRAINT paymob_refunds_once UNIQUE (business_id, provider_refund_id);
@@ -8055,6 +8105,8 @@ CREATE INDEX password_recovery_challenges_expires_at_index ON public.password_re
 CREATE INDEX password_recovery_challenges_user_id_state_index ON public.password_recovery_challenges USING btree (user_id, state);
 
 CREATE INDEX password_recovery_otps_challenge_id_purpose_index ON public.password_recovery_otps USING btree (challenge_id, purpose);
+
+CREATE INDEX paymob_refund_treatments_paymob_refund_id_index ON public.paymob_refund_treatments USING btree (paymob_refund_id);
 
 CREATE INDEX paymob_refunds_customer_payment_link_id_index ON public.paymob_refunds USING btree (customer_payment_link_id);
 
@@ -9442,6 +9494,9 @@ ALTER TABLE ONLY public.password_recovery_otps
 
 ALTER TABLE ONLY public.payment_gateways
     ADD CONSTRAINT payment_gateways_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.paymob_refund_treatments
+    ADD CONSTRAINT paymob_refund_treatments_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.paymob_refunds
     ADD CONSTRAINT paymob_refunds_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;

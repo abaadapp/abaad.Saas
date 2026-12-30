@@ -8,7 +8,7 @@ import { describe, test } from 'node:test'
 import { today, world } from './kit.mjs'
 import { DOOR, shop } from './paymob-shop.mjs'
 
-const ON = { PAYMOB_REFUND_LOG: '2', PAYMOB_REFUND_SETTLE: '2', PAYMOB_BANK_MATCH: '2', PAYMOB_PARTIAL_COLLECT: '2' }
+const ON = { PAYMOB_REFUND_LOG: '2', PAYMOB_REFUND_SETTLE: '2', PAYMOB_BANK_MATCH: '2', PAYMOB_PARTIAL_COLLECT: '2' }, ENTRY = { ...ON, PAYMOB_REFUND_ENTRY: '2', PAYMOB_FEE_TAX: '2' }
 for (const [name, folder, laravel] of [['Node before the refunds', process.env.NT_OLD_NODE, false], ['Laravel', process.env.NT_OLD_LARAVEL, true]]) describe(`back to ${name}`, { skip: folder ? false : 'its folder is not given: see the head of this file' }, async () => {
   if (!folder) return
   const w = await world({ connections: 5, env: ON }), s = await shop(w, { round: true })
@@ -57,5 +57,17 @@ for (const [name, folder, laravel] of [['Node before the refunds', process.env.N
     const read = async () => Object.fromEntries(await Promise.all(['paymob_refunds', 'paymob_settlement_items', 'paymob_settlements', 'journal_lines', 'orders', 'customer_invoices'].map(async (t) => [t, (await w.one(`select count(*) || ':' || md5(string_agg(x::text, '|' order by id)) v from ${t} x where ${t === 'journal_lines' ? 'account_id in (select id from accounts where business_id = 2)' : 'business_id = 2'}`)).v]))), had = await read()
     await w.turn(folder, { laravel }); s.owner = await w.as('admin_b'); await s.owner.post('/admin/backup/latest/restore', { confirm: '1' }); const seen = JSON.stringify((await s.owner.get('/admin/expenses')).json.props.flash); assert.match(seen, /تمت استعادة/, seen); assert.deepEqual(await read(), had)
     await w.turn(); s.owner = await w.as('admin_b'); const left = await offered(); assert.deepEqual(left.map((x) => [x.key, x.amount]), [[rb, -10.5]]); await s.pay([rb], 0, -10.5); assert.equal((await s.last()).status, 'posted'); assert.equal(await s.clearing(), '0.000'); await w.sound()
+  })
+  test('refunds that were recognised and decided: the older version works on them, and nothing is lost or written twice', async () => {
+    await w.turn(null, { env: ENTRY }); s.owner = await w.as('admin_b'); await s.gateway(); await w.q('update businesses set order_notes_and_edits_enabled = true where id = 2'); const treat = async (r, body) => { await s.owner.post(`/admin/finance/paymob-refunds/${r.split(':')[1]}/treat`, { reason: 'اختبار', token: crypto.randomUUID(), ...body }); assert.deepEqual(await s.errors(), {}) }
+    const [a, b, c, d, e] = [await s.bought(), await s.bought(), await s.bought(), await s.bought(), await s.bought()], l = await s.linked(), [ra, rb, , rd, re, rl] = [await refund(a, 5250), await refund(b, 5250), await refund(c), await refund(d, 5250), await refund(e, 5250), await refund(l, 5250)]
+    await treat(ra, { kind: 'compensation', amount: 5.25 }); await treat(rb, { kind: 'reduction', amount: 5.25, tax: 0.25, basis: 'discount', confirmed: true }); await treat(rd, { kind: 'debt', amount: 5.25 }); await treat(rl, { kind: 'credit', amount: 5.25, tax: 0.25, basis: 'return', confirmed: true }); await s.pay([a, ra], 0, 5.25)
+    const stood = await ledger(), treated = await w.q('select * from paymob_refund_treatments order by id')
+    await w.turn(folder, { laravel }); s.owner = await w.as('admin_b'); for (const p of ['/admin/finance/payment-links', '/admin/finance/journal', '/admin/finance/receivables', '/admin/finance/balance-sheet', '/admin/reports/vat', '/admin/reports/profit', '/admin/finance/chart', `/admin/orders/${a.number}`]) assert.equal((await s.owner.get(p)).status, 200, p)
+    // There the order of a refund that waits is cancelled, and another gives a piece back: that version knows nothing of the entry
+    await s.cancel(c); assert.deepEqual((await ledger()).slice(0, stood.length), stood); assert.deepEqual(await w.q('select * from paymob_refund_treatments order by id'), treated); await w.sound()
+    await w.turn(); s.owner = await w.as('admin_b'); const run = await w.command(`${today()} 10:00:00`, 'paymob:refunds-sync'); assert.equal(run.code, 0, run.out); assert.equal(await one("select sum(l.credit - l.debit)::numeric(12,3)::text from journal_lines l join journal_entries x on x.id = l.journal_entry_id join accounts k on k.id = l.account_id where k.system_key = 'receivable' and x.source = 'عكس استرجاع Paymob' and x.sourceable_id = $1", [c.id]), '10.500', 'the entry of the cancelled one was not taken back')
+    await treat(re, { kind: 'compensation', amount: 5.25 }); const p = (await s.page()).position; assert.deepEqual([p.unexplained, p.undecided.count], [0, 0]); const rec = (await s.owner.get('/admin/finance/receivables')).json.props; assert.equal((rec.reconciliation ?? rec.reconcile).balanced, true, JSON.stringify(rec.reconciliation ?? rec.reconcile))
+    const left = await offered(); await s.pay(left, 0, Math.round(left.reduce((t, y) => t + y.amount * 1000, 0)) / 1000); assert.equal((await s.last()).status, 'posted', JSON.stringify(await s.last())); assert.equal(await s.clearing(), '0.000'); assert.deepEqual((await ledger()).slice(0, stood.length), stood); await w.sound()
   })
 })

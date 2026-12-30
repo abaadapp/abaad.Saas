@@ -1,5 +1,6 @@
 import { command, FAILED, OK } from '../define.js'
-import { enabled, LOG, register, SPOKEN, told } from '../../finance/support/paymob_refunds.js'
+import { follow } from '../../finance/support/paymob_entries.js'
+import { enabled, ENTRY, LOG, register, SPOKEN, told } from '../../finance/support/paymob_refunds.js'
 
 /** يبني سجلّ استرجاعات Paymob ممّا حُفظ من إشعاراتها قبل أن يوجد. بيدٍ لا في الجدول، ولا يكتب في غير السجلّ، ولا يخاطب Paymob */
 export default command({
@@ -16,6 +17,8 @@ export default command({
         try { found += told(of, p).length; if (!dry) wrote += await register(x, of, Number(p.id), 'backfill') } catch (e: any) { failed++; x.error(`  ${of}:${p.id}: ${e.message}`) }
       }
     }
+    // وما لم يُثبت بعد ممّا وصل: يُثبت. وما بُني الآن من القديم لا يُكتب له قيد
+    if (!dry) for (const b of await x.q('select distinct business_id as id from paymob_refunds')) if ((!only || Number(only) === Number(b.id)) && enabled(ENTRY, Number(b.id))) await follow({ x, bid: Number(b.id) })
     x.info(dry ? `${found} استرجاعًا في الإشعارات المحفوظة. لم يُكتب شيء.` : `${found} استرجاعًا، كُتب منها أو صُحّح ${wrote}، وتعذّر ${failed}.`)
     return failed ? FAILED : OK
   },

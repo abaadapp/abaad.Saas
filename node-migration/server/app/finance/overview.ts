@@ -12,6 +12,8 @@ import { displayName, total } from './support/bank.js'
 import { assertNoAccruals, unpaidReductions } from './support/boutique.js'
 import { account, balanceOf, balancesFor, ensureSystemAccounts, trialBalance } from './support/ledger.js'
 import { totals } from './support/receivables.js'
+import { owedToPaymob } from './support/paymob_position.js'
+import { enabled, ENTRY } from './support/paymob_refunds.js'
 import { periodOf, reading, screen } from './support/reports.js'
 
 export async function balanceSheet(f: F): Promise<Reply> {
@@ -31,6 +33,13 @@ export async function balanceSheet(f: F): Promise<Reply> {
   const assets = group('أصل', true)
   const liabilities = group('خصم', false)
   const equity = group('حقوق ملكية', false)
+  // رصيدُ Paymob السالب التزامٌ: مالٌ ردّته لعملاء المتجر ولم تستردّه منه بعد. عرضٌ وحدَه: لا قيدَ ولا حركةَ بنك. ولا يُنقل حتى يطابق كشفَها
+  const paymob = enabled(ENTRY, bid) ? await owedToPaymob(f, through.toFormat('yyyy-MM-dd')) : null
+  if (paymob?.matched) {
+    const at = assets.findIndex((a) => a.id === paymob.account)
+    if (at >= 0) assets.splice(at, 1)
+    liabilities.push({ id: paymob.account, code: paymob.code, name: 'مستحق لـPaymob — استرجاعات تُخصم من تحويل قادم', amount: paymob.amount })
+  }
   const result = round3(grand('إيراد', false) - grand('مصروف', true))
   const totalAssets = sum(assets)
   const totalRight = round3(sum(liabilities) + sum(equity) + result)
@@ -38,6 +47,7 @@ export async function balanceSheet(f: F): Promise<Reply> {
     page: 'Admin/Finance/BalanceSheet',
     props: {
       asOf: through.toFormat('yyyy-MM-dd'),
+      ...(paymob ? { paymob: { amount: paymob.amount, matched: paymob.matched } } : {}),
       assets,
       liabilities,
       equity,

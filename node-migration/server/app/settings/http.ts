@@ -5,6 +5,7 @@
  * يُنشئ Node جلسةً ولا يهدمها. يكتب last_activity والوميض و_previous، وما يحفظه المتحكّم في الجلسة (اللغة، الفرع الحاليّ).
  * وجلسةُ الدعم (CheckTenantStatus::support) كاملة: ممنوعةُ الكتابة على متجرٍ محجوب، وكلُّ كتابةٍ يُسجَّل طلبُها وحالةُ ردّه.
  */
+import { afterWrite } from '../finance/support/paymob_after.js'
 import { laravelErrorPage } from '../t12/error_page.js'
 import { ziggyFn } from '../core/ziggy_fn.js'
 import { DIAGNOSTICS } from '../core/diagnostics.js'
@@ -156,7 +157,10 @@ export async function merchant(
     return await chain(ctx, handler, gate, entered)
   } finally {
     // آخرُ ما يُكتب، بعد سجلّ جلسة الدعم
-    if (entered.c?.wrote && entered.c.bid) await stampLive(db, entered.c.bid)
+    if (entered.c?.wrote && entered.c.bid) {
+        await afterWrite(entered.c.bid, entered.c.user?.id ?? null)
+        await stampLive(db, entered.c.bid)
+      }
   }
 }
 async function chain(

@@ -10,7 +10,7 @@ import { before, describe, test } from 'node:test'
 import { world } from './kit.mjs'
 
 // The switches that are off for the shops are on here: a door that answers 404 to everybody would prove nothing
-const w = await world({ env: { PAYMOB_REFUND_LOG: 'all', PAYMOB_REFUND_SETTLE: 'all', PAYMOB_BANK_MATCH: 'all', PAYMOB_PARTIAL_COLLECT: 'all' } }), ID = 900001, SECRET = 'سرّ-الجار', JAR = 2
+const w = await world({ env: { PAYMOB_REFUND_LOG: 'all', PAYMOB_REFUND_SETTLE: 'all', PAYMOB_BANK_MATCH: 'all', PAYMOB_PARTIAL_COLLECT: 'all', PAYMOB_REFUND_ENTRY: 'all', PAYMOB_FEE_TAX: 'all' } }), ID = 900001, SECRET = 'سرّ-الجار', JAR = 2
 const routes = JSON.parse(readFileSync(resolve(import.meta.dirname, '../manifest/routes.json'), 'utf8')).routes.filter((r) => /^\/(admin|pos)\//.test(r.uri))
 // Parameters that name a thing of the platform and not a row of a shop
 const NOT_A_ROW = new Set(['code', 'tool', 'report', 'type', 'kind'])
@@ -24,7 +24,7 @@ const BODY = { name: 'تعدٍّ', title: 'تعدٍّ', reason: 'سببٌ كاف
   order_id: ID, order_ids: [ID], line_id: ID, basis: 'خصم', token: 'x', allow_credit_sales: true, location: 'x', account: 'x', comment: 'x', place_id: 'x', supply: { [ID]: { quantity: 1 } }, kind: 'lost', product_id: 1, qty: 1, key: 'x', checked: true, renews: true, items: [{ product_id: ID, description: 'x', name: 'x', quantity: 1, unit_price: 1, cost: 1 }] }
 
 /** What a table asks of its rows beyond the kinds of its columns */
-const FITS = { paymob_refunds: { kind: 'refund', customer_payment_link_id: null } }
+const FITS = { paymob_refunds: { kind: 'refund', customer_payment_link_id: null }, paymob_refund_treatments: { kind: 'compensation' } }
 let tables, stranger, owner
 const same = () => w.q(tables.map((t) => `select '${t.name}' t, (select md5(x::text) from "${t.name}" x where id = ${ID}) h, ${t.shop ? `(select count(*) from "${t.name}" where business_id = ${JAR})` : '0'} n`).join(' union all '))
 const moved = (a, b) => b.filter((r, i) => r.h !== a[i].h || r.n !== a[i].n).map((r) => r.t)

@@ -10,32 +10,45 @@
 import { num, type Row } from '../../console/ctx.js'
 import { round3 } from '../../t3/money.js'
 import type { F } from '../core.js'
-import { behind, enabled, OFFERED, PARTIAL, returned, SETTLE, widened, type Of } from './paymob_refunds.js'
+import { offsets, undecided } from './paymob_entries.js'
+import { decisions } from './paymob_decisions.js'
+import { behind, enabled, ENTRY, OFFERED, PARTIAL, returned, SETTLE, widened, type Of } from './paymob_refunds.js'
 
 const SHOWN = 30
 const zero = (v: number) => Math.abs(v) < 0.0005
 
+/** حين يُسأل عن المستردّ وحدَه (بعد كلّ كتابة): لا تُقرأ قيودُ 1360 كلُّها */
+const RELEVANT = `mine as (select distinct r.store_payment_intent_id as intent, r.customer_payment_link_id as link from paymob_refunds r where r.business_id = $1
+      union select i.id, null from journal_entries e join store_payment_intents i on i.id = e.sourceable_id where e.business_id = $1 and e.sourceable_type = 'App\\Models\\StorePaymentIntent'
+      union select null, k.id from journal_entries e join customer_payment_links k on k.id = e.sourceable_id where e.business_id = $1 and e.sourceable_type = 'App\\Models\\CustomerPaymentLink'),
+  relevant as (select 'App\\Models\\StorePaymentIntent' as type, intent as id from mine where intent is not null union all select 'App\\Models\\CustomerPaymentLink', link from mine where link is not null
+      union all select 'App\\Models\\Order', i.order_id from mine m join store_payment_intents i on i.id = m.intent where i.order_id is not null
+      union all select 'App\\Models\\Transaction', t.id from mine m join store_payment_intents i on i.id = m.intent join transactions t on t.order_id = i.order_id
+      union all select 'App\\Models\\CustomerPayment', k.customer_payment_id from mine m join customer_payment_links k on k.id = m.link where k.customer_payment_id is not null),
+  `
 /** كلُّ دفعةٍ مقبوضة، وما في 1360 باسمها، وما سُوّي منها. النسبةُ بمصدر القيد لا بالتخمين */
-const paymentsSql = (wide: boolean) => `
-  with clearing as (select id from accounts where business_id = $1 and system_key = 'paymob_clearing'),
+const paymentsSql = (wide: boolean, refundedOnly = false) => `
+  with ${refundedOnly ? RELEVANT : ''}clearing as (select id from accounts where business_id = $1 and system_key = 'paymob_clearing'),
   moved as (select e.sourceable_type as type, e.sourceable_id as id, sum(l.debit - l.credit) as v, sum(l.debit) as came from journal_lines l join journal_entries e on e.id = l.journal_entry_id
-    where e.business_id = $1 and e.posted = true and l.account_id in (select id from clearing) group by 1, 2),
+    where e.business_id = $1 and e.posted = true and l.account_id in (select id from clearing)${refundedOnly ? ' and (e.sourceable_type, e.sourceable_id) in (select type, id from relevant)' : ''} group by 1, 2),
   of_order as (select order_id, sum(v) as v, sum(came) as came from (
       select m.id as order_id, m.v, m.came from moved m where m.type = 'App\\Models\\Order'
       union all select t.order_id, m.v, m.came from moved m join transactions t on t.id = m.id and t.business_id = $1 where m.type = 'App\\Models\\Transaction' and t.order_id is not null) o group by 1),
   closed as (select ${wide ? 'coalesce(i.store_payment_intent_id, r.store_payment_intent_id)' : 'i.store_payment_intent_id'} as intent, ${wide ? 'coalesce(i.customer_payment_link_id, r.customer_payment_link_id)' : 'i.customer_payment_link_id'} as link, sum(i.amount) as total, coalesce(sum(i.amount) filter (where i.booked <> 'bank'), 0) as from_clearing
     from paymob_settlement_items i join paymob_settlements s on s.id = i.paymob_settlement_id${wide ? ' left join paymob_refunds r on r.id = i.paymob_refund_id' : ''} where i.business_id = $1 and s.status in ('posted', 'legacy') group by 1, 2),
+  -- ما أُثبت من استرجاعٍ لم يُقرَّر بعد أو قُرّر بقيدٍ يقابله (paymob_entries.ts)
+  shown as (select type, id, -v as v from moved where type in ('App\\Models\\StorePaymentIntent', 'App\\Models\\CustomerPaymentLink')),
   payments as (
-    select 'intent' as type, p.id, p.amount, p.paid_at, p.provider_transaction_id as transaction, p.order_id, o.number, o.status as state, null::bigint as invoice_id, null::varchar as invoice, coalesce(b.v, 0) as entered, coalesce(b.came, 0) as came, coalesce(c.total, 0) as settled, coalesce(c.from_clearing, 0) as taken
-      from store_payment_intents p left join orders o on o.id = p.order_id and o.business_id = $1 left join of_order b on b.order_id = p.order_id left join closed c on c.intent = p.id where p.business_id = $1 and p.status = 'paid'
+    select 'intent' as type, p.id, p.amount, p.paid_at, p.provider_transaction_id as transaction, p.order_id, o.number, o.status as state, null::bigint as invoice_id, null::varchar as invoice, coalesce(b.v, 0) as entered, coalesce(b.came, 0) as came, coalesce(h.v, 0) as recognised, coalesce(c.total, 0) as settled, coalesce(c.from_clearing, 0) as taken
+      from store_payment_intents p left join orders o on o.id = p.order_id and o.business_id = $1 left join of_order b on b.order_id = p.order_id left join closed c on c.intent = p.id left join shown h on h.type = 'App\\Models\\StorePaymentIntent' and h.id = p.id where p.business_id = $1 and p.status = 'paid'
     union all
-    select 'link', p.id, p.amount, p.paid_at, p.provider_transaction_id, null, k.number, case when k.id is null then null when k.cancelled_at is null then 'قائم' else 'ملغى' end, p.customer_invoice_id, i.number, coalesce(m.v, 0), coalesce(m.came, 0), coalesce(c.total, 0), coalesce(c.from_clearing, 0)
+    select 'link', p.id, p.amount, p.paid_at, p.provider_transaction_id, null, k.number, case when k.id is null then null when k.cancelled_at is null then 'قائم' else 'ملغى' end, p.customer_invoice_id, i.number, coalesce(m.v, 0), coalesce(m.came, 0), coalesce(h.v, 0), coalesce(c.total, 0), coalesce(c.from_clearing, 0)
       from customer_payment_links p left join customer_payments k on k.id = p.customer_payment_id and k.business_id = $1 left join customer_invoices i on i.id = p.customer_invoice_id and i.business_id = $1
-      left join moved m on m.type = 'App\\Models\\CustomerPayment' and m.id = p.customer_payment_id left join closed c on c.link = p.id where p.business_id = $1 and p.status = 'paid' and p.is_live = true)`
+      left join moved m on m.type = 'App\\Models\\CustomerPayment' and m.id = p.customer_payment_id left join closed c on c.link = p.id left join shown h on h.type = 'App\\Models\\CustomerPaymentLink' and h.id = p.id where p.business_id = $1 and p.status = 'paid' and p.is_live = true)`
 
-export type Paid = { key: string; type: Of; id: number; amount: number; label: string; number: string | null; invoice: string | null; invoice_id: number | null; transaction: string | null; paid_at: string | null; paid_ts: string | null; refunds: number
+export type Paid = { key: string; type: Of; id: number; amount: number; label: string; number: string | null; state: string | null; invoice: string | null; invoice_id: number | null; transaction: string | null; paid_at: string | null; paid_ts: string | null; refunds: number
   /** ما رُدّ عند Paymob؛ null: قالت «مستردّة» بلا مبلغ */
-  returned: number | null; settled: number; entered: number; came: number; books: number; paymob: number | null; why: Why | null }
+  returned: number | null; settled: number; entered: number; came: number; recognised: number; books: number; paymob: number | null; why: Why | null }
 /** لماذا يختلف الدفترُ عن Paymob في هذه الدفعة */
 export type Why = 'refund_not_handled' | 'given_back_here_only' | 'no_order' | 'in_bank' | 'amount_unknown' | 'origin_unknown' | 'returned_more_than_paid'
 
@@ -50,27 +63,27 @@ function reason(p: Row, refunds: Row[], amount: number, back: number | null, boo
   if (zero(num(p.entered)) && p.state !== 'ملغي' && p.state !== 'ملغى' && zero(back)) return 'in_bank'
   return 'given_back_here_only'
 }
-export async function payments(f: F): Promise<Paid[]> {
-  const rows = await f.x.q(`${paymentsSql(await widened(f.x))} select * from payments order by paid_at desc nulls last, type, id desc`, [f.bid])
+export async function payments(f: Pick<F, 'x' | 'bid' | 't'>, refundedOnly = false): Promise<Paid[]> {
+  const rows = await f.x.q(`${paymentsSql(await widened(f.x), refundedOnly)} select * from payments${refundedOnly ? " p where exists (select 1 from relevant v where v.id = p.id and v.type = case p.type when 'intent' then 'App\\Models\\StorePaymentIntent' else 'App\\Models\\CustomerPaymentLink' end)" : ''} order by paid_at desc nulls last, type, id desc`, [f.bid])
   const refunds = new Map<string, Row[]>()
   for (const r of await f.x.q('select * from paymob_refunds where business_id = $1', [f.bid])) {
     const key = r.store_payment_intent_id === null ? `link:${r.customer_payment_link_id}` : `intent:${r.store_payment_intent_id}`
     refunds.set(key, [...(refunds.get(key) ?? []), r])
   }
   return rows.map((p) => {
-    const key = `${p.type}:${p.id}`, amount = round3(num(p.amount)), mine = refunds.get(key) ?? [], back = returned(mine as any), books = round3(num(p.entered) - num(p.taken))
+    const key = `${p.type}:${p.id}`, amount = round3(num(p.amount)), mine = refunds.get(key) ?? [], back = returned(mine as any), books = round3(num(p.entered) - num(p.recognised) - num(p.taken))
     const paymob = back === null ? null : round3(amount - back - num(p.settled))
     const label = p.type === 'intent' ? (p.number ? f.t('طلب الموقع :n', { n: p.number }) : f.t('دفعٌ من الموقع بلا طلب')) : p.number ? f.t('رابط دفع — تحصيل :n', { n: p.number }) : f.t('رابط دفع')
-    return { key, type: p.type, id: Number(p.id), amount, label, number: p.number, invoice: p.invoice, invoice_id: p.invoice_id === null ? null : Number(p.invoice_id), transaction: p.transaction, paid_at: p.paid_at?.slice(0, 10) ?? null, paid_ts: p.paid_at, refunds: mine.filter((r) => r.kind !== 'other').length,
-      returned: back, settled: round3(num(p.settled)), entered: round3(num(p.entered)), came: round3(num(p.came)), books, paymob, why: reason(p, mine, amount, back, books, paymob) }
+    return { key, type: p.type, id: Number(p.id), amount, label, number: p.number, state: p.state, invoice: p.invoice, invoice_id: p.invoice_id === null ? null : Number(p.invoice_id), transaction: p.transaction, paid_at: p.paid_at?.slice(0, 10) ?? null, paid_ts: p.paid_at, refunds: mine.filter((r) => r.kind !== 'other').length,
+      returned: back, settled: round3(num(p.settled)), entered: round3(num(p.entered)), came: round3(num(p.came)), recognised: round3(num(p.recognised)), books, paymob, why: reason(p, mine, amount, back, books, paymob) }
   })
 }
 const total = (rows: Paid[], of: (p: Paid) => number) => round3(rows.reduce((t, p) => t + of(p), 0))
 
 /** هل عولج الردُّ في المتجر؟ يُقرأ من الدفتر: كم خرج من 1360 مقابلَ ما ردّته Paymob */
-export function handled(p: Paid): 'none' | 'part' | 'done' | 'over' | 'unknown' {
+export function handled(p: Paid, treated = 0): 'none' | 'part' | 'done' | 'over' | 'unknown' {
   if (p.returned === null || p.why === 'no_order' || (zero(p.entered) && p.why === 'in_bank')) return 'unknown'
-  const here = round3(p.amount - p.entered)
+  const here = round3(p.amount - p.entered + treated)
   if (zero(here - p.returned)) return 'done'
   if (here > p.returned) return 'over'
   return here < 0.0005 ? 'none' : 'part'
@@ -88,6 +101,14 @@ export const unexplained = async (f: F, balance: number) => stray(balance, await
 export const balanceOn = async (f: F, day: string) =>
   round3(num(await f.x.value(`select sum(l.debit - l.credit) from journal_lines l join journal_entries e on e.id = l.journal_entry_id join accounts a on a.id = l.account_id
     where e.business_id = $1 and e.posted = true and a.business_id = $1 and a.system_key = 'paymob_clearing' and e.entry_date <= $2`, [f.bid, day])))
+/** أعلى المتجر مالٌ لـPaymob في ذلك اليوم؟ وهل ثبت بكشفها: آخرُ كشفٍ حتى يومها ساوى دفترَ يومه، ولم يتحرّك الحسابُ بينهما */
+export async function owedToPaymob(f: F, day: string): Promise<{ account: number; code: string; amount: number; matched: boolean } | null> {
+  const balance = await balanceOn(f, day)
+  if (balance > -0.0005) return null
+  const a = (await f.x.one(`select id, code from accounts where business_id = $1 and system_key = 'paymob_clearing' limit 1`, [f.bid]))!
+  const c = await f.x.one('select * from paymob_statement_checks where business_id = $1 and stated_on <= $2 order by stated_on desc, id desc limit 1', [f.bid, day])
+  return { account: a.id, code: a.code, amount: -balance, matched: c !== null && zero(num(c.stated) - (await balanceOn(f, String(c.stated_on).slice(0, 10)))) && zero(num(c.stated) - balance) }
+}
 /** آخرُ مقارنةٍ بكشف Paymob. «مطابق» حين يساوي الكشفُ دفترَ يومه الآن أيضًا ولم يتحرّك بعده شيء؛ وإلّا فالفرقُ بمبلغه */
 async function statement(f: F, balance: number) {
   const c = await f.x.one('select * from paymob_statement_checks where business_id = $1 order by id desc limit 1', [f.bid])
@@ -108,9 +129,12 @@ export async function check(f: F, data: Row, today: string): Promise<number> {
 export async function position(f: F, balance: number) {
   const wide = await widened(f.x), may = enabled(SETTLE, f.bid), all = await payments(f), byKey = new Map(all.map((p) => [p.key, p]))
   const agreed = all.filter((p) => p.why === null), waiting = agreed.filter((p) => p.books > 0.0005), owed = agreed.filter((p) => p.books < -0.0005), old = await oldPayouts(f)
+  const off = enabled(ENTRY, f.bid) ? await offsets(f.x, f.bid) : null
   const left = stray(balance, all, old)
   const apart = all.filter((p) => p.why !== null)
   const log = await f.x.q(`select r.*${wide ? `, (select i.paymob_settlement_id from paymob_settlement_items i join paymob_settlements s on s.id = i.paymob_settlement_id where i.paymob_refund_id = r.id and s.status = 'posted') as deducted, not ${OFFERED} as closed` : ''} from paymob_refunds r where r.business_id = $1 order by coalesce(r.refunded_at, r.created_at) desc, r.id desc limit 50`, [f.bid])
+  const entry = enabled(ENTRY, f.bid), key = (r: Row) => (r.store_payment_intent_id === null ? `link:${r.customer_payment_link_id}` : `intent:${r.store_payment_intent_id}`)
+  const said = entry ? await decisions(f, log, (r) => byKey.get(key(r))) : null
   const cut = (rows: Paid[]) => rows.slice(0, SHOWN).map((p) => ({ key: p.key, label: p.label, invoice: p.invoice, paid_at: p.paid_at, amount: p.amount, returned: p.returned, books: p.books, paymob: p.paymob, why: p.why }))
   // الأسطرُ الخمسةُ تُجمع إلى الرصيد: ينتظر، ويُخصم لاحقًا، ومختلَفٌ فيه، وتحويلاتٌ قديمة، وغيرُ مفسَّر
   return {
@@ -125,14 +149,15 @@ export async function position(f: F, balance: number) {
     ...(may ? { may_check: f.may('paymob.settle') } : {}),
     apart: { count: apart.length, amount: total(apart, (p) => p.books), rows: cut(apart) },
     behind: await behind(f.x, f.bid),
+    ...(entry ? { undecided: { count: all.filter((p) => undecided(p, off!.get(p.key) ?? 0) > 0.0005).length, amount: total(all, (p) => undecided(p, off!.get(p.key) ?? 0)) } } : {}),
     refunds: log.map((r) => {
       const p = byKey.get(r.store_payment_intent_id === null ? `link:${r.customer_payment_link_id}` : `intent:${r.store_payment_intent_id}`)
-      const state = ['other', 'unsure'].includes(r.kind) || !p ? 'unknown' : handled(p)
+      const state = ['other', 'unsure'].includes(r.kind) || !p ? 'unknown' : handled(p, off?.get(p.key) ?? 0)
       return { id: Number(r.id), number: r.provider_refund_id, transaction: r.provider_transaction_id, kind: r.kind, amount: r.amount === null ? null : num(r.amount), at: (r.refunded_at ?? r.created_at)?.slice(0, 16) ?? null,
         label: p?.label ?? null, order: p?.type === 'intent' ? p.number : null, invoice: p?.invoice ?? null, invoice_id: p?.invoice_id ?? null,
-        settled: p ? p.settled > 0.0005 : false, ...(may ? { deducted: r.deducted === null || r.deducted === undefined ? null : Number(r.deducted), within: r.deducted === null && r.closed === true && ['refund', 'void'].includes(r.kind), ...(r.kind === 'unsure' && p ? { ask: p.key } : {}), ...(r.source === 'manual' && r.deducted === null ? { removable: true } : {}) } : {}), handled: state,
+        settled: p ? p.settled > 0.0005 : false, ...(may ? { deducted: r.deducted === null || r.deducted === undefined ? null : Number(r.deducted), within: r.deducted === null && r.closed === true && ['refund', 'void'].includes(r.kind), ...(r.kind === 'unsure' && p ? { ask: p.key } : {}), ...(r.source === 'manual' && r.deducted === null ? { removable: true } : {}) } : {}), handled: state, ...(said ? said(r) : {}),
         // جزءٌ من رابطٍ والعميلُ ما زال مدينًا به: بابُه هنا
-        ...(p?.type === 'link' && state === 'none' && p.returned! < p.amount && enabled(PARTIAL, f.bid) && f.may('customerPayment.cancel') && f.may('customerPayment.create') && f.may('paymob.settle') ? { keep: p.id, back: p.returned } : {}) }
+        ...(p?.type === 'link' && state === 'none' && p.returned! < p.amount && enabled(PARTIAL, f.bid) && !entry && f.may('customerPayment.cancel') && f.may('customerPayment.create') && f.may('paymob.settle') ? { keep: p.id, back: p.returned } : {}) }
     }),
   }
 }

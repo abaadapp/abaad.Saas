@@ -1,12 +1,14 @@
 // Whatever the order of things: a hundred and more acts chosen by chance (the same ones for the same number), notices that
 // repeat and come late among them, and after each group the same truths hold. SEED=7 runs another chance.
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { describe, test } from 'node:test'
 import { world } from './kit.mjs'
 import { DOOR, shop } from './paymob-shop.mjs'
 
-const w = await world({ connections: 5, env: { PAYMOB_REFUND_LOG: '2', PAYMOB_REFUND_SETTLE: '2', PAYMOB_PARTIAL_COLLECT: '2' } }), SEED = Number(process.env.SEED ?? 1)
+const SEED = Number(process.env.SEED ?? 1)
 let x = SEED * 2654435761 % 4294967296; const chance = (n) => { x = (x * 1664525 + 1013904223) % 4294967296; return Math.floor((x / 4294967296) * n) }, pick = (a) => a[chance(a.length)]
+for (const ENTRY of [false, true]) describe(ENTRY ? 'recognised when it is heard' : 'entered when it is handled', async () => {
+const w = await world({ connections: 5, env: { PAYMOB_REFUND_LOG: '2', PAYMOB_REFUND_SETTLE: '2', PAYMOB_PARTIAL_COLLECT: '2', ...(ENTRY ? { PAYMOB_REFUND_ENTRY: '2' } : {}) } })
 test(`by chance, number ${SEED}`, async () => {
   const s = await shop(w, { round: true }), all = [], told = [], done = [], offered = async () => (await s.owner.get(DOOR + '/candidates')).json.payouts
   const truths = async () => {
@@ -18,24 +20,29 @@ test(`by chance, number ${SEED}`, async () => {
     const of = new Map((await w.q("select 'refund:' || id k, coalesce('intent:' || store_payment_intent_id, 'link:' || customer_payment_link_id) o from paymob_refunds")).map((y) => [y.k, y.o])), sum = {}, held = new Set()
     for (const y of await offered()) sum[of.get(y.key) ?? y.key] = (sum[of.get(y.key) ?? y.key] ?? 0) + Math.round(y.amount * 1000)
     for (const y of await w.q("select i.source, (i.amount * 1000)::int a, z.status from paymob_settlement_items i join paymob_settlements z on z.id = i.paymob_settlement_id where z.status in ('posted', 'held')")) { const k = of.get(y.source) ?? y.source; if (y.status === 'held') held.add(k); else sum[k] = (sum[k] ?? 0) + y.a }
-    for (const i of all) if ((i.back ?? 0) === (i.did ?? 0) && !held.has(i.key)) assert.equal(sum[i.key] ?? 0, 10500 - (i.back ?? 0), `${i.key} ${at}`)
+    for (const i of all) if ((ENTRY || (i.back ?? 0) === (i.did ?? 0)) && !held.has(i.key)) assert.equal(sum[i.key] ?? 0, 10500 - (i.back ?? 0), `${i.key} ${at}`)
     assert.deepEqual(await w.q('select provider_refund_id from paymob_refunds group by 1 having count(*) > 1'), [], at); await w.sound()
+    // The account of the customers is what they owe, and what waits for a decision
+    if (ENTRY) { const e = (await s.owner.get('/admin/finance/receivables')).json.props; assert.equal((e.reconciliation ?? e.reconcile).balanced, true, `${JSON.stringify(e.reconciliation ?? e.reconcile)} ${at}`) }
   }
   const acts = {
     buy: async () => all.push(await s.bought()), link: async () => all.push(await s.linked()), late: async () => { const i = await s.awaited(); i.paid = s.next(); const id = s.next(); await s.back(i, 5250, { id }); await s.notice(i); const o = await w.one('select o.id order_id, o.number from store_payment_intents i join orders o on o.id = i.order_id where i.id = $1', [i.id]); const it = { ...i, ...o, back: 5250 }; all.push(it); told.push([it, id, 5250]) },
     refund: async () => { const i = pick(all.filter((y) => (y.back ?? 0) < 10500)); if (!i) return; const cents = i.back ? 5250 : pick([5250, 10500]), id = s.next(); i.back = (i.back ?? 0) + cents; told.push([i, id, cents]); await Promise.all([1, 2].map(() => s.back(i, cents, { id }))) },
     again: async () => { if (told.length) { const [i, id, cents] = pick(told); await s.back(i, cents, { id }) } },
-    handle: async () => { const i = pick(all.filter((y) => y.back && y.did !== y.back)); if (!i) return; if (i.back === 10500) { if (i.of === 'link') await s.uncollect({ payment: (await w.one('select customer_payment_id p from customer_payment_links where id = $1', [i.id])).p }); else { await w.q("update orders set status = 'قيد التجهيز' where id = $1", [i.order_id]); await s.cancel(i) } } else if (i.of === 'link') await s.owner.post(`/admin/finance/payment-links/${i.id}/keep-rest`); else await s.oneBack(i); i.did = i.back },
+    // Said to be a compensation: all that waits of one payment, or a part of it. From then on it is not handled from its order
+    decide: async () => { if (!ENTRY) return; const y = pick((await s.page()).position.refunds.filter((q) => q.decide)); if (!y) return; const part = chance(3) === 0 && y.decide.left > 1 ? 1 : y.decide.left; await s.owner.post(`/admin/finance/paymob-refunds/${y.id}/treat`, { kind: 'compensation', amount: part, reason: 'اختبار', token: crypto.randomUUID() }); assert.deepEqual(await s.errors(), {}); const [o] = await w.q("select coalesce('intent:' || store_payment_intent_id, 'link:' || customer_payment_link_id) k from paymob_refunds where id = $1", [y.id]); all.find((i) => i.key === o.k).said = true },
+    handle: async () => { const i = pick(all.filter((y) => y.back && y.did !== y.back && !y.said)); if (!i) return; if (i.back === 10500) { if (i.of === 'link') await s.uncollect({ payment: (await w.one('select customer_payment_id p from customer_payment_links where id = $1', [i.id])).p }); else { await w.q("update orders set status = 'قيد التجهيز' where id = $1", [i.order_id]); await s.cancel(i) } } else if (i.of === 'link') await s.owner.post(`/admin/finance/payment-links/${i.id}/keep-rest`); else await s.oneBack(i); i.did = i.back },
     // One piece came back here and the payment was settled at what was left of it, before Paymob said a word
     net: async () => { const i = await s.bought(); await s.oneBack(i); await w.q("insert into transactions (business_id, reference, type, kind, method, amount, order_id, occurred_at, created_at, updated_at) values (2, $2, 'مصروف', 'order_refund', 'بطاقة', 5.25, $1, now(), now(), now())", [i.order_id, 'N' + i.order_id]); await s.pay([i], 0, 5.25); const id = s.next(); await s.back(i, 5250, { id }); all.push(i); told.push([i, id, 5250]); i.back = i.did = 5250 },
     settle: async () => { const c = await offered(), some = c.filter(() => chance(3) > 0); if (!some.length) return; const net = Math.round(some.reduce((t, y) => t + y.amount * 1000, 0)) / 1000, fee = net > 1 ? chance(200) / 1000 : 0, send = () => s.pay(some, fee, Math.round((net - fee) * 1000) / 1000); const had = (await w.one('select coalesce(max(id), 0) m from paymob_settlements')).m; await Promise.all(chance(2) ? [send(), send()] : [send()])
       // What the shop has not handled is never posted, whatever the screen offered
       const names = new Set(some.map((y) => y.key)), open = new Set((await w.q("select 'refund:' || r.id k, coalesce('intent:' || store_payment_intent_id, 'link:' || customer_payment_link_id) o from paymob_refunds r")).filter((y) => names.has(y.k)).map((y) => y.o)), waits = all.filter((i) => (i.back ?? 0) !== (i.did ?? 0) && (names.has(i.key) || open.has(i.key)))
-      if (waits.length) assert.equal((await w.one("select count(*) n from paymob_settlements where id > $1 and status = 'posted'", [had])).n, 0, `posted with ${waits.map((i) => i.key)} not handled`) },
+      if (!ENTRY && waits.length) assert.equal((await w.one("select count(*) n from paymob_settlements where id > $1 and status = 'posted'", [had])).n, 0, `posted with ${waits.map((i) => i.key)} not handled`) },
     retry: async () => { for (const h of await w.q("select id from paymob_settlements where status = 'held'")) await s.owner.post(`${DOOR}/${h.id}/retry`) }, drop: async () => { const h = await w.q("select id from paymob_settlements where status = 'held' limit 1"); if (h.length) await s.owner.post(`${DOOR}/${h[0].id}/cancel`) },
   }
-  for (let i = 0; i < 110; i++) { const a = i < 4 ? 'buy' : pick(['buy', 'buy', 'link', 'late', 'refund', 'refund', 'refund', 'again', 'handle', 'handle', 'handle', 'settle', 'settle', 'net', 'retry', 'drop']); await acts[a](); done.push(a); if (i % 5 === 4) await truths() }
+  for (let i = 0; i < 110; i++) { const a = i < 4 ? 'buy' : pick(['buy', 'buy', 'link', 'late', 'refund', 'refund', 'refund', 'again', 'handle', 'handle', 'handle', 'settle', 'settle', 'net', 'retry', 'drop', 'decide', 'decide']); await acts[a](); done.push(a); if (i % 5 === 4) await truths() }
   // The end: everything is handled and settled, and the account is empty
-  for (let i = 0; i < 60 && all.some((y) => y.back && y.did !== y.back); i++) await acts.handle(); await acts.retry(); for (let i = 0; i < 20; i++) await acts.drop(); const c = await offered(); assert.deepEqual(c.filter((y) => y.booked !== 'clearing'), []); const net = Math.round(c.reduce((t, y) => t + y.amount * 1000, 0)) / 1000; if (c.length) await s.pay(c, 0, net); await truths(); assert.equal(await s.clearing(), '0.000')
+  for (let i = 0; i < 60 && all.some((y) => y.back && y.did !== y.back && !y.said); i++) await acts.handle(); for (let i = 0; i < 80 && ENTRY && (await s.page()).position.undecided.count; i++) await acts.decide(); await acts.retry(); for (let i = 0; i < 20; i++) await acts.drop(); const c = await offered(); assert.deepEqual(c.filter((y) => y.booked !== 'clearing'), []); const net = Math.round(c.reduce((t, y) => t + y.amount * 1000, 0)) / 1000; if (c.length) await s.pay(c, 0, net); await truths(); assert.equal(await s.clearing(), '0.000')
   console.log(`${all.length} payments, ${told.length} refunds, ${(await w.one("select count(*) n from paymob_settlements where status = 'posted'")).n} payouts`)
+})
 })

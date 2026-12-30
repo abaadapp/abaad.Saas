@@ -1,4 +1,5 @@
 /** C2 — ReportData: بياناتُ كلّ تقرير (مؤشّراتُه وصفوفُه ومنتقياتُه)، دالّةً دالّة من app/Support/ReportData.php. قراءةٌ فقط. */
+import { thirdShape } from '../finance/support/paymob_refunds.js'
 import { C } from './constants.js'
 import * as P from '../t4/permissions.js'
 import {
@@ -177,6 +178,17 @@ export async function vat(c: Ctx, f: Filters): Promise<Report> {
     if (l.system_key === 'tax_payable') m.output += net
     else m.taxable += net
   }
+  // ضريبةُ رسوم Paymob: من فاتورتها الضريبيّة، حين فُصلت في 1250 لتاجرٍ أكّد أنّ له خصمَها. بتاريخ التسوية التي كُتبت فيها
+  // يُسأل القيدُ لا المفتاح: إطفاؤه لا يغيّر ضريبةَ شهرٍ مضى
+  if (await thirdShape({ q: (text: string, values?: any[]) => c.db.query(text, values).then((r: any) => r.rows) } as any))
+    for (const s of await q(
+      c,
+      sql`select settled_on, fee, fee_tax from paymob_settlements where business_id = ${c.bid} and status = 'posted' and fee_tax_deductible = true and fee_tax > 0${p.bound('settled_on', true)}`
+    )) {
+      const m = of(ymOf(s.settled_on))
+      m.purchases += fl(s.fee) - fl(s.fee_tax)
+      m.input += fl(s.fee_tax)
+    }
   for (const b of bought) {
     const m = of(ymOf(b.issued_at))
     m.purchases += fl(b.subtotal)

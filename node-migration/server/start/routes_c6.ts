@@ -55,6 +55,9 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.customerInvoices.sales.xlsx': [C, 'salesXlsx'],
 
   'admin.finance.paymentLinks.keepRest': [C, 'paymentsKeepRest'],
+  'admin.finance.paymobRefunds.treat': [C, 'refundTreat'],
+  'admin.finance.paymobRefunds.recognise': [C, 'refundRecognise'],
+  'admin.finance.paymobTreatments.undo': [C, 'refundUndo'],
   'admin.customerInvoices.show': [C, 'invoicesShow'],
   'admin.customerInvoices.create': [C, 'invoicesCreate'],
   'admin.customerInvoices.creditNotes.show': [C, 'creditNotesShow'],

@@ -29,6 +29,8 @@ interface Props {
     totalEquity: number;
     totalRight: number;
     balanced: boolean;
+    /** رصيدُ Paymob السالب: التزامٌ حين طابق كشفَها — يغيب ما لم يُفتح للمتجر أو لم يكن عليه شيء */
+    paymob?: { amount: number; matched: boolean };
 }
 
 /** الميزانية العمومية — قراءةٌ من الدفتر حتى تاريخ، لا تكتب ولا تُقفل شيئًا */
@@ -82,6 +84,11 @@ export default function BalanceSheet() {
                     {p.balanced ? t('الميزانية متوازنة') : t('الميزانية غير متوازنة — راجع المحاسب')}
                 </Badge>
             </div>
+            {p.paymob && !p.paymob.matched && (
+                <p className="mb-4 rounded-md bg-[#fffbeb] p-3 text-[13px] text-[#92400e]" data-testid="bs-paymob">
+                    {t('رصيد Paymob سالب (:a) ولم يُطابَق بكشفها بعد، فيبقى في مكانه. يظهر التزامًا بعد مطابقته من «روابط الدفع».', { a: m(p.paymob.amount) })}
+                </p>
+            )}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <Block title="الأصول" rows={p.assets} total={p.totalAssets} />
                 <div className="space-y-4">

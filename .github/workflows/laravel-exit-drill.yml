@@ -55,6 +55,24 @@ jobs:
       - if: failure()
         run: sudo sh -c 'tail -50 /var/log/abaad-live.log; tail -30 /tmp/load.log; cat /tmp/drill/load; journalctl -u "abaad-*" --no-pager -o short-iso | grep -v "\"event\":\"\(job\|schedule\)\"" | tail -120; tail -20 /var/log/nginx/error.log' || true
 
+  # في آلةٍ بمواصفات الخادم: معالجٌ واحد و1GB، وإعادةُ تشغيلٍ حقيقيّة
+  memory:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', extensions: 'pdo_pgsql, mbstring, intl, bcmath, gd, zip', coverage: none }
+      - run: composer install --no-dev --prefer-dist --no-interaction --no-progress --quiet
+      - uses: actions/download-artifact@v4
+        with: { name: pack }
+      - run: |
+          tar -C "$RUNNER_TEMP" --zstd -xf pack.tar.zst && rm pack.tar.zst; sudo systemctl stop postgresql apache2 2> /dev/null || true
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils > /dev/null; sudo chmod 666 /dev/kvm
+      - run: bash node-migration/deploy/live/drill/vm.sh "$PWD" "$RUNNER_TEMP/pack"
+
   # الاختباراتُ نفسُها التي تسبق كلَّ تركيب، وبابُ النشر، وأداةُ النسخ والاستعادة
   checks:
     runs-on: ubuntu-24.04

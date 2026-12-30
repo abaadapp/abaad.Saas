@@ -18,9 +18,7 @@ cd /
 echo "── 0. as production is today; the tools are put, nothing changes ──"
 bash "$R/node-migration/deploy/github/setup.sh" install "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRyaWxsZHJpbGxkcmlsbGRyaWxsZHJpbGxkcmlsbGRyaWw drill" > $W/setup; ok $? "the door and the tools are put" $W/setup
 bash /opt/abaad-node/full.sh show | grep -q 'ONE OWNER FOR EACH: yes'; ok $? "the old way goes on as it was"
-# مهمّةُ بريدٍ واحدةٌ يكتبها Laravel ما دام هنا: يقرأ Node شكلَها نفسَه بعد رحيله
-systemctl stop abaad-node-background; (cd $A && runuser -u www-data -- php -r 'require "vendor/autoload.php"; $a = require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); Illuminate\Support\Facades\Mail::to("m999999@drill.test")->queue(new App\Mail\WebsiteLeadMail(1, ["name" => "x", "business_name" => "x", "phone" => "96890000000", "email" => "s@poc.test", "activity" => "x", "message" => "x", "locale" => "ar", "received_at" => "2026-03-01 09:00", "source" => "x", "lead_url" => "https://x.test/1"]));') > $W/job 2>&1; tail -c 1200 $A/storage/logs/laravel*.log >> $W/job 2>/dev/null; S "select queue, left(payload, 300) from jobs" >> $W/job
-S "select payload from jobs order by id desc limit 1" > /tmp/job.json; S "delete from jobs" > /dev/null; systemctl start abaad-node-background; grep -q WebsiteLeadMail /tmp/job.json; ok $? "a letter written by Laravel is kept as a pattern" $W/job
+. "$HERE/lib.sh"; letter; grep -q WebsiteLeadMail /tmp/job.json; ok $? "a letter written by Laravel is kept as a pattern" $W/job
 rm -f /tmp/load.stop /tmp/load.ready; /opt/abaad-node/runtime/node "$HERE/load.mjs" /opt/abaad-node $F > $W/load 2>&1 & LOAD=$!; for _ in $(seq 60); do [ -e /tmp/load.ready ] && break; sleep 1; done; [ -e /tmp/load.ready ]; ok $? "a shop sells, and does not stop" $W/load; [ -e /tmp/load.ready ] || exit 1
 
 echo "── 1. the cutover, its way back, and again ──"
@@ -48,11 +46,7 @@ while IFS= read -r c; do [ -n "$c" ] || continue; read -ra words <<< "$c"; node_
 
 fi
 echo "── 4. a new package through the door of GitHub ──"
-q=$W/repo; git init -q -b node-production $q; g() { git -C $q -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }; REL="$(readlink -f $H/current)"; cur() { cat $H/current/SOURCE_COMMIT; }
-# make <اسم> <تعديل>: شجرةٌ من المركَّبة بروابطَ صلبة، وعليها التعديل، ثمّ الفرقُ بأداة المستودع نفسِها
-make() { local t=$W/tree; [ ! -d $t ] || rm -rf "${t:?}"; cp -al "$(readlink -f $H/current)" $t; rm -rf "${t:?}/app/tmp"; mkdir $t/app/tmp; g commit -q --allow-empty -m "$1"; SHA=$(g rev-parse HEAD); rm -f "${t:?}/SOURCE_COMMIT" "${t:?}/SHA256SUMS"; echo "$SHA" > $t/SOURCE_COMMIT; (cd $t && eval "$2"); (cd $t && find . -type f ! -name SHA256SUMS -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS); bash "$R/node-migration/deploy/server/next/mknext.sh" "$(readlink -f $H/current)" $t "$1" $W > $W/mk 2>&1 || cat $W/mk; PK=$W/$1.txz; }
-edit() { sed "$2" "$1" > $W/e && rm -f -- "${1:?}" && cp $W/e "$1"; }
-door() { fresh; env REMOTE_URL=$q BACKUP_CMD=true bash /usr/local/sbin/abaad-node-deploy "deploy $SHA $(sha256sum < $PK | cut -c1-64)" < $PK > $W/door 2>&1; }
+packs; REL="$(readlink -f $H/current)"
 A1=$(cur); make one 'echo "User-agent: *" > app/public/one.txt; rm -f app/public/assets/zz; echo 1 > app/public/assets/zz-one.js'; t=$(mark); s0=$SECONDS; door; ok $? "installed by the door" $W/door; echo "      it took $((SECONDS - s0))s"; [ "$(cur)" = "$SHA" ]; ok $? "what serves is what was merged"; owned; ok $? "one owner for each" $W/show; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request of the shop failed" $F
 [ "$(curl -sk -o /dev/null -w '%{http_code}' https://app.abaadapp.om/assets/zz-one.js)" = 200 ]; ok $? "the new files of the screens are served"; B1=$(cur); systemctl show -p MemoryPeak --value abaad-web@3333 abaad-web@3334 abaad-worker | grep . | awk '{printf "      memory peak: %d MB\n", $1/1048576}'
 if [ $PART = ways ]; then

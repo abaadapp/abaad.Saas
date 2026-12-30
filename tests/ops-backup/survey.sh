@@ -8,7 +8,9 @@ printf 'PGDMP\001secret-row' > /root/old/a.dump; { for i in $(seq 30); do echo "
 echo '<?php echo 1;' > /srv/board/public/index.php; echo 'DB_PASSWORD=secret-row' > /srv/board/.env; echo secret-row > /srv/board/uploads/x.txt
 printf 'location ^~ /Board {\n  alias /srv/board/public;\n}\n' > /etc/nginx/sites-available/x
 before=$(find /root/old /srv/board -type f -exec sha256sum {} + | sha256sum)
-PATH="$W/bin:$PATH" bash "$R/node-migration/deploy/mac-backup/survey.sh" "$W/o" /Board > "$W/say" 2>&1; ok $? "it runs"; cat "$W/say"; D=$(ls -d "$W"/o/survey-*)
+# قرصُ أجهزة GitHub فيه ملايينُ الملفّات لا شأنَ لنا بها: يُمشى فيه حيث وُضع ما يُختبر، وبقيّةُ السكربت كما هو
+sed -E 's#^find / -xdev#find /root /srv /etc /var -xdev#; s#find /usr/local /root /opt -maxdepth#find /root -maxdepth#; s#(/usr/local/lib/abaad\* /root) /opt#\1#' "$R/node-migration/deploy/mac-backup/survey.sh" > "$W/survey.sh"; [ "$(diff "$R/node-migration/deploy/mac-backup/survey.sh" "$W/survey.sh" | grep -c '^>')" = 3 ]; ok $? "only where it walks is changed"
+PATH="$W/bin:$PATH" bash "$W/survey.sh" "$W/o" /Board > "$W/say" 2>&1; ok $? "it runs"; cat "$W/say"; D=$(ls -d "$W"/o/survey-*)
 k() { awk -F'\t' -v p="$1" '$7==p{print $1}' "$D/copies.tsv"; }
 [ "$(k /root/old/a.dump)" = full-dump ]; ok $? "a dump is known"; [ "$(k '/root/old/b with space.sql')" = sql-data ]; ok $? "data in SQL is known, and a name with a space"; [ "$(k /root/old/c.sql.gz)" = sql-data ]; ok $? "and inside gzip"; [ "$(k /root/old/up.sql)" = script ]; ok $? "a script is not a copy"
 ! grep -rq secret-row "$D"; ok $? "no row and no secret in what is said"; tar -tzf "$D/site-code.tar.gz" | grep -q 'srv/board/public/index.php'; ok $? "the code of the site is taken"; ! tar -xzOf "$D/site-code.tar.gz" | grep -q secret-row; ok $? "without its settings and what people uploaded"

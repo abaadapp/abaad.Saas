@@ -48,11 +48,15 @@ const VIEW: CampaignsView = {
 const sent: { url: string; data: Record<string, unknown> }[] = [];
 const asked: Record<string, unknown>[] = [];
 let count = 42;
+let more: { matched?: number; sent?: number; forgotten?: boolean } = {};
+const templates: unknown[] = [];
 
 beforeEach(() => {
     sent.length = 0;
     asked.length = 0;
     count = 42;
+    more = {};
+    templates.length = 0;
     vi.mocked(router.post).mockClear();
     vi.mocked(router.delete).mockClear();
     vi.spyOn(core, 'post').mockImplementation(((url: string, data: Record<string, unknown>) => {
@@ -61,7 +65,9 @@ beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn((_url: string, init: { body: string }) => {
         asked.push((JSON.parse(init.body) as { audience: Record<string, unknown> }).audience);
 
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, count, skipped: { no_phone: 2, opted_out: 1, recent: 0, duplicate: 0 } }) });
+        templates.push((JSON.parse(init.body) as { template_id: unknown }).template_id);
+
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, count, matched: more.matched ?? count, last_campaign: 77, forgotten: more.forgotten ?? false, skipped: { no_phone: 2, opted_out: 1, recent: 0, duplicate: 0, sent: more.sent ?? 0 } }) });
     }));
 });
 
@@ -140,6 +146,51 @@ describe('حملةٌ جديدة', () => {
         expect(screen.queryByTestId('audience-min')).toBeNull();
         await user.click(screen.getByTestId('campaign-next'));
         expect(screen.getByTestId('campaign-confirm')).toHaveValue('');
+    });
+
+    it('«عدد محدد»: لا يمضي حتى يُكتب رقمٌ صحيح، ويقول كم بقي لحملةٍ أخرى، ويُرسل معه التخطّي', async () => {
+        const user = userEvent.setup();
+        render(<CampaignsScreen view={VIEW} />);
+        await user.click(screen.getByTestId('campaign-new'));
+        await waitFor(() => expect(screen.getByTestId('campaign-next')).toBeEnabled());
+        expect(asked.at(-1)).toMatchObject({ limit: null, skip_sent: false });
+        expect(screen.queryByTestId('campaign-left')).toBeNull();
+
+        const before = asked.length;
+        await user.click(screen.getByRole('switch', { name: 'أرسل إلى عدد محدد فقط' }));
+        expect(screen.getByRole('switch', { name: 'تخطَّ من أُرسلت إليه من قبل' })).toBeChecked();
+        expect(screen.getByTestId('campaign-next')).toBeDisabled();
+        expect(screen.getByTestId('campaign-count')).toHaveTextContent('اكتب كم شخصًا');
+        await user.type(screen.getByTestId('limit-number'), '1e3');
+        expect(screen.getByTestId('campaign-limit')).toHaveTextContent('رقمًا من 1 فأكثر');
+        expect(screen.getByTestId('campaign-next')).toBeDisabled();
+        await new Promise((r) => setTimeout(r, 350));
+        expect(asked).toHaveLength(before);
+
+        count = 20;
+        more = { matched: 340, sent: 100, forgotten: true };
+        await user.clear(screen.getByTestId('limit-number'));
+        await user.type(screen.getByTestId('limit-number'), '٢٠');
+        await waitFor(() => expect(screen.getByTestId('campaign-left')).toHaveTextContent('من 340 يطابقون اختيارك، ويبقى 320 لحملة أخرى. تخطّينا 100'));
+        expect(asked.at(-1)).toMatchObject({ limit: '20', skip_sent: true });
+        expect(screen.getByTestId('campaign-forgotten')).toBeInTheDocument();
+
+        await user.click(screen.getByTestId('campaign-next'));
+        await user.click(screen.getByTestId('campaign-consent'));
+        await user.type(screen.getByTestId('campaign-confirm'), '20');
+        await user.click(screen.getByTestId('campaign-launch'));
+        await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'أرسل' }));
+        expect(sent[0].data).toMatchObject({ confirm_count: 20, last_campaign: 77, audience: { limit: '20', skip_sent: true } });
+    });
+
+    it('تبديلُ القالب يعيد حسابَ العدد — فمن تخطّته الرسالةُ يتبع القالب', async () => {
+        const user = userEvent.setup();
+        render(<CampaignsScreen view={{ ...VIEW, templates: [TEMPLATE, { ...TEMPLATE, id: 5, title: 'عرض الشتاء' }] }} />);
+        await user.click(screen.getByTestId('campaign-new'));
+        await waitFor(() => expect(templates).toEqual([4]));
+        await user.selectOptions(within(screen.getByTestId('campaign-form')).getAllByRole('combobox')[0], 'عرض الشتاء');
+        expect(screen.getByTestId('campaign-next')).toBeDisabled();
+        await waitFor(() => expect(templates).toEqual([4, 5]));
     });
 
     it('بلا قالبٍ معتمدٍ لا حملة، وبمانعٍ لا زرّ', async () => {

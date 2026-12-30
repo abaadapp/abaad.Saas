@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// Written from Laravel once, changed by hand since: no generator is run over it again.
 /* eslint-disable */
 import { Controller } from './Controller.js'
 import { WhatsAppCampaign } from './WhatsAppCampaign.js'
@@ -32,7 +32,11 @@ return (R.t(R.at($r, "ok")) ? R.call(F.back(), "with", ["toast", R.m(["msg", $sa
   async audience($request: any): Promise<any> {
 let $a: any; 
 $a = R.call($request, "input", ["audience"]);
-return ((await F.is_array($a)) ? (await F.array_filter($a, (($v: any): any => (R.t(F.is_scalar($v)) || ($v == null))))) : R.l());
+if (!R.t(await F.is_array($a))) return R.l();
+const limit = R.at($a, "limit") ?? null;
+$a = (await F.array_filter($a, (($v: any): any => (R.t(F.is_scalar($v)) || ($v == null)))));
+// A limit that is a list would fall out here and mean everybody
+return limit === null || R.t(F.is_scalar(limit)) ? $a : R.put($a, ["limit"], 0);
   }
 
   async business(): Promise<any> {
@@ -91,8 +95,9 @@ $business = (await this.business());
 if (!R.t(this.mayManage())) {
 return R.call(F.response(), "json", [R.m(["ok", false], ["error", F.__("هذا الإعداد لصاحب الحساب.")]), 403]);
 }
-$r = (await WhatsAppCampaignAudience.resolve($business, (await WhatsAppCampaignAudience.clean($business, (await this.audience($request))))));
-return R.call(F.response(), "json", [R.m(["ok", true], ["count", F.count(R.at($r, "people"))], ["skipped", R.at($r, "skipped")])]);
+const templateId = R.int(R.call($request, "input", ["template_id"]) ?? 0);
+$r = (await WhatsAppCampaignAudience.resolve($business, (await WhatsAppCampaignAudience.clean($business, (await this.audience($request)))), templateId));
+return R.call(F.response(), "json", [R.m(["ok", true], ["count", F.count(R.at($r, "people"))], ["matched", R.at($r, "matched")], ["skipped", R.at($r, "skipped")], ["last_campaign", await WhatsAppCampaignAudience.last($business, templateId)], ["forgotten", await WhatsAppCampaignAudience.forgotten($business, templateId)])]);
   }
 
   async resume($campaign: any): Promise<any> {
@@ -107,7 +112,7 @@ if (!R.t(this.mayManage())) {
 return R.call(F.back(), "withErrors", [R.m(["name", F.__("هذا الإعداد لصاحب الحساب.")])]);
 }
 $data = (await R.call($request, "validate", [R.m(["name", R.l("required", "string", "max:80")], ["template_id", R.l("required", "integer", R.call(Rule.exists("whatsapp_campaign_templates", "id"), "where", ["business_id", R.prop($business, "id")]))], ["confirm_count", R.l("required", "integer", "min:1")], ["consent", R.l("accepted")], ["scheduled_at", R.l("nullable", "date")]), R.l(), R.m(["name", F.__("اسم الحملة")], ["template_id", F.__("القالب")], ["confirm_count", F.__("عدد الرسائل")], ["consent", F.__("إقرار الموافقة")], ["scheduled_at", F.__("وقت الإرسال")])]));
-$r = (await WhatsAppCampaigns.launch($business, R.add($data, R.m(["audience", (await this.audience($request))])), R.call($request, "user", [])));
+$r = (await WhatsAppCampaigns.launch($business, R.add($data, R.m(["audience", (await this.audience($request))], ["last_campaign", F.is_numeric(R.call($request, "input", ["last_campaign"])) ? R.int(R.call($request, "input", ["last_campaign"])) : null])), R.call($request, "user", [])));
 if (!R.t(R.at($r, "ok"))) {
 return R.call(F.back(), "withErrors", [R.m([R.at($r, "field"), R.at($r, "message")])]);
 }

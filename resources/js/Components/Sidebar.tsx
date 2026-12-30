@@ -6,7 +6,7 @@ import { openedFromApp } from '@/Components/ChannelTabs';
 import Logo from '@/Components/Logo';
 import SmartLink from '@/Components/SmartLink';
 import { useTranslate } from '@/lib/i18n';
-import { NAV, type NavGroup, type NavItem } from '@/lib/nav';
+import { litRoute, NAV, type NavGroup, type NavItem } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
 
@@ -80,7 +80,6 @@ export default function Sidebar({ open, onClose, nav = NAV, subtitle }: SidebarP
      * الترتيب لأضاء الأب وحده ولم يُعرف أيّ أداةٍ مفتوحة.
      */
     const flat = visible(nav.flatMap((g) => g.items));
-    const leaves = flat.flatMap((i) => i.children ?? [i]);
 
     // ‏‏صفحةٌ مشتركة فُتحت من «التطبيقات التكاملية» تبقى عندها: لا تقفز القائمةُ إلى التسويق (`openedFromApp`)
     const lent = current?.startsWith('admin.marketing.whatsapp') && openedFromApp(page.url)
@@ -89,8 +88,7 @@ export default function Sidebar({ open, onClose, nav = NAV, subtitle }: SidebarP
 
     const activeRoute =
         lent ??
-        leaves.find((i) => matches(i.route))?.route ??
-        flat.find((i) => i.covers?.some(matches))?.route;
+        litRoute(flat, current);
 
     /*
      * القائمة المنسدلة تُفتح على الأداة المفتوحة.

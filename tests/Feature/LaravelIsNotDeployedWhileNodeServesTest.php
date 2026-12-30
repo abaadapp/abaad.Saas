@@ -65,14 +65,15 @@ class LaravelIsNotDeployedWhileNodeServesTest extends TestCase
         mkdir($root.'/state');
 
         try {
-            $run = function (bool $queue, ?string $link) use ($root): string {
+            $run = function (bool $queue, ?string $link, array $env = []) use ($root): string {
                 @unlink($root.'/mark');
                 @unlink($root.'/link');
                 $queue && touch($root.'/mark');
                 $link === null || symlink($link, $root.'/link');
-                $p = proc_open(['bash', base_path('scripts/deploy.sh')], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, [
+                $p = proc_open(['bash', base_path('scripts/deploy.sh')], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, $env + [
                     'PATH' => getenv('PATH'), 'HOME' => $root, 'TMPDIR' => $root, 'LANG' => 'en_US.UTF-8', 'DEPLOY_DETACHED' => '1',
                     'APP_DIR' => $root.'/app', 'STATE_DIR' => $root.'/state', 'NODE_QUEUE_MARK' => $root.'/mark', 'NODE_WEB_LINK' => $root.'/link',
+                    'NODE_INSTALL_LOCK' => $root.'/lock',
                 ]);
                 $out = stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
                 $this->assertNotSame(0, proc_close($p), $out);
@@ -92,6 +93,17 @@ class LaravelIsNotDeployedWhileNodeServesTest extends TestCase
                 $this->assertStringNotContainsString($why, $out);
                 $this->assertStringContainsString('.git', $out);
             }
+
+            // حزمةُ Node تُركَّب: القفلُ ممسوكٌ فيُردّ، والملفُّ الباقي بعدها لا يردّ
+            $lock = fopen($root.'/lock', 'c');
+            $this->assertTrue(flock($lock, LOCK_EX | LOCK_NB));
+            $this->assertStringContainsString($why, $run(false, 'app-laravel.conf'));
+            flock($lock, LOCK_UN);
+            $this->assertStringNotContainsString($why, $run(false, 'app-laravel.conf'));
+
+            // وما لا يُقرأ يُردّ، لا يُحسب غائبًا
+            mkdir($root.'/closed', 0000);
+            $this->assertStringContainsString($why, $run(false, null, ['NODE_QUEUE_MARK' => $root.'/closed/mark']));
         } finally {
             exec('rm -rf '.escapeshellarg($root));
         }

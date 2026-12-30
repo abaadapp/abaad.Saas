@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createCipheriv, createHmac, randomBytes } from 'node:crypto'
-import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer as createHttp } from 'node:http'
 import { createServer } from 'node:net'
@@ -10,6 +10,8 @@ import { join, resolve } from 'node:path'
 import { after } from 'node:test'
 
 const SERVER = resolve(import.meta.dirname, '../server')
+/** A browser that draws the papers, or nothing: then the server answers 503 to a PDF, and the test of papers says so */
+export const chromium = () => [process.env.ABAAD_PDF_CHROMIUM, '/opt/pw-browsers/headless_shell_as_downloaded/chrome-headless-shell', '/usr/bin/chromium-headless-shell', '/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => p && existsSync(p)) ?? ''
 export const freePort = () => new Promise((ok, no) => { const s = createServer(); s.on('error', no); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)) }) })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -49,7 +51,7 @@ export async function world({ connections = 1 } = {}) {
     appKey = randomBytes(32)
     const port = await freePort(), dir = join(NT_TMP, name); mkdirSync(dir)
     w.base = `http://127.0.0.1:${port}`
-    const set = { APP_KEY: 'base64:' + appKey.toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4' }
+    const set = { APP_KEY: 'base64:' + appKey.toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4', META_WHATSAPP_APP_SECRET: 'meta-secret', META_WHATSAPP_VERIFY_TOKEN: 'meta-verify', META_GRAPH_URL: 'https://graph.facebook.com' }
     writeFileSync(join(dir, '.env'), readFileSync(join(NT_TMP, 'env.example'), 'utf8').split('\n').map((l) => { const k = l.split('=')[0]; return k in set ? `${k}=${set[k]}` : l }).join('\n'))
     log = join(dir, 'server.log'); const out = openSync(log, 'a')
     child = spawn(process.execPath, ['--import=@poppinss/ts-exec', '--import=' + join(import.meta.dirname, 'outside.mjs'), 'bin/server.ts'], {
@@ -58,6 +60,7 @@ export async function world({ connections = 1 } = {}) {
         PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC', NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), LOG_LEVEL: 'error', APP_KEY: randomBytes(24).toString('hex'), APP_URL: w.base,
         SESSION_DRIVER: 'cookie', DB_DATABASE: join(dir, 'unused.sqlite3'), ABAAD_LARAVEL_ENV: join(dir, '.env'), ABAAD_DATA_DIR: NT_DATA, ABAAD_DB_POOL: String(connections), ABAAD_NODE_DATABASE: name,
         NT_OUTSIDE: `http://127.0.0.1:${stand.address().port}`, ABAAD_PAYMOB_BASE: 'https://oman.paymob.com',
+        ABAAD_PDF_CHROMIUM: chromium(), ABAAD_PDF_NO_SANDBOX: '1',
         T4_SESSION_OWNER: 'shared', C10_NODE_ENDS_SESSIONS: '1', T5_PHP_UPLOAD_MAX_FILESIZE: '5M', T5_PHP_POST_MAX_SIZE: '48M',
       },
     })
@@ -117,7 +120,7 @@ export async function world({ connections = 1 } = {}) {
       if (status !== undefined) assert.equal(r.status, status, `${method} ${path}: ${text.slice(0, 600)}`)
       return { status: r.status, location: r.headers.get('location'), json, text }
     }
-    const me = { send, get: (p, o) => send('GET', p, undefined, o), post: (p, b = {}, o) => send('POST', p, b, o), put: (p, b, o) => send('PUT', p, b, o), patch: (p, b, o) => send('PATCH', p, b, o), del: (p, o) => send('DELETE', p, undefined, o) }
+    const me = { send, cookie: () => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; '), get: (p, o) => send('GET', p, undefined, o), post: (p, b = {}, o) => send('POST', p, b, o), put: (p, b, o) => send('PUT', p, b, o), patch: (p, b, o) => send('PATCH', p, b, o), del: (p, o) => send('DELETE', p, undefined, o) }
     await me.get('/login', { headers: { 'X-Inertia': undefined } })
     const r = await me.post('/login', { email: `${who}@poc.test`, password: 'test-only' }, { headers: { Referer: w.base + '/login' } })
     // A refused person is sent back to the door, "/"

@@ -2,7 +2,7 @@
 # داخلَ الآلة الافتراضيّة وحدها (vm.sh): خطوةٌ في كلّ نداء.   sudo bash vm-inside.sh <خطوة> [رقم]
 set -uo pipefail
 [ -f /etc/abaad-drill-vm ] && [ "$(id -u)" = 0 ] || { echo "only inside the drill's virtual machine"; exit 1; }
-R=/home/drill/repo; W=/tmp/drill; H=/opt/abaad; A=/var/www/abaad; HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; L=/usr/local/lib/abaad-node; LIVE="bash $L/live.sh"; export GITHUB_ACTIONS=true; mkdir -p $W; cd /
+R=/home/drill/repo; W=/tmp/drill; H=/opt/abaad; A=/var/www/abaad; HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; L=/usr/local/lib/abaad-node; LIVE="bash $L/live.sh"; export GITHUB_ACTIONS=true LISTEN=443; mkdir -p $W; cd /
 S() { runuser -u postgres -- psql -X -At -d abaad -c "$1"; }
 fresh() { touch /var/backups/abaad/abaad-drill.dump.cms; }
 avail() { awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo; }
@@ -10,9 +10,8 @@ avail() { awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo; }
 case "$1" in
   ready) bash "$HERE/machine.sh" "$R" /home/drill/pack && bash "$R/node-migration/deploy/github/setup.sh" install "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRyaWxsZHJpbGxkcmlsbGRyaWxsZHJpbGxkcmlsbGRyaWw drill" > $W/setup && letter && install -o drill -m 600 /tmp/job.json /home/drill/job.json && install -o drill -m 600 $A/.env /home/drill/env && packs ;;
   # ما بقي من ذاكرةٍ يُضبط على رقمٍ بعينه: ذاكرةٌ محجوزةٌ لا تُخلى (لا swap هنا)، تقوم مقامَ ما على الخادم وليس في الآلة. ولا يقتلها النظام: يُختبر أبعادُ لا هي
-  leave) systemctl stop hog 2> /dev/null; systemctl reset-failed hog 2> /dev/null; sleep 1; n=$(($(avail) - $2 - 9)); [ $n -gt 0 ] || { echo "available: $(avail) MB, less than $2 already"; exit 0; }
-    systemd-run --quiet --unit=hog -p OOMScoreAdjust=-1000 python3 -c "import time; x = bytearray(b'\\x01') * ($n * 1048576); time.sleep(1e6)"; sleep 3; echo "available: $(avail) MB (asked $2)" ;;
-  free) systemctl stop hog 2> /dev/null; sleep 1; echo "available: $(avail) MB" ;;
+  leave) systemctl stop 'hog-*' 2> /dev/null; sleep 1; for i in 1 2 3 4 5 6; do n=$(($(avail) - $2)); [ $n -gt 4 ] || break; [ $n -gt 24 ] && n=$((n - 9)); systemd-run --quiet --collect --unit=hog-$i -p OOMScoreAdjust=-1000 python3 -c "import time; x = bytearray(b'\\x01') * ($n * 1048576); time.sleep(1e6)"; sleep 2; done; echo "available: $(avail) MB (asked $2)" ;;
+  free) systemctl stop 'hog-*' 2> /dev/null; sleep 1; echo "available: $(avail) MB" ;;
   watch) systemd-run --quiet --unit=meter bash -c 'while sleep 0.5; do echo "$(date +%s%3N) $(awk "/^MemAvailable/{print int(\$2/1024)}" /proc/meminfo) $(awk -F"[= ]" "/^full/{print \$3}" /proc/pressure/memory) $(awk "/^oom_kill /{print \$2}" /proc/vmstat)"; done >> /var/tmp/meter' ;;
   # أدنى ما بلغه المتاحُ منذ لحظة، وأعلى ضغط، وعددُ من قتلهم النظام
   low) awk -v s="$2" '$1>=s{n++; if(m==""||$2<m) m=$2; if($3>p) p=$3; k=$4} END{printf "lowest available %d MB, memory pressure %.1f%%, killed by the system %d (%d readings)\n", m, p, k, n}' /var/tmp/meter ;;

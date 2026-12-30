@@ -26,7 +26,7 @@ vm 'sudo systemctl disable --now apt-daily.timer apt-daily-upgrade.timer unatten
 wait $x && wait $y || exit 1; vm sudo systemctl poweroff 2> /dev/null; for _ in $(seq 60); do sudo kill -0 "$(sudo cat $V/pid 2> /dev/null)" 2> /dev/null || break; sleep 1; done
 start 1 1024; up || exit 1; vm 'nproc; free -m'; m=$(vm "awk '/^MemTotal/{print int(\$2/1024)}' /proc/meminfo"); [ "$m" -ge 930 ] && [ "$m" -le 985 ]; ok $? "one processor and $m MB, as the server (961)"
 in_ ready > $V/ready 2>&1; ok $? "as production is today, inside it" $V/ready; [ $bad = 0 ] || exit 1; in_ sizes
-sudo mkdir -p /var/www/abaad; vm cat env | sudo tee /var/www/abaad/.env > /dev/null; sudo chmod 644 /var/www/abaad/.env; vm cat job.json > /tmp/job.json; echo '127.0.0.1 app.abaadapp.om' | sudo tee -a /etc/hosts > /dev/null; tunnel; in_ watch; sell; ok $? "a shop sells from outside"
+sudo mkdir -p /var/www/abaad; vm cat env | sudo tee /var/www/abaad/.env > /dev/null; sudo chmod 644 /var/www/abaad/.env; vm cat job.json > /tmp/job.json; echo '127.0.0.1 app.abaadapp.om' | sudo tee -a /etc/hosts > /dev/null; tunnel; in_ watch; sell; ok $? "a shop sells from outside"; [ -e /tmp/load.ready ] || exit 1
 
 echo "── 342 MB available, as the server is at rest ──"
 in_ leave 342; s=$(in_ now); t=$(mark); in_ cutover > $V/cut 2>&1; ok $? "the cutover" $V/cut; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F

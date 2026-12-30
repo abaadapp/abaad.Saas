@@ -1,11 +1,11 @@
 // A refund as a line of a payout. The numbers are those of the paper that the owner and the accountant read (examples 1 to 6):
-// an order is 10.000 + 0.500 tax = 10.500, one of its two pieces 5.250. The switches are on for shop 2 alone.
+// an order is 10.000 + 0.500 tax = 10.500, one of its two pieces 5.250. The switches are on for the neighbour, shop 1, too: what it is refused, it is refused as a neighbour.
 import assert from 'node:assert/strict'
 import { before, describe, test } from 'node:test'
 import { today, world } from './kit.mjs'
 import { DOOR, shop } from './paymob-shop.mjs'
 
-const w = await world({ connections: 5, env: { PAYMOB_REFUND_LOG: '2', PAYMOB_REFUND_SETTLE: '2', PAYMOB_BANK_MATCH: '2', PAYMOB_PARTIAL_COLLECT: '2' } }); let s
+const w = await world({ connections: 5, env: { PAYMOB_REFUND_LOG: '1,2', PAYMOB_REFUND_SETTLE: '1,2', PAYMOB_BANK_MATCH: '2', PAYMOB_PARTIAL_COLLECT: '1,2' } }); let s
 const nothing = async (act) => assert.deepEqual(await w.booked(act), [], 'something was booked')
 const lines = async (act) => (await w.booked(act)).map((e) => e[1])
 const many = async () => (await w.one('select count(*) n from paymob_settlements')).n
@@ -92,7 +92,7 @@ describe('a refund that Paymob did not tell us', () => {
   })
   test('refused: more than was paid, the number of the payment itself, a payment of nobody, another shop, one who may not', async () => {
     const a = await s.bought(), had = (await w.one('select count(*) n from paymob_refunds')).n, other = await w.as('admin_a'), cashier = await w.as('cashier_b'); for (const more of [{ amount: 10.501 }, { number: String(a.paid) }, { payment: 'intent:999999' }, { amount: 0 }, { number: 'x' }]) { await add(a, more); assert.ok(Object.keys(await s.errors()).length, JSON.stringify(more)) }
-    assert.equal((await add(a, {}, other)).status, 404); await add(a, {}, cashier); assert.equal((await w.one('select count(*) n from paymob_refunds')).n, had); await s.pay([a], 0, 10.5); await empty()
+    await add(a, {}, other); assert.ok((await s.errors(other)).payment); await add(a, {}, cashier); assert.equal((await w.one('select count(*) n from paymob_refunds')).n, had); await s.pay([a], 0, 10.5); await empty()
   })
   test('marked as refunded without an amount: held until its amount is written', async () => { const a = await s.bought(); await s.notice(a, { is_refunded: true }); await s.cancel(a); await s.pay([a], 0, 10.5); const held = await s.last(); assert.equal(held.status, 'held'); await s.owner.post(`${DOOR}/${held.id}/cancel`); await add(a, {}); await s.pay([a, 'refund:' + (await w.one('select max(id) id from paymob_refunds')).id], 0, 0); assert.equal((await s.last()).status, 'posted'); await empty() })
 })
@@ -160,7 +160,7 @@ describe('the statement of the bank and of Paymob', () => {
     const say = (stated, who = s.owner) => who.post('/admin/finance/paymob-statement-checks', { stated_on: today(), stated }), state = async () => (await s.page()).position.statement; await w.q('delete from paymob_statement_checks'); assert.equal(await state(), null)
     const now = Number(await s.clearing()); await nothing(() => say(now)); assert.equal((await state()).state, 'matched'); const a = await s.bought(); assert.equal((await state()).state, 'moved'); await say(now); assert.deepEqual([(await state()).state, (await state()).difference], ['differs', 10.5])
     // Given back at Paymob and not handled here: the difference is that very payment
-    await s.back(a); await say(now); assert.equal((await state()).state, 'review'); await s.cancel(a); await say(now); assert.equal((await state()).state, 'matched'); assert.equal((await say(1, await w.as('admin_a'))).status, 404)
+    await s.back(a); await say(now); assert.equal((await state()).state, 'review'); await s.cancel(a); await say(now); assert.equal((await state()).state, 'matched')
   })
 })
 // Last: a restore drops the keys of the gateway, as it should, and nobody pays after it

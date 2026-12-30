@@ -8,17 +8,23 @@ import { choices, categories, products } from './editor.js'
 import { Sent } from '../website/front/admin.js'
 import { Abort, merchant, type Ctx, type Handler } from '../settings/http.js'
 import { may } from '../settings/permissions.js'
-import { log, type Row } from '../website/base.js'
+import { iso, log, type Row } from '../website/base.js'
+import { db } from '../t4/env.js'
+import { firstDraft, isKind, KINDS } from './templates.js'
+import { qrPng } from './qr.js'
 import { Invalid, salvage } from './document.js'
-import { HandleRefused } from './handles.js'
+import { available, HandleRefused } from './handles.js'
 import { CONFIGURE } from './launch.js'
+import { slug } from '../website/storefront.js'
 import * as pages from './pages.js'
 import { draw, urlOf } from './public.js'
 
 const shown = (p: Row | null) => p && {
   id: Number(p.id), handle: p.handle, url: urlOf(p.handle), draft: p.draft, revision: Number(p.draft_revision),
-  published_revision: p.published_revision === null ? null : Number(p.published_revision), published_at: p.published_at, paused: p.paused,
+  published_revision: p.published_revision === null ? null : Number(p.published_revision), published_at: iso(p.published_at), paused: p.paused, changed: p.changed, stamp: Date.now(),
 }
+/** اسمٌ مقترحٌ من اسم المتجر بالإنجليزيّة أو اسمِ موقعه إن وُجد. والعربيُّ لا يُترجم: يكتبه صاحبُه */
+const suggestion = (c: Ctx): string => slug(c.shop.business.site_slug) ?? slug(c.shop.business.name_en) ?? slug(c.shop.business.name) ?? ''
 /** الجسمُ كما أُرسل: مدخلاتُ النظام العامّةُ تقلب النصَّ الفارغَ ‎null‎ والكائنَ الفارغَ قائمةً، والوثيقةُ تفرّق بينها */
 const bodyOf = (c: Ctx): Record<string, unknown> => {
   try { const v = JSON.parse(c.http.request.raw() ?? ''); return v !== null && typeof v === 'object' && !Array.isArray(v) ? v : {} } catch { return {} }
@@ -31,6 +37,7 @@ const writes = (work: (c: Ctx, body: Record<string, unknown>) => Promise<Row>, d
     if (e instanceof HandleRefused) throw refuse('handle', e.message)
     if (e instanceof pages.AlreadyStarted) return { json: { message: c.t('لمتجرك صفحة روابط بالفعل.') }, status: 409 }
     if (e instanceof pages.NotStarted) throw new Abort(404)
+    if (e instanceof pages.NothingPublished) return { json: { message: c.t('لم تُنشر الصفحة بعد.') }, status: 422 }
     if (e instanceof pages.Stale) return { json: { message: c.t('حُفظت الصفحة من مكان آخر بعد أن فتحتها. حدّثها ثم أعد تعديلك.'), page: shown(await pages.pageOf(c.bid)) }, status: 409 }
     throw e
   }
@@ -42,7 +49,7 @@ const door = (handler: Handler) => (ctx: HttpContext) => merchant(ctx, handler).
 export default class BioController {
   index = door(async (c) => {
     const p = await pages.pageOf(c.bid)
-    return { page: 'Admin/Bio/Editor', props: { page: shown(p), empty: p ? (await drawn(c, p)).empty : [], mayConfigure: may(c.user, CONFIGURE), choices: choices(), categories: await categories(c.bid, c.locale) } }
+    return { page: 'Admin/Bio/Editor', props: { page: shown(p), kinds: p ? [] : Object.keys(KINDS), suggested: p ? null : suggestion(c), empty: p ? (await drawn(c, p)).empty : [], mayConfigure: may(c.user, CONFIGURE), choices: choices(), categories: await categories(c.bid, c.locale) } }
   })
   /** ما يُفتح في إطار المعاينة: المسودةُ المحفوظة */
   preview = door(async (c) => {
@@ -52,12 +59,44 @@ export default class BioController {
     c.http.response.header('content-type', 'text/html; charset=utf-8').header('content-security-policy', policy).send(html)
     throw new Sent()
   })
+  /** شاشةُ البداية: الصفحةُ التي ستُنشأ لهذا النوع، مرسومةً من بيانات المتجر، وأنواعُ ما بقي فارغًا فيها */
+  template = door(async (c) => {
+    const { kind, handle } = c.http.request.qs()
+    if (!isKind(kind)) throw new Abort(404)
+    const draft = await firstDraft(c.bid, kind), d = await draw(c.bid, (await available(c.bid, handle, db)).handle ?? '…', draft, { preview: true })
+    return { json: { html: d.html, empty: draft.blocks.filter((b) => d.empty.includes(b.id)).map((b) => b.type) } }
+  })
+  available = door(async (c) => ({ json: await available(c.bid, c.http.request.qs().handle, db) }))
+  qr = door(async (c) => {
+    const p = await pages.pageOf(c.bid)
+    if (!p) throw new Abort(404)
+    c.http.response.header('content-type', 'image/png').header('cache-control', 'no-cache, private')
+    if (c.http.request.qs().download !== undefined) c.http.response.header('content-disposition', `attachment; filename="abaad-${p.handle}-qr.png"`)
+    c.http.response.send(await qrPng(urlOf(p.handle)))
+    throw new Sent()
+  })
+  versions = door(async (c) => ({ json: { items: (await pages.versions(c.bid)).map((v) => ({ id: Number(v.id), number: Number(v.number), published_at: iso(v.published_at), by: v.by, live: v.live })) } }))
+  version = door(async (c) => {
+    const v = await pages.versionOf(c.bid, String(c.http.params.version))
+    if (!v) throw new Abort(404)
+    return { json: v }
+  })
+  publish = door(writes(async (c, body) => {
+    const { page, number } = await pages.publish(c.bid, c.user.id, body.revision)
+    if (number !== null) await log(c, 'bio', `نشر صفحة الروابط: النسخة ${number}`)
+    return page
+  }))
+  pause = door(writes(async (c, body) => {
+    const { page, done } = await pages.pause(c.bid, body.paused)
+    if (done) await log(c, 'bio', page.paused ? 'أوقف صفحة الروابط' : 'أعاد تشغيل صفحة الروابط')
+    return page
+  }))
   products = door(async (c) => {
     const { q, ids } = c.http.request.qs(), list = ids !== undefined ? String(ids).split(',') /* قارئُ الاستعلام يقسم «1,2» قائمةً بنفسه، والواحدُ يبقى نصًّا */.filter((v) => /^\d{1,15}$/.test(v)).map(Number).slice(0, 24) : null
     return { json: await products(c.bid, c.locale, typeof q === 'string' ? q.slice(0, 80) : '', list) }
   })
   start = door(writes(async (c, body) => {
-    const p = await pages.start(c.bid, body.handle)
+    const p = await pages.start(c.bid, body.handle, body.kind)
     await log(c, 'bio', `أنشأ صفحة الروابط: ${p.handle}`)
     return p
   }))

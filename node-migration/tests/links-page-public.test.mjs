@@ -18,7 +18,7 @@ const product = async (name, more = {}) => (await w.one(`insert into products (b
 const P = { plain: await product('قهوة إثيوبيا', { en: 'Ethiopia coffee' }), cut: await product('بن مخفّض', { price: '10.000', discount: 15 }), gone: await product('كبسولات نافدة', { quantity: 0 }), off: await product('منتج موقوف', { active: false }), hidden: await product('ورق تغليف داخلي', { published: false }), sizes: await product('قهوة بمقاسات'), theirs: await product('منتج الجار', { shop: 2 }) }
 await w.q("insert into product_variants (business_id, product_id, name, price, active, created_at, updated_at) values (1, $1, 'كبير', 6.000, true, now(), now()), (1, $1, 'صغير', 2.250, true, now(), now()), (1, $1, 'قديم', 1.000, false, now(), now())", [P.sizes])
 const a = await w.as('admin_a')
-let draft = (await a.post('/admin/bio', { handle: 'sidra' }, { headers: { Accept: 'application/json' } })).json.page.draft
+let draft = (await a.post('/admin/bio', { handle: 'sidra', kind: 'shop' }, { headers: { Accept: 'application/json' } })).json.page.draft
 /** Publishing belongs to a later part: here its row is written as that part will write it */
 let number = 0
 const publish = async (payload, shop = 1) => {
@@ -69,7 +69,7 @@ describe('products, as they are now', () => {
   })
   test('a shop that hides its prices on its website begins with them off here, and another begins with them on', async () => {
     await w.q("insert into settings (business_id, key, value) values (2, 'store_show_prices', '0')"); const b = await w.as('admin_b')
-    assert.equal((await b.post('/admin/bio', { handle: 'quiet' }, { headers: { Accept: 'application/json' }, status: 200 })).json.page.draft.page.prices, false); assert.equal(draft.page.prices, true)
+    assert.equal((await b.post('/admin/bio', { handle: 'quiet', kind: 'shop' }, { headers: { Accept: 'application/json' }, status: 200 })).json.page.draft.page.prices, false); assert.equal(draft.page.prices, true)
   })
   test('neither the quantity nor the cost is anywhere in the page', async () => { const html = await show([...pick(), block('menu', { title: 'القائمة', category_id: cat })]); for (const secret of ['48213', '7.913', 'quantity', 'cost']) assert.ok(!html.includes(secret), secret) })
   test('a price changes, a product stops, another runs out: seen at the next opening, without publishing', async () => {

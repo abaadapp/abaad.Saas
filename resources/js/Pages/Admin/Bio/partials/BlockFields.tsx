@@ -39,7 +39,7 @@ export default function BlockFields({ block, choices, categories, error, set }: 
             return (
                 <>
                     {text('عنوان القسم', 'title', 60)}
-                    <Choice label="طريقة العرض" value={d.view} options={[['grid', 'شبكة'], ['list', 'صفوف'], ['strip', 'شريط']]} onChange={(view) => set({ view })} />
+                    <Choice label="طريقة العرض" value={d.view} options={[['grid', 'مربعات'], ['list', 'صفوف'], ['strip', 'تمرير']]} onChange={(view) => set({ view })} />
                     <Toggle label="زر «اطلب» عبر واتساب" on={d.order} onChange={(order) => set({ order })} />
                     <Products ids={d.ids ?? []} max={choices.limits.products} onChange={(ids) => set({ ids })} />
                 </>

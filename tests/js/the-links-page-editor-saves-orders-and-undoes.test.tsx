@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BioEditor from '@/Pages/Admin/Bio/Editor';
+import BioShortcut from '@/Pages/Admin/Bio/partials/BioShortcut';
 import { type Doc, merge } from '@/Pages/Admin/Bio/partials/document';
 import { NAV } from '@/lib/nav';
 import { pageProps } from './setup';
@@ -16,11 +17,12 @@ const start = (): Doc => ({
 const fonts = { ar: { plex: 'IBM Plex Sans Arabic', tajawal: 'Tajawal', almarai: 'Almarai', readex: 'Readex Pro', cairo: 'Cairo', alexandria: 'Alexandria' }, en: { plex: 'IBM Plex Sans', inter: 'Inter', poppins: 'Poppins', montserrat: 'Montserrat', dmsans: 'DM Sans', playfair: 'Playfair Display' }, at: '/fonts/bio' };
 const choices = { defaults: { divider: { shape: 'line' }, link: { text: '', url: '' }, registration: { kind: 'cr', number: '' } }, looks: [{ key: 'safi', ground: '#f5f5f4', card: '#ffffff', accent: '#111111' }], fonts, networks: ['instagram'], days: ['sat'], limits: { blocks: 40, products: 24, areas: 30, accounts: 8 }, today: '2026-12-30', address: 'app.example/l/' };
 
-let server: { doc: Doc; revision: number; sent: Doc[]; answer: null | (() => Response) };
+let server: { doc: Doc; revision: number; sent: Doc[]; answer: null | (() => Response); out: Doc | null; paused: boolean; did: string[] };
+let clock = 0;
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 let shop = 0;
-const page = () => ({ id: shop, handle: 'sidra', url: 'https://app.example/l/sidra', draft: server.doc, revision: server.revision, published_at: null });
-const open = (more = {}) => render(<BioEditor page={page()} empty={['mp']} mayConfigure choices={choices as never} categories={[]} {...more} />);
+const page = () => ({ id: shop, handle: 'sidra', url: 'https://app.example/l/sidra', draft: server.doc, revision: server.revision, published_at: server.out ? '2026-12-30T10:00:00+04:00' : null, paused: server.paused, changed: !!server.out && JSON.stringify(server.out) !== JSON.stringify(server.doc), stamp: ++clock });
+const open = (more = {}) => render(<BioEditor page={page()} empty={['mp']} mayConfigure choices={choices as never} categories={[]} kinds={[]} suggested={null} {...more} />);
 const rows = () => [...screen.getByRole('list', { name: 'عناصر الصفحة' }).children] as HTMLElement[];
 const order = () => rows().map((r) => r.dataset.row!.replace(/^b[a-z0-9]{9}$/, 'new'));
 const row = (id: string) => rows().find((r) => r.dataset.row === id)!;
@@ -36,8 +38,15 @@ beforeEach(() => {
     vi.stubGlobal('route', ((...a: unknown[]) => (a.length ? base(...a) : { current: () => 'admin.bio.index' })) as never);
     Object.assign(pageProps, { auth: { abilities: ['bio', 'website'], mayActions: ['bio.configure'], planFeatures: { website: true }, isEmployee: false, user: { name: 'سالم', avatar: null, roleLabel: 'مدير', role: 'admin', businessId: 1 } }, context: null, notifications: null, reportPages: [], locale: 'ar', dir: 'rtl', csrf: 'x', flash: {} });
     shop++;
-    server = { doc: start(), revision: 1, sent: [], answer: null };
+    server = { doc: start(), revision: 1, sent: [], answer: null, out: null, paused: false, did: [] };
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const sent = init?.body ? JSON.parse(String(init.body)) : {};
+        if (String(url).includes('admin.bio.publish')) { server.did.push('publish'); if (sent.revision !== server.revision) return reply(409, { page: page() }); server.out = structuredClone(server.doc); return reply(200, { page: page() }); }
+        if (String(url).includes('admin.bio.pause')) { server.did.push(sent.paused ? 'pause' : 'resume'); server.paused = sent.paused; return reply(200, { page: page() }); }
+        if (/admin\.bio\.versions/.test(String(url))) return reply(200, { items: [{ id: 5, number: 2, published_at: '2026-12-30T10:00:00+04:00', by: 'سالم', live: true }, { id: 4, number: 1, published_at: '2026-12-29T09:30:00+04:00', by: null, live: false }] });
+        if (/admin\.bio\.version\//.test(String(url))) return reply(200, { number: 1, draft: { ...start(), blocks: [block('old', 'link', { text: 'من النسخة الأولى', url: 'https://old.example' })] } });
+        if (String(url).includes('admin.bio.available')) { const h = new URL(String(url), 'http://x').searchParams.get('handle'); return reply(200, { handle: h, free: h !== 'taken' }); }
+        if (String(url).includes('admin.bio.template')) return reply(200, { html: '<p>معاينة</p>', empty: ['hours', 'map'] });
         if (!String(url).includes('admin.bio.draft')) return reply(200, { items: [], more: false });
         if (server.answer) return server.answer();
         const body = JSON.parse(String(init!.body));
@@ -87,7 +96,7 @@ describe('أدواتُ العنصر والتراجع', () => {
         open(); tool('wa', 'أضف عنصرًا بعده'); const box = screen.getByRole('dialog'); expect(within(box).getAllByRole('button').filter((b) => b.querySelector('b'))).toHaveLength(11);
         fireEvent.change(within(box).getByRole('searchbox'), { target: { value: 'السجل' } }); fireEvent.click(within(box).getByRole('button', { name: /السجل التجاري/ })); expect(order()).toEqual(['wa', 'new', 'li', 'hr', 'mp']);
     });
-    it('الفارغُ يُنبَّه عليه، ولا زرَّ نشرٍ ولا أرقام', () => { open(); expect(within(row('mp')).getByText('فارغ، لا يظهر')).toBeInTheDocument(); expect(within(row('wa')).queryByText('فارغ، لا يظهر')).toBeNull(); expect(screen.queryByRole('button', { name: /نشر/ })).toBeNull(); expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['العناصر', 'المظهر', 'الصفحة']); });
+    it('الفارغُ يُنبَّه عليه، ولا تبويبَ أرقام', () => { open(); expect(within(row('mp')).getByText('فارغ، لا يظهر')).toBeInTheDocument(); expect(within(row('wa')).queryByText('فارغ، لا يظهر')).toBeNull(); expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['العناصر', 'المظهر', 'الصفحة']); });
     it('حروفُ حقلٍ واحد خطوةٌ واحدة وحفظٌ واحد', async () => {
         open(); choose('li'); const field = () => screen.getByLabelText('نص الزر'); for (const v of ['ق', 'قا', 'قائمة']) { fireEvent.change(field(), { target: { value: v } }); await settle(100); }
         await settle(); expect(server.sent).toHaveLength(1); expect(server.doc.blocks[1].data.text).toBe('قائمة'); undo(); expect(field()).toHaveValue('القائمة');
@@ -141,7 +150,18 @@ describe('ما يضيع لو لم يُحرس', () => {
         open(); choose('li'); type('نص الزر', 'القائمةx'); type('نص الزر', 'القائمة'); await settle(); expect(screen.getByRole('status')).toHaveTextContent('تم الحفظ');
         server.answer = () => reply(422, { errors: { 'blocks.1.data.url': ['الرابط غير صالح.'] } }); type('الرابط', 'x:y'); await settle(); expect(screen.getByText('الرابط غير صالح.')).toBeInTheDocument(); undo(); await settle(); expect(screen.queryByText('الرابط غير صالح.')).toBeNull(); expect(screen.getByRole('status')).toHaveTextContent('تم الحفظ');
     });
-    it('زرُّ الرجوع في المتصفّح يعيد ما حُفظ لا ما فُتح به', async () => { const first = page(); const { unmount } = open(); choose('li'); type('نص الزر', 'الجديد'); await settle(); unmount(); open({ page: first }); choose('li'); expect(screen.getByLabelText('نص الزر')).toHaveValue('الجديد'); });
+    it('زرُّ الرجوع في المتصفّح يعيد ما حُفظ لا ما فُتح به', async () => { const first = page(); const { unmount } = open(); choose('li'); type('نص الزر', 'الجديد'); await settle(); unmount(); expect(first.stamp).toBeLessThan(clock); open({ page: first }); choose('li'); expect(screen.getByLabelText('نص الزر')).toHaveValue('الجديد'); });
+    it('غادر قبل أن يُحفظ ثمّ رجع: يرى ما كتب، ولا يُقال «حفظ غيرك» عن حفظه هو', async () => {
+        const first = page(); const { unmount } = open(); choose('li'); type('نص الزر', 'الجديد'); unmount(); open({ page: first }); await settle(10);
+        choose('li'); expect(screen.getByLabelText('نص الزر')).toHaveValue('الجديد'); expect(server.revision).toBe(2);
+        type('نص الزر', 'وبعده'); await settle(); expect(server.doc.blocks[1].data.text).toBe('وبعده'); expect(screen.queryByText(/حفظ شخص آخر/)).toBeNull();
+    });
+    it('رجع والحفظُ لم يصل بعد، فكتب في حقلٍ آخر: يجتمع الاثنان', async () => {
+        const first = page(), real = globalThis.fetch; let go = () => {}; const gate = new Promise<void>((r) => { go = r; });
+        vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => { if (String(url).includes('admin.bio.draft')) await gate; return real(url, init); }));
+        const { unmount } = open(); choose('li'); type('نص الزر', 'الأول'); unmount(); open({ page: first }); choose('wa'); type('نص الزر', 'الثاني'); await settle(); expect(server.revision).toBe(1);
+        go(); await settle(2000); expect(server.doc.blocks.slice(0, 2).map((b) => b.data.text)).toEqual(['الثاني', 'الأول']); expect(screen.queryByText(/حفظ شخص آخر/)).toBeNull();
+    });
     it('«تراجع» في رسالة الحذف يعيد ذلك العنصرَ بعينه إلى موضعه', async () => { open(); tool('li', 'احذف'); tool('hr', 'احذف'); await settle(300); const say = [...document.querySelectorAll('[data-sonner-toast]')].find((x) => x.textContent?.includes('رابط'))!; fireEvent.click(say.querySelector('[data-button]')!); expect(order()).toEqual(['wa', 'li', 'mp']); });
 });
 
@@ -162,6 +182,64 @@ describe('من يراها', () => {
         const group = NAV.find((g) => g.items.some((i) => i.route === 'admin.website.index'))!; expect(group.items.map((i) => [i.label, i.feature ?? null])).toEqual([['الموقع الإلكتروني', 'website'], ['صفحة الروابط', null]]);
         const link = () => screen.queryAllByRole('link', { name: 'صفحة الروابط' }); const { unmount } = open(); expect(link().length).toBeGreaterThan(0); unmount(); (pageProps.auth as unknown as { abilities: string[] }).abilities = ['website']; open(); expect(link()).toHaveLength(0);
     });
-    it('وبلا صفحةٍ بعد: يُحجز الرابط', async () => { render(<BioEditor page={null} empty={[]} mayConfigure choices={choices as never} categories={[]} />); fireEvent.change(screen.getByLabelText('رابط الصفحة'), { target: { value: 'Sidra' } }); expect(screen.getByLabelText('رابط الصفحة')).toHaveValue('sidra'); expect(screen.getByRole('button', { name: 'أنشئ الصفحة وابدأ التعديل' })).toBeEnabled(); });
 });
 
+
+describe('البداية', () => {
+    const begin = (more = {}) => render(<BioEditor page={null} empty={[]} mayConfigure choices={choices as never} categories={[]} kinds={['shop', 'food', 'salon', 'services']} suggested="" {...more} />);
+    const name = (v: string) => fireEvent.change(screen.getByLabelText('رابط صفحتك'), { target: { value: v } });
+    const make = () => screen.getByRole('button', { name: 'أنشئ الصفحة وابدأ التعديل' });
+    it('أربعةُ أنواع، والرابطُ يُقال أمتاحٌ هو وأنت تكتب، ولا يُنشأ قبل ذلك', async () => {
+        begin(); expect(screen.getByRole('group', { name: 'ما نوع نشاطك؟' }).querySelectorAll('button')).toHaveLength(4); expect(make()).toBeDisabled(); expect(screen.getByRole('status')).toHaveTextContent('3 أحرف');
+        name('Taken'); expect(screen.getByLabelText('رابط صفحتك')).toHaveValue('taken'); await settle(400); expect(screen.getByRole('status')).toHaveTextContent('محجوز'); expect(make()).toBeDisabled();
+        name('sidra'); expect(make()).toBeDisabled(); await settle(400); expect(screen.getByRole('status')).toHaveTextContent('الرابط متاح'); expect(make()).toBeEnabled();
+    });
+    it('المعاينةُ للنوع المختار، وما لم نجده يُسمّى', async () => { begin(); await settle(400); expect(screen.getByTitle('معاينة الصفحة')).toHaveAttribute('srcdoc', '<p>معاينة</p>'); expect(screen.getByTestId('missing')).toHaveTextContent('ساعات العمل، موقع المحل'); fireEvent.click(screen.getByRole('button', { name: /صالون أو عيادة/ })); await settle(400); expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.some(([u]) => String(u).includes('kind=salon'))).toBe(true); });
+    it('ومن لا يضبطها لا يُنشئها', () => { begin({ mayConfigure: false }); expect(screen.queryByLabelText('رابط صفحتك')).toBeNull(); });
+});
+
+describe('النشر', () => {
+    const press = async () => { fireEvent.click(screen.getByRole('button', { name: /^(نشر|انشر التعديلات)$/ })); await settle(200); };
+    const standing = () => screen.getByTestId('standing').textContent;
+    const write = (v: string) => fireEvent.change(screen.getByLabelText('نص الزر'), { target: { value: v } });
+    it('يحفظ ما كُتب للتوّ ثمّ ينشره، وتُفتح نافذةُ الرابط ورمزِه', async () => {
+        open(); expect(standing()).toBe('مسودة'); choose('li'); write('آخر كلمة'); await press(); expect(server.out!.blocks[1].data.text).toBe('آخر كلمة'); expect(server.did).toEqual(['publish']);
+        const box = screen.getByRole('dialog'); expect(within(box).getByText('صفحتك منشورة')).toBeInTheDocument(); expect(within(box).getByRole('img', { name: 'رمز QR لرابط الصفحة' })).toHaveAttribute('src', expect.stringContaining('admin.bio.qr')); expect(within(box).getByRole('link', { name: 'تنزيل QR' })).toHaveAttribute('href', expect.stringContaining('download=1')); expect(within(box).getByText('app.example/l/sidra')).toBeInTheDocument();
+        fireEvent.click(within(box).getByRole('button', { name: 'رجوع إلى المحرر' })); expect(standing()).toBe('منشورة');
+    });
+    it('عدّل بعد النشر: يُقال، وإن رجع عن تعديله سكت', async () => { server.out = start(); open(); expect(standing()).toBe('منشورة'); choose('li'); write('جديد'); await settle(); expect(standing()).toBe('تعديلات لم تُنشر'); expect(screen.getByRole('button', { name: 'انشر التعديلات' })).toBeInTheDocument(); undo(); await settle(); expect(standing()).toBe('منشورة'); });
+    it('حقلٌ فيه عيب: لا يُنشر ويُقال لماذا، وزرٌّ يذهب إليه', async () => {
+        open(); choose('li'); server.answer = () => reply(422, { errors: { 'blocks.1.data.url': ['الرابط غير صالح.'] } }); fireEvent.change(screen.getByLabelText('الرابط'), { target: { value: 'x:y' } }); await press(); expect(server.did).toEqual([]); expect(screen.getByRole('alert')).toHaveTextContent('حقل يحتاج تصحيحًا'); choose('wa'); fireEvent.click(screen.getByRole('button', { name: 'اذهب إلى الحقل' })); expect(screen.getByLabelText('الرابط')).toHaveValue('x:y');
+    });
+    it('انقطاعٌ أو تعارضٌ أو جلسةٌ انتهت: لا يُنشر', async () => {
+        for (const [answer, says] of [[() => { throw new TypeError('offline'); }, 'لا اتصال'], [() => reply(409, { page: page() }), 'حفظ شخص آخر'], [() => reply(419, {}), 'سجّل الدخول']] as const) { shop++; server.answer = answer as () => Response; const { unmount } = open(); tool('li', 'ارفع للأعلى'); await press(); expect(server.did).toEqual([]); expect(screen.getAllByRole('alert').some((x) => x.textContent!.includes(says))).toBe(true); expect(screen.queryByRole('dialog')).toBeNull(); server.answer = null; unmount(); await settle(); server.doc = start(); server.revision = 1; }
+    });
+    it('حفظ غيرُه بين حفظي ونشري: لا يُنشر عملُه باسمي، ويُعرض الجمع', async () => { open(); server.doc = { ...start(), header: { ...start().header, bio: 'غيري' } }; server.revision = 4; await press(); expect(server.out).toBeNull(); expect(screen.getByRole('button', { name: 'اجمع تعديلي مع تعديله' })).toBeInTheDocument(); });
+    it('الإيقافُ بعد سؤال، والتشغيلُ بلا سؤال', async () => {
+        server.out = start(); open(); fireEvent.click(screen.getByRole('tab', { name: 'الصفحة' })); fireEvent.click(screen.getByRole('button', { name: 'أوقف الصفحة مؤقتًا' })); expect(server.did).toEqual([]); fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'أوقف الصفحة' })); await settle(100); expect(server.did).toEqual(['pause']); expect(standing()).toBe('موقوفة');
+        fireEvent.click(screen.getByRole('button', { name: 'أعد تشغيل الصفحة' })); await settle(100); expect(server.did).toEqual(['pause', 'resume']); expect(standing()).toBe('منشورة');
+    });
+    it('ضاع جوابُ النشر أو الإيقاف: يُعاد مرّة، ولا يُقال «لم يحدث» وقد حدث', async () => {
+        const real = globalThis.fetch; let lose = 1; const did = /admin\.bio\.(publish|pause)/;
+        vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => { const r = await real(url, init); if (did.test(String(url)) && lose-- > 0) throw new TypeError('lost'); return r; }));
+        open(); await press(); expect(standing()).toBe('منشورة'); expect(screen.queryByText('لم تُنشر.')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'رجوع إلى المحرر' })); lose = 9; choose('li'); write('ثانٍ'); await press(); expect(screen.getByRole('alert')).toHaveTextContent('لم يصل جواب الخادم.'); expect(screen.getByRole('alert')).not.toHaveTextContent('لم تُنشر');
+    });
+    it('رُفض الإيقاف: يُقال إنها لم تتوقف، لا إنها لم تُنشر', async () => {
+        server.out = start(); server.paused = true; const real = globalThis.fetch; vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (String(url).includes('admin.bio.pause') ? reply(403, {}) : real(url, init))));
+        open(); fireEvent.click(screen.getByRole('tab', { name: 'الصفحة' })); fireEvent.click(screen.getByRole('button', { name: /أعد تشغيل/ })); await settle(); expect(screen.getByRole('alert')).toHaveTextContent('لم تعد الصفحة إلى العمل.'); expect(screen.getByRole('alert')).not.toHaveTextContent('تُنشر');
+    });
+    it('من يقرأ وحدَه لا ينشر ولا يوقف ولا يستعيد', async () => { server.out = start(); open({ mayConfigure: false }); expect(screen.queryByRole('button', { name: /^(نشر|انشر التعديلات)$/ })).toBeNull(); fireEvent.click(screen.getByRole('tab', { name: 'الصفحة' })); expect(screen.queryByRole('button', { name: 'أوقف الصفحة مؤقتًا' })).toBeNull(); fireEvent.click(screen.getByRole('button', { name: 'النسخ السابقة' })); await settle(100); expect(within(screen.getByRole('dialog')).getAllByRole('listitem')).toHaveLength(2); expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /استعد/ })).toBeNull(); });
+});
+
+describe('النسخ السابقة', () => {
+    it('الاستعادةُ إلى المسودة، ولا تُنشر، ويُتراجع عنها', async () => {
+        server.out = start(); open(); fireEvent.click(screen.getByRole('tab', { name: 'الصفحة' })); fireEvent.click(screen.getByRole('button', { name: 'النسخ السابقة' })); await settle(100); const box = screen.getByRole('dialog'); expect(within(box).getByText('29 ديسمبر 2026 في 9:30 ص')).toBeInTheDocument();
+        fireEvent.click(within(box).getByRole('button', { name: 'استعد النسخة 1 إلى المسودة' })); await settle(); expect(server.doc.blocks.map((b) => b.id)).toEqual(['old']); expect(server.did).toEqual([]); expect(server.out).toEqual(start()); expect(screen.getByTestId('standing').textContent).toBe('تعديلات لم تُنشر');
+        undo(); await settle(); expect(server.doc).toEqual(start()); expect(screen.getByTestId('standing').textContent).toBe('منشورة');
+    });
+});
+
+describe('اختصارُ إنستغرام', () => {
+    it('لمن له القسم، ويغيب والمفتاحُ مغلق', () => { const { unmount } = render(<BioShortcut />); expect(screen.getByTestId('bio-shortcut')).toHaveAttribute('href', '/admin.bio.index'); unmount(); (pageProps.auth as unknown as { abilities: string[] }).abilities = ['integrations']; render(<BioShortcut />); expect(screen.queryByText('ضع رابط صفحتك في البايو')).toBeNull(); });
+});

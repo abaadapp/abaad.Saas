@@ -2,6 +2,7 @@
 import type { PoolClient } from 'pg'
 import { slug } from '../website/storefront.js'
 
+export const BIO_TABLES = ['bio_pages', 'bio_versions', 'bio_handles']
 /** الأسماءُ القديمةُ محجوزةٌ لصاحبها أبدًا؛ وبلا حدٍّ يحجز متجرٌ واحدٌ ما شاء */
 export const OLD_NAMES = 10
 export class HandleRefused extends Error {}
@@ -17,6 +18,11 @@ async function claim(tx: PoolClient, bid: number, asked: unknown, also: string[]
   await lock(tx, [handle, ...also])
   if ((await tx.query(takenBy, [handle, bid])).rows.length) throw new HandleRefused('هذا الاسم محجوز. اختر اسمًا آخر.')
   return handle
+}
+/** أمتاحٌ هذا الاسمُ لهذا المتجر الآن؟ جوابٌ لمن يكتب، والحجزُ نفسُه يسأل من جديد */
+export async function available(bid: number, asked: unknown, on: { query: (sql: string, v: unknown[]) => Promise<{ rows: unknown[] }> }): Promise<{ handle: string | null; free: boolean }> {
+  const handle = slug(typeof asked === 'string' ? asked : '')
+  return { handle, free: handle !== null && !(await on.query(takenBy, [handle, bid])).rows.length }
 }
 /** أوّلُ حجز */
 export const first = (tx: PoolClient, bid: number, asked: unknown): Promise<string> => claim(tx, bid, asked)

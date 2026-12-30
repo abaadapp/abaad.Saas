@@ -20,14 +20,21 @@ const known = async (id) => (await w.one('select permissions, permissions_known 
 test('an old list with the website in it: he still makes a manager, opens the page and writes it', async () => {
   for (const version of [null, '2026-12', '2027-01']) { const { me } = await listed(before, version), f = await form(me); assert.ok(!f.blockedTitles.includes('مدير ثانٍ'), String(version)); assert.ok(f.grantable.includes('bio') && f.grantable.includes('bio.configure')) }
   const { me } = await listed(before, '2027-01'); assert.equal((await me.get('/admin/bio')).status, 200); const { auth } = (await me.get('/admin/products', { status: 200 })).json.props; assert.ok(auth.abilities.includes('bio') && auth.mayActions.includes('bio.configure'))
-  assert.equal((await me.post('/admin/bio', { handle: 'by-manager' }, JSON_)).status, 200)
+  assert.equal((await me.post('/admin/bio', { handle: 'by-manager', kind: 'shop' }, JSON_)).status, 200)
   const r = await hire(me, 'made_by_listed@poc.test'); assert.notEqual(r.status, 403, r.text.slice(0, 300)); assert.equal((await w.q("select id from users where role = 'manager' and name = 'مدير جديد' and business_id = 1")).length, 1, r.text.slice(0, 300) + JSON.stringify((await me.get('/admin/employees/create')).json.props.errors))
 })
 test('an old list without the act of the website inherits nothing', async () => {
-  const { me } = await listed(before.filter((k) => k !== 'website.configure'), '2027-01'); assert.equal((await me.get('/admin/bio')).status, 403); assert.equal((await me.post('/admin/bio', { handle: 'not-mine' }, JSON_)).status, 403); assert.ok((await form(me)).blockedTitles.includes('مدير ثانٍ'))
+  const { me } = await listed(before.filter((k) => k !== 'website.configure'), '2027-01'); assert.equal((await me.get('/admin/bio')).status, 403); assert.equal((await me.post('/admin/bio', { handle: 'not-mine', kind: 'shop' }, JSON_)).status, 403); assert.ok((await form(me)).blockedTitles.includes('مدير ثانٍ'))
 })
 test('the owner saves his list without the page after it was let in: it does not come back', async () => {
   const { id, me } = await listed(before, '2027-01'), edit = (await owner.get(`/admin/employees/${id}/edit`, { status: 200 })).json.props.employee; assert.ok(edit.permissions.includes('bio') && edit.permissions.includes('bio.configure'), 'the form shows what he really has')
   const r = await owner.put(`/admin/employees/${id}`, { name: edit.name, email: edit.email, job_title: 'مدير ثانٍ', status: true, manual_permissions: true, permissions: before }); assert.ok([302, 303].includes(r.status), `${r.status} ${r.text.slice(0, 300)}`)
   const kept = await known(id); assert.equal(kept.permissions_known, '2027-02'); assert.ok(!JSON.stringify(kept.permissions).includes('bio')); assert.equal((await (await w.as(`listed${id}_a`)).get('/admin/bio')).status, 403); void me
+})
+test('taken from him after the launch, it stays taken though the switch is closed, his list is saved, and it opens again', async () => {
+  const { id } = await listed(before, '2027-02'), edit = (await owner.get(`/admin/employees/${id}/edit`, { status: 200 })).json.props.employee
+  w.switch('BIO_BUSINESSES', ''); assert.equal((await owner.get('/admin/bio', JSON_)).status, 404)
+  const r = await owner.put(`/admin/employees/${id}`, { name: edit.name, email: edit.email, job_title: 'مدير ثانٍ', status: true, manual_permissions: true, permissions: before.filter((k) => k !== 'reports') }); assert.ok([302, 303].includes(r.status), r.text.slice(0, 300))
+  w.switch('BIO_BUSINESSES', '1'); assert.equal((await owner.get('/admin/bio')).status, 200)
+  const kept = await known(id); assert.ok(!kept.permissions.includes('reports')); assert.equal(kept.permissions_known, '2027-02'); assert.equal((await (await w.as(`listed${id}_a`)).get('/admin/bio')).status, 403)
 })

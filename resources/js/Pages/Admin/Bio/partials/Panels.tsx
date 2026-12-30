@@ -4,7 +4,7 @@ import { Button } from '@/Components/ui/button';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { Choice, Colors, Note, Text } from './controls';
-import type { Choices, Data } from './document';
+import type { Choices, Data, SavedPage } from './document';
 import { ACCENTS, FONT_AR_NAME, GROUNDS, LOOK_NAME } from './meta';
 import { send } from './useDraft';
 
@@ -95,24 +95,23 @@ function Fonts({ look, choices, setLook }: { look: Data; choices: Choices; setLo
     );
 }
 
-export function PagePanel({ data, handle, url, choices, error, set, onHandle }: Common & { handle: string; url: string; choices: Choices; onHandle: (page: { handle: string; url: string }) => void }) {
+export function PagePanel({ data, handle, choices, error, set, onHandle }: Common & { handle: string; choices: Choices; onHandle: (page: SavedPage) => void }) {
     const t = useTranslate();
 
     return (
         <div className="space-y-4 p-4">
-            <Handle handle={handle} address={choices.address} label="غيّر الرابط" method="PUT" name="admin.bio.handle" onDone={onHandle} hint={t('اسمك القديم يبقى لك ويحوّل زوارك إلى الجديد.')} />
+            <Handle key={handle} handle={handle} address={choices.address} onDone={onHandle} hint={t('اسمك القديم يبقى لك ويحوّل زوارك إلى الجديد.')} />
             <Text id="bio-title" label="العنوان عند المشاركة" max={80} value={data.title} error={error('title')} hint="إن تركته فارغًا يظهر اسم المحل" onChange={(title) => set({ title }, 'title')} />
             <Text id="bio-description" label="الوصف عند المشاركة" area max={200} value={data.description} error={error('description')} hint="إن تركته فارغًا تظهر النبذة" onChange={(description) => set({ description }, 'description')} />
             <Choice label="لغة الصفحة" value={data.locale} options={[['ar', 'العربية'], ['en', 'الإنجليزية']]} onChange={(locale) => set({ locale })} />
             <Toggle label="إظهار الأسعار" hint="في المنتجات وقائمة الأسعار ورسالة واتساب" on={data.prices} onChange={(prices) => set({ prices })} />
             <Toggle label="إظهار «صُنعت بأبعاد»" on={data.badge} onChange={(badge) => set({ badge })} />
-            <Note title={url.replace(/^https?:\/\//, '')}>{t('لا يفتح الرابط للزبائن قبل نشر الصفحة.')}</Note>
         </div>
     );
 }
 
-/** اسمُ الرابط: للحجز الأوّل وللتبديل بعده. يُرسل بزرّه لا تلقائيًّا، فكلُّ تبديلٍ يحجز اسمًا */
-export function Handle({ handle, address, label, method, name, hint, onDone }: { handle: string; address: string; label: string; method: 'POST' | 'PUT'; name: string; hint?: string; onDone: (page: any) => void }) {
+/** تبديلُ اسم الرابط. يُرسل بزرّه لا تلقائيًّا، فكلُّ تبديلٍ يحجز اسمًا */
+function Handle({ handle, address, hint, onDone }: { handle: string; address: string; hint: string; onDone: (page: SavedPage) => void }) {
     const t = useTranslate();
     const [value, setValue] = useState(handle);
     const [error, setError] = useState('');
@@ -121,13 +120,11 @@ export function Handle({ handle, address, label, method, name, hint, onDone }: {
         setBusy(true);
         setError('');
         try {
-            const r = await send(method, name, { handle: value });
+            const r = await send('PUT', 'admin.bio.handle', { handle: value });
             const json = await r.json().catch(() => ({}));
 
-            if (r.ok) {
-                setValue(json.page.handle);
-                onDone(json.page);
-            } else setError(String([json.errors?.handle].flat()[0] ?? json.message ?? t('تعذّر الحفظ. أعد المحاولة.')));
+            if (r.ok) onDone(json.page);
+            else setError(String([json.errors?.handle].flat()[0] ?? json.message ?? t('تعذّر الحفظ. أعد المحاولة.')));
         } catch {
             setError(t('لا اتصال بالخادم. أعد المحاولة.'));
         }
@@ -141,8 +138,8 @@ export function Handle({ handle, address, label, method, name, hint, onDone }: {
                 <span className="max-w-[60%] shrink-0 truncate text-[#62666d]">{address}</span>
                 <input id="bio-handle" value={value} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!error} aria-describedby="bio-handle-says" onChange={(e) => setValue(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} className="min-w-0 flex-1 bg-transparent font-semibold text-[#111] outline-none" />
             </span>
-            <p id="bio-handle-says" className={cn('text-[12px]', error ? 'text-[#b91c1c]' : 'text-[#62666d]')}>{error || hint || t('أحرف إنجليزية صغيرة وأرقام وشرطة')}</p>
-            <Button type="submit" variant={method === 'POST' ? 'primary' : 'outline'} className="w-full" loading={busy} disabled={value.length < 3 || (method === 'PUT' && value === handle)}>{t(label)}</Button>
+            <p id="bio-handle-says" className={cn('text-[12px]', error ? 'text-[#b91c1c]' : 'text-[#62666d]')}>{error || hint}</p>
+            <Button type="submit" variant="outline" className="w-full" loading={busy} disabled={value.length < 3 || value === handle}>{t('غيّر الرابط')}</Button>
         </form>
     );
 }

@@ -82,6 +82,9 @@ export async function world({ connections = 1, settings = {} } = {}) {
     }
   }
 
+  /** A line of the server's env file, changed while it runs: a launch switch closed and opened again */
+  w.switch = (key, value) => { const f = join(folder, '.env'); writeFileSync(f, readFileSync(f, 'utf8').split('\n').filter((l) => !l.startsWith(key + '=')).concat(value ? `${key}=${value}` : []).join('\n')) }
+
   /** What the server wrote to its log: shown when a request ends in 5xx */
   w.log = () => readFileSync(log, 'utf8').slice(-3000)
 

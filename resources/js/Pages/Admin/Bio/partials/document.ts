@@ -19,6 +19,11 @@ export interface SavedPage {
     draft: Doc;
     revision: number;
     published_at: string | null;
+    paused: boolean;
+    /** في المسودة ما ليس في المنشور */
+    changed: boolean;
+    /** ساعةُ الخادم حين أجاب: بين جوابين يُؤخذ الأحدث */
+    stamp: number;
 }
 export interface Choices {
     defaults: Record<string, Data>;

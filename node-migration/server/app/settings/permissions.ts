@@ -226,7 +226,9 @@ export function permissionsPlan(
   const before = shownList(employee) ?? shownRoleGrants(employee)
   let permissions: unknown = stored(employee.permissions)
   let known = employee.permissions_known
-  const version = actionsVersion(employee.flags.closed)
+  // لا ينزل رقمُ قائمةٍ عمّا خُتمت به: من نُزعت منه الصفحةُ بعد إطلاقها لا يرثها لأنّ المفتاح أُغلق وفُتح
+  const now = actionsVersion(employee.flags.closed)
+  const version = savedBefore(known, now) ? now : known!
   let writes = false
   if (submittedPresent && permissionsChange(employee, submitted)) {
     ;[permissions, known, writes] = [submitted, version, true]

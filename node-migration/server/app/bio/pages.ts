@@ -1,11 +1,11 @@
-/** صفحة الروابط — الصفحةُ الواحدةُ للمتجر: إنشاؤها، ومسودتُها، واسمُها. كلُّ استعلامٍ مقيّدٌ بالمتجر */
+/** صفحة الروابط — الصفحةُ الواحدةُ للمتجر: إنشاؤها، ومسودتُها، واسمُها، ونشرُها ونسخُها. كلُّ استعلامٍ مقيّدٌ بالمتجر */
 import { transaction } from '../settings/rows.js'
-import { group, NOW, rows, type Row } from '../website/base.js'
-import { identity } from '../website/merchant_data.js'
+import { NOW, rows, type Row } from '../website/base.js'
 import { db } from '../t4/env.js'
 import type { Queryable } from '../settings/business.js'
-import { empty, Invalid, read, type Document } from './document.js'
+import { Invalid, read, salvage, type Document } from './document.js'
 import { first, rename } from './handles.js'
+import { firstDraft, isKind } from './templates.js'
 
 export class AlreadyStarted extends Error {}
 export class NotStarted extends Error {}
@@ -13,9 +13,12 @@ export class NotStarted extends Error {}
 export class Stale extends Error {
   constructor(readonly revision: number) { super() }
 }
-const COLUMNS = 'id, handle, draft, draft_revision, published_version_id, published_revision, paused, published_at'
+// ‎changed‎ بالمحتوى لا بالرقم: من عدّل ثمّ رجع عن تعديله ليس عنده ما يُنشر
+const COLUMNS = 'p.id, p.handle, p.draft, p.draft_revision, p.published_version_id, p.published_revision, p.paused, p.published_at, (p.published_version_id is not null and p.draft::text is distinct from v.payload::text) as changed'
 export async function pageOf(bid: number, on: Queryable = db, lock = false): Promise<Row | null> {
-  const [p] = await rows(`select ${COLUMNS} from bio_pages where business_id = $1${lock ? ' for update' : ''}`, [bid], on)
+  // القفلُ في جملةٍ والقراءةُ في أخرى: من انتظر يقرأ النسخةَ المنشورةَ بعد من سبقه، لا التي كانت حين بدأ
+  if (lock) await rows('select id from bio_pages where business_id = $1 for update', [bid], on)
+  const [p] = await rows(`select ${COLUMNS} from bio_pages p left join bio_versions v on v.id = p.published_version_id and v.bio_page_id = p.id where p.business_id = $1`, [bid], on)
   return p ? { ...p, draft: typeof p.draft === 'string' ? JSON.parse(p.draft) : p.draft } : null
 }
 /** أرقامُ المنتجات والتصنيفات من المتصفّح: ما ليس لهذا المتجر يسقط بلا كلمة، فلا يُعرف منه أنّه موجودٌ عند غيره. والمحذوفُ يبقى رقمُه: قد يُستعاد */
@@ -27,17 +30,9 @@ async function ownedOnly(bid: number, doc: Document, on: Queryable): Promise<Doc
   for (const b of of('menu')) if (!categories.has(b.data.category_id)) b.data.category_id = null
   return doc
 }
-const cut = (s: string, max: number) => [...s.replace(/<[^>]*>?/g, '').trim()].slice(0, max).join('')
-/** مسودةٌ أولى باسم المتجر ومدينته. والقوالبُ والتعبئةُ الكاملةُ في الدفعة الرابعة */
-async function firstDraft(bid: number): Promise<Document> {
-  const me = await identity(bid), doc = empty()
-  // من أخفى أسعارَه في موقعه لا تظهر هنا قبل أن يختار
-  doc.page.prices = (await group(bid, 'website')).store_show_prices !== '0'
-  Object.assign(doc.header, { name: cut(me.name, 80), bio: cut(me.tagline, 160), place: cut(me.city, 60) })
-  return read(doc)
-}
-export async function start(bid: number, asked: unknown): Promise<Row> {
-  const draft = await firstDraft(bid)
+export async function start(bid: number, asked: unknown, kind: unknown): Promise<Row> {
+  if (!isKind(kind)) throw new Invalid('kind', 'اختر نوع نشاطك.')
+  const draft = await firstDraft(bid, kind)
   return transaction(async (tx) => {
     // ضغطتان معًا: الثانيةُ تنتظر ثمّ تجد الصفحة
     await tx.query("select pg_advisory_xact_lock(hashtextextended('bio-page:' || $1::text, 0))", [bid])
@@ -69,4 +64,46 @@ export async function changeHandle(bid: number, asked: unknown): Promise<{ from:
     if (handle !== p.handle) await tx.query(`update bio_pages set handle = $2, updated_at = ${NOW} where business_id = $1`, [bid, handle])
     return { from: p.handle, page: (await pageOf(bid, tx))! }
   })
+}
+
+// ───── النشرُ والنسخ ─────
+/** ما يبقى من النسخ السابقة. والمنشورةُ لا تُحذف ولو كانت أقدمَ منها */
+const KEPT = 10
+export class NothingPublished extends Error {}
+/**
+ * ينشر المسودةَ المحفوظة كما رآها الناشر: ‎revision‎ رقمُها على شاشته، فإن حفظ غيرُه بعدها رُدّ. ومسودةٌ هي المنشورةُ نفسُها لا تُنشر مرّتين.
+ * ولا يعيد تشغيلَ صفحةٍ أوقفها صاحبُها: ذاك زرُّه
+ */
+export async function publish(bid: number, userId: number, revision: unknown): Promise<{ page: Row; number: number | null }> {
+  return transaction(async (tx) => {
+    const p = await pageOf(bid, tx, true)
+    if (!p) throw new NotStarted()
+    if (Number(p.draft_revision) !== revision) throw new Stale(Number(p.draft_revision))
+    if (p.published_version_id !== null && !p.changed) return { page: p, number: null }
+    const [v] = await rows(`insert into bio_versions (bio_page_id, business_id, number, payload, created_by, published_at, created_at, updated_at)
+        select p.id, p.business_id, coalesce((select max(number) from bio_versions x where x.bio_page_id = p.id), 0) + 1, p.draft, $2, ${NOW}, ${NOW}, ${NOW} from bio_pages p where p.business_id = $1 returning id, number`, [bid, userId], tx)
+    await tx.query(`update bio_pages set published_version_id = $2, published_revision = draft_revision, published_at = ${NOW}, updated_at = ${NOW} where business_id = $1`, [bid, v.id])
+    await tx.query('delete from bio_versions where business_id = $1 and id <> $2 and id not in (select id from bio_versions where business_id = $1 order by number desc limit $3)', [bid, v.id, KEPT])
+    return { page: (await pageOf(bid, tx))!, number: Number(v.number) }
+  })
+}
+/** يوقفها أو يعيدها. لا يُحذف شيء، والرابطُ يبقى لصاحبه */
+export async function pause(bid: number, paused: unknown): Promise<{ page: Row; done: boolean }> {
+  if (typeof paused !== 'boolean') throw new Invalid('paused', 'قيمة غير مقبولة.')
+  return transaction(async (tx) => {
+    const p = await pageOf(bid, tx, true)
+    if (!p) throw new NotStarted()
+    if (p.published_version_id === null) throw new NothingPublished()
+    if (p.paused === paused) return { page: p, done: false }
+    await tx.query(`update bio_pages set paused = $2, updated_at = ${NOW} where business_id = $1`, [bid, paused])
+    return { page: (await pageOf(bid, tx))!, done: true }
+  })
+}
+export const versions = (bid: number): Promise<Row[]> =>
+  rows(`select v.id, v.number, v.published_at, u.name as by, v.id = p.published_version_id as live from bio_versions v join bio_pages p on p.id = v.bio_page_id and p.business_id = v.business_id
+      left join users u on u.id = v.created_by and u.deleted_at is null where v.business_id = $1 order by v.number desc`, [bid])
+/** نسخةٌ سابقةٌ كما تُقرأ اليوم: تُفتح في المحرّر مسودةً، ولا تُنشر وحدها */
+export async function versionOf(bid: number, id: string): Promise<{ number: number; draft: Document } | null> {
+  const [v] = /^\d{1,15}$/.test(id) ? await rows('select number, payload from bio_versions where business_id = $1 and id = $2', [bid, id]) : []
+  return v ? { number: Number(v.number), draft: salvage(typeof v.payload === 'string' ? JSON.parse(v.payload) : v.payload) } : null
 }

@@ -23,7 +23,7 @@ const refused = async (type, data, field) => { const before = await stored(1), r
 describe('the switch', () => {
   test('a shop that was not let in finds nothing there, and nothing is written', async () => {
     const e = await w.as('admin_e')
-    for (const [method, path, body] of [['GET', '/admin/bio'], ['POST', '/admin/bio', { handle: 'grace-shop' }], ['PUT', '/admin/bio/draft', { draft: {}, revision: 1 }], ['PUT', '/admin/bio/handle', { handle: 'x-y-z' }]]) assert.equal((await e.send(method, path, body, JSON_)).status, 404, `${method} ${path}`)
+    for (const [method, path, body] of [['GET', '/admin/bio'], ['POST', '/admin/bio', { handle: 'grace-shop' }], ['PUT', '/admin/bio/draft', { draft: {}, revision: 1 }], ['PUT', '/admin/bio/handle', { handle: 'x-y-z' }], ['POST', '/admin/bio/publish', { revision: 1 }], ['POST', '/admin/bio/pause', { paused: true }], ['GET', '/admin/bio/versions'], ['GET', '/admin/bio/qr'], ['GET', '/admin/bio/available?handle=abcd'], ['GET', '/admin/bio/template?kind=shop']]) assert.equal((await e.send(method, path, body, JSON_)).status, 404, `${method} ${path}`)
     assert.deepEqual(await w.q('select id from bio_pages'), [])
     const { auth } = (await e.get('/admin/products', { status: 200 })).json.props
     assert.ok(!auth.abilities.includes('bio') && !auth.mayActions.includes('bio.configure'))
@@ -48,22 +48,22 @@ describe('the switch', () => {
 
 describe('a name', () => {
   test('the rules of a name are those of the online store', async () => {
-    for (const handle of ['ab', 'admin', 'pos', 'محمصة', '', null, 7, 'x'.repeat(41)]) assert.equal((await a.post('/admin/bio', { handle }, JSON_)).status, 422, String(handle))
+    for (const handle of ['ab', 'admin', 'pos', 'محمصة', '', null, 7, 'x'.repeat(41)]) assert.equal((await a.post('/admin/bio', { handle, kind: 'shop' }, JSON_)).status, 422, String(handle))
     assert.deepEqual(await w.q('select id from bio_pages'), [])
   })
   test('is taken once, whole, with a first draft of the shop itself', async () => {
-    const r = await a.post('/admin/bio', { handle: ' Sidra Roastery ' }, JSON_); assert.equal(r.status, 200, r.text)
+    const r = await a.post('/admin/bio', { handle: ' Sidra Roastery ', kind: 'shop' }, JSON_); assert.equal(r.status, 200, r.text)
     assert.equal(r.json.page.handle, 'sidra-roastery'); assert.equal(r.json.page.url, `${w.base}/l/sidra-roastery`); assert.equal(r.json.page.revision, 1)
     assert.equal(r.json.page.draft.header.name, (await w.one('select name from businesses where id = 1')).name)
     assert.deepEqual([r.json.page.draft.look.font_ar, r.json.page.draft.look.font_en], ['plex', 'plex'])
-    assert.equal((await a.post('/admin/bio', { handle: 'another' }, JSON_)).status, 409)
-    assert.equal((await b.post('/admin/bio', { handle: 'sidra-roastery' }, JSON_)).status, 422)
+    assert.equal((await a.post('/admin/bio', { handle: 'another', kind: 'shop' }, JSON_)).status, 409)
+    assert.equal((await b.post('/admin/bio', { handle: 'sidra-roastery', kind: 'shop' }, JSON_)).status, 422)
     assert.equal(await page(b), null)
   })
   test('the old name stays with its shop: nobody else takes it, and the shop itself goes back to it', async () => {
     assert.equal((await a.put('/admin/bio/handle', { handle: 'sidra' }, JSON_)).json.page.handle, 'sidra')
     assert.deepEqual(await w.q('select business_id, handle from bio_handles'), [{ business_id: 1, handle: 'sidra-roastery' }])
-    assert.equal((await b.post('/admin/bio', { handle: 'sidra-roastery' }, JSON_)).status, 422); assert.equal((await b.post('/admin/bio', { handle: 'neighbour' }, JSON_)).status, 200)
+    assert.equal((await b.post('/admin/bio', { handle: 'sidra-roastery', kind: 'shop' }, JSON_)).status, 422); assert.equal((await b.post('/admin/bio', { handle: 'neighbour', kind: 'shop' }, JSON_)).status, 200)
     assert.equal((await b.put('/admin/bio/handle', { handle: 'sidra-roastery' }, JSON_)).status, 422)
     assert.equal((await a.put('/admin/bio/handle', { handle: 'sidra-roastery' }, JSON_)).status, 200)
     assert.deepEqual(await w.q('select business_id, handle from bio_handles'), [{ business_id: 1, handle: 'sidra' }])
@@ -140,7 +140,7 @@ describe('whose it is', () => {
     const as = async (who, permissions) => { await w.q('update users set permissions = $2 where email = $1', [`${who}@poc.test`, JSON.stringify(permissions)]); return w.as(who) }
     const reader = await as('sales_a', ['bio']), seen = await screen(reader); assert.equal(seen.mayConfigure, false)
     const none = await w.as('accountant_a'), before = await w.print(1), p = seen.page
-    for (const who of [reader, none]) for (const [m, path, body] of [['POST', '/admin/bio', { handle: 'abcd' }], ['PUT', '/admin/bio/draft', { draft: p.draft, revision: p.revision }], ['PUT', '/admin/bio/handle', { handle: 'abcd' }]]) assert.equal((await who.send(m, path, body, JSON_)).status, 403, path)
+    for (const who of [reader, none]) for (const [m, path, body] of [['POST', '/admin/bio', { handle: 'abcd' }], ['PUT', '/admin/bio/draft', { draft: p.draft, revision: p.revision }], ['PUT', '/admin/bio/handle', { handle: 'abcd' }], ['POST', '/admin/bio/publish', { revision: p.revision }], ['POST', '/admin/bio/pause', { paused: true }]]) assert.equal((await who.send(m, path, body, JSON_)).status, 403, path)
     assert.equal((await none.get('/admin/bio', JSON_)).status, 403); assert.deepEqual(await w.print(1), before)
     const writer = await as('sales_a', ['bio', 'bio.configure']); assert.equal((await save(writer, p.draft, p.revision)).status, 200); assert.equal((await save(await w.as('manager_a'), p.draft, p.revision + 1)).status, 200)
   })
@@ -169,6 +169,12 @@ describe('backup, restore and removal', () => {
     const mine = (await page(a)).handle, old = (await w.q('select handle from bio_handles where business_id = 1 order by id'))[0].handle; await a.post('/admin/backup/create')
     await w.q('delete from bio_handles where business_id = 1'); await w.q("update bio_pages set handle = 'gone-away' where business_id = 1"); await w.q('update bio_pages set handle = $1 where business_id = 2', [mine]); await w.q('insert into bio_handles (business_id, handle) values (2, $1)', [old])
     await a.post('/admin/backup/latest/restore', { confirm: '1' }); assert.equal((await page(a)).handle, `${mine}-1`); assert.equal((await page(b)).handle, mine); assert.deepEqual(await w.q('select business_id from bio_handles where handle = $1', [old]), [{ business_id: 2 }])
+  })
+  test('a copy taken before the page existed says nothing about it: the page, its names and its versions stay', async () => {
+    const { gunzipSync } = await import('node:zlib'), all = () => w.q("select 'p' k, x::text r from bio_pages x where business_id = 1 union all select 'v', x::text from bio_versions x where business_id = 1 union all select 'h', x::text from bio_handles x where business_id = 1 order by 1, 2"), before = await all(); assert.ok(before.length > 2)
+    const r = await fetch(`${w.base}/admin/backup/download?expected_business_id=1`, { headers: { Cookie: a.cookie() } }), raw = Buffer.from(await r.arrayBuffer()), copy = JSON.parse((raw[0] === 0x1f ? gunzipSync(raw) : raw).toString()); assert.ok(copy.bio_pages.length); for (const t of ['bio_pages', 'bio_versions', 'bio_handles']) delete copy[t]
+    const form = new FormData(); form.append('confirm', '1'); form.append('backup', new Blob([JSON.stringify(copy)], { type: 'application/json' }), 'old.json'); const token = decodeURIComponent(/XSRF-TOKEN=([^;]+)/.exec(a.cookie())[1])
+    await w.q("update businesses set city = 'مدينة أخرى' where id = 1"); const s = await fetch(`${w.base}/admin/backup/restore`, { method: 'POST', redirect: 'manual', headers: { Cookie: a.cookie(), 'X-XSRF-TOKEN': token }, body: form }); assert.ok([302, 303].includes(s.status), String(s.status)); assert.notEqual((await w.one('select city from businesses where id = 1')).city, 'مدينة أخرى', 'the copy was restored'); assert.deepEqual(await all(), before)
   })
   test('a shop that is removed leaves nothing of it', async () => {
     const { id } = await w.one("insert into businesses (name, status, created_at, updated_at) values ('عابر', 'نشط', now(), now()) returning id"), p = await w.one("insert into bio_pages (business_id, handle, draft) values ($1, 'passing', '{}') returning id", [id])

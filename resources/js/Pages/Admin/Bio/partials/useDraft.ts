@@ -27,7 +27,9 @@ export function send(method: 'POST' | 'PUT', name: string, body: unknown, keepal
 
 /** آخرُ ما عُرف من الخادم في هذا اللسان. زرُّ الرجوع في المتصفّح يعيد الشاشةَ بما فُتحت به أوّلًا، لا بما حُفظ بعدها */
 let known: { page: SavedPage; empty: string[] } | null = null;
-export const latest = (page: SavedPage, empty: string[]) => (known && known.page.url.split('/l/')[0] === page.url.split('/l/')[0] && known.page.id === page.id && known.page.revision > page.revision ? known : { page, empty });
+/** حفظٌ لمن غادر الشاشةَ ولم يُعرف جوابُه بعد. من يرجع قبله ينتظره، وإلّا رأى القديمَ وقيل له «حفظ غيرك» عن حفظه هو */
+let parting: Promise<void> | null = null;
+export const latest = (page: SavedPage, empty: string[]) => (known && known.page.id === page.id && known.page.stamp > page.stamp ? known : { page, empty });
 
 /**
  * المسودةُ وحفظُها التلقائيّ والتراجع.
@@ -37,13 +39,16 @@ export const latest = (page: SavedPage, empty: string[]) => (known && known.page
  */
 export function useDraft(page: SavedPage, firstEmpty: string[], leaving: string) {
     const [doc, setDoc] = useState<Doc>(page.draft);
-    const [saving, setSaving] = useState<Saving>('saved');
+    const [saving, show] = useState<Saving>('saved');
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [html, setHtml] = useState<string | null>(null);
     const [empty, setEmpty] = useState<string[]>(firstEmpty);
     const [revision, setRevision] = useState(page.revision);
     const [theirs, setTheirs] = useState<SavedPage | null>(null);
     const [steps, setSteps] = useState(0);
+    /** حالُ الصفحة كما قالها الخادمُ آخرَ مرّة: رابطُها، ومتى نُشرت، وأموقوفةٌ هي، وهل في المسودة جديد */
+    const [meta, setMeta] = useState<SavedPage>(page);
+    const state = useRef<Saving>('saved');
 
     const now = useRef(doc);
     /** ما كان عندي عند آخر حفظ، وما ردّه الخادم حينها، ورقمُه */
@@ -56,7 +61,22 @@ export function useDraft(page: SavedPage, firstEmpty: string[], leaving: string)
     const invalid = useRef(false);
     /** أُرسل ولم يُعرف أوصل أم لا: يُعاد هو بعينه قبل ما كُتب بعده، وإلّا بدا حفظُه هو حفظَ غيره */
     const lost = useRef<Doc | null>(null);
+    const lastEmpty = useRef(firstEmpty);
 
+    const setSaving = useCallback((s: Saving) => {
+        state.current = s;
+        show(s);
+    }, []);
+    const learn = useCallback((p: SavedPage) => {
+        setMeta(p);
+        known = { page: p, empty: lastEmpty.current };
+    }, []);
+    const clash = useCallback((p: SavedPage) => {
+        window.clearTimeout(timer.current);
+        stopped.current = true;
+        setTheirs(p);
+        setSaving('conflict');
+    }, [setSaving]);
     const save = useCallback(async (keep = false): Promise<void> => {
         window.clearTimeout(timer.current);
         while (busy.current) await busy.current;
@@ -91,8 +111,10 @@ export function useDraft(page: SavedPage, firstEmpty: string[], leaving: string)
                 known = { page: json.page, empty: json.empty };
                 synced.current = { mine: going, server: json.page.draft, revision: json.page.revision };
                 setRevision(json.page.revision);
+                setMeta(json.page);
                 setHtml(json.html);
                 setEmpty(json.empty);
+                lastEmpty.current = json.empty;
                 setErrors({});
                 if (same(now.current, going)) setSaving('saved');
                 else {
@@ -101,9 +123,7 @@ export function useDraft(page: SavedPage, firstEmpty: string[], leaving: string)
                     timer.current = window.setTimeout(() => void save(), SOON);
                 }
             } else if (r.status === 409 && json.page) {
-                stopped.current = true;
-                setTheirs(json.page);
-                setSaving('conflict');
+                clash(json.page);
             } else if (r.status === 422) {
                 // «blocks.3.data.url» برقم العنصر لا بموضعه: قد يتحرّك قبل أن يُقرأ
                 lost.current = null;
@@ -165,6 +185,7 @@ export function useDraft(page: SavedPage, firstEmpty: string[], leaving: string)
         synced.current = { mine: theirs.draft, server: theirs.draft, revision: theirs.revision };
         past.current = [];
         setSteps(0);
+        setMeta(theirs);
         setTheirs(null);
         lost.current = null;
         setErrors({});
@@ -202,11 +223,33 @@ export function useDraft(page: SavedPage, firstEmpty: string[], leaving: string)
             window.removeEventListener('online', online);
             window.clearTimeout(timer.current);
             // انتقل إلى شاشةٍ أخرى: يُرسل ما بقي بعد الجاري
-            void (busy.current ?? Promise.resolve()).then(() => {
-                if (unsaved() && !stopped.current) void send('PUT', 'admin.bio.draft', { draft: now.current, revision: synced.current.revision }, true).catch(() => {});
-            });
+            if (!busy.current && (!unsaved() || stopped.current)) return;
+            const mine: Promise<void> = (busy.current ?? Promise.resolve())
+                .then(async () => {
+                    window.clearTimeout(timer.current);
+                    if (!unsaved() || stopped.current) return;
+                    const r = await send('PUT', 'admin.bio.draft', { draft: now.current, revision: synced.current.revision }, true);
+                    if (r.ok) known = await r.json();
+                })
+                .catch(() => {})
+                .finally(() => {
+                    if (parting === mine) parting = null;
+                });
+            parting = mine;
         };
     }, [save, leaving]);
+
+    /** يحفظ كلَّ ما كُتب، ويقول أين انتهى. لمن سينشر: ما على الشاشة هو ما في الخادم أو لا نشر */
+    const settle = useCallback(async (): Promise<Saving> => {
+        for (let i = 0; i < 4; i++) {
+            await save();
+            if (stopped.current || invalid.current || state.current === 'offline') break;
+            if (!lost.current && same(now.current, synced.current.mine)) return 'saved';
+        }
+
+        return state.current;
+    }, [save]);
+    const at = useCallback(() => synced.current.revision, []);
 
     /** تبدّل شيءٌ خارج المسودة (اسمُ الرابط) ويظهر في الرسم */
     const redraw = useCallback(async () => {
@@ -214,5 +257,27 @@ export function useDraft(page: SavedPage, firstEmpty: string[], leaving: string)
         if (r?.ok) setHtml(await r.text());
     }, []);
 
-    return { doc, commit, undo, canUndo: steps > 0, save, saving, errors, html, empty, revision, theirs, rejoin, redraw };
+    // رجع وحفظُه السابق في الطريق: لا يُحفظ شيءٌ قبله، ثمّ تُعرض المسودةُ كما صارت وفوقها ما كُتب أثناء الانتظار
+    useEffect(() => {
+        if (!parting) return;
+        const wait = parting.then(() => {
+            busy.current = null;
+            const p = known?.page;
+            if (!p || p.id !== page.id || p.revision <= synced.current.revision) return;
+            const next = merge(synced.current.mine, synced.current.server, now.current, p.draft).doc;
+            synced.current = { mine: p.draft, server: p.draft, revision: p.revision };
+            now.current = next;
+            past.current = [];
+            setSteps(0);
+            setDoc(next);
+            setRevision(p.revision);
+            setMeta(p);
+            lastEmpty.current = known!.empty;
+            setEmpty(known!.empty);
+            void redraw();
+        });
+        busy.current = wait;
+    }, []);
+
+    return { doc, commit, undo, canUndo: steps > 0, save, saving, errors, html, empty, revision, theirs, rejoin, redraw, meta, learn, settle, clash, at };
 }

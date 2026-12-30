@@ -35,7 +35,7 @@ import {
   RestoreCrossesTenant,
   TABLES,
 } from './tenant_tables.js'
-import { freeHandles } from '../bio/handles.js'
+import { BIO_TABLES, freeHandles } from '../bio/handles.js'
 import { revokeTickets } from './till.js'
 import { abort, type Handler, type Reply, type Web } from './web.js'
 
@@ -176,7 +176,9 @@ async function guardedRestore(w: Web, data: Backup | null, what: string): Promis
 }
 async function apply(tx: PoolClient, data: Backup, bid: number, me: number): Promise<void> {
   const mine = await ownedNow(tx, bid)
-  const tables = TABLES.filter((t) => t !== 'users')
+  // نسخةٌ أُخذت قبل صفحة الروابط (أو أخذها Laravel وقائمتُه لا تعرفها) لا تقول عنها شيئًا: فلا تُمحى الصفحةُ ويضيع رابطٌ مطبوع
+  const silent = BIO_TABLES.filter((t) => !(t in data))
+  const tables = TABLES.filter((t) => t !== 'users' && !silent.includes(t))
   for (const table of [...tables].reverse())
     await tx.query(`delete from "${table}" where ${owned(table)}`, [bid])
   await restoreBusiness(tx, data.business, bid, mine.paths)

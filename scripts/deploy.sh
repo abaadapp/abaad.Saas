@@ -122,6 +122,21 @@ fi
     || die "حساب النشر ($(id -un)) لا يملك $APP_DIR/.git — لا يُنشر في شجرةٍ يملكها غيرُه. راجع DEPLOYMENT.md"
 
 # ---------------------------------------------------------------------------
+# ═══ لا يُنشر Laravel وNode يخدم المتاجر ═══
+#
+# أثران يكتبهما التحويلُ (`/opt/abaad-node/full.sh go`) ويزيلهما الرجوع (`full.sh back`): منعُ عامل Laravel
+# في systemd، ووجهةُ nginx. وأيُّهما بقي كفى: شاشاتٌ عادت وحدها إلى Laravel والطابورُ عند Node ليست رجوعًا
+# تامًّا. قبل القفل وgit والنسخة والطابور. الطريقُ الرجوعُ أوّلًا، والمتغيّران أدناه للاختبار وحده. ولا يمسّ
+# rollback-code.sh.
+# ---------------------------------------------------------------------------
+NODE_QUEUE_MARK="${NODE_QUEUE_MARK:-/etc/systemd/system/abaad-queue.service.d/node-owns-the-queue.conf}"
+NODE_WEB_LINK="${NODE_WEB_LINK:-/etc/nginx/abaad/app-backend.conf}"
+if [[ -e "$NODE_QUEUE_MARK" || "$(readlink "$NODE_WEB_LINK" 2> /dev/null || true)" == *app-node.conf ]]; then
+    die "Node يخدم المتاجر الآن — لا يُنشر Laravel، ولم يُلمس شيء.
+    لنشره: أعِد المتاجر إليه أوّلًا بيد المالك (bash /opt/abaad-node/full.sh back) ثمّ أعِد النشر."
+fi
+
+# ---------------------------------------------------------------------------
 # ═══ .git نظيفٌ قبل أيّ git ═══
 #
 # حسابُ النشر يشغّل composer وnpm وكودَ كلّ إيداعٍ يُنشر، ويملك .git: نشرٌ خبيثٌ مرّةً يزرع

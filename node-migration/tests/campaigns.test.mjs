@@ -15,13 +15,14 @@ const PHONES = Array.from({ length: 7 }, (_, i) => '9689222000' + i)
 for (const p of PHONES) await w.q("insert into customers (business_id, name, phone, created_at, updated_at) values (1, 'x', $1, now(), now())", [p])
 
 const ask = async (more, template_id = eid) => (await owner.post('/admin/marketing/whatsapp/campaigns/preview', { audience: { segment: 'all', quiet_days: 0, ...more }, template_id })).json
-const send = async (more, confirm_count, template_id = eid) => {
+const send = async (more, confirm_count, template_id = eid, last_campaign) => {
+  last_campaign ??= (await ask(more, template_id)).last_campaign
   const [{ n }] = await w.q('select coalesce(max(id), 0) as n from whatsapp_campaigns')
   // Two campaigns of one template within two minutes are taken for a double click
   await w.q("update whatsapp_campaigns set created_at = now() - interval '1 hour'")
   // Ten a minute is the limit of the door: the test is not about it
   await w.q('delete from cache')
-  const r = await owner.post('/admin/marketing/whatsapp/campaigns', { name: 'c', template_id, confirm_count, consent: true, audience: { segment: 'all', quiet_days: 0, ...more } })
+  const r = await owner.post('/admin/marketing/whatsapp/campaigns', { name: 'c', template_id, confirm_count, last_campaign, consent: true, audience: { segment: 'all', quiet_days: 0, ...more } })
   assert.equal(r.status, 302)
   const [c] = await w.q('select * from whatsapp_campaigns where id > $1', [n])
   return c && { ...c, to: (await w.q('select phone from whatsapp_campaign_recipients where campaign_id = $1 order by id', [c.id])).map((r) => r.phone) }
@@ -44,6 +45,20 @@ describe('a set number of people', () => {
     const r = await ask({ limit: 2, skip_sent: true }); assert.deepEqual([r.count, r.matched, r.skipped.sent, r.skipped.duplicate], [2, 5, 2, 1])
     await w.q('delete from customers where id = $1', [id])
   })
+  test('pressed again after a lost answer: the next people are not messaged by accident', async () => {
+    for (const skip_sent of [true, false]) {
+      await w.q('delete from whatsapp_campaigns')
+      const { last_campaign } = await ask({ limit: 3 }); assert.ok(await send({ limit: 3, skip_sent }, 3, eid, last_campaign))
+      await w.q("update whatsapp_campaigns set status = 'done'")
+      assert.equal(await send({ limit: 3, skip_sent }, 3, eid, last_campaign), undefined)
+      // And a set number that does not say what it was counted on is refused
+      assert.equal(await send({ limit: 3, skip_sent }, 3, eid, 'x'), undefined)
+    }
+  })
+  test('a campaign that came back from a backup without its list is told, not passed over', async () => {
+    const c = await send({ limit: 2 }, 2); assert.equal((await ask({ limit: 2, skip_sent: true })).forgotten, false)
+    await w.q('delete from whatsapp_campaign_recipients where campaign_id = $1', [c.id]); assert.equal((await ask({ limit: 2, skip_sent: true })).forgotten, true)
+  })
   test('without skipping, the same people again; another template starts from the first', async () => {
     await send({ limit: 2 }, 2)
     assert.deepEqual((await send({ limit: 2 }, 2)).to, PHONES.slice(0, 2))
@@ -57,7 +72,7 @@ describe('a set number of people', () => {
     assert.deepEqual((await send({ limit: 3, skip_sent: true }, 3)).to, PHONES.slice(2, 5))
   })
   test('a number that is not one reaches nobody, never everybody', async () => {
-    for (const limit of ['0', '-5', 'abc', '2.5', 0, false]) {
+    for (const limit of ['0', '-5', 'abc', '2.5', 0, false, ['5']]) {
       assert.equal((await ask({ limit })).count, 0, String(limit))
       for (const n of [1, 2, 7]) assert.equal(await send({ limit }, n), undefined, String(limit))
     }

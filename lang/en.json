@@ -14486,5 +14486,7 @@
     "اكتب كم شخصًا لنحسب العدد.": "Write how many people and we will count them.",
     "من :all يطابقون اختيارك، ويبقى :left لحملة أخرى.": "Out of :all who match your choice; :left are left for another campaign.",
     "هؤلاء كل من بقي في اختيارك.": "That is everyone left in your choice.",
-    "تخطّينا :n أُرسل إليهم هذا القالب من قبل.": "We skipped :n this template was already sent to."
+    "تخطّينا :n أُرسل إليهم هذا القالب من قبل.": "We skipped :n this template was already sent to.",
+    "حملة سابقة بهذا القالب استُرجعت من نسخة احتياطية بلا قائمة من استلمها، فقد تصل بعضهم مرة ثانية.": "An earlier campaign with this template came back from a backup without its list of recipients, so some people may get it twice.",
+    "خرجت حملة بهذا القالب بعد أن حسبنا العدد — انظر القائمة قبل أن ترسل ثانية.": "A campaign with this template went out after we counted. Check the list before sending again."
 }

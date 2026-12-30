@@ -108,6 +108,10 @@ interface AudienceCount {
     count: number;
     /** ‏‏كم يطابقون الاختيار قبل الحدّ */
     matched?: number;
+    /** ‏‏آخرُ حملةٍ بهذا القالب حين حُسب العدد — يعود مع الإرسال، فلا تخرج دفعةٌ ثانيةٌ بضغطةٍ مكررة */
+    last_campaign?: number;
+    /** ‏‏حملةٌ عادت من نسخةٍ احتياطية بلا قائمة من استلمها */
+    forgotten?: boolean;
     skipped: { no_phone: number; opted_out: number; recent: number; duplicate: number; sent?: number };
 }
 
@@ -292,8 +296,9 @@ function NewCampaign({ view, onClose }: { view: CampaignsView; onClose: () => vo
     const set = (patch: Partial<Audience>) => form.setData({ ...d, audience: { ...a, ...patch }, confirm_count: '' });
 
     const limited = a.limit !== null;
-    const limit = Number(toAsciiDigits(a.limit ?? '').trim());
-    const badLimit = limited && ! (Number.isInteger(limit) && limit > 0);
+    // ‏‏ما يقبله الخادم نفسُه: أرقامٌ وحدها (`WhatsAppCampaignAudience::limit`)
+    const badLimit = limited && ! /^0*[1-9]\d{0,8}$/.test(toAsciiDigits(a.limit ?? '').trim());
+    const [again, setAgain] = useState(0);
 
     // ‏‏العددُ يُسأل عنه بعد أن يهدأ الاختيار — وجوابٌ متأخّرٌ لاختيارٍ سابق لا يُعرض
     useEffect(() => {
@@ -312,13 +317,13 @@ function NewCampaign({ view, onClose }: { view: CampaignsView; onClose: () => vo
                 body: JSON.stringify({ audience: a, template_id: d.template_id }),
             })
                 .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-                .then((r: AudienceCount) => { if (mine === seq.current) { setFound({ count: r.count, matched: r.matched, skipped: r.skipped }); } })
+                .then((r: AudienceCount) => { if (mine === seq.current) { setFound(r); } })
                 .catch(() => { if (mine === seq.current) { setFailed(true); } });
         }, 300);
 
         return () => window.clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [JSON.stringify(a), d.template_id]);
+    }, [JSON.stringify(a), d.template_id, again]);
 
     const count = found?.count ?? 0;
     const tooMany = count > view.limits.recipients;
@@ -341,10 +346,16 @@ function NewCampaign({ view, onClose }: { view: CampaignsView; onClose: () => vo
                 ...data,
                 name: data.name.trim() === '' ? auto : data.name,
                 confirm_count: Number(data.confirm_count),
+                last_campaign: found?.last_campaign ?? null,
                 // ‏‏وقتُ الجهاز بتوقيته — والخادمُ يقرؤه لحظةً لا نصًّا
                 scheduled_at: data.scheduled_at === '' ? null : new Date(data.scheduled_at).toISOString(),
             }) as never);
-            form.post(route('admin.marketing.whatsapp.campaigns.store'), { preserveScroll: true, onSuccess: onClose });
+            form.post(route('admin.marketing.whatsapp.campaigns.store'), {
+                preserveScroll: true,
+                onSuccess: onClose,
+                // ‏‏رفضَ الخادمُ: يُعاد الحساب ويُكتب العددُ من جديد
+                onError: () => { form.setData('confirm_count', ''); setAgain((n) => n + 1); },
+            });
         }
     };
 
@@ -419,6 +430,9 @@ function NewCampaign({ view, onClose }: { view: CampaignsView; onClose: () => vo
                         ) : (
                             <>
                                 <p className="flex items-center gap-2 text-[18px] font-bold text-[#111] tabular-nums"><Users className="size-4 text-[#6b7280]" />{t(':n رسالة', { n: count })}</p>
+                                {a.skip_sent && found.forgotten && (
+                                    <p className="mt-1 text-[12px] text-[#b45309]" data-testid="campaign-forgotten">{t('حملة سابقة بهذا القالب استُرجعت من نسخة احتياطية بلا قائمة من استلمها، فقد تصل بعضهم مرة ثانية.')}</p>
+                                )}
                                 {limited && (
                                     <p className="mt-1 text-[12px] text-[#4b4b4b] tabular-nums" data-testid="campaign-left">
                                         {(found.matched ?? count) > count

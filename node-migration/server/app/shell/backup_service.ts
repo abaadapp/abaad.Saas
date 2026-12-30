@@ -18,7 +18,7 @@ import {
 import { platform } from './config.js'
 import { S } from './constants.js'
 import { onDisk, readDisk, writeDisk } from './download.js'
-import { columnsIn, owned, rawRows, TABLES } from './tenant_tables.js'
+import { columnsIn, owned, rawRows, tablesNow } from './tenant_tables.js'
 
 export { BackupDecryptionFailed }
 export class BackupTooLarge extends Error {}
@@ -55,18 +55,19 @@ async function payload(bid: number, on: Queryable = db): Promise<Backup> {
     `select ${FIELDS.map((f) => (f === 'identity_confirmed_at' ? `to_char(${f} - interval '4 hours', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ${f}` : f)).join(', ')} from businesses where id = $1`,
     [bid]
   )
+  const tables = await tablesNow(on)
   const data: Backup = {
     meta: {
       app: 'AbadPOS',
       version: VERSION,
       business_id: bid,
       exported_at: iso8601(appNow()),
-      tables: TABLES,
+      tables,
     },
     // الشعارُ برابطه لا بمساره: كما يقرؤه النموذج
     business: business && { ...business, logo: avatarUrl(business.logo) || null },
   }
-  for (const table of TABLES) {
+  for (const table of tables) {
     const rows = await rawRows(on, `select * from "${table}" where ${owned(table)} order by id`, [bid])
     for (const secret of columnsIn(S.TENANT.SECRETS, table)) for (const r of rows) delete r[secret]
     data[table] = rows
@@ -144,7 +145,7 @@ export async function storeBackup(bid: number, kind: Kind = 'backup') {
 async function verify(path: string, bid: number): Promise<void> {
   const data = readBackup(readDisk(path), Number.MAX_SAFE_INTEGER)
   if (data?.meta?.business_id !== bid) throw new Error('الملف مكتوب لكنه لا يُقرأ.')
-  for (const table of TABLES) {
+  for (const table of await tablesNow(db)) {
     const count = `select count(*)::int from "${table}" where ${owned(table)}`
     const expected = await scalar(count, [bid])
     if (data[table]?.length !== expected)

@@ -729,8 +729,10 @@ export const S = {
             "financial_corrections",
             "point_transactions",
             "customer_payment_links",
+            "paymob_refunds",
             "paymob_settlements",
             "paymob_settlement_items",
+            "paymob_statement_checks",
             "customer_invoice_preparations",
             "delivery_notes",
             "delivery_note_items",
@@ -766,6 +768,9 @@ export const S = {
             "instagram_connections"
         ],
         "DEFERRED": {
+            "bank_statement_lines": [
+                "paymob_settlement_id"
+            ],
             "websites": [
                 "published_version_id"
             ]

@@ -111,6 +111,27 @@ export function ownedByNode(list: string | null = env('SCHEDULE_OWNED_BY_NODE', 
   return SCHEDULE.filter((e) => names.includes(e.command))
 }
 /**
+ * بعد Laravel لا مجدولَ غيرُه: ABAAD_NODE_SCHEDULE=all في بيئة العمليّة يعطيه كلَّ ما يستطيع تشغيلَه، وABAAD_NODE_SCHEDULE_EXCEPT ما يبقى مطفأً بقرارِ المالك.
+ * null = لم يُعطَ الكلّ، فالقائمةُ المشتركة هي الحكم. وقيمةٌ أخرى أو اسمٌ مجهول يرميان
+ */
+export function ownsAll(): { except: string[] } | null {
+  const v = process.env.ABAAD_NODE_SCHEDULE ?? '', except = (process.env.ABAAD_NODE_SCHEDULE_EXCEPT ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+  if (v === '') { if (except.length) throw new Error('ABAAD_NODE_SCHEDULE_EXCEPT is set without ABAAD_NODE_SCHEDULE=all'); return null }
+  if (v !== 'all') throw new Error(`ABAAD_NODE_SCHEDULE must be "all": "${v}"`)
+  for (const n of except) if (!SCHEDULE.some((e) => e.command === n)) throw new Error(`ABAAD_NODE_SCHEDULE_EXCEPT: no such schedule entry: ${n}`)
+  return { except }
+}
+/**
+ * ما حلّ موعدُه والعاملُ متوقّفٌ (تركيبٌ أو إعادةُ تشغيل)، قبل `t` بأقلَّ من `minutes`: لكلّ أمرٍ آخرُ موعدٍ له. المطالبةُ (claimRun) تمنع أن يُعاد ما جرى.
+ * لا يُستدرك ما يعود من نفسه في المدّة نفسها، ولا ما كان قبل منتصف الليل: تقريرُ اليوم لا يُكتب عن غيره.
+ */
+export function missedBefore(t: DateTime, minutes: number, owned: Entry[]): { entry: Entry; due: DateTime }[] {
+  const local = t.setZone(APP_TZ).startOf('minute'), out: { entry: Entry; due: DateTime }[] = [], soon = new Set<Entry>()
+  for (let i = 1; i <= minutes; i++) for (const e of dueAt(local.plus({ minutes: i }))) soon.add(e)
+  for (let i = 0; i < minutes; i++) { const due = local.minus({ minutes: i }); if (!due.hasSame(local, 'day')) break; for (const entry of dueAt(due)) if (owned.includes(entry) && !soon.has(entry) && !out.some((v) => v.entry === entry)) out.push({ entry, due }) }
+  return out.reverse()
+}
+/**
  * القفلُ لا يحمي إلّا إن كان مكانًا واحدًا يراه الطرفان: مخزنُ الكاش في Laravel قاعدةُ البيانات نفسُها، بجدول الأقفال واتّصاله الافتراضيّين.
  * وغيرُ ذلك (Redis، ملفّ، جدولٌ آخر) يعني أنّ كلَّ طرفٍ يقفل بابَه: يُرفض التشغيل، ولا يُشغَّل بلا حارس.
  */

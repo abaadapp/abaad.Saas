@@ -1,7 +1,7 @@
 /** C10 — AlertMetrics::value لتنبيهات الجرس المخصّصة، والعملاءُ الراكدون بأسمائهم. بطاقاتُ اللوحة نفسِها عند C2 */
 import { fl, startOfDay, startOfMonth, endOfMonth, addDays, ymd, stamp } from '../reports/php.js'
 import type { Ctx } from '../reports/context.js'
-import { invoiceSales } from '../reports/dashboard.js'
+import { invoiceSides } from '../reports/dashboard.js'
 import { summary } from '../reports/ledger.js'
 import { C } from '../settings/constants.js'
 import { all, scalar } from '../settings/rows.js'
@@ -37,7 +37,7 @@ export async function metricValue(c: Ctx, metric: string): Promise<number> {
   const revenue = () => number(`select sum(total) ${orders} and ${today('ordered_at')}`, on)
   switch (metric) {
     case 'daily_sales':
-      return (await revenue()) + (await invoiceSales(c, { from: day, to: addDays(day, 1) }, null))
+      return (await revenue()) + (await invoiceSides(c, { from: day, to: addDays(day, 1) }, null)).gross
     case 'monthly_expenses':
       return number(`${expenses} and spent_at between $2 and $3`, [
         c.bid,

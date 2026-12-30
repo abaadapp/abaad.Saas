@@ -3,7 +3,7 @@ import { C } from './constants.js'
 import * as P from '../t4/permissions.js'
 import type { LaravelUser } from '../t4/session.js'
 import { customerLabel, one, q, roleLabel, type Ctx } from './context.js'
-import { invoiceSales, seesMoney, snapshot } from './dashboard.js'
+import { invoiceSides, seesMoney, snapshot } from './dashboard.js'
 import { SOLD, summary } from './ledger.js'
 import { displayMoney } from './money.js'
 import { DAY, endOfMonth, fl, round, stamp, startOfDay, startOfMonth, t } from './php.js'
@@ -53,7 +53,8 @@ const METRIC: Record<keyof typeof C.METRICS, (c: Ctx) => Promise<number>> = {
       sql`sum(total)`,
       soldBy(c, sql` and ordered_at::date = ${ymd(day)}`)
     )
-    return orders + (await invoiceSales(c, { from: day, to: day + DAY }, null))
+    // ما بِيع اليوم: إلغاءُ فاتورةٍ قديمة اليومَ ليس بيعًا سالبًا لليوم
+    return orders + (await invoiceSides(c, { from: day, to: day + DAY }, null)).gross
   },
   monthly_expenses: (c) =>
     scalar(

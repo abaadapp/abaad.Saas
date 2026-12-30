@@ -48,6 +48,25 @@ const NET_CREDIT = raw('sum(journal_lines.credit - journal_lines.debit)')
 export const invoiceSales = async (c: Ctx, range: Range, branch: number | null) =>
   r3(fl(await pluck(one(c, sql`select ${NET_CREDIT} as v${invoiceLines(c, range, branch)}`), 'v')))
 
+// ما بِيع وما رُدَّ من السطور نفسِها: الفاتورةُ وإشعارُها المدين بيعٌ، وما سواهما — إشعارٌ دائن أو عكسُ قيدٍ بإلغاء — ردٌّ.
+// والعكسُ يؤرَّخ بيوم الإلغاء لا بيوم الفاتورة، فيومٌ أُلغيت فيه فواتيرُ قديمة كان يقرأ بيعَه سالبًا؛ والصافي هو هو.
+const SOLD_SOURCES = list([STR.INV_SOURCE, STR.INV_DEBIT])
+const SOLD_CREDIT = sql`sum(journal_lines.credit - journal_lines.debit) filter (where je.reverses_id is null and je.source in (${SOLD_SOURCES}))`
+export type SalesSides = { gross: number; undone: number; net: number }
+export const invoiceSides = async (
+  c: Ctx,
+  range: Range,
+  branch: number | null
+): Promise<SalesSides> => {
+  const r = await one(
+    c,
+    sql`select ${SOLD_CREDIT} as gross, ${NET_CREDIT} as net${invoiceLines(c, range, branch)}`
+  )
+  const gross = r3(fl(r?.gross))
+  const net = r3(fl(r?.net))
+  return { gross, undone: r3(gross - net), net }
+}
+
 const soldOrders = (c: Ctx, branch: number | null): Frag => sql`
   from orders
   where business_id = ${c.bid}${SOLD}${when(branch !== null, () => sql` and branch_id = ${branch}`)}`
@@ -444,12 +463,16 @@ async function cards(
 
   const money = await displayMoney(c, display)
   const versus = before === null ? {} : { versus: versusNote(c, p) }
+  const isolated = (v: number) => `\u2068${money(v).replaceAll(' ', '\u00A0')}\u2069`
   const figures = async (range: Range, start: T | null, sold: { count: number; sum: number }) => {
     const window = { start, end: range.to, branch }
     const expenses = await operatingExpenses(c, window)
     const revenue = await netRevenue(c, window)
+    const invoices = await invoiceSides(c, range, branch)
     return {
-      sales: sold.sum + (await invoiceSales(c, range, branch)),
+      sales: r3(sold.sum + invoices.gross),
+      undone: invoices.undone,
+      netSales: r3(sold.sum + invoices.net),
       average: sold.count ? sold.sum / sold.count : 0,
       expenses,
       net: revenue - (await cogsFor(c, window)) - expenses,
@@ -473,7 +496,15 @@ async function cards(
         icon: 'trending-up',
         color: 'success',
         ...compared('sales'),
-        hint: t(l, 'نقدًا وآجلًا، يومَ البيع أو صدور الفاتورة'),
+        hint: joined([
+          t(l, 'نقدًا وآجلًا، يومَ البيع أو صدور الفاتورة'),
+          ...(Math.abs(current.undone) > 0.0005
+            ? [
+                t(l, 'مرتجعات وإلغاءات: :a', { a: isolated(current.undone) }),
+                t(l, 'صافي المبيعات: :a', { a: isolated(current.netSales) }),
+              ]
+            : []),
+        ]),
       },
       'sales',
       [t(l, 'مبيعات الشهر'), t(l, 'مبيعات الفترة')]

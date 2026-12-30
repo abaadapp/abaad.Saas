@@ -11,6 +11,7 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 |---|---|
 | `selling.test.mjs` | what the customer pays, what leaves the shelf and what is booked, to the baisa; once is once; giving back |
 | `stock-and-money.test.mjs` | purchase, bill and payment, transfer, count, expense, invoice and collection |
+| `balance-sheet.test.mjs` | the balance sheet, which no screen of the merchant leads to: it still answers, balances to the baisa, and keeps to its own shop |
 | `permissions.test.mjs` | who opens which page, who may do which act, who gets through the door |
 | `website-and-paymob.test.mjs` | an order of the website, its prices and refusals; a card through Paymob; payment links; notices that lie, repeat or come late |
 | `pay-points-boutiques-reports.test.mjs` | salaries, loyalty points, a boutique's settlement, and the reports of a day whose numbers are known |

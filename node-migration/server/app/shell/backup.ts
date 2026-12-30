@@ -1,4 +1,5 @@
 /** C10 — BackupController: تصديرُ بيانات المتجر، وتكرارُ النسخ، وإنشاءُ نسخةٍ وتنزيلُها، والاستعادةُ (محوٌ ثمّ إدراجٌ في معاملةٍ واحدة) */
+import { pruneVatReturns } from '../finance/support/vat_returns.js'
 import type { PoolClient } from 'pg'
 import * as rules from '../core/validation/generated/backup_controller.js'
 import { ValidationException } from '../core/validation/index.js'
@@ -33,7 +34,8 @@ import {
   ownedNow,
   rawRows,
   RestoreCrossesTenant,
-  TABLES,
+  tablesNow,
+  COMING,
 } from './tenant_tables.js'
 import { revokeTickets } from './till.js'
 import { abort, type Handler, type Reply, type Web } from './web.js'
@@ -175,11 +177,14 @@ async function guardedRestore(w: Web, data: Backup | null, what: string): Promis
 }
 async function apply(tx: PoolClient, data: Backup, bid: number, me: number): Promise<void> {
   const mine = await ownedNow(tx, bid)
-  const tables = TABLES.filter((t) => t !== 'users')
-  for (const table of [...tables].reverse())
+  const tables = (await tablesNow(tx)).filter((t) => t !== 'users')
+  // جدولٌ لا تعرفه النسخةُ أصلًا (أُخذت بنظامٍ أقدم): لا يُمحى بما ليس فيها
+  const unknown = tables.filter((t) => COMING.includes(t) && !Object.hasOwn(data, t))
+  for (const table of [...tables].reverse().filter((t) => !unknown.includes(t)))
     await tx.query(`delete from "${table}" where ${owned(table)}`, [bid])
   await restoreBusiness(tx, data.business, bid, mine.paths)
   await insertAll(tx, data, tables, bid, mine)
+  if (unknown.includes('vat_returns')) await pruneVatReturns((sql, v) => tx.query(sql, v), bid)
   await restoreUsers(tx, Object.values(data.users ?? []), bid, me, mine.paths)
   await assertReferences(tx, bid)
 }

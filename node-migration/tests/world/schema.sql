@@ -5016,6 +5016,44 @@ CREATE SEQUENCE public.users_id_seq
 
 ALTER SEQUENCE public.users_id_seq OWNED BY public.users.id;
 
+CREATE TABLE public.vat_returns (
+    id bigint NOT NULL,
+    business_id bigint NOT NULL,
+    kind character varying(12) NOT NULL,
+    order_id bigint,
+    customer_invoice_id bigint,
+    customer_credit_note_id bigint,
+    reference character varying(60) NOT NULL,
+    number character varying(40),
+    supplied_on date,
+    happened_on date NOT NULL,
+    net numeric(14,3) NOT NULL,
+    delivery numeric(14,3) DEFAULT 0 NOT NULL,
+    tax numeric(14,3) NOT NULL,
+    why character varying(16),
+    state character varying(10) NOT NULL,
+    held_entry_id bigint,
+    decision_entry_id bigint,
+    decided_on date,
+    decided_by bigint,
+    decision_note character varying(255),
+    created_by bigint,
+    created_at timestamp(0) without time zone,
+    updated_at timestamp(0) without time zone,
+    CONSTRAINT vat_returns_kind CHECK (((kind)::text = ANY ((ARRAY['order'::character varying, 'invoice'::character varying, 'note'::character varying])::text[]))),
+    CONSTRAINT vat_returns_state CHECK (((state)::text = ANY ((ARRAY['lowered'::character varying, 'held'::character varying, 'allowed'::character varying, 'kept'::character varying])::text[]))),
+    CONSTRAINT vat_returns_tax CHECK ((tax >= (0)::numeric))
+);
+
+CREATE SEQUENCE public.vat_returns_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.vat_returns_id_seq OWNED BY public.vat_returns.id;
+
 CREATE TABLE public.website_domains (
     id bigint NOT NULL,
     business_id bigint NOT NULL,
@@ -6137,6 +6175,8 @@ ALTER TABLE ONLY public.transactions ALTER COLUMN id SET DEFAULT nextval('public
 
 ALTER TABLE ONLY public.users ALTER COLUMN id SET DEFAULT nextval('public.users_id_seq'::regclass);
 
+ALTER TABLE ONLY public.vat_returns ALTER COLUMN id SET DEFAULT nextval('public.vat_returns_id_seq'::regclass);
+
 ALTER TABLE ONLY public.website_domains ALTER COLUMN id SET DEFAULT nextval('public.website_domains_id_seq'::regclass);
 
 ALTER TABLE ONLY public.website_pages ALTER COLUMN id SET DEFAULT nextval('public.website_pages_id_seq'::regclass);
@@ -7153,6 +7193,12 @@ ALTER TABLE ONLY public.users
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.vat_returns
+    ADD CONSTRAINT vat_returns_number_unique UNIQUE (business_id, number);
+
+ALTER TABLE ONLY public.vat_returns
+    ADD CONSTRAINT vat_returns_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.whatsapp_template_mappings
     ADD CONSTRAINT wa_template_scope_unique UNIQUE (scope_type, business_id, event_type);
@@ -8378,6 +8424,10 @@ CREATE INDEX transactions_journal_entry_id_index ON public.transactions USING bt
 CREATE INDEX transactions_reference_index ON public.transactions USING btree (reference);
 
 CREATE INDEX users_business_id_index ON public.users USING btree (business_id);
+
+CREATE UNIQUE INDEX vat_returns_once ON public.vat_returns USING btree (business_id, kind, COALESCE(customer_credit_note_id, customer_invoice_id, order_id));
+
+CREATE INDEX vat_returns_order_id_index ON public.vat_returns USING btree (order_id);
 
 CREATE INDEX wa_inbound_recent_reply ON public.whatsapp_inbound_messages USING btree (business_id, from_phone, replied_at);
 
@@ -9913,6 +9963,9 @@ ALTER TABLE ONLY public.transactions
 
 ALTER TABLE ONLY public.transactions
     ADD CONSTRAINT transactions_journal_entry_id_foreign FOREIGN KEY (journal_entry_id) REFERENCES public.journal_entries(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.vat_returns
+    ADD CONSTRAINT vat_returns_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.website_domains
     ADD CONSTRAINT website_domains_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;

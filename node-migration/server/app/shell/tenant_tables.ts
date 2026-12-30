@@ -7,6 +7,13 @@ import { S } from './constants.js'
 type Row = Record<string, any>
 const T = S.TENANT
 export const TABLES: string[] = T.ORDER
+/** جداولُ تأتي مع تغييرٍ للقاعدة لم يُركَّب في كلّ مكان بعد (deploy/vat-returns): ما غاب منها لا يُنسخ ولا يُستعاد، ولا يُسقط النسخةَ */
+export const COMING = ['vat_returns']
+export async function tablesNow(on: Queryable): Promise<string[]> {
+  const { rows } = await (on as PoolClient).query('select t from unnest($1::text[]) t where to_regclass(t) is null', [COMING])
+  const gone = new Set(rows.map((r: Row) => r.t))
+  return gone.size ? TABLES.filter((t) => !gone.has(t)) : TABLES
+}
 const THROUGH = T.THROUGH as Record<string, string[]>
 export const columnsIn = (map: object, table: string): string[] =>
   (map as Record<string, string[]>)[table] ?? []
@@ -83,7 +90,8 @@ const FOREIGN_KEYS = `select c.relname as t, a.attname as c, f.relname as f
   where k.contype = 'f' and cardinality(k.conkey) = 1 and c.relnamespace = 'public'::regnamespace`
 /** بعد الإدراج: لا صفَّ للمتجر يشير إلى صفّ متجرٍ آخر، بمفتاحٍ معلَنٍ في القاعدة أو في القائمة */
 export async function assertReferences(tx: PoolClient, bid: number): Promise<void> {
-  const tenant = new Set([...TABLES, 'users', 'businesses'])
+  const tables = await tablesNow(tx)
+  const tenant = new Set([...tables, 'users', 'businesses'])
   const { rows: keys } = await tx.query(FOREIGN_KEYS)
   const others = (f: string) =>
     f === 'businesses'
@@ -91,7 +99,7 @@ export async function assertReferences(tx: PoolClient, bid: number): Promise<voi
       : f === 'users'
         ? 'select id from users where business_id is not null and business_id <> $1'
         : `select id from "${f}" where id not in (select id from "${f}" where ${owned(f)})`
-  for (const table of TABLES) {
+  for (const table of tables) {
     const refs: Record<string, string> = { ...(T.UNDECLARED as Record<string, Row>)[table] }
     for (const k of keys) if (k.t === table) refs[k.c] = k.f
     delete refs.business_id

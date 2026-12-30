@@ -124,7 +124,7 @@ const approveRow = (a: Api, id: number, said: string | null): Promise<boolean> =
     let what = 'إلغاء فاتورة عميل ' + invoice.number, credit: Row | null = null
     if (row.kind === INVOICE_CANCEL) await cancelInvoice(a, invoice.id, payload.reason, { userId: requester.id, approved: true })
     else {
-      credit = await issueCreditNote(a, invoice.id, { amount: num(payload.amount), tax: num(payload.tax_amount), basis: payload.basis, reason: payload.reason, orderId: payload.order_id ?? null, pieces: payload.pieces ?? null }, {
+      credit = await issueCreditNote(a, invoice.id, { amount: num(payload.amount), tax: num(payload.tax_amount), basis: payload.basis, reason: payload.reason, orderId: payload.order_id ?? null, pieces: payload.pieces ?? null, policy: payload.vat_policy === true }, {
         userId: requester.id, approved: true, requestKey: row.edit_token, fingerprint: noteFingerprint(bid, invoice.id, payload),
       })
       what = `إشعار دائن ${credit.number} على فاتورة عميل ${invoice.number}`

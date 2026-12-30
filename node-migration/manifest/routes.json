@@ -7892,6 +7892,161 @@
             "ref_patch": false
         },
         {
+            "key": "GET /admin/finance/vat-returns",
+            "method": "GET",
+            "uri": "/admin/finance/vat-returns",
+            "name": "admin.finance.vatReturns",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan"
+            ],
+            "action": "Node only",
+            "source": "node-migration/server/start",
+            "parameters": [],
+            "inertia_components": [
+                "Admin/Finance/VatReturns"
+            ],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/finance/vat-returns/{id}/decide",
+            "method": "POST",
+            "uri": "/admin/finance/vat-returns/{id}/decide",
+            "name": "admin.finance.vatReturns.decide",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "may:books.close"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "may:books.close"
+            ],
+            "action": "Node only",
+            "source": "node-migration/server/start",
+            "parameters": [
+                {
+                    "name": "id",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "GET /admin/finance/vat-returns/{id}/paper",
+            "method": "GET",
+            "uri": "/admin/finance/vat-returns/{id}/paper",
+            "name": "admin.finance.vatReturns.paper",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan"
+            ],
+            "action": "Node only",
+            "source": "node-migration/server/start",
+            "parameters": [
+                {
+                    "name": "id",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
             "key": "POST /admin/finance/banks",
             "method": "POST",
             "uri": "/admin/finance/banks",

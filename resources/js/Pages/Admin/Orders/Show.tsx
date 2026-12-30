@@ -53,6 +53,8 @@ import {
 import { Input } from '@/Components/ui/input';
 import { money, number } from '@/lib/format';
 import { useTranslate } from "@/lib/i18n";
+import { vatSentence, type VatWarning } from '@/lib/vat-review';
+import { useConfirm } from '@/Components/ConfirmDialog';
 import { prepareWebsiteConfirmPrint, websiteConfirmPrintCallbacks } from '@/lib/website-confirm-print';
 import { useTenantLink } from '@/lib/exportLink';
 import type { PageProps } from '@/types';
@@ -175,7 +177,7 @@ interface OrderDetail {
  * صلاحيةُ `order.edit` ويومُ البيع، يقيسهما الخادم قبل الرسم وعند الكتابة.
  */
 export default function OrderShow() {
-    const { order, context, taxInvoice, googleReview, storeReview, statusNotice, paper, invoiceEdit, otherBranch, lineEdit, deliveryNote, boutiquePieces = [], boutiqueReturns, collectOnDelivery } =
+    const { order, context, taxInvoice, googleReview, storeReview, statusNotice, paper, invoiceEdit, otherBranch, lineEdit, vatWarning, deliveryNote, boutiquePieces = [], boutiqueReturns, collectOnDelivery } =
         usePage<
         PageProps<{
             order: OrderDetail;
@@ -188,6 +190,7 @@ export default function OrderShow() {
             boutiqueReturns?: { lines: SheetLine[]; unsettled?: UnsettledLine[]; maybe_left?: UnsettledLine[]; awaiting: SheetLine[]; unchecked?: UnsettledLine[] };
             /** إضافةُ صنفٍ واستبدالُه وملاحظتُه — `null` لنشاطٍ لم تُفتح له (`NotesAndEdits::screen`) */
             lineEdit?: LineEdit | null;
+            vatWarning?: VatWarning;
             /** أيُصحَّح متنُ الفاتورة الآن — وإن لم يُصحَّح فلمَ. يُقاس في الخادم */
             invoiceEdit: { can: boolean; reason: string | null };
             /** فرعُ الطلب حين لا يكون الفرعَ المختار — و`null` حين يكون */
@@ -257,6 +260,7 @@ export default function OrderShow() {
     const actionable = !otherBranch;
     // إلغاءٌ فيه قطعُ بوتيكٍ حيّة يسأل عن كلّ قطعة قبل أن يُرسَل
     const [cancelling, setCancelling] = useState(false);
+    const [ask, confirmDialog] = useConfirm();
     const livePieces = boutiquePieces.filter((p) => p.state === null);
     const sheetLines = boutiqueReturns?.lines ?? [];
     // وقطعُ البوتيك المنفردةُ التي لم تحملها ورقة — يُسأل: سليمة أم تالفة أم لم تعد
@@ -1048,11 +1052,13 @@ export default function OrderShow() {
                                             key={s}
                                             variant="outline"
                                             size="sm"
-                                            onClick={() => {
+                                            onClick={async () => {
                                                 if (s === 'ملغي' && (livePieces.length > 0 || sheetLines.length > 0 || unsettledLines.length > 0 || maybeLeftLines.length > 0)) {
                                                     setCancelling(true);
                                                     return;
                                                 }
+                                                // والضريبةُ التي ستبقى مستحقّةً تُقال قبل الإلغاء، ولا تمنعه
+                                                if (s === 'ملغي' && vatWarning && !(await ask({ title: 'ضريبة هذا البيع', message: vatSentence(t, vatWarning, m), action: 'متابعة الإلغاء' }))) return;
                                                 /*
                                                     وطلبُ الموقع يُطبع عند تأكيده إن ضُبطت طابعةُ هذا
                                                     الصندوق — والنافذةُ تُفتح هنا في الضغطة، وتُوجَّه
@@ -1084,12 +1090,14 @@ export default function OrderShow() {
                             )}
                         </Card>
 
+                        {confirmDialog}
                         <CancelWithPieces
                             open={cancelling}
                             pieces={livePieces}
                             lines={sheetLines}
                             unsettled={unsettledLines}
                             maybeLeft={maybeLeftLines}
+                            vat={vatWarning ? vatSentence(t, vatWarning, m) : undefined}
                             onClose={() => setCancelling(false)}
                             onConfirm={(pieces, lines) => router.post(
                                 route('admin.orders.status', order.id),

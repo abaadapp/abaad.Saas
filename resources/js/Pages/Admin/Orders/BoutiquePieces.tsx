@@ -5,6 +5,7 @@ import { Card } from '@/Components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { Input } from '@/Components/ui/input';
 import { useTranslate } from '@/lib/i18n';
+import type { VatWarning } from '@/lib/vat-review';
 import ArchivedBoutiqueBadge from '@/Components/ArchivedBoutiqueBadge';
 
 /**
@@ -61,7 +62,7 @@ export function linesPayload(lineAnswer: LineAnswer, unsettled: UnsettledLine[],
 }
 
 /** ما يُسأل عنه عند الإلغاء من بابٍ لا يحمل القطع — يُطلب ساعةَ الضغط (`BoutiqueReturns::cancelQuestion`) */
-export type CancelQuestion = { pieces: BoutiquePiece[]; lines: SheetLine[]; unsettled: UnsettledLine[]; maybe_left?: UnsettledLine[]; left_shop: boolean };
+export type CancelQuestion = { pieces: BoutiquePiece[]; lines: SheetLine[]; unsettled: UnsettledLine[]; maybe_left?: UnsettledLine[]; left_shop: boolean; /** ضريبةٌ تبقى مستحقّةً حتى تُراجع: تُقال ولا تمنع */ vat?: VatWarning };
 
 export const asksSomething = (q: CancelQuestion | null) =>
     !!q && (q.pieces.length > 0 || q.lines.length > 0 || q.unsettled.length > 0 || (q.maybe_left?.length ?? 0) > 0);
@@ -87,7 +88,9 @@ const clamp = (n: number, max: number) => Math.max(0, Math.min(max, Math.floor(N
  * والباقي لم يُستلم بعد فيبقى خارجَ الرفّ. ومَن يتحمّل حصّتَها يحسمه الخادم
  * بشرط الاتّفاقية أو يعرضه للمراجعة — الشاشةُ تسأل فقط.
  */
-export function CancelWithPieces({ open, pieces, lines = [], unsettled: asked = [], maybeLeft = [], onClose, onConfirm }: {
+export function CancelWithPieces({ open, pieces, lines = [], unsettled: asked = [], maybeLeft = [], vat, onClose, onConfirm }: {
+    /** جملةُ الضريبة التي تبقى، إن بقيت */
+    vat?: string;
     open: boolean;
     pieces: BoutiquePiece[];
     lines?: SheetLine[];
@@ -135,6 +138,7 @@ export function CancelWithPieces({ open, pieces, lines = [], unsettled: asked = 
                     <DialogTitle>{t('إلغاء الطلب — قطع البوتيك')}</DialogTitle>
                 </DialogHeader>
                 <div className="px-5 pb-5">
+                {vat && <p className="mb-3 rounded-md bg-[#fffbeb] p-3 text-[13px] text-[#92400e]" data-testid="cancel-vat">{vat}</p>}
                 {pieces.length > 0 && (
                     <p className="text-[13px] text-[#6b7280]">
                         {t('ما عاد إلى الرفّ يُعكس مستحقُّه. وما لم يعد أو لم يُتحقَّق منه يبقى للبوتيك وخسارتُه على المتجر.')}

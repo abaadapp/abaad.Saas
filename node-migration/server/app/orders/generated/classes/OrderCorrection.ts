@@ -49,6 +49,8 @@ import { VatLines } from './VatLines.js'
 import { Boutiques } from './Boutiques.js'
 import { R, F, DB, RuntimeException, Carbon, Box } from '../../render/runtime.js'
 
+import { orderCancelled, orderMark, reviews } from '../../../finance/support/vat_returns.js'
+import { ctx } from '../../../pdf/runtime/ctx.js'
 export class OrderCorrection {
   static fqcn = 'App\\Support\\OrderCorrection'
   static get SETTLES(): any {
@@ -422,7 +424,9 @@ export class OrderCorrection {
   ): Promise<any> {
     let $why: any
     if ($reason != null) $reason = R.s($reason)
-    await OrderCorrection.assertNotFiled($order)
+    // Node وحدَه (finance/support/vat_returns.ts): حيث تُراجع الضريبةُ لا يُمنع إلغاءُ طلبٍ دخل إقرارًا قُدّم؛ القيدُ بيومه، وشهرُ الإقرار لا يتغيّر
+    const $vat = await reviews({ one: async (sql, v) => (await ctx().db.query(sql, v)).rows[0] ?? null }, R.int(R.prop($order, 'business_id')))
+    if (!$vat) await OrderCorrection.assertNotFiled($order)
     if (R.same(R.prop($order, 'status'), OrderStatus.CANCELLED)) {
       return null
     }
@@ -516,6 +520,7 @@ export class OrderCorrection {
         ]
       )
       await R.call(Transaction.query().where('order_id', R.prop($order, 'id')), 'delete', [])
+      const $mark = $vat ? await orderMark(ctx().db, ctx().locale, R.int(R.prop($fresh, 'business_id'))) : null
       await BoutiqueDues.cancel(
         $fresh,
         R.t((_t1c1 = $reason)) ? _t1c1 : F.__('إلغاء الطلب'),
@@ -573,6 +578,7 @@ export class OrderCorrection {
         R.t((_t6c1 = $reason)) ? _t6c1 : F.__('إلغاء الطلب'),
         R.int(R.prop($edit, 'id'))
       )
+      await orderCancelled(ctx().db, ctx().locale, R.int(R.prop($fresh, 'business_id')), R.int(R.prop($fresh, 'id')), $mark, R.t($leftShop), R.call(F.auth(), 'id', []))
     })
   }
 

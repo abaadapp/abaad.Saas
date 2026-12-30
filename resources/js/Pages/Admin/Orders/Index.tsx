@@ -16,6 +16,7 @@ import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 import type { Order, SaleConfirmation, SaleHandover, SaleProducts } from '@/types/models';
+import { vatSentence } from '@/lib/vat-review';
 import { CancelWithPieces, asksSomething, fetchCancelQuestion, type CancelQuestion } from './BoutiquePieces';
 
 interface Props {
@@ -105,6 +106,7 @@ export default function OrdersIndex() {
             setRemoveAsk({ id: o.id, question });
             return;
         }
+        if (question?.vat && !(await ask({ title: 'ضريبة هذا البيع', message: vatSentence(t, question.vat, (v) => money(v, currency)), action: 'متابعة الإلغاء' }))) return;
         router.delete(route('admin.orders.destroy', o.id), { preserveScroll: true });
     };
 
@@ -645,6 +647,7 @@ export default function OrdersIndex() {
                     lines={removeAsk.question.lines}
                     unsettled={removeAsk.question.unsettled}
                     maybeLeft={removeAsk.question.maybe_left}
+                    vat={removeAsk.question.vat && vatSentence(t, removeAsk.question.vat, (v) => money(v, currency))}
                     onClose={() => setRemoveAsk(null)}
                     onConfirm={(pieces, lines) => {
                         const id = removeAsk.id;

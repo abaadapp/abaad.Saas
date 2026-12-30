@@ -731,6 +731,7 @@ export const S = {
             "customer_payment_links",
             "paymob_settlements",
             "paymob_settlement_items",
+            "vat_returns",
             "customer_invoice_preparations",
             "delivery_notes",
             "delivery_note_items",
@@ -893,6 +894,15 @@ export const S = {
             ]
         },
         "UNDECLARED": {
+            "vat_returns": {
+                "order_id": "orders",
+                "customer_invoice_id": "customer_invoices",
+                "customer_credit_note_id": "customer_credit_notes",
+                "held_entry_id": "journal_entries",
+                "decision_entry_id": "journal_entries",
+                "decided_by": "users",
+                "created_by": "users"
+            },
             "categories": {
                 "parent_id": "categories"
             },

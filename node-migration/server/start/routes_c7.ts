@@ -33,6 +33,9 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.finance.assets.destroy': [C, 'assetsDestroy'],
 
   'admin.finance.balanceSheet': [C, 'balanceSheet'],
+  'admin.finance.vatReturns': [C, 'vatReturns'],
+  'admin.finance.vatReturns.decide': [C, 'vatReturnsDecide'],
+  'admin.finance.vatReturns.paper': [C, 'vatReturnsPaper'],
   'admin.finance.summary': [C, 'summary'],
   'admin.finance.dues': [C, 'dues'],
 

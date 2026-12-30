@@ -5,6 +5,8 @@
 import { ctx } from '../pdf/runtime/ctx.js'
 import { register } from '../pdf/runtime/eloquent.js'
 import { amendSession } from '../settings/session.js'
+import { warnOrder } from '../finance/support/vat_returns.js'
+import { db } from '../t4/env.js'
 import { does as run } from '../invoices/render/bridge.js'
 import { CollectOnDeliveryController } from './generated/classes/CollectOnDeliveryController.js'
 import { OrderController } from './generated/classes/OrderController.js'
@@ -33,7 +35,14 @@ const by = (Controller: any, method: string, param = 'number') => does((_, c) =>
 
 export const collectOnDelivery = asks(CollectOnDeliveryController, 'store')
 export const status = asks(OrderDetailController, 'status'), move = asks(PreparationController, 'move'), destroy = asks(OrderController, 'destroy')
-export const pageQuestion = by(OrderDetailController, 'cancelQuestion'), boardQuestion = by(PreparationController, 'cancelQuestion')
+/** ومع سؤال القطع: ضريبةٌ ستبقى مستحقّةً حتى تُراجع (finance/support/vat_returns.ts). تُقال قبل الضغط ولا تمنعه */
+const warned = (ask: ReturnType<typeof by>): ReturnType<typeof by> => async (c, request) => {
+  const reply = (await ask(c, request)) as any
+  // السؤالُ يخرج نصَّ JSON كما هو
+  const vat = String(reply?.type ?? '').startsWith('application/json') && reply.status === 200 && (await warnOrder({ one: async (sql: string, v?: any[]) => (await db.query(sql, v)).rows[0] ?? null }, c.bid, String(c.http.params.number)))
+  return vat ? { ...reply, raw: JSON.stringify({ ...JSON.parse(reply.raw), vat }) } : reply
+}
+export const pageQuestion = warned(by(OrderDetailController, 'cancelQuestion')), boardQuestion = warned(by(PreparationController, 'cancelQuestion'))
 export const boutiquePieces = asks(OrderDetailController, 'boutiquePieces'), boutiqueReturns = asks(OrderDetailController, 'boutiqueReturns'), boutiqueChecks = asks(OrderDetailController, 'boutiqueChecks')
 export const invoiceMove = asks(PreparationController, 'invoiceMove', 'id')
 /** تصحيحُ الفاتورة من صفحة الطلب: ‎items‎ و‎addons‎ يأخذان معرّفاتٍ بعد الرقم */
@@ -41,4 +50,9 @@ const edits = (method: string, ...ids: string[]) =>
   does((request, c) => (new OrderEditController() as any)[method](request, c.http.params.number, ...ids.map((k) => c.http.params[k])))
 export const editItem = edits('update', 'item'), editAddon = edits('addon', 'item', 'addon'), editReplace = edits('replace', 'item'), editNote = edits('note', 'item')
 export const editStore = edits('store'), editPayment = edits('payment'), editCollect = edits('collect')
-export const show = by(PageController, 'ordersShow')
+const page = by(PageController, 'ordersShow')
+export const show: typeof page = async (c, request) => {
+  const reply = (await page(c, request)) as any
+  const vatWarning = reply?.props?.order && (await warnOrder({ one: async (sql: string, v?: any[]) => (await db.query(sql, v)).rows[0] ?? null }, c.bid, String(c.http.params.number)))
+  return vatWarning ? { ...reply, props: { ...reply.props, vatWarning } } : reply
+}

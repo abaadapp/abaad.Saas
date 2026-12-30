@@ -10,6 +10,7 @@ import { cancelRefusal, coversOrders } from './guards.js'
 import { find, MODEL } from './issue.js'
 import { action, done, Invalid, num, Refused, refusal, round3, type Api, type Row } from './kit.js'
 import { reverse } from './ledger.js'
+import { mark, settle } from '../finance/support/vat_returns.js'
 import { returnPoints } from './points.js'
 
 const paidRefusal = (a: Api, i: Row) => new Refused(a.x.__('سُدِّد من هذه الفاتورة :n — ألغِ التحصيل أو أصدر إشعار دائن قبل الإلغاء.', { n: paidTotal(i) }))
@@ -26,12 +27,14 @@ export const cancelInvoice = (a: Api, id: number, reason: string, by: { userId: 
     const why = await cancelRefusal(x, i)
     if (why) throw new Refused(why)
     await assertNoBoutique(x, [id])
-    if (i.status === ISSUED && !(await coversOrders(x, id))) {
+    const own = i.status === ISSUED && !(await coversOrders(x, id)), before = own ? await mark(x, bid) : null
+    if (own) {
       const entry = await x.one("select id from journal_entries where business_id = $1 and sourceable_type = $2 and sourceable_id = $3 and source = 'فاتورة عميل' and reverses_id is null and reversed_at is null order by id desc limit 1", [bid, MODEL, id])
       if (entry) await reverse(x, entry.id, { userId: by.userId, reason: x.__('إلغاء فاتورة عميل ') + i.number })
     }
     await x.update('customer_invoices', i, { status: CANCELLED, cancelled_at: stamp(), cancelled_by: by.userId, cancellation_reason: reason }, { cancelled_at: 'datetime' })
     await returnPoints(x, i)
+    await settle(x, bid, before, { kind: 'invoice', invoice_id: id, reference: i.number, basis: 'cancel', supplied: i.issued_at, delivered: true, branchId: i.branch_id, userId: by.userId })
     await a.log('deleted', `ألغى فاتورة عميل ${i.number ?? ''} — ${reason}`, id, 'customer_invoice')
   })
 /** ‎requestCancel‎ */

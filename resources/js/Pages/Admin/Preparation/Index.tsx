@@ -16,6 +16,8 @@ import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { useTenantLink } from '@/lib/exportLink';
 import type { PageProps } from '@/types';
+import { money } from '@/lib/format';
+import { vatSentence } from '@/lib/vat-review';
 import { CancelWithPieces, asksSomething, fetchCancelQuestion, type CancelQuestion } from '../Orders/BoutiquePieces';
 import PrepCard from './partials/PrepCard';
 import PrepDetails from './partials/PrepDetails';
@@ -276,6 +278,7 @@ export default function PreparationIndex() {
                     setCancelAsk({ order: o, question });
                     return;
                 }
+                if (question?.vat && !(await ask({ title: 'ضريبة هذا البيع', message: vatSentence(t, question.vat, (v) => money(v, page.context!.currency)), action: 'متابعة الإلغاء' }))) return;
             }
 
             /*
@@ -299,7 +302,7 @@ export default function PreparationIndex() {
 
             move(o, status, print);
         },
-        [ask, move, page.context],
+        [ask, move, page.context, t],
     );
 
     const toggle = useCallback((number: string, key: string, checked: boolean) => {
@@ -670,6 +673,7 @@ export default function PreparationIndex() {
                     lines={cancelAsk.question.lines}
                     unsettled={cancelAsk.question.unsettled}
                     maybeLeft={cancelAsk.question.maybe_left}
+                    vat={cancelAsk.question.vat && vatSentence(t, cancelAsk.question.vat, (v) => money(v, page.context!.currency))}
                     onClose={() => setCancelAsk(null)}
                     onConfirm={(pieces, lines) => {
                         const o = cancelAsk.order;

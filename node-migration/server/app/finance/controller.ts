@@ -16,6 +16,7 @@ import * as payments from './payroll_payments.js'
 import * as receivables from './receivables.js'
 import * as settlements from './settlements.js'
 import * as uncollected from './uncollected.js'
+import * as vatReturns from './vat_returns.js'
 import { behind } from '../orders/gate.js'
 
 export default class FinanceController {
@@ -47,6 +48,9 @@ export default class FinanceController {
   assetsDestroy = fin(assets.destroy)
 
   balanceSheet = fin(overview.balanceSheet)
+  vatReturns = fin(vatReturns.page)
+  vatReturnsDecide = fin(vatReturns.settle, 'books.close')
+  vatReturnsPaper = fin(vatReturns.paper)
   summary = fin(overview.summary)
   dues = fin(overview.dues)
 

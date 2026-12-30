@@ -21,6 +21,7 @@ import { Select } from '@/Components/Field';
 import { CHEQUE } from '@/lib/cheques';
 import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import { money } from '@/lib/format';
+import { vatSentence } from '@/lib/vat-review';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
@@ -255,7 +256,7 @@ interface PieceBack {
 
 /** فاتورةُ عميل — بنودُها وتحصيلاتُها وما بقي منها */
 export default function CustomerInvoiceShow() {
-    const { invoice, may, bank_accounts, methods, bank_methods, paper, paymentLinks, paymentLinkFailure, preparation, loyalty, collection, mayOpenReceipts, boutiquePieces = [], boutiqueShares = [], boutiqueWaiting = [], mayEdit, revisions, corrections, boutiquePiecesPreview = null, boutiqueWaitingNeeds = null, whatsappSend = null, stockQuestion = null, context, flash } =
+    const { invoice, may, bank_accounts, methods, bank_methods, paper, paymentLinks, paymentLinkFailure, preparation, loyalty, collection, mayOpenReceipts, boutiquePieces = [], boutiqueShares = [], boutiqueWaiting = [], mayEdit, revisions, corrections, boutiquePiecesPreview = null, boutiqueWaitingNeeds = null, whatsappSend = null, stockQuestion = null, vatReview, context, flash } =
         usePage<
             PageProps<{
                 invoice: Invoice;
@@ -288,6 +289,8 @@ export default function CustomerInvoiceShow() {
                 mayOpenReceipts?: boolean;
                 /** قطعُ البوتيكات الباقيةُ فيها — لإشعار الدائن، بلا مال (`BoutiqueInvoiceDues::pieces`) */
                 boutiquePieces?: BoutiquePiece[];
+                /** تُراجع ضريبةُ مرتجعات هذا المتجر. late: مضت ثلاثةُ أشهرٍ على الفاتورة */
+                vatReview?: { late: boolean };
                 /** أنصبةُ البوتيكات — فارغةٌ لمن لا يقرأ مالَها (`BoutiqueAccess`) */
                 boutiqueShares?: BoutiqueShare[];
                 /** قطعُ باقاتٍ لم يُتحقَّق منها — لمن يكتب الإشعار */
@@ -559,7 +562,7 @@ export default function CustomerInvoiceShow() {
                     onDone={() => setPaying(false)}
                 />
             )}
-            {crediting && <CreditNoteForm invoice={invoice} pieces={boutiquePieces} onDone={() => setCrediting(false)} />}
+            {crediting && <CreditNoteForm vatReview={vatReview} invoice={invoice} pieces={boutiquePieces} onDone={() => setCrediting(false)} />}
 
             {/* فُتحت من «المبيعات» على تحصيلٍ عبر رابط دفع: مبلغُه عند Paymob ويومُه ومرجعُه وسندُه */}
             {collection && (
@@ -929,6 +932,11 @@ export default function CustomerInvoiceShow() {
                             >
                                 {t('إلغاء الفاتورة')}
                             </Button>
+                            {vatReview?.late && invoice.tax_total > 0 && (
+                                <p className="basis-full rounded-md bg-[#fffbeb] p-3 text-[13px] text-[#92400e]" data-testid="invoice-vat">
+                                    {vatSentence(t, { tax: invoice.tax_total, on: null, why: 'late' }, m)}
+                                </p>
+                            )}
                         </Card>
                     )}
                 </div>
@@ -1187,7 +1195,7 @@ export function PayForm({
  * على التاجر في الإقرار — يدفع عن بضاعةٍ رجعت إليه. وتبقى قابلةً للكتابة:
  * ما رُدّ قد يكون بندًا معفًى.
  */
-function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces: BoutiquePiece[]; onDone: () => void }) {
+function CreditNoteForm({ invoice, pieces, vatReview, onDone }: { vatReview?: { late: boolean }; invoice: Invoice; pieces: BoutiquePiece[]; onDone: () => void }) {
     const t = useTranslate();
     const { context } = usePage<PageProps>().props;
     const m = (v: number) => money(v, context!.currency);
@@ -1212,6 +1220,7 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
         basis: '',
         token,
         order_id: '',
+        vat_policy: false,
         // ومن قطع البوتيك كم رُدّ من كلٍّ — للإرجاع وحده، بمفتاح القطعة (بندٌ أو قطعةُ باقة)
         ...(pieces.length > 0 ? { pieces: {} as Record<string, PieceBack> } : {}),
     });
@@ -1353,6 +1362,20 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
                 />
                 {form.errors.basis && <p className="text-[12px] text-[#b91c1c]">{form.errors.basis}</p>}
             </div>
+            {vatReview && Number(form.data.tax_amount) > 0 && form.data.basis === 'discount' && (
+                <label className="flex basis-full items-start gap-2 text-[13px]" data-testid="credit-vat-policy">
+                    <input type="checkbox" className="mt-1" checked={form.data.vat_policy} onChange={(e) => form.setData('vat_policy', e.target.checked)} />
+                    <span>
+                        {t('أؤكد أن للمتجر سياسة خصم معلنة وثابتة.')}
+                        {!form.data.vat_policy && <span className="block text-[12px] text-[#92400e]">{vatSentence(t, { tax: Number(form.data.tax_amount), on: null, why: 'no_policy' }, m)}</span>}
+                    </span>
+                </label>
+            )}
+            {vatReview?.late && Number(form.data.tax_amount) > 0 && (form.data.basis === 'return' || form.data.basis === 'error') && (
+                <p className="basis-full rounded-md bg-[#fffbeb] p-3 text-[13px] text-[#92400e]" data-testid="credit-vat-late">
+                    {vatSentence(t, { tax: Number(form.data.tax_amount), on: null, why: 'late' }, m)}
+                </p>
+            )}
             {naming && (
                 // وقائمةُ الطلبات تُفتح بعرض زرّها: فيُعطى عرضًا يسع «رقمَ الطلب — بقي» في سطر
                 <div className="w-full text-[13px] sm:w-auto sm:min-w-[16rem]" data-testid="credit-note-order">

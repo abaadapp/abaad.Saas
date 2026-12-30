@@ -17,6 +17,7 @@ import { assertCreditNote } from './guards.js'
 import { find } from './issue.js'
 import { action, done, guarded, Invalid, key, Missing, nextNumber, num, Refused, refusal, round3, type Api, type Books, type Row } from './kit.js'
 import { post } from './ledger.js'
+import { mark, orderCase, settle } from '../finance/support/vat_returns.js'
 import { returnPointsByAmount } from './points.js'
 import { policyOn } from './render/policies.js'
 
@@ -84,7 +85,7 @@ export async function nameOrder(x: Books, noteRow: Row, o: Row, mode: string, re
   })
 }
 
-export type Ask = { amount: number; tax: number; basis: string; reason: string; orderId: number | null; pieces: Row | null }
+export type Ask = { amount: number; tax: number; basis: string; reason: string; orderId: number | null; pieces: Row | null; policy?: boolean }
 type By = { userId: number; approved?: boolean; requestKey: string; fingerprint: string }
 export const issueCreditNote = (a: Api, invoiceId: number, ask: Ask, by: By): Promise<Row> => {
   const { x, bid } = a
@@ -108,12 +109,14 @@ export const issueCreditNote = (a: Api, invoiceId: number, ask: Ask, by: By): Pr
     })
     if (order) await nameOrder(x, made, order, 'issue', ask.reason, by.userId)
     await returnPointsByAmount(x, i, made)
-    const net = round3(amount - tax)
+    const net = round3(amount - tax), before = tax > 0 ? await mark(x, bid) : null
     await post(x, {
       bid, description: `${x.__('إشعار دائن ')}${made.number} — ${i.number}`,
       lines: [...(net > 0 ? [{ account: 'sales_returns', debit: net }] : []), ...(tax > 0 ? [{ account: 'tax_payable', debit: tax }] : []), { account: 'receivable', credit: amount }],
       date: now(), source: 'إشعار دائن', branchId: i.branch_id, userId: by.userId, from: { type: MODEL, id: made.id, business_id: bid },
     })
+    // الإشعارُ وقع على العميل كاملًا. وضريبتُه تُخفَّض إن استوفت شروطَها، وإلّا بقيت مستحقّةً حتى تُراجع
+    await settle(x, bid, before, { kind: 'note', invoice_id: i.id, note_id: made.id, reference: `${made.number} — ${i.number}`, basis: ask.basis as any, policy: ask.policy, supplied: (order && orderCase(order).supplied) || i.issued_at, delivered: true, branchId: i.branch_id, userId: by.userId })
     await a.log('created', `أصدر إشعار دائن ${made.number} بمبلغ ${amount} على ${i.number} — ${LABELS[ask.basis]}${order ? ` — عن الطلب ${order.number}` : ''} — ${ask.reason}`, made.id, 'customer_credit_note')
     return made
   })
@@ -139,7 +142,7 @@ export const creditNote = action(async (a) => {
   const waits = t('أُرسل إشعار الدائن على الفاتورة :n للاعتماد — لا يصدر حتى يعتمده موظف آخر.', { n: i.number })
   const approvalToken = noteToken(String(data.token))
   if (await x.one('select 1 from financial_corrections where business_id = $1 and customer_invoice_id = $2 and edit_token = $3 limit 1', [bid, i.id, approvalToken])) return sent(i, waits)
-  const ask: Ask = { amount: round3(num(data.amount)), tax: round3(num(data.tax_amount)), basis: data.basis, reason: data.reason, orderId: (data.order_id ?? null) === null ? null : key(data.order_id), pieces }
+  const ask: Ask = { amount: round3(num(data.amount)), tax: round3(num(data.tax_amount)), basis: data.basis, reason: data.reason, orderId: (data.order_id ?? null) === null ? null : key(data.order_id), pieces, policy: [true, 1, '1', 'true'].includes(a.request.input('vat_policy') as any) }
   try {
     if (data.lines) await refuseLines(a, i)
     if (ask.amount <= 0 && !(pieces && (await noteItems(x, i, pieces)).length)) throw new Refused(t('مبلغ إشعار الدائن يجب أن يكون أكبر من صفر.'))
@@ -156,7 +159,7 @@ export const creditNote = action(async (a) => {
             if (ask.orderId !== null) await orderFor(x, locked, ask.orderId, ask.amount, ask.tax)
             await assertNoBoutique(x, [locked.id])
             return {
-              payload: { amount: ask.amount, tax_amount: ask.tax, reason: ask.reason, basis: ask.basis, order_id: ask.orderId, lines: null, pieces },
+              payload: { amount: ask.amount, tax_amount: ask.tax, reason: ask.reason, basis: ask.basis, order_id: ask.orderId, lines: null, pieces, ...(ask.policy ? { vat_policy: true } : {}) },
               summary: { kind: CREDIT_NOTE, number: locked.number, basis: ask.basis, documents: { credit: { amount: ask.amount, tax: ask.tax }, debit: null }, total: round3(num(locked.total)) },
               log: `طلب إشعار دائن بمبلغ ${ask.amount} على فاتورة عميل ${locked.number} بانتظار الاعتماد`,
             }

@@ -109,6 +109,9 @@ export const channelScope = (channel: string | null): Frag =>
       ? raw(' and channel is null')
       : sql` and channel = ${channel}`
 
+/** أوُضع جدولُ مراجعة الضريبة (deploy/vat-returns)؟ */
+let tableThere = false
+export const hasVatReturns = async (c: Ctx): Promise<boolean> => (tableThere ||= (await q(c, sql`select 1 as y from information_schema.tables where table_schema = current_schema() and table_name = 'vat_returns'`)).length > 0)
 /** Demo::cogsByBucket — من لقطة كلفة البند، ومن بطاقة الصنف لما لا لقطةَ له؛ ثمّ الإضافاتُ وقيودُ الأمانة وقطعِ الفواتير وبضاعتِها */
 export async function cogsByBucket(
   c: Ctx,
@@ -123,35 +126,42 @@ export async function cogsByBucket(
   )
   const cogs: Buckets = new Map()
   const add = (k: string, v: number) => cogs.set(k, (cogs.get(k) ?? 0) + v)
-  const bucket =
-    unit === null
-      ? raw("'all'")
-      : sql`(select ${bucketSql('ordered_at', unit)} from orders where orders.id = order_items.order_id)`
-  const items = await q(
-    c,
-    sql`select ${bucket} as bucket, product_id, SUM(quantity) as qty, SUM(cost * quantity) as cost_snapshot,
-    SUM(CASE WHEN cost > 0 OR boutique_id IS NOT NULL THEN quantity ELSE 0
-    END) as costed_qty
-    from order_items
-    where exists (select *${soldOrders(c, w)}${channelScope(channel)} and order_items.order_id = orders.id)
-    group by bucket, product_id`
-  )
-  for (const r of items)
-    add(
-      String(r.bucket ?? ''),
-      fl(r.cost_snapshot) + (costs.get(r.product_id) ?? 0) * (int(r.qty) - int(r.costed_qty))
+  // إلغاءٌ تُراجع ضريبتُه (finance/support/vat_returns.ts): تكلفتُه تبقى في شهر بيعه وتُطرح في شهر إلغائه، كما في الدفتر. وإلّا نقصت تكلفةُ شهرٍ أُقفل
+  const reviewed = (on: Frag): Frag => sql`
+    from orders
+    inner join vat_returns as v on v.order_id = orders.id and v.kind = 'order'
+    where orders.business_id = ${c.bid} and v.business_id = ${c.bid} and orders.status = ${STR.CANCELLED}${on}${when(w.branch, () => sql` and orders.branch_id = ${w.branch}`)}${channelScope(channel)}`
+  const sets: { from: Frag; col: string; sign: number }[] = [{ from: soldOrders(c, w), col: 'ordered_at', sign: 1 }]
+  if (await hasVatReturns(c)) sets.push({ from: reviewed(stamped('ordered_at', w)), col: 'ordered_at', sign: 1 }, { from: reviewed(between('v.happened_on', w)), col: 'v.happened_on', sign: -1 })
+  const bucketOf = (s: (typeof sets)[number]): Frag => (unit === null ? raw("'all'") : s.col === 'ordered_at' ? sql`(select ${bucketSql('ordered_at', unit)} from orders where orders.id = order_items.order_id)` : sql`(select ${bucketSql('v.happened_on', unit)} from vat_returns as v where v.kind = 'order' and v.order_id = order_items.order_id)`)
+  for (const s of sets) {
+    const items = await q(
+      c,
+      sql`select ${bucketOf(s)} as bucket, product_id, SUM(quantity) as qty, SUM(cost * quantity) as cost_snapshot,
+      SUM(CASE WHEN cost > 0 OR boutique_id IS NOT NULL THEN quantity ELSE 0
+      END) as costed_qty
+      from order_items
+      where exists (select *${s.from}${s.sign === 1 && s === sets[0] ? channelScope(channel) : NONE} and order_items.order_id = orders.id)
+      group by bucket, product_id`
     )
+    for (const r of items)
+      add(
+        String(r.bucket ?? ''),
+        s.sign * (fl(r.cost_snapshot) + (costs.get(r.product_id) ?? 0) * (int(r.qty) - int(r.costed_qty)))
+      )
+  }
   if (channel !== null && channel !== '') return cogs
 
-  for (const r of await q(
-    c,
-    sql`select ${bucket} as bucket, SUM(COALESCE(order_item_addons.cost, 0) * order_item_addons.quantity) as cost
+  for (const s of sets)
+    for (const r of await q(
+      c,
+      sql`select ${bucketOf(s)} as bucket, SUM(COALESCE(order_item_addons.cost, 0) * order_item_addons.quantity) as cost
     from order_item_addons
     inner join order_items on order_items.id = order_item_addons.order_item_id
-    where order_items.order_id in (select id${soldOrders(c, w)})
+    where order_items.order_id in (select orders.id${s.from})
     group by bucket`
-  ))
-    add(String(r.bucket ?? ''), fl(r.cost))
+    ))
+      add(String(r.bucket ?? ''), s.sign * fl(r.cost))
   const entry = unit === null ? raw("'all'") : bucketSql('journal_entries.entry_date', unit)
   const byBranch = when(w.branch, () => sql` and journal_entries.branch_id = ${w.branch}`)
   const sources: Frag[] = [

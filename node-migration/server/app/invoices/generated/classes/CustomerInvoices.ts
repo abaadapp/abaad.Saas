@@ -51,6 +51,8 @@ import {
   ValidationException,
 } from '../../render/runtime.js'
 
+import { invoiceSettled, orderMark } from '../../../finance/support/vat_returns.js'
+import { ctx } from '../../../pdf/runtime/ctx.js'
 export class CustomerInvoices {
   static fqcn = 'App\\Support\\CustomerInvoices'
   static get NOTE_MANUAL(): any {
@@ -338,7 +340,7 @@ export class CustomerInvoices {
       (
         ($invoice$0: any): any =>
         async () => {
-          let $notes: any, $why: any, $entry: any
+          let $notes: any, $why: any, $entry: any, $mark: any = null
           let $invoice: any = R.cp($invoice$0)
           await InvoiceStock.lockForCancel($invoice)
           $invoice = await CustomerInvoices.lockInOrder($invoice)
@@ -393,6 +395,8 @@ export class CustomerInvoices {
           ) {
             $entry = await CustomerInvoices.liveEntry($invoice)
             if (R.t($entry)) {
+              // Node وحدَه: كما في invoices/cancel.ts
+              $mark = await orderMark(ctx().db, ctx().locale, R.int(R.prop($invoice, 'business_id')))
               await Ledger.reverse(
                 $entry,
                 F.now(),
@@ -412,6 +416,7 @@ export class CustomerInvoices {
           await CustomerInvoices.returnPoints($invoice)
           await BoutiqueInvoiceDues.cancelled($invoice, $reason)
           await InvoiceStock.cancelled($invoice, $userId)
+          await invoiceSettled(ctx().db, ctx().locale, R.int(R.prop($invoice, 'business_id')), $mark, { kind: 'invoice', invoice_id: R.int(R.prop($invoice, 'id')), basis: 'cancel', userId: $userId })
           await Activity.log(
             'deleted',
             'ألغى فاتورة عميل ' + R.s(R.prop($invoice, 'number')) + ' — ' + R.s($reason),
@@ -1055,6 +1060,8 @@ export class CustomerInvoices {
             )
           }
           $lines = R.put($lines, [R.NEXT], R.m(['account', 'receivable'], ['credit', $amount]))
+          // Node وحدَه: كما في invoices/credit_note.ts
+          const $mark = R.cmp($taxAmount, 0) > 0 ? await orderMark(ctx().db, ctx().locale, R.int(R.prop($invoice, 'business_id'))) : null
           await Ledger.post(
             R.int(R.prop($invoice, 'business_id')),
             R.s(F.__('إشعار دائن ')) +
@@ -1068,6 +1075,7 @@ export class CustomerInvoices {
             $userId,
             $note
           )
+          await invoiceSettled(ctx().db, ctx().locale, R.int(R.prop($invoice, 'business_id')), $mark, { kind: 'note', invoice_id: R.int(R.prop($invoice, 'id')), note_id: R.int(R.prop($note, 'id')), note: R.s(R.prop($note, 'number')), order: R.t($forOrder) ? R.int(R.prop($forOrder, 'id')) : null, basis: R.t($basis) ? R.s($basis) : 'error', policy: $basis === 'discount' && ['1', 'true'].includes(String((ctx().request as any)?.input?.('vat_policy') ?? '')), userId: $userId } as any)
           if ($returnLines != null) {
             await BoutiquePartialReturns.apply($invoice, $note)
           }

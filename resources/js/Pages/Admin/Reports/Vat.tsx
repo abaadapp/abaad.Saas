@@ -41,6 +41,8 @@ interface Props {
         /** سنداتُ مورّدين لم تُعتمد بعد — تُقال ولا تُخصَم */
         pending: number;
         pendingTax: number;
+        /** ضريبةُ مرتجعاتٍ تنتظر المراجعة: باقيةٌ في المستحقّ حتى تُراجع */
+        review?: { count: number; tax: number };
         rate: number;
         number: string;
     };
@@ -162,6 +164,18 @@ export default function ReportsVat() {
                 لا تُقيَّد إلا بالاعتماد. ورقمٌ ناقصٌ بلا سببٍ ظاهر يُبنى
                 عليه إقرارٌ يُقدَّم للجهة، فيُقال العددُ وقيمتُه والبابُ.
             */}
+            {summary.review && (
+                <Card className="mb-6 flex flex-wrap items-center justify-between gap-3 border-[#fde68a] bg-[#fffbeb] p-4 text-[13px]" data-testid="vat-review">
+                    <span className="text-[#92400e]">
+                        {summary.review.count === 0 ? t('ضريبة المرتجعات ومستنداتها') : t('ضريبة مرتجعات بانتظار المراجعة: :n بمبلغ :a. ما زالت ضمن المستحق.', { n: number(summary.review.count), a: m(summary.review.tax) })}
+                    </span>
+                    <Button variant="outline" size="sm" asChild>
+                        <SmartLink routeName="admin.finance.vatReturns" href={route('admin.finance.vatReturns')}>
+                            {summary.review.count === 0 ? t('عرضها') : t('راجعها')}
+                        </SmartLink>
+                    </Button>
+                </Card>
+            )}
             {summary.pending > 0 && (
                 <Card className="mb-6 flex flex-wrap items-center justify-between gap-3 border-[#fde68a] bg-[#fffbeb] p-4 text-[13px]">
                     <span className="text-[#92400e]">

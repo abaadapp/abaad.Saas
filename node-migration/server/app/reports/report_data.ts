@@ -35,7 +35,7 @@ import {
   type Filters,
   type Report,
 } from './common.js'
-import { channelScope, rows as profitRows, SOLD, summary as profitSummary } from './ledger.js'
+import { channelScope, hasVatReturns, rows as profitRows, SOLD, summary as profitSummary } from './ledger.js'
 import * as Addons from './addons.js'
 import * as Branches from './branches.js'
 import * as Costs from './costs.js'
@@ -177,6 +177,19 @@ export async function vat(c: Ctx, f: Filters): Promise<Report> {
     if (l.system_key === 'tax_payable') m.output += net
     else m.taxable += net
   }
+  // إلغاءٌ أو مرتجعٌ بعد فتح مراجعة الضريبة (finance/support/vat_returns.ts): البيعُ يبقى في شهره كما أُقرّ، ويُطرح في شهرِ خُفّضت ضريبتُه فيه.
+  // وما ينتظر أو بقي على المتجر لا يُطرح. الجدولُ لا يُسأل عنه إلّا إن وُجد
+  const review = { count: 0, tax: 0, any: false }
+  if (await hasVatReturns(c)) {
+    const back = (on: string | null, r: Row, sign: number) => { const m = of(ymOf(on)); m.taxable += sign * fl(r.net); m.output += sign * fl(r.tax); m.delivery += sign * fl(r.delivery) }
+    for (const o of await q(c, sql`select ordered_at, subtotal - discount as net, tax, delivery_fee as delivery from orders where business_id = ${c.bid} and status = ${STR.CANCELLED}${p.bound('ordered_at')} and exists (select 1 from vat_returns v where v.order_id = orders.id and v.kind = 'order' and v.business_id = ${c.bid})`)) back(o.ordered_at, o, 1)
+    for (const r of await q(c, sql`select * from vat_returns where business_id = ${c.bid} and kind = 'order' and state = 'lowered'${p.bound('happened_on', true)}`)) back(r.happened_on, r, -1)
+    // والفاتورةُ والإشعارُ أنقصهما الدفترُ في يومهما أعلاه: يُعاد ما لم يُخفَّض
+    for (const r of await q(c, sql`select * from vat_returns where business_id = ${c.bid} and kind <> 'order' and state <> 'lowered'${p.bound('happened_on', true)}`)) back(r.happened_on, r, 1)
+    for (const r of await q(c, sql`select * from vat_returns where business_id = ${c.bid} and state = 'allowed'${p.bound('decided_on', true)}`)) back(r.decided_on, r, -1)
+    const waits = await one(c, sql`select count(*) filter (where state = 'held') as n, coalesce(sum(tax) filter (where state = 'held'), 0) as tax, count(*) filter (where tax > 0) as rows from vat_returns where business_id = ${c.bid}`)
+    Object.assign(review, { count: Number(waits.n), tax: r3(fl(waits.tax)), any: Number(waits.rows) > 0 })
+  }
   for (const b of bought) {
     const m = of(ymOf(b.issued_at))
     m.purchases += fl(b.subtotal)
@@ -202,6 +215,7 @@ export async function vat(c: Ctx, f: Filters): Promise<Report> {
       input,
       delivery: r3(sum(rows, (r) => r.delivery)),
       due: r3(output - input),
+      ...(review.any ? { review: { count: review.count, tax: review.tax } } : {}),
       pending: waiting.length,
       pendingTax: r3(sum(waiting, (r) => fl(r.tax))),
       rate: set.rate,

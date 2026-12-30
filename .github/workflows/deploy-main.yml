@@ -73,14 +73,9 @@ jobs:
     runs-on: ubuntu-latest
     # الشرطُ صريحٌ هنا لا في خطوة: وظيفةٌ تبدأ ثم تنسحب تُقرأ في القائمة
     # كأنها نشرت. واليدويُّ يمرّ بلا `workflow_run`.
-    #
-    # والتلقائيُّ موقوفٌ ما دام Node يخدم المتاجر: `deploy.sh` ينشر Laravel ويعيد تشغيل طابوره.
-    # يعود بمتغيّر المستودع LARAVEL_AUTO_DEPLOY=on (Settings → Secrets and variables → Actions → Variables)؛
-    # وغيابُه توقّف.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (vars.LARAVEL_AUTO_DEPLOY == 'on' &&
-       github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'main')
 
     steps:

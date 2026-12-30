@@ -29,6 +29,7 @@ import {
     LayoutDashboard,
     ScrollText,
     Search,
+    Link2,
     Megaphone,
     MessageCircle,
     MessageSquare,
@@ -316,6 +317,8 @@ export const NAV: NavGroup[] = [
                 feature: 'website',
                 covers: ['admin.website.editor'],
             },
+            // مجانيّةٌ لكلّ الباقات فلا `feature`. وقبل إطلاقها لا يرسل الخادمُ قسمَها في الصلاحيات، فلا يظهر البند
+            { label: 'صفحة الروابط', icon: Link2, route: 'admin.bio.index', section: 'bio' },
         ],
     },
     {

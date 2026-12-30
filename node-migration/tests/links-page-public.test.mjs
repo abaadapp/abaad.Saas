@@ -48,7 +48,12 @@ describe('what is served', () => {
     await w.q('update bio_pages set paused = true where business_id = 1'); assert.equal((await open('/l/sidra')).status, 404); await w.q('update bio_pages set paused = false where business_id = 1')
     await to('sidra'); assert.equal((await open('/l/sidra')).status, 200); r = await open('/l/sidra-new'); assert.deepEqual([r.status, r.location], [302, `${w.base}/l/sidra`]); assert.equal((await open('/l/SIDRA')).location, `${w.base}/l/sidra`)
   })
-  test('one address does not ask without end', async () => { let last; for (let i = 0; i < 245 && last !== 429; i++) last = (await open('/l/nobody-here')).status; assert.equal(last, 429); await w.calm() })
+  test('one visitor does not ask without end, and does not close the door on another', async () => {
+    // nginx is on this machine and writes the address of whoever came to it; the server believes this machine alone
+    const from = async (ip) => (await fetch(w.base + '/l/nobody-here', { headers: { 'X-Forwarded-For': ip } })).status
+    let n = 0; while (n < 1600 && (await Promise.all(Array.from({ length: 25 }, () => from('198.51.100.7')))).every((s) => s === 404)) n += 25
+    assert.equal(n, 1500); assert.equal(await from('198.51.100.7'), 429); assert.equal(await from('203.0.113.9'), 404)
+  })
 })
 
 describe('products, as they are now', () => {
@@ -57,6 +62,14 @@ describe('products, as they are now', () => {
     const got = items(await show(pick())); assert.deepEqual(got.map((x) => [x.name, x.price, x.gone]), [['قهوة بمقاسات', 'من 2.250 ر.ع', false], ['قهوة إثيوبيا', '4.500 ر.ع', false], ['بن مخفّض', '8.500 ر.ع', false], ['كبسولات نافدة', '4.500 ر.ع', true]]) // 10.000 less 15% = 8.500
     assert.equal(got[3].order, null); assert.match(got[3].rest, /نفد/)
     const u = new URL(got[1].order); assert.equal(u.origin + u.pathname, 'https://wa.me/96890000009'); assert.equal(u.searchParams.get('text'), 'السلام عليكم، أريد طلب: قهوة إثيوبيا — 4.500 ر.ع')
+  })
+  test('prices turned off are nowhere: not on the products, the menu, the message, or the page itself', async () => {
+    const html = await show([...pick(), block('menu', { title: 'القائمة', category_id: cat })], { page: { ...draft.page, prices: false } }); for (const s of ['4.500', '8.500', '2.250', 'ر.ع', encodeURIComponent('ر.ع')]) assert.ok(!html.includes(s), s)
+    assert.ok(html.includes('نفد')); assert.equal(new URL(/https:\/\/wa\.me\/96890000009\?text=[^"]+/.exec(html)[0]).searchParams.get('text'), 'السلام عليكم، أريد طلب: قهوة بمقاسات')
+  })
+  test('a shop that hides its prices on its website begins with them off here, and another begins with them on', async () => {
+    await w.q("insert into settings (business_id, key, value) values (2, 'store_show_prices', '0')"); const b = await w.as('admin_b')
+    assert.equal((await b.post('/admin/bio', { handle: 'quiet' }, { headers: { Accept: 'application/json' }, status: 200 })).json.page.draft.page.prices, false); assert.equal(draft.page.prices, true)
   })
   test('neither the quantity nor the cost is anywhere in the page', async () => { const html = await show([...pick(), block('menu', { title: 'القائمة', category_id: cat })]); for (const secret of ['48213', '7.913', 'quantity', 'cost']) assert.ok(!html.includes(secret), secret) })
   test('a price changes, a product stops, another runs out: seen at the next opening, without publishing', async () => {
@@ -69,8 +82,8 @@ describe('products, as they are now', () => {
     assert.match(items(await show(pick().slice(1)))[1].order, /^https:\/\/wa\.me\/96890000001\?/)
   })
   test('a list of prices: the category of the shop, in the language of the page', async () => {
-    const html = await show([block('menu', { title: 'Menu', category_id: cat })], { page: { ...draft.page, locale: 'en' } }), rows = [...html.matchAll(/<li><span>(.*?)<\/span><span(?: class="num")?>(.*?)<\/span><\/li>/g)].map((m) => [m[1], m[2]])
-    assert.ok(rows.some(([n, p]) => n === 'Ethiopia coffee' && p === '4.500 OMR')); assert.ok(rows.some(([, p]) => p === 'Out of stock')); assert.equal(rows.length, 4); assert.match(html, /<html lang="en" dir="ltr">/)
+    const html = await show([block('menu', { title: 'Menu', category_id: cat })], { page: { ...draft.page, locale: 'en' } }), rows = [...html.matchAll(/<li><span>(.*?)<\/span><span class="(?:num|state)">(.*?)<\/span><\/li>/g)].map((m) => [m[1], m[2]])
+    assert.ok(rows.some(([n, p]) => n === 'Ethiopia coffee' && p === '4.500 OMR')); assert.ok(rows.some(([, p]) => p === 'Sold out')); assert.equal(rows.length, 4); assert.match(html, /<html lang="en" dir="ltr">/)
   })
 })
 
@@ -78,16 +91,16 @@ describe('the eleven blocks', () => {
   test('all of them, in the order of the shop, once each', async () => {
     const days = Object.fromEntries(['sat', 'sun', 'mon', 'tue', 'wed', 'thu'].map((d) => [d, [['08:00', '13:00'], ['16:00', '23:00']]]))
     const all = [block('offer', { text: 'خصم 10%', url: 'https://x.example/?a=1&b=2', ends_at: '2099-12-31T23:59' }), block('whatsapp', { text: 'اطلب عبر واتساب', number: '96890000009', message: 'السلام عليكم & أهلًا' }), block('link', { text: 'القائمة', url: 'https://x.example' }), block('social', { accounts: [{ network: 'tiktok', handle: 'sidra.om' }] }), block('products', { ids: [P.plain] }), block('menu', { category_id: cat }), block('divider', { shape: 'dots' }), block('hours', { days, note: 'في رمضان يتغير الدوام' }), block('delivery', { areas: [{ name: 'مسقط', fee: '1.5', duration: 'نفس اليوم' }, { name: 'الخوض', fee: '0', duration: '' }] }), block('map', { title: 'الخوض', url: 'https://maps.example/x' }), block('registration', { kind: 'cr', number: '1234567' })]
-    const html = await show(all); for (let i = 0; i < 11; i++) assert.equal(html.split(new RegExp(`class="[^"]*\\bo${i}"`)).length, 2, all[i].type)
+    const html = await show(all); const main = html.slice(html.indexOf('<main')); let at = 0; for (const mark of ['خصم 10%', 'اطلب عبر واتساب', '>القائمة<', 'تيك توك', 'قهوة إثيوبيا', '<section class="card table"', 'class="dots"', 'ساعات العمل', 'التوصيل', '>الخوض<', 'سجل تجاري']) { const i = main.indexOf(mark, at); assert.ok(i > at, mark); at = i }
     for (const s of ['https://x.example/?a=1&amp;b=2', 'حتى 31 ديسمبر', 'https://wa.me/96890000009?text=%D8%A7', 'https://www.tiktok.com/@sidra.om', 'السبت إلى الخميس', '8:00 ص – 1:00 م<br>4:00 م – 11:00 م', '<span>الجمعة</span><span class="num">مغلق</span>', 'في رمضان', '1.500 ر.ع', 'مجاني', 'نفس اليوم', 'سجل تجاري 1234567']) assert.ok(html.includes(s), s)
   })
   test('an empty one is not drawn, a hidden one neither, and an offer leaves at its hour', async () => {
     const empty = [block('whatsapp', { text: 'زر', number: '968', message: '' }), ...['link', 'products', 'menu', 'offer', 'social', 'map', 'hours', 'delivery', 'registration'].map((t) => block(t, {}))], html = await show([...empty, block('offer', { text: 'انتهى', ends_at: '2026-01-01T00:00' }, 'past'), { ...block('link', { text: 'مخفي', url: 'https://x.example' }, 'hid'), hidden: true }])
-    assert.doesNotMatch(html, /class="[^"]*\bo0"/); assert.doesNotMatch(html, /انتهى|مخفي/)
+    assert.match(html, /<main class="main"><p class="badge">/); assert.doesNotMatch(html, /انتهى|مخفي/)
   })
   test('what a merchant writes stays text, and a page that came back from a tampered copy too', async () => {
     const evil = '"><script>alert(1)</script>', html = await show([block('link', { text: 'سليم & "مقتبس" <3', url: 'https://ok.example' }, 'ok'), block('link', { text: 'سيئ', url: 'javascript:alert(1)' }, 'bad'), block('registration', { number: evil }, 'reg'), block('unknown', {}, 'u'), block('divider', { shape: '"><script>' }, 'd')], { header: { ...draft.header, name: evil }, look: { ...draft.look, accent: 'red}body{display:none' } })
-    assert.doesNotMatch(html, /<script|javascript:|display:none|سيئ/); assert.ok(html.includes('سليم &amp; &quot;مقتبس&quot; &lt;3')); assert.ok(html.includes('https://ok.example'))
+    assert.doesNotMatch(html, /<script|javascript:|body\{display:none|سيئ/); assert.ok(html.includes('سليم &amp; &quot;مقتبس&quot; &lt;3')); assert.ok(html.includes('https://ok.example'))
   })
   test('a number half written is an empty block, never the number of somebody else', async () => {
     for (const number of ['968', '9689000', '9689000000', '900000', '900000011']) assert.doesNotMatch(await show([block('whatsapp', { text: 'اطلب', number, message: '' })]), /wa\.me/, number)
@@ -97,7 +110,7 @@ describe('the eleven blocks', () => {
     for (const [ends_at, says] of [['2099-01-05T00:00', 'حتى 4 يناير<'], ['2099-01-05T23:59', 'حتى 5 يناير<'], ['2099-01-05T10:00', 'حتى 5 يناير 10:00 ص<'], ['2099-01-01T00:00', 'حتى 31 ديسمبر<']]) assert.ok((await show([block('offer', { text: 'عرض', ends_at })])).includes(says), ends_at)
   })
   test('half an emoji does not take the page away', async () => {
-    const message = 'مرحبا \ud83d', saved = await a.put('/admin/bio/draft', { draft: { ...draft, blocks: [block('whatsapp', { message })] }, revision: (await a.get('/admin/bio', { headers: { Accept: 'application/json' } })).json.page.revision }, { headers: { Accept: 'application/json' }, status: 200 }); assert.equal(saved.json.page.draft.blocks[0].data.message, 'مرحبا')
+    const message = 'مرحبا \ud83d', saved = await a.put('/admin/bio/draft', { draft: { ...draft, blocks: [block('whatsapp', { message })] }, revision: (await a.get('/admin/bio')).json.props.page.revision }, { headers: { Accept: 'application/json' }, status: 200 }); assert.equal(saved.json.page.draft.blocks[0].data.message, 'مرحبا')
     assert.match(await show([block('whatsapp', { text: 'اطلب 👍', number: '96890000009', message })]), /اطلب 👍/)
   })
   test('the heaviest page of menus does not hold the server', async () => {
@@ -142,5 +155,25 @@ describe('colours and fonts', async () => {
 test('the preview of a draft is the same drawing: a number on each block, and no search engine', async () => {
   const { render } = await TS('render.js'), v = { locale: 'ar', t: (x) => x, look: { key: 'safi', background: null, accent: null, font_ar: 'plex', font_en: 'plex', corners: 'mid', button: 'fill' }, badge: true, header: { name: 'أ', bio: '', place: '', shape: 'center', avatar: 'circle', logo: null, state: null, links: [] }, share: { title: 'أ', description: '', image: null }, blocks: [{ id: 'b7', type: 'link', data: { text: 'رابط', url: 'https://x.example' } }], empty: [] }
   const url = 'https://x.example/l/a', [page, preview] = [false, true].map((p) => render(v, { url, preview: p }).html); assert.match(preview, /data-block="b7"/); assert.match(preview, /noindex/); assert.doesNotMatch(page, /data-block|noindex/)
-  assert.equal(preview.replace(/ data-block="\w+"/g, '').replace('<meta name="robots" content="noindex,nofollow">', ''), page.replace(`<link rel="canonical" href="${url}">`, ''))
+  const bare = (x) => x.slice(x.indexOf('<body')).replace(/ data-block="\w+"/g, '').replace(/(<a\b[^>]*?) href="[^"]*"/g, '$1'); assert.equal(bare(preview), bare(page)); assert.doesNotMatch(preview.slice(preview.indexOf('<body')), /href=/)
+})
+
+describe('the editor', () => {
+  test('a save gives back the drawing of the draft and which blocks are empty; the frame shows the same', async () => {
+    const p = (await a.get('/admin/bio')).json.props.page, r = await a.put('/admin/bio/draft', { draft: { ...p.draft, blocks: [block('link', { text: 'جاهز', url: 'https://x.example' }, 'full'), block('map', {}, 'hollow')] }, revision: p.revision }, { headers: { Accept: 'application/json' }, status: 200 })
+    assert.deepEqual(r.json.empty, ['hollow']); assert.match(r.json.html, /data-block="full"/)
+    const f = await a.get('/admin/bio/preview', { headers: { 'X-Inertia': undefined, 'X-Requested-With': undefined }, status: 200 }); assert.equal(f.text, r.json.html); assert.doesNotMatch(f.text.slice(f.text.indexOf('<body')), /href=/)
+    assert.deepEqual((await a.get('/admin/bio')).json.props.empty, ['hollow'])
+  })
+  test('products to pick from: of this shop, by name, and what was picked and stopped since is said', async () => {
+    const find = async (q) => (await a.get('/admin/bio/products?' + q, { headers: { Accept: 'application/json' }, status: 200 })).json
+    const all = await find('q='); assert.equal(all.items.length, 30); assert.equal(all.more, true)
+    assert.deepEqual((await find('q=' + encodeURIComponent('إثيوبيا'))).items.map((x) => [x.id, x.price, x.state]), [[P.plain, '4.500 ر.ع', 'ok']]); assert.equal((await find('q=%25')).items.length, 0)
+    assert.deepEqual((await find(`ids=${P.off},${P.gone},${P.theirs},${P.plain}`)).items.map((x) => [x.id, x.state]), [[P.off, 'off'], [P.gone, 'gone'], [P.plain, 'ok']]); assert.doesNotMatch(JSON.stringify(all), /quantity|cost|7\.913/)
+  })
+  test('whoever may not see the page does not see its preview or its products', async () => { const none = await w.as('accountant_a'); for (const p of ['/admin/bio', '/admin/bio/preview', '/admin/bio/products?q=']) assert.equal((await none.get(p)).status, 403, p) })
+})
+
+test('the address that is counted: a phone network is one, and an IPv6 visitor is the whole of their own network', async () => {
+  const { visitor } = await TS('limit.js'); assert.equal(visitor('::ffff:198.51.100.7'), '198.51.100.7'); assert.equal(visitor('2001:db8:1:2:aaaa::1'), visitor('2001:0db8:1:2:bbbb:1:2:3')); assert.notEqual(visitor('2001:db8:1:2::1'), visitor('2001:db8:1:3::1'))
 })

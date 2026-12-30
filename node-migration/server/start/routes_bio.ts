@@ -6,6 +6,8 @@ const P = () => import('../app/bio/public.js')
 registerFromManifest({
   'bio.show': [P, 'show'],
   'admin.bio.index': [C, 'index'],
+  'admin.bio.preview': [C, 'preview'],
+  'admin.bio.products': [C, 'products'],
   'admin.bio.start': [C, 'start'],
   'admin.bio.draft': [C, 'draft'],
   'admin.bio.handle': [C, 'handle'],

@@ -1,6 +1,6 @@
 /** صفحة الروابط — الصفحةُ الواحدةُ للمتجر: إنشاؤها، ومسودتُها، واسمُها. كلُّ استعلامٍ مقيّدٌ بالمتجر */
 import { transaction } from '../settings/rows.js'
-import { NOW, rows, type Row } from '../website/base.js'
+import { group, NOW, rows, type Row } from '../website/base.js'
 import { identity } from '../website/merchant_data.js'
 import { db } from '../t4/env.js'
 import type { Queryable } from '../settings/business.js'
@@ -31,6 +31,8 @@ const cut = (s: string, max: number) => [...s.replace(/<[^>]*>?/g, '').trim()].s
 /** مسودةٌ أولى باسم المتجر ومدينته. والقوالبُ والتعبئةُ الكاملةُ في الدفعة الرابعة */
 async function firstDraft(bid: number): Promise<Document> {
   const me = await identity(bid), doc = empty()
+  // من أخفى أسعارَه في موقعه لا تظهر هنا قبل أن يختار
+  doc.page.prices = (await group(bid, 'website')).store_show_prices !== '0'
   Object.assign(doc.header, { name: cut(me.name, 80), bio: cut(me.tagline, 160), place: cut(me.city, 60) })
   return read(doc)
 }
@@ -51,8 +53,11 @@ export async function saveDraft(bid: number, given: unknown, revision: unknown):
   return transaction(async (tx) => {
     const p = await pageOf(bid, tx, true)
     if (!p) throw new NotStarted()
+    const clean = JSON.stringify(await ownedOnly(bid, doc, tx))
+    // حُفظ وضاع الجوابُ في الطريق فأُعيد الطلبُ نفسُه: هو صاحبُ ما في القاعدة، لا متأخّرٌ عن غيره
+    if (Number(p.draft_revision) === revision + 1 && JSON.stringify(p.draft) === clean) return p
     if (Number(p.draft_revision) !== revision) throw new Stale(Number(p.draft_revision))
-    await tx.query(`update bio_pages set draft = $2, draft_revision = draft_revision + 1, updated_at = ${NOW} where business_id = $1`, [bid, JSON.stringify(await ownedOnly(bid, doc, tx))])
+    await tx.query(`update bio_pages set draft = $2, draft_revision = draft_revision + 1, updated_at = ${NOW} where business_id = $1`, [bid, clean])
     return (await pageOf(bid, tx))!
   })
 }

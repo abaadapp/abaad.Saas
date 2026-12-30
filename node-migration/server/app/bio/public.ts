@@ -4,9 +4,10 @@ import { laravelErrorPage } from '../t12/error_page.js'
 import { laravelBase } from '../t4/env.js'
 import { blockReason } from '../t4/tenancy.js'
 import { row, type Row } from '../website/base.js'
-import { limitOf, throttle, tooMany } from '../website/throttle.js'
+import { limitOf, tooMany } from '../website/throttle.js'
 import { salvage, type Document } from './document.js'
 import { bioOpen, bioOpenToAny } from './launch.js'
+import { overLimit } from './limit.js'
 import { render } from './render.js'
 import { view } from './view.js'
 
@@ -27,11 +28,12 @@ const published = (where: string, name: string): Promise<Row | null> =>
 
 export default class PublicBio {
   async show(ctx: HttpContext) {
-    const { request, response } = ctx, [max, minutes, prefix] = limitOf('bio.show')!
+    const { request, response } = ctx, [max, minutes] = limitOf('bio.show')!
     const missing = () => response.status(404).header('content-type', 'text/html; charset=utf-8').header('cache-control', 'no-cache, private').send(laravelErrorPage(404))
     if (!bioOpenToAny()) return missing()
-    const verdict = await throttle(`|${request.ip()}`, prefix, max, minutes)
-    if (verdict.limited) return tooMany(ctx, verdict, 'ar')
+    // ‎ip()‎ من X-Forwarded-For حين يكون المتّصلُ nginx على الجهاز نفسِه وحدَه، وnginx يكتبها هو بعنوان من اتّصل به ويمحو ما أرسله الزائر
+    const wait = overLimit(request.ip(), max, minutes)
+    if (wait !== null) return tooMany(ctx, { limit: max, retryAfter: wait }, 'ar')
     const asked = String(ctx.params.handle), name = asked.toLowerCase()
     // العنوانُ يُنسخ ويُكتب بحروفٍ كبيرة، والاسمُ القديمُ مطبوعٌ في مكانٍ ما: كلاهما يصل. مؤقّتًا، فقد يرجع التاجرُ إلى اسمه القديم
     let page = await published('p.handle = $1', name)

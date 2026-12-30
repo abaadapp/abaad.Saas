@@ -127,7 +127,7 @@ const hoursOfDay: Field = {
 
 const header = object({ name: text(80), bio: text(160), place: text(60), shape: one(['center', 'side', 'cover']), avatar: one(['circle', 'soft', 'square']), instagram: flag(true), map: flag(true), call: flag(true) })
 const look = object({ key: one(LOOKS), background: colour, accent: colour, font_ar: one(Object.keys(FONTS_AR)), font_en: one(Object.keys(FONTS_EN)), corners: { ...one(['sharp', 'mid', 'soft']), first: () => 'mid' }, button: one(['fill', 'line']) })
-const page = object({ title: text(80), description: text(200), locale: one(['ar', 'en']), badge: flag(true) })
+const page = object({ title: text(80), description: text(200), locale: one(['ar', 'en']), badge: flag(true), prices: flag(true) })
 /** العناصرُ الأحد عشر في النسخة الأولى */
 export const BLOCKS: Record<string, Field> = {
   whatsapp: object({ text: text(40, 'اطلب عبر واتساب'), number: phone('968'), message: text(300) }),
@@ -142,6 +142,9 @@ export const BLOCKS: Record<string, Field> = {
   registration: object({ kind: one(['cr', 'license']), number: text(30) }),
   divider: object({ shape: one(['line', 'short', 'dots', 'space']) }),
 }
+
+/** قيمُ كلّ نوعٍ حين يُضاف */
+export const defaults = (): Record<string, unknown> => Object.fromEntries(Object.entries(BLOCKS).map(([k, f]) => [k, f.first()]))
 
 export type Block = { id: string; type: string; hidden: boolean; data: Record<string, any> }
 export type Document = { header: Record<string, any>; look: Record<string, any>; page: Record<string, any>; blocks: Block[] }

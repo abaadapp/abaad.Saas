@@ -14,7 +14,7 @@ import { currencyFor } from '../website/site_preview.js'
 import { DAYS, safeUrl, type Block, type Document } from './document.js'
 import { grouped, muscat, none, stateAt } from './hours.js'
 
-export type Item = { name: string; price: string; available: boolean; image: string | null; order: string | null }
+export type Item = { name: string; price: string | null; available: boolean; image: string | null; order: string | null }
 export type Shown = { id: string; type: string; data: Record<string, any> }
 export type View = {
   locale: 'ar' | 'en'; t: (text: string, replace?: Record<string, string>) => string
@@ -63,9 +63,9 @@ export async function view(bid: number, doc: Document, at = new Date()): Promise
     const sizes = (typeof p.sizes === 'string' ? JSON.parse(p.sizes) : (p.sizes ?? [])).map(Number) as number[], low = sizes.length ? Math.min(...sizes) : sellingPrice(Number(p.price ?? 0), Number(p.discount ?? 0))
     const available = have.has(Number(p.id)) && !(soldOut && p.website_sold_out), name = productName(p, locale), image = wide(p.image), written = money(low)
     return {
-      name, price: sizes.length && low !== Math.max(...sizes) ? t('من :price', { price: written }) : written, available,
+      name, price: !doc.page.prices ? null : sizes.length && low !== Math.max(...sizes) ? t('من :price', { price: written }) : written, available,
       image: image === null ? null : absolute(imageUrl(image, K.ImageVariants.THUMB)),
-      order: available && phone !== null ? wa(phone, `${t('السلام عليكم، أريد طلب:')} ${name} — ${written}`) : null,
+      order: available && phone !== null ? wa(phone, `${t('السلام عليكم، أريد طلب:')} ${name}${doc.page.prices ? ` — ${written}` : ''}`) : null,
     }
   }
   const by = new Map(found.map((p) => [Number(p.id), p]))

@@ -12,7 +12,8 @@ await w.q("update users set permissions_known = '2027-01' where permissions is n
 // The smallest plan there is: the page is free for every plan
 await w.q("update plans set code = 'basic', capabilities = '[]'")
 const a = await w.as('admin_a'), b = await w.as('admin_b')
-const page = async (who) => (await who.get('/admin/bio', { ...JSON_, status: 200 })).json.page
+const screen = async (who) => (await who.get('/admin/bio', { status: 200 })).json.props
+const page = async (who) => (await screen(who)).page
 const save = (who, draft, revision) => who.put('/admin/bio/draft', { draft, revision }, JSON_)
 const stored = async (shop) => (await w.one('select draft from bio_pages where business_id = $1', [shop])).draft
 /** Puts one block on the page of shop 1 and gives back the answer, and the block as it was kept */
@@ -137,8 +138,8 @@ describe('whose it is', () => {
   test('what one shop saves does not touch the other', async () => { const before = await w.print(2); await put('link', { text: 'جديد' }); assert.deepEqual(await w.print(2), before); assert.equal((await page(b)).handle, (await w.one('select handle from bio_pages where business_id = 2')).handle) })
   test('a person with the section and without the act reads, and writes nothing', async () => {
     const as = async (who, permissions) => { await w.q('update users set permissions = $2 where email = $1', [`${who}@poc.test`, JSON.stringify(permissions)]); return w.as(who) }
-    const reader = await as('sales_a', ['bio']), seen = await reader.get('/admin/bio', { ...JSON_, status: 200 }); assert.equal(seen.json.may_configure, false)
-    const none = await w.as('accountant_a'), before = await w.print(1), p = seen.json.page
+    const reader = await as('sales_a', ['bio']), seen = await screen(reader); assert.equal(seen.mayConfigure, false)
+    const none = await w.as('accountant_a'), before = await w.print(1), p = seen.page
     for (const who of [reader, none]) for (const [m, path, body] of [['POST', '/admin/bio', { handle: 'abcd' }], ['PUT', '/admin/bio/draft', { draft: p.draft, revision: p.revision }], ['PUT', '/admin/bio/handle', { handle: 'abcd' }]]) assert.equal((await who.send(m, path, body, JSON_)).status, 403, path)
     assert.equal((await none.get('/admin/bio', JSON_)).status, 403); assert.deepEqual(await w.print(1), before)
     const writer = await as('sales_a', ['bio', 'bio.configure']); assert.equal((await save(writer, p.draft, p.revision)).status, 200); assert.equal((await save(await w.as('manager_a'), p.draft, p.revision + 1)).status, 200)
@@ -149,7 +150,9 @@ describe('whose it is', () => {
 describe('two people at once', () => {
   test('the second to save is told, and the work of the first stays', async () => {
     const m = await w.as('manager_a'), p = await page(a), with_ = (name) => ({ ...p.draft, header: { ...p.draft.header, name } })
-    assert.equal((await save(a, with_('الأول'), p.revision)).status, 200); const late = await save(m, with_('الثاني'), p.revision); assert.equal(late.status, 409); assert.equal(late.json.revision, p.revision + 1); assert.equal((await stored(1)).header.name, 'الأول')
+    assert.equal((await save(a, with_('الأول'), p.revision)).status, 200); const late = await save(m, with_('الثاني'), p.revision); assert.equal(late.status, 409); assert.equal(late.json.page.revision, p.revision + 1); assert.equal((await stored(1)).header.name, 'الأول')
+    // The answer was lost on the way and the same save is sent again: it is one save, and nobody else's
+    const again = await save(a, with_('الأول'), p.revision); assert.equal(again.status, 200); assert.equal(again.json.page.revision, p.revision + 1)
     const now = p.revision + 1, r = await Promise.all([a, m, a, m].map((x, i) => save(x, with_('معًا ' + i), now))); assert.deepEqual(r.map((x) => x.status).sort(), [200, 409, 409, 409]); assert.equal((await page(a)).revision, now + 1)
   })
 })

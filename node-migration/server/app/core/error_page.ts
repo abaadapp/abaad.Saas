@@ -15,7 +15,7 @@ export function errorPageHtml(status: number, message?: string | null): string {
   return laravelErrorPage(status, status === 403 && message ? message : null)
 }
 
-const jsonClient = (ctx: HttpContext) => {
+export const jsonClient = (ctx: HttpContext) => {
   const accept = (ctx.request.header('accept') ?? '').split(',')[0].split(';')[0].trim().toLowerCase()
   const ajax = ctx.request.header('x-requested-with')?.toLowerCase() === 'xmlhttprequest'
   const any = accept === '' || accept === '*/*' || accept === '*'

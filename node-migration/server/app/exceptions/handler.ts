@@ -1,7 +1,6 @@
 import app from '@adonisjs/core/services/app'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
-import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
-import { applyErrorPage, hasErrorPage } from '../core/error_page.js'
+import { applyErrorPage, errorPageHtml, hasErrorPage, jsonClient } from '../core/error_page.js'
 import { answerNoRoute } from '../core/no_route.js'
 import { securityHeaders } from '../settings/headers.js'
 
@@ -11,22 +10,6 @@ export default class HttpExceptionHandler extends ExceptionHandler {
    * with pretty printed stack traces.
    */
   protected debug = !app.inProduction
-
-  /**
-   * Status pages are used to display a custom HTML pages for certain error
-   * codes. You might want to enable them in production only, but feel
-   * free to enable them in development as well.
-   */
-  protected renderStatusPages = app.inProduction
-
-  /**
-   * Status pages is a collection of error code range and a callback
-   * to return the HTML contents to send as a response.
-   */
-  protected statusPages: Record<StatusPageRange, StatusPageRenderer> = {
-    '404': (_, { inertia }) => inertia.render('errors/not_found', {}),
-    '500..599': (_, { inertia }) => inertia.render('errors/server_error', {}),
-  }
 
   /**
    * The method is used for handling errors and returning
@@ -44,6 +27,12 @@ export default class HttpExceptionHandler extends ExceptionHandler {
       ctx.response.send(status === 403 ? String((error as any)?.message ?? '') : '')
       applyErrorPage(ctx)
       if (ctx.response.getHeader('content-type')) return
+    }
+    // عطلٌ لم يتوقّعه أحد: صفحةُ «Server Error» أو سطرُها كما عند Laravel، والتفصيلُ في السجلّ وحده
+    if (app.inProduction && (status === undefined || status === 500) && typeof (error as any)?.handle !== 'function' && (error as any)?.code !== 'E_VALIDATION_ERROR') {
+      ctx.response.removeHeader('location')
+      ctx.response.status(500)
+      return jsonClient(ctx) ? ctx.response.json({ message: 'Server Error' }) : ctx.response.type('text/html; charset=utf-8').send(errorPageHtml(500))
     }
     const r = await super.handle(error, ctx)
     applyErrorPage(ctx)

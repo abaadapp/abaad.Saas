@@ -74,6 +74,26 @@ pack; grep -q 'the libraries changed' <<< "$OUT"; ok $? "the same database: on t
 touch "$q/node-migration/deploy/x/HOLD"; pack; [ $RC != 0 ] && grep -q 'held for the owner: x/HOLD' <<< "$OUT"; ok $? "work that is held is not packed"; rm "$q/node-migration/deploy/x/HOLD"
 echo two > "$q/node-migration/tests/world/schema.sql"; k commit -qam 2; pack; [ $RC != 0 ] && grep -q 'the shape of the database changed' <<< "$OUT"; ok $? "code that waits for new columns is not packed"
 k rev-parse HEAD > "$T/in/SOURCE_COMMIT"; pack; grep -q 'the libraries changed' <<< "$OUT"; ok $? "and is, once the owner has installed them"
+# القراءات: سليمةٌ، ثمّ كلُّ سؤالٍ يسقط وحدَه، ولا يخرج عددُ المبيعات
+fresh; mkdir -p "$T/opt/abaad-node/tools" "$T/sys"; echo 'select 1' > "$T/opt/abaad-node/tools/reconcile.sql"; printf 'MemAvailable: 400000 kB\n' > "$T/mem"; touch "$T/access"
+cat > "$T/sys/systemctl" <<'I'
+#!/bin/bash
+[ "$1" = is-active ] && echo "${ACTIVE:-active}" || echo "${RESTARTS:-0}"
+I
+cat > "$T/sys/sql" <<'I'
+#!/bin/bash
+cat > /dev/null; [ -z "${SQLDOWN:-}" ] || exit 2; echo 'what|n|must_be'; echo 'sales in the period|7341|'
+for w in 'entries that do not balance' 'paid sales without an entry' 'the same sale number twice' 'the same invoice number twice' 'the same sale sent twice' 'jobs that failed' 'jobs waiting over an hour'; do [ "$w" = "${WRONG:-}" ] && echo "$w|2|0" || echo "$w|0|0"; done
+I
+chmod +x "$T/sys/"*
+look() { OUT=$(env PATH="$T/sys:$PATH" "${@:3}" READINGS="$H/readings.sh" NODE_DIR="$T/opt/abaad-node" ACCESS_LOG="$T/access" DETAIL_LOG="$T/detail" SQL_CMD="$T/sys/sql" MEMINFO="$T/mem" NEED_DISK="${DISK:-1}" bash "$H/entry.sh" readings 2>&1); RC=$?; if [ -z "$2" ]; then [ $RC = 0 ] && grep -qx READINGS-OK <<< "$OUT" && ! grep -q LOOK <<< "$OUT"; else [ $RC = 3 ] && [ "$(grep -c '^LOOK' <<< "$OUT")" = 1 ] && grep '^LOOK' <<< "$OUT" | grep -q "$2"; fi; ok $? "readings: $1"; }
+line() { echo "1.2.3.4 - - [$(LC_ALL=C date -d "$1" '+%d/%b/%Y:%H:%M:%S %z')] \"GET /admin/customers/77 HTTP/1.1\" $2 5 \"-\" \"x\"" >> "$T/access"; }
+line now 200; line '1 hour ago' 500; look "all is well, and a fault before the install is not counted" ""; ! grep -q 7341 <<< "$OUT"; ok $? "readings: the number of sales is not said"; [ "$(stat -c %a "$T/detail")" = 600 ] && grep -q 7341 "$T/detail"; ok $? "readings: the detail stays on the server, for root alone"
+line '1 minute' 502; look "a fault since the install" "ended in a fault"; ! grep -q customers <<< "$OUT"; ok $? "readings: whose page it was is not said"; : > "$T/access"
+look "the books" "entries that do not balance" WRONG='entries that do not balance'; look "a database that does not answer is not well" "the books were not read" SQLDOWN=1
+printf 'MemAvailable: 200000 kB\n' > "$T/mem"; look "little memory" "memory available: 195 MB"; printf 'MemAvailable: 400000 kB\n' > "$T/mem"; DISK=999999999; look "a full disk" "room on the disk"; DISK=1
+printf 'screens:   laravel\nONE OWNER FOR EACH: yes\n' > "$T/opt/SHOW"; look "Laravel serves" "Node serves everything"; printf 'screens:   node\nONE OWNER FOR EACH: yes\n' > "$T/opt/SHOW"
+OUT=$(env PATH="$T/sys:$PATH" RESTARTS=2 NODE_DIR="$T/opt/abaad-node" ACCESS_LOG="$T/access" DETAIL_LOG="$T/detail" SQL_CMD="$T/sys/sql" MEMINFO="$T/mem" NEED_DISK=1 bash "$H/readings.sh" 2>&1); [ $? = 3 ] && [ "$(grep -c '^LOOK.*restarted' <<< "$OUT")" = 2 ]; ok $? "readings: a service that fell and came back"
 # السؤالُ من GitHub: العنوانُ من السرّ، ولا يخرج في السجلّ إلّا سطرَ إخفائه
 mkdir "$T/bin"; printf '#!/bin/bash\nprintf "%%s\\n" "$@" > "$SAID"\necho 9ae44d95b\n' > "$T/bin/ssh"; chmod +x "$T/bin/ssh"
 ask() { OUT=$(env PATH="$T/bin:$PATH" SAID="$T/said" GITHUB_ACTIONS=true KEY=k KNOWN="$1" bash "$H/ask.sh" state 2> "$T/err"); RC=$?; }

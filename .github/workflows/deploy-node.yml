@@ -107,6 +107,27 @@ jobs:
       - if: always()
         run: '{ echo "### الخادم"; echo "~~~"; grep -aE "^(PACKAGE-OK|BACKUP-OK|INSTALLED-OK|NOT-INSTALLED|REFUSED|STOP|FAILED|EVERYONE|NODE SERVES|screens|queue|ONE OWNER)" deploy.log; echo "~~~"; } >> "$GITHUB_STEP_SUMMARY" || true'
 
+  # القراءاتُ بعد دقيقةٍ من الخدمة. تحمرّ وتُرسل إلى المالك إن قالت LOOK، ولا ترجع بشيءٍ من نفسها. ويُعاد تشغيلُها وحدَها متى شئنا
+  readings:
+    needs: [build, deploy]
+    # وحين لا يتبدّل ما يعمل فلا يُركَّب شيء: تُقرأ أيضًا
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: node-production
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - env:
+          KEY: ${{ secrets.NODE_DEPLOY_KEY }}
+          KNOWN: ${{ secrets.NODE_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          sleep 60; r=0; bash node-migration/deploy/github/ask.sh readings > readings.log 2> said.log || r=$?
+          cat readings.log; grep -aE '^REFUSED' said.log || true
+          { echo "### القراءات"; echo "~~~"; cat readings.log; echo "~~~"; } >> "$GITHUB_STEP_SUMMARY"
+          if grep -qaE '^REFUSED  (not a request this door knows|the readings are not)' said.log; then echo "::warning::the server's door does not know the readings yet: setup.sh update"; exit 0; fi
+          [ $r = 0 ] && grep -qx READINGS-OK readings.log || { echo "::error::the readings after the install say LOOK, or did not come back"; exit 1; }
+
   # بعد أن يقول الخادمُ إنّه رُكّب، ولا قبل. الترقيمُ يكمل ما قبله: v6.N
   tag:
     needs: deploy

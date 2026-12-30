@@ -81,7 +81,20 @@ sleep() { local f n; for f in "$CGROUP"/*/memory.reclaim; do n=$(tr -d 'M\n' < "
 export -f sleep
 I
 kernel() { rm -rf "$T/cg"; mkdir -p "$T/cg/abaad-node.service" "$T/cg/abaad-node-background.service"; for u in abaad-node:"$3" abaad-node-background:"$2"; do d="$T/cg/${u%%:*}.service"; echo "anon $((${u#*:} * 1048576))" > "$d/memory.stat"; : > "$d/memory.reclaim"; echo 67108864 > "$d/memory.swap.max"; done; printf 'MemAvailable: %d kB\nSwapFree: %d kB\n' $(($1 * 1024)) $((${4:-1800} * 1024)) > "$T/mi"; echo 0 > "$T/lists"; : > "$T/moved"; : > "$T/seen"; }
-rooms() { OUT=$(source "$T/sys2.sh"; env MEMINFO="$T/mi" CGROUP="$T/cg" LISTS="$T/lists" MOVED="$T/moved" SEEN="$T/seen" INSTALL_LOG="$T/ilog" bash "$T/pk2/install.sh" room 2>&1); RC=$?; }
+mkdir -p "$T/well"; cat > "$T/well/curl" <<'I'
+#!/bin/bash
+echo "${WEB:-200 0.2}"
+I
+cat > "$T/well/systemctl" <<'I'
+#!/bin/bash
+echo "x" >> "$ASKED"; n=$(wc -l < "$ASKED"); echo "$([ -n "${FELL:-}" ] && [ "$n" -gt 1 ] && echo 99 || echo 41)"; echo 0
+I
+cat > "$T/well/psql" <<'I'
+#!/bin/bash
+case "$*" in *clock_timestamp*) echo now;; *) echo "${POLLS:-1}";; esac
+I
+chmod +x "$T/well/"*; mkdir -p "$T/bs" "$T/bo"
+rooms() { : > "$T/asked"; OUT=$(source "$T/sys2.sh"; env PATH="$T/well:$PATH" SYSTEMCTL="$T/well/systemctl" PSQL="$T/well/psql" ASKED="$T/asked" LOCK="$T/ilock" BACKUP_STATE="$T/bs" BACKUPS="$T/bo" "$@" MEMINFO="$T/mi" CGROUP="$T/cg" LISTS="$T/lists" MOVED="$T/moved" SEEN="$T/seen" INSTALL_LOG="$T/ilog" bash "$T/pk2/install.sh" room 2>&1); RC=$?; }
 kernel 232 100 150; rooms; [ "$(sort -u "$T/moved")" = "abaad-node-background 90" ] && grep -q '232 MB -> 322 MB' <<< "$OUT"; ok $? "room: the tasks of the background first, and the screens are left alone when that is enough"
 kernel 200 60 150; rooms; [ "$(grep -c '^abaad-node 20$' "$T/moved")" = 3 ] && grep -q '200 MB -> 314 MB' <<< "$OUT"; ok $? "room: then the screens, twenty by twenty, and no more than is needed"
 grep -qx 240M "$T/seen" && grep -qx 100000 "$T/seen" && [ "$(cat "$T/cg/abaad-node.service/memory.swap.max" "$T/lists" | tr '\n' ' ')" = "67108864 0 " ]; ok $? "room: what was set for the moment is put back"
@@ -89,6 +102,18 @@ kernel 100 20 40; rooms; [ "$(awk '$1=="abaad-node"{s+=$2}END{print s+0}' "$T/mo
 kernel 320 100 150; rooms; [ ! -s "$T/moved" ] && [ ! -s "$T/seen" ]; ok $? "room: nothing is touched when there is room"
 kernel 232 100 150 200; rooms; [ ! -s "$T/moved" ] && grep -q 'nothing is moved' <<< "$OUT"; ok $? "room: nothing is moved into a swap that is nearly full"
 kernel 232 100 150; rm "$T/cg"/*/memory.reclaim "$T/lists"; rooms; [ $RC = 0 ] && grep -q '232 MB (250 needed)' <<< "$OUT"; ok $? "room: a kernel without this order changes nothing, and the check decides"
+# بعد التحرير: كلُّ شيءٍ يعمل، أو يُقال ويقف التركيب
+kernel 232 100 150; rooms; [ $RC = 0 ] && grep -q 'its background is the same one and asks the queue' <<< "$OUT"; ok $? "after it: the screens answer, and the background is the same one and works"
+kernel 232 100 150; rooms WEB='502 0.1'; [ $RC != 0 ] && grep -q 'STOP  Node did not answer' <<< "$OUT"; ok $? "after it: screens that do not answer stop the install"
+kernel 232 100 150; rooms WEB='200 7.5'; [ $RC != 0 ] && grep -q 'STOP  Node answers slowly' <<< "$OUT"; ok $? "after it: slow screens stop the install"
+kernel 232 100 150; rooms FELL=1; [ $RC != 0 ] && grep -q 'not the one it was' <<< "$OUT"; ok $? "after it: a background that fell and came back stops the install"
+kernel 232 100 150; rooms POLLS=0; [ $RC != 0 ] && grep -q 'did not ask the queue' <<< "$OUT"; ok $? "after it: a background that is there and does nothing stops the install"
+# واحدٌ في كلّ مرّة
+kernel 232 100 150; echo phase=verified > "$T/bs/restore.state"; rooms; [ ! -s "$T/moved" ] && grep -q 'a restore of the database is not finished' <<< "$OUT"; ok $? "one at a time: nothing is moved while a restore waits for its resume"; rm "$T/bs/restore.state"
+mkdir -p "$T/bs/lock"; echo $$ > "$T/bs/lock/pid"; echo "restore-test now" > "$T/bs/lock/what"; kernel 232 100 150; rooms; [ ! -s "$T/moved" ] && grep -q 'abaad-backup is running (restore-test' <<< "$OUT"; ok $? "one at a time: nor beside an older backup tool, which does not know the lock"; rm -r "$T/bs/lock"
+mkdir "$T/bo/.lock"; kernel 232 100 150; rooms; [ ! -s "$T/moved" ] && grep -q 'a backup is running' <<< "$OUT"; ok $? "one at a time: nor beside a backup that is being written"; rmdir "$T/bo/.lock"
+flock -s -o "$T/ilock" env sleep 4 & h=$!; command sleep 0.3; kernel 232 100 150; rooms; [ $RC != 0 ] && [ ! -s "$T/moved" ] && grep -q 'an install, or a backup or a restore, is running' <<< "$OUT"; ok $? "one at a time: the lock that a backup shares keeps the making of room out"; wait $h
+flock -o "$T/ilock" env sleep 3 & h=$!; command sleep 0.3; flock -s -n "$T/ilock" true; ok $((1 - $?)) "one at a time: and what the install holds keeps every backup out"; wait $h
 # القراءات: سليمةٌ، ثمّ كلُّ سؤالٍ يسقط وحدَه، ولا يخرج عددُ المبيعات
 fresh; mkdir -p "$T/opt/abaad-node/tools" "$T/sys"; echo 'select 1' > "$T/opt/abaad-node/tools/reconcile.sql"; printf 'MemAvailable: 400000 kB\n' > "$T/mem"; touch "$T/access"
 cat > "$T/sys/systemctl" <<'I'
@@ -106,7 +131,7 @@ line() { echo "1.2.3.4 - - [$(LC_ALL=C date -d "$1" '+%d/%b/%Y:%H:%M:%S %z')] \"
 line now 200; line '1 hour ago' 500; look "all is well, and a fault before the install is not counted" ""; ! grep -q 7341 <<< "$OUT"; ok $? "readings: the number of sales is not said"; [ "$(stat -c %a "$T/detail")" = 600 ] && grep -q 7341 "$T/detail"; ok $? "readings: the detail stays on the server, for root alone"
 line '1 minute' 502; look "a fault since the install" "ended in a fault"; ! grep -q customers <<< "$OUT"; ok $? "readings: whose page it was is not said"; : > "$T/access"
 look "the books" "entries that do not balance" WRONG='entries that do not balance'; look "a database that does not answer is not well" "the books were not read" SQLDOWN=1
-printf 'MemAvailable: 200000 kB\n' > "$T/mem"; look "little memory" "memory available: 195 MB"; mkdir -p "$T/cgr/abaad-node-background.service"; echo 'anon 104857600' > "$T/cgr/abaad-node-background.service/memory.stat"; touch "$T/cgr/abaad-node-background.service/memory.reclaim"; look "little memory, and the install makes room by itself" "" CGROUP="$T/cgr"; printf 'MemAvailable: 110000 kB\n' > "$T/mem"; look "so little that it is a danger now" "memory available: 107 MB" CGROUP="$T/cgr"; printf 'MemAvailable: 400000 kB\n' > "$T/mem"; DISK=999999999; look "a full disk" "room on the disk"; DISK=1
+printf 'MemAvailable: 200000 kB\n' > "$T/mem"; look "what is available is said as it is, and is no fault by itself" ""; grep -q "memory available now: 195 MB (an install asks for 250" <<< "$OUT"; ok $? "readings: the number of the memory is the real one"; printf 'MemAvailable: 110000 kB\n' > "$T/mem"; look "so little that it is a danger" "memory available now: 107 MB"; printf 'MemAvailable: 400000 kB\n' > "$T/mem"; DISK=999999999; look "a full disk" "room on the disk"; DISK=1
 printf 'screens:   laravel\nONE OWNER FOR EACH: yes\n' > "$T/opt/SHOW"; look "Laravel serves" "Node serves everything"; printf 'screens:   node\nONE OWNER FOR EACH: yes\n' > "$T/opt/SHOW"
 OUT=$(env PATH="$T/sys:$PATH" RESTARTS=2 NODE_DIR="$T/opt/abaad-node" ACCESS_LOG="$T/access" DETAIL_LOG="$T/detail" SQL_CMD="$T/sys/sql" MEMINFO="$T/mem" NEED_DISK=1 bash "$H/readings.sh" 2>&1); [ $? = 3 ] && [ "$(grep -c '^LOOK.*restarted' <<< "$OUT")" = 2 ]; ok $? "readings: a service that fell and came back"
 # السؤالُ من GitHub: العنوانُ من السرّ، ولا يخرج في السجلّ إلّا سطرَ إخفائه

@@ -58,6 +58,14 @@ if [ -z "${DB:-}" ] && [ "$(id -u)" = 0 ]; then
     fail "no database name: as root it comes only from the tool or $CONF (DB=…), never from the app's .env"
 fi
 
+# never beside an install of Node (abaad-node-install.lock is the kernel's: the install holds it alone, every backup and restore shares it)
+STEP=node-install
+if [ "$(id -u)" = 0 ]; then INSTALL_LOCK=/run/abaad-node-install.lock; fi     # tests name their own
+if [ -n "${INSTALL_LOCK:-}" ]; then
+    { exec 8>>"$INSTALL_LOCK"; } 2>/dev/null || fail "cannot open $INSTALL_LOCK"
+    flock -s -w "${WAIT_LOCK_SECS:-900}" 8 || fail "an install of Node is still running after ${WAIT_LOCK_SECS:-900} s — no backup was made"
+fi
+
 mkdir -p "$OUT"
 LOCK="$OUT/.lock"
 STEP=lock

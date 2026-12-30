@@ -16,13 +16,22 @@ say() { echo "$*"; echo "$(date -u '+%F %T') $*" >> "$LOG" 2>/dev/null; }
 ver() { cat "$1/SOURCE_COMMIT" 2>/dev/null || echo none; }
 show() { bash "$O/full.sh" show; }
 up() { for _ in $(seq 60); do [ "$(curl -s --noproxy '*' -o /dev/null -m 10 -w '%{http_code}' "$URL/login")" = 200 ] && return 0; sleep 1; done; return 1; }
+# ── واحدٌ في كلّ مرّة ──
+# قفلٌ واحدٌ من النواة: التركيبُ والرجوعُ وتحريرُ الذاكرة يأخذونه وحدَهم، وكلُّ نسخٍ واستعادةٍ (abaad-backup) يشتركون فيه. وهنا ما لا يراه القفل:
+# استعادةٌ تمّت ولم يُستأنف بعدها، وأداةُ نسخٍ أقدمُ لا تعرف القفل
+busy() {
+  local s="${BACKUP_STATE:-/var/lib/abaad-backup}" b="${BACKUPS:-/var/backups/abaad}" p
+  [ ! -s "$s/restore.state" ] || { echo "a restore of the database is not finished (abaad-backup resume, or recover)"; return 0; }
+  p=$(cat "$s/lock/pid" 2> /dev/null); [ -z "$p" ] || ! kill -0 "$p" 2> /dev/null || { echo "abaad-backup is running ($(cat "$s/lock/what" 2> /dev/null))"; return 0; }
+  for p in "$b/.lock" "$b/files/.lock" "$b/docs/.lock"; do [ ! -d "$p" ] || { echo "a backup is running ($p)"; return 0; }; done; return 1; }
 # ── الذاكرةُ قبل التركيب ──
 # ما خمل من ذاكرة Node ينتقل إلى swap بأمر النواة نفسِها (memory.reclaim)، ويعود منه ما يُستعمل ساعةَ يُستعمل. لا تُوقَف خدمةٌ ولا يُخفض حدّ:
 # check يسأل بعدها عن NEED_MB كما كان. وعمليّةُ المهامّ أوّلًا، فلا أحدَ ينتظرها؛ ثمّ الشاشاتُ إن لم تكفِ (أوّلُ طلبٍ بعدها أبطأ).
 avail() { awk '/^MemAvailable/{print int($2/1024)}' "${MEMINFO:-/proc/meminfo}"; }
 # والهدفُ فوق الحدّ بـ60: على معالجٍ واحدٍ تحبس النواةُ في قوائمه نحو 44 م.ب. محرَّرةً لا تعدّها متاحة. تُفرَّغ هنا، وقد تمتلئ قبل أن يُسأل.
-room() ( # في قوسين: ما بُدّل لهذه اللحظة يعود بالخروج، مهما كان سببُه
+room() ( # في قوسين: ما بُدّل لهذه اللحظة يعود بالخروج، مهما كان سببُه. يخرج 3 إن نقل شيئًا
   want=$((NEED_MB + 60)); was=$(avail); [ "$was" -lt "$want" ] || exit 0
+  b=$(busy) && { say "memory available: $was MB, and nothing is moved: $b"; exit 0; }
   lists="${LISTS:-/proc/sys/vm/percpu_pagelist_high_fraction}"; cap=""; g=""; had=$(cat "$lists" 2> /dev/null)
   trap '[ -z "$had" ] || echo "$had" > "$lists"; [ -z "$cap" ] || echo "$cap" > "$g/memory.swap.max"' EXIT
   s=$(awk '/^SwapFree/{print int($2/1024)}' "${MEMINFO:-/proc/meminfo}"); [ "$s" -ge 400 ] || { say "memory available: $was MB, and only $s MB of swap are free: nothing is moved"; exit 0; }
@@ -39,7 +48,20 @@ room() ( # في قوسين: ما بُدّل لهذه اللحظة يعود با�
   if [ "$(avail)" -lt "$want" ] && [ -w "$g/memory.reclaim" ]; then
     cap=$(cat "$g/memory.swap.max"); echo 240M > "$g/memory.swap.max"; n=$(($(anon "$g") * 3 / 5)); k=0
     while [ $((k + 20)) -le "$n" ]; do move "$g" 20; k=$((k + 20)); settle 4 && break; done; fi
-  say "memory available: $was MB -> $(avail) MB. The idle part of Node moved to swap; nothing was stopped"; )
+  say "memory available: $was MB -> $(avail) MB. The idle part of Node moved to swap; nothing was stopped"; exit 3; )
+# هل يعمل كلُّ شيءٍ بعد التحرير؟ الشاشاتُ تجيب (والثالثةُ دون خمس ثوانٍ)، وعمليّةُ المهامّ هي نفسُها لم تسقط، وتسأل الطابورَ بعد التحرير
+bgpid() { ${SYSTEMCTL:-systemctl} show -p MainPID -p NRestarts --value abaad-node-background 2> /dev/null | paste -sd' '; }
+well() { # well <ما قالته bgpid قبل التحرير> <لحظتُه في القاعدة>
+  local r i t; for i in 1 2 3; do r=$(curl -s --noproxy '*' -o /dev/null -m 30 -w '%{http_code} %{time_total}' "$URL/login"); [ "${r%% *}" = 200 ] || { say "STOP  Node did not answer after the memory was eased ($r)"; return 1; }; done
+  t=${r#* }; awk -v t="$t" -v m="${WELL_SECS:-5}" 'BEGIN{exit !(t<m)}' || { say "STOP  Node answers slowly after the memory was eased: $t s"; return 1; }
+  [ "${1%% *}" -gt 1 ] 2> /dev/null || { say "Node answers in $t s"; return 0; }
+  for i in $(seq 30); do
+    [ "$(bgpid)" = "$1" ] || { say "STOP  the background of Node is not the one it was (before: $1, now: $(bgpid))"; return 1; }
+    [ "$(su_psql -AtX -c "select count(*) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and query ilike '%from jobs%' and state_change > '$2'" 2> /dev/null)" -gt 0 ] 2> /dev/null && { say "Node answers in $t s, and its background is the same one and asks the queue"; return 0; }
+    sleep 1; done
+  say "STOP  the background of Node did not ask the queue in 30 s"; return 1; }
+# ease: يحرّر إن لزم ثمّ يتحقّق. ولا يُمسّ شيءٌ إن لم يسلم
+ease() { local w t; w=$(bgpid); t=$(su_psql -AtX -c 'select clock_timestamp()' 2> /dev/null); room; [ $? != 3 ] || well "$w" "$t"; }
 bad=0; ck() { if [ "$1" = 0 ]; then echo "OK    $2"; else echo "STOP  $2"; bad=1; fi; }
 check() { # check <الحزمةُ المطلوبة> <الحزمةُ التي يجب أن تكون قائمة>
   local s M n j; s=$(show 2>/dev/null)
@@ -48,6 +70,7 @@ check() { # check <الحزمةُ المطلوبة> <الحزمةُ التي ي�
   [ "$(echo "$s" | grep -c 'ONE OWNER FOR EACH: yes')" = 1 ]; ck $? "one owner for each: $(echo "$s" | sed -n 's/^screens: *//p')"
   [ ! -e "$A/.deploy-hold" ]; ck $? "no deploy is running"
   n=$(df -m --output=avail "$R" | tail -1 | tr -d ' '); [ "$n" -ge 2500 ]; ck $? "free disk: $n MB (2500 needed)"
+  M=$(busy); [ -z "$M" ]; ck $? "no backup and no restore is running${M:+: $M}"
   M=$(avail); [ "$M" -ge "$NEED_MB" ]; ck $? "memory available: $M MB ($NEED_MB needed)"
   n=$(find "${BACKUPS:-/var/backups/abaad}" -name 'abaad-*.dump.cms' -mmin -90 2>/dev/null | grep -c .); [ "$n" -gt 0 ]; ck $? "a backup of the last hour and a half (abaad-backup create)"
   j=$(if [ "$(id -u)" = 0 ]; then runuser -u "$U" -- "${PHP_BIN:-/usr/bin/php}" "$O/tools/laravel.php" "$A" jobs; else "${PHP_BIN:-/usr/bin/php}" "$O/tools/laravel.php" "$A" jobs; fi 2>/dev/null); [ "${j%% *}" = 0 ]; ck $? "no long job is in the middle of its work (${j:-?})"
@@ -103,25 +126,31 @@ change() {
 mend() { [ -d "$O" ] && return; for d in "$OLD" "$NEW"; do [ -d "$d" ] && { mv "$d" "$O"; $ON; up; say "mended: $(ver "$O") is in its place"; return; }; done; }
 [ "${1:-}" = show ] || [ "${1:-}" = check ] || [ "${1:-}" = go ] || [ "${1:-}" = back ] || [ "${1:-}" = room ] || { sed -n '3,7p' "$0"; exit 1; }
 # نافذةٌ واحدة، وإغلاقُها لا يقطع ما بدأ ولا يُفشله: العملُ في جلسةٍ وحده ويكتب في ملفّ، والنافذةُ تعرضه. والقفلُ لا يرثه ما يُشغَّل (flock -o)
-if [ "$1" = go ] || [ "$1" = back ]; then
+if [ "$1" = go ] || [ "$1" = back ] || [ "$1" = room ]; then
   if [ -z "${HELD:-}" ]; then
-    trap '' HUP INT; V="$LOG.$(date +%Y%m%d-%H%M%S)-$$"; : > "$V"; HELD=1 setsid flock -n -o -E 99 "${LOCK:-/run/abaad-node-install.lock}" bash "$P/$(basename "$0")" "$1" > "$V" 2>&1 < /dev/null & w=$!
-    tail -n +1 -f --pid="$w" "$V" 2>/dev/null; wait "$w"; r=$?; [ $r = 99 ] && echo "STOP  it is running already in another window"; exit $r; fi
-  mend; fi
+    trap '' HUP INT; V="$LOG.$(date +%Y%m%d-%H%M%S)-$$"; : > "$V"; X="${LOCK:-/run/abaad-node-install.lock}"; W=-n
+    # القفلُ مشترَكٌ الآن: نسخةٌ تُصنع. يُنتظر آخرُها عشرَ دقائق (إلّا استعادةً: تُردّ حالًا)
+    if [ "$1" != room ] && ! flock -n -o "$X" true && flock -s -n -o "$X" true; then b=$(busy); case "$b" in *restore*) echo "STOP  $b. Nothing was changed"; exit 1 ;; esac; echo "a backup is running: waiting for it to end"; W="-w ${WAIT_BACKUP:-600}"; fi
+    HELD=1 setsid flock $W -o -E 99 "$X" bash "$P/$(basename "$0")" "$1" > "$V" 2>&1 < /dev/null & w=$!
+    tail -n +1 -f --pid="$w" "$V" 2>/dev/null; wait "$w"; r=$?; [ $r = 99 ] && echo "STOP  an install, or a backup or a restore, is running. Nothing was changed"; exit $r; fi
+  [ "$1" = room ] || mend; fi
 # يُقرأ كلُّه ثمّ يُسأل: «grep -q» يترك الأنبوبَ في وسطه، ومع pipefail يُقرأ ذلك فشلًا (كشفه التمرين)
 on() { local s; s=$(show); [ "$(ver "$O")" = "$1" ] && [ "$(echo "$s" | grep -c -e '^screens: *node' -e '^ONE OWNER FOR EACH: yes')" = 2 ]; }
 case "$1" in
-  room) room; echo "memory available: $(avail) MB ($NEED_MB needed)" ;;
+  room) ease; r=$?; echo "memory available: $(avail) MB ($NEED_MB needed)"; exit $r ;;
   show) echo "package:   $(ver "$O")"; show ;;
   check) check "$TO" "$FROM"; [ $bad = 0 ] && echo "READY" || { echo "NOT READY, nothing was changed"; exit 1; } ;;
   go)
     on "$TO" && { echo "INSTALLED already: $TO"; show; exit 0; }
-    room
+    ease || { echo "NOT READY, nothing was changed"; exit 1; }
     check "$TO" "$FROM"; [ $bad = 0 ] || { echo "NOT READY, nothing was changed"; exit 1; }
     if [ "$(ver "$O")" = "$TO" ]; then bash "$O/full.sh" back > /dev/null 2>&1; serve || { say "EVERYONE IS ON LARAVEL, nothing is lost. Send this screen"; exit 1; }
     else
       if [ -d "$NEW" ] && [ "$(ver "$NEW")" = "$TO" ] && (cd "$NEW" && nice -n 19 sha256sum -c --quiet SHA256SUMS); then I="$NEW"; else say "copying beside the live one; everyone keeps working"; build || { rm -rf "$N"; say "STOP  the files do not match. Nothing was changed"; exit 1; }; I="$N"; fi
-      say "FILES-OK"; db_go || { echo "NOT INSTALLED. Everyone is on Node with the package before"; exit 1; }; change "$I" "$OLD" || exit 1
+      say "FILES-OK"
+      # والحدُّ يُسأل مرّةً أخرى عن المتاح فعلًا، والنسخُ قد تمّ ولم يُمسّ شيءٌ بعد
+      ease || { rm -rf "$N"; echo "NOT INSTALLED, nothing was changed"; exit 1; }; M=$(avail); [ "$M" -ge "$NEED_MB" ] || { rm -rf "$N"; say "STOP  memory available: $M MB of the $NEED_MB needed, just before the change. Nothing was changed"; exit 1; }; say "memory available just before the change: $M MB ($NEED_MB needed)"
+      db_go || { echo "NOT INSTALLED. Everyone is on Node with the package before"; exit 1; }; change "$I" "$OLD" || exit 1
     fi; say "INSTALLED-OK $TO. The way back: bash $P/install.sh back" ;;
   back)
     on "$FROM" && { echo "BACK already: $FROM"; show; exit 0; }

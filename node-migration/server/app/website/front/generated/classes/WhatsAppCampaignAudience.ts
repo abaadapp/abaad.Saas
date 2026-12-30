@@ -52,6 +52,16 @@ $since = R.call(R.call(F.now(), "subDays", [R.at($filter, "days")]), "format", [
 return (await R.call(R.call((await R.call((await R.call((await R.call((await R.call(R.call(DB.query(), "fromSub", [R.call($base, "toBase", []), "c"]), "when", [R.same(R.at($filter, "segment"), WhatsAppCampaignAudience.RECENT), (($q: any): any => R.call($q, "where", ["c.last_purchase_at", ">=", $since]))])), "when", [R.same(R.at($filter, "segment"), WhatsAppCampaignAudience.AWAY), (($q: any): any => R.call(R.call($q, "whereNotNull", ["c.last_purchase_at"]), "where", ["c.last_purchase_at", "<", $since]))])), "when", [R.same(R.at($filter, "segment"), WhatsAppCampaignAudience.NEVER), (($q: any): any => R.call($q, "whereNull", ["c.last_purchase_at"]))])), "when", [((R.cmp(R.at($filter, "min_spent"), 0) > 0) && !R.same(R.at($filter, "segment"), WhatsAppCampaignAudience.NEVER)), (($q: any): any => R.call($q, "whereRaw", [("c.purchases_total >= " + F.number_format(R.num(R.at($filter, "min_spent")), 3, ".", ""))]))])), "orderBy", ["c.id"]), "get", [R.l("c.id", "c.name", "c.phone", "c.contact_phone")]));
   }
 
+  /** The last campaign of this template: what the merchant's count was made on. Zero when there is none. */
+  static async last($business: any, templateId: any): Promise<number> {
+return R.int((await R.call(R.call(WhatsAppCampaign.query().where("business_id", R.prop($business, "id")), "where", ["template_id", R.int(templateId)]), "max", ["id"])) ?? 0);
+  }
+
+  /** A campaign came back from a backup without the list of who got it: skipping cannot know them. */
+  static async forgotten($business: any, templateId: any): Promise<boolean> {
+return R.t((await R.call(R.call(R.call(R.call(DB.table("whatsapp_campaigns as w"), "where", ["w.business_id", R.prop($business, "id")]), "where", ["w.template_id", R.int(templateId)]), "where", ["w.total", ">", 0]), "whereNotExists", [(($q: any): any => R.call(R.call(R.call($q, "selectRaw", ["1"]), "from", ["whatsapp_campaign_recipients as r"]), "whereColumn", ["r.campaign_id", "w.id"]))]).exists()));
+  }
+
   static async resolve($business: any, $filter: any, templateId: any = null): Promise<any> {
 let $people: any, $skipped: any, $out: any, $lately: any, $c: any, _t1: any, $phone: any; 
 $people = R.l();

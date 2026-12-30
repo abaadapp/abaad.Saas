@@ -48,7 +48,7 @@ const VIEW: CampaignsView = {
 const sent: { url: string; data: Record<string, unknown> }[] = [];
 const asked: Record<string, unknown>[] = [];
 let count = 42;
-let more: { matched?: number; sent?: number } = {};
+let more: { matched?: number; sent?: number; forgotten?: boolean } = {};
 const templates: unknown[] = [];
 
 beforeEach(() => {
@@ -67,7 +67,7 @@ beforeEach(() => {
 
         templates.push((JSON.parse(init.body) as { template_id: unknown }).template_id);
 
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, count, matched: more.matched ?? count, skipped: { no_phone: 2, opted_out: 1, recent: 0, duplicate: 0, sent: more.sent ?? 0 } }) });
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, count, matched: more.matched ?? count, last_campaign: 77, forgotten: more.forgotten ?? false, skipped: { no_phone: 2, opted_out: 1, recent: 0, duplicate: 0, sent: more.sent ?? 0 } }) });
     }));
 });
 
@@ -161,25 +161,26 @@ describe('حملةٌ جديدة', () => {
         expect(screen.getByRole('switch', { name: 'تخطَّ من أُرسلت إليه من قبل' })).toBeChecked();
         expect(screen.getByTestId('campaign-next')).toBeDisabled();
         expect(screen.getByTestId('campaign-count')).toHaveTextContent('اكتب كم شخصًا');
-        await user.type(screen.getByTestId('limit-number'), '0');
+        await user.type(screen.getByTestId('limit-number'), '1e3');
         expect(screen.getByTestId('campaign-limit')).toHaveTextContent('رقمًا من 1 فأكثر');
         expect(screen.getByTestId('campaign-next')).toBeDisabled();
         await new Promise((r) => setTimeout(r, 350));
         expect(asked).toHaveLength(before);
 
         count = 20;
-        more = { matched: 340, sent: 100 };
+        more = { matched: 340, sent: 100, forgotten: true };
         await user.clear(screen.getByTestId('limit-number'));
         await user.type(screen.getByTestId('limit-number'), '٢٠');
         await waitFor(() => expect(screen.getByTestId('campaign-left')).toHaveTextContent('من 340 يطابقون اختيارك، ويبقى 320 لحملة أخرى. تخطّينا 100'));
         expect(asked.at(-1)).toMatchObject({ limit: '20', skip_sent: true });
+        expect(screen.getByTestId('campaign-forgotten')).toBeInTheDocument();
 
         await user.click(screen.getByTestId('campaign-next'));
         await user.click(screen.getByTestId('campaign-consent'));
         await user.type(screen.getByTestId('campaign-confirm'), '20');
         await user.click(screen.getByTestId('campaign-launch'));
         await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'أرسل' }));
-        expect(sent[0].data).toMatchObject({ confirm_count: 20, audience: { limit: '20', skip_sent: true } });
+        expect(sent[0].data).toMatchObject({ confirm_count: 20, last_campaign: 77, audience: { limit: '20', skip_sent: true } });
     });
 
     it('تبديلُ القالب يعيد حسابَ العدد — فمن تخطّته الرسالةُ يتبع القالب', async () => {

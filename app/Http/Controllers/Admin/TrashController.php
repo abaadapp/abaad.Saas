@@ -18,10 +18,12 @@ use App\Support\Demo;
 use App\Support\PlanLimits;
 use App\Support\ProductImages;
 use App\Support\StockLosses;
+use App\Support\SupplierBillOverlap;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -725,6 +727,12 @@ class TrashController extends Controller
                 $posting = Books::restorePosting($expense);
 
                 if ($posting) {
+                    // واستعادةٌ تكتب قيدَه من جديد: مصروفٌ أُلغي لأنّ سنداتِ الموردين غطّته لا يعود من السلّة فيُخصم ثمنُها ثانيةً
+                    if ($expense->overlap_ack === null
+                        && (SupplierBillOverlap::suspects($bid, (string) $expense->type, (float) $expense->amount, Carbon::parse($expense->spent_at ?? now()))['strict'] ?? false)) {
+                        throw ValidationException::withMessages(['expense' => __('هذا المصروف يطابق سندات موردين مسجّلة — استعادته تخصم الثمن مرتين. إن كان عملية أخرى فسجّله من جديد بسببه.')]);
+                    }
+
                     $at = BooksPeriod::resolve($bid, $posting['at'], $data['correction'] ?? null, $data['correction_reason'] ?? null, auth()->user());
                     $why = BooksPeriod::reason($why, $posting['at'], $at, $data['correction_reason'] ?? null);
                 }

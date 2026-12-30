@@ -11,9 +11,12 @@ use App\Models\Business;
 use App\Support\Bank;
 use App\Support\Demo;
 use App\Support\Ledger;
+use App\Support\PaymobSettlements;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -74,7 +77,7 @@ class BankAccountController extends Controller
             ->orderByDesc('is_primary')->orderBy('id')->get();
 
         $lineCounts = BankStatementLine::where('business_id', $bid)
-            ->selectRaw('bank_account_id, COUNT(*) total, SUM(CASE WHEN match_status = ? THEN 1 ELSE 0 END) matched', [BankStatementLine::MATCHED])
+            ->selectRaw('bank_account_id, COUNT(*) total, MAX(date) until, SUM(CASE WHEN match_status = ? THEN 1 ELSE 0 END) matched', [BankStatementLine::MATCHED])
             ->groupBy('bank_account_id')->get()->keyBy('bank_account_id');
 
         // وأرصدةُ الأوراق كلِّها باستعلامٍ واحد لا واحدٍ لكلّ صفّ
@@ -95,11 +98,15 @@ class BankAccountController extends Controller
                 'account_code' => $a->account?->code,
                 'lines' => (int) ($lineCounts[$a->id]->total ?? 0),
                 'matched' => (int) ($lineCounts[$a->id]->matched ?? 0),
+                // آخرُ يومٍ في كشفٍ استُورد — وبلا كشفٍ فالرصيدُ دفتريٌّ لم يُقابَل بشيء
+                'statement_until' => isset($lineCounts[$a->id]->until) ? Carbon::parse($lineCounts[$a->id]->until)->toDateString() : null,
             ])->all(),
             'summary' => [
                 'count' => $accounts->where('active', true)->count(),
                 // والمجموعُ من `Bank::total` — هو نفسه الذي يقرؤه الملخّص
                 'balance' => Bank::total($bid),
+                // وما عند Paymob يُقال وحده ولا يُجمع معه: لم يصل البنكَ بعد، وتخرج منه رسومُه
+                'paymob_waiting' => PaymobSettlements::clearing($bid),
             ],
             'today' => now()->format('Y-m-d'),
         ]);
@@ -109,6 +116,7 @@ class BankAccountController extends Controller
     {
         $bid = $this->bid();
         $data = $this->rules($request);
+        $this->confirmOpening($request, $bid, null, $data);
 
         DB::transaction(function () use ($bid, $data) {
             /*
@@ -143,6 +151,7 @@ class BankAccountController extends Controller
         $bid = $this->bid();
         $account = BankAccount::where('business_id', $bid)->findOrFail($id);
         $data = $this->rules($request);
+        $this->confirmOpening($request, $bid, $account, $data);
 
         /*
          * والحسابُ وقيدُه في معاملةٍ واحدة.
@@ -153,6 +162,7 @@ class BankAccountController extends Controller
          */
         DB::transaction(function () use ($bid, $account, $data) {
             $account->update($data);
+            $dateMoved = $account->wasChanged('opening_date');
 
             /*
              * اسمُ الورقة يتبع اسم الحساب — إلا الورقة النظامية.
@@ -173,7 +183,7 @@ class BankAccountController extends Controller
              * المبلغ. فحفظُ الآيبان وحده لا يُنشئ قيدين، وتغييرُ الرقم يُعكس
              * القديمُ ويُكتب الجديد.
              */
-            Bank::syncOpening($account->fresh(), auth()->id());
+            Bank::syncOpening($account->fresh(), auth()->id(), $dateMoved);
         });
 
         return back()->with('toast', ['msg' => __('حُفظ الحساب البنكي'), 'type' => 'success']);
@@ -271,6 +281,40 @@ class BankAccountController extends Controller
         ]);
     }
 
+    /**
+     * رصيدٌ افتتاحيٌّ بعد حركاتٍ في الدفتر يُؤكَّد بالرقمين قبل حفظه — انظر `Bank::beforeOpening`.
+     *
+     * ولا يُسأل من لم يغيّر مبلغًا ولا تاريخًا: تصحيحُ الآيبان لا يفتح سؤالًا عن رصيدٍ مضى.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function confirmOpening(Request $request, int $bid, ?BankAccount $account, array $data): void
+    {
+        // وحقلٌ لم يُرسَل ليس حقلًا مُسح: يبقى التاريخُ المحفوظ (كما يُبقيه `update`)
+        $date = array_key_exists('opening_date', $data)
+            ? (filled($data['opening_date']) ? Carbon::parse($data['opening_date']) : null)
+            : $account?->opening_date;
+        $opening = round((float) $data['opening_balance'], 3);
+
+        $same = $account !== null
+            && abs(round((float) $account->opening_balance, 3) - $opening) < 0.0005
+            && $account->opening_date?->toDateString() === $date?->toDateString();
+
+        if (! $same && $date === null && abs($opening) >= 0.0005) {
+            throw ValidationException::withMessages(['opening_date' => __('اكتب تاريخ الرصيد الافتتاحي — رصيدٌ بلا تاريخ لا يُعرف ما يسبقه.')]);
+        }
+
+        if ($same || $request->boolean('confirm_opening') || ! ($hit = Bank::beforeOpening($bid, $account, $opening, $date))) {
+            return;
+        }
+
+        throw ValidationException::withMessages(['opening_confirm' => __(
+            'في الدفتر :count حركة على هذا الحساب قبل :date، صافيها :net. بعد الحفظ يصير رصيده في الدفتر :ledger وفي كشف الحساب :statement. الأصحّ أن يسبق التاريخُ أوّلَ حركة، برصيد كشف البنك في ذلك اليوم.',
+            ['count' => $hit['count'], 'date' => $date->toDateString(), 'net' => number_format($hit['net'], 3),
+                'ledger' => number_format($hit['ledger'], 3), 'statement' => number_format($hit['statement'], 3)],
+        )]);
+    }
+
     private function rules(Request $request): array
     {
         $data = $request->validate([
@@ -279,9 +323,10 @@ class BankAccountController extends Controller
             'account_name' => ['nullable', 'string', 'max:255'],
             'iban' => ['nullable', 'string', 'max:64'],
             'opening_balance' => ['nullable', 'numeric'],
-            'opening_date' => ['nullable', 'date'],
+            // رصيدٌ افتتاحيٌّ بتاريخٍ لم يأتِ يُخفي كلَّ ما قبله من الكشف وهو في الدفتر
+            'opening_date' => ['nullable', 'date', 'before_or_equal:today'],
             'active' => ['nullable', 'boolean'],
-        ]);
+        ], ['opening_date.before_or_equal' => __('تاريخ الرصيد الافتتاحي لا يكون بعد اليوم.')]);
 
         // حقلٌ فارغ يعني صفرًا لا فراغًا: العمود لا يقبل NULL
         $data['opening_balance'] = ($data['opening_balance'] ?? '') === '' ? 0 : $data['opening_balance'];

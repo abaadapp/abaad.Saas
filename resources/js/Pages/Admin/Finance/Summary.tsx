@@ -192,7 +192,12 @@ export default function Summary() {
                                     {accounts.length} {t('حسابات')}
                                 </p>
                             )}
-                            <p className="mt-1 text-[11.5px] text-[#9ca3af]">{t('رصيد حالي')}</p>
+                            <p className="mt-1 text-[11.5px] text-[#9ca3af]">{t('رصيد دفتري')}</p>
+                            {bank < 0 && (
+                                <p className="mt-1 text-[11.5px] leading-5 text-[#92400e]">
+                                    {t('الخارج المسجَّل أكبر من الداخل — قارنه بكشف البنك.')}
+                                </p>
+                            )}
                         </div>
                         <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-[#eff6ff] text-[#2563eb]">
                             <Landmark className="size-5" />

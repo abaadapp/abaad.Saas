@@ -35,6 +35,7 @@ import { useOnScreenKeyboard } from '@/lib/keyboard';
 import { useTranslate } from '@/lib/i18n';
 import { logout } from '@/lib/logout';
 import { readAll as salesOnDevice } from '@/lib/outbox-store';
+import OverlapGate from '@/Components/OverlapGate';
 import ImpersonationBar from '@/Components/ImpersonationBar';
 import InvoicePrintQueue from '@/Components/InvoicePrintQueue';
 import { cn } from '@/lib/utils';
@@ -138,6 +139,7 @@ export default function PosLayout({ title, children, fill = false }: PosLayoutPr
             )}
         >
             <Head title={title} />
+            <OverlapGate />
 
             <ImpersonationBar />
 

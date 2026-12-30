@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Check, FileText, Paperclip, Wallet, X } from 'lucide-react';
 
+import BillNatureAtApproval, { natureFields, type ApprovalNature } from '@/Components/BillNatureAtApproval';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import BackLink from '@/Components/BackLink';
@@ -96,7 +97,7 @@ interface Props {
     can: { approve: boolean; reject: boolean; pay: boolean; reverse?: boolean };
     today: string;
     /** لمتجرٍ اختار طريقتَه وحده — وسداداتُ التسوية الشهرية تُقرأ من الدفتر وتُعكس من صفحة التسوية */
-    supplierBills?: { mode: 'monthly' | 'direct'; canReverse: boolean; payments: SaudPayment[] };
+    supplierBills?: { mode: 'monthly' | 'direct'; canReverse: boolean; payments: SaudPayment[]; /** لسندٍ معلَّقٍ بلا طبيعةٍ وحده */ expenseTypes?: string[] };
 }
 
 const PENDING = 'بانتظار الاعتماد';
@@ -139,6 +140,8 @@ export default function SupplierInvoiceShow() {
     const [approving, setApproving] = useState(false);
     // وفي «الصرف المباشر» «اعتماد وسداد» هو الافتراضيّ لمن يملك السداد
     const approval = useForm({ pay_now: supplierBills?.mode === 'direct' && can.pay, pay_from: 'bank', bank_account_id: saudBank, pay_amount: '', override_reason: '' });
+    const [nature, setNature] = useState<ApprovalNature>({ purchase_nature: '', expense_type: '' });
+    const unclassified = supplierBills?.expenseTypes !== undefined;
     const [reversing, setReversing] = useState<SaudPayment | null>(null);
     const [reverseReason, setReverseReason] = useState('');
 
@@ -146,7 +149,7 @@ export default function SupplierInvoiceShow() {
     const approved = invoice.approval_status === APPROVED;
 
     const approve = () =>
-        saudPurchases
+        saudPurchases || unclassified
             ? setApproving(true)
             : router.post(
                   route('admin.purchases.invoices.approve', invoice.id),
@@ -711,9 +714,9 @@ export default function SupplierInvoiceShow() {
                                 const key = supplierBills && approval.data.pay_now && can.pay
                                     ? { request_key: attemptKey(scope, { ...approval.data, total: invoice.total }) }
                                     : {};
-                                approval.transform((d) => ({ ...d, ...(supplierBills && !can.pay ? { pay_now: false } : {}), ...key }));
+                                approval.transform((d) => ({ ...d, ...(supplierBills && !can.pay ? { pay_now: false } : {}), ...(unclassified ? natureFields(nature) : {}), ...key }));
                                 // ولمتجرٍ لا يُسدَّد فيه عند الاعتماد (القائمةُ القديمة و«التسوية الشهريّة»): السببُ وحده — البنكُ والسدادُ ليسا من اعتمادِه
-                                if (!saudPurchases) approval.transform((d) => ({ override_reason: d.override_reason }));
+                                if (!saudPurchases) approval.transform((d) => ({ override_reason: d.override_reason, ...(unclassified ? natureFields(nature) : {}) }));
                                 approval.post(route('admin.purchases.invoices.approve', invoice.id), {
                                     preserveScroll: true,
                                     onSuccess: () => {
@@ -723,6 +726,9 @@ export default function SupplierInvoiceShow() {
                                 });
                             }}
                         >
+                            {unclassified && (
+                                <BillNatureAtApproval value={nature} onChange={setNature} expenseTypes={supplierBills?.expenseTypes ?? []} errors={(errors ?? {}) as Record<string, string>} />
+                            )}
                             {saudPurchases && (
                                 <>
                                 <p className="text-[13px] leading-relaxed text-[#6b7280]">
@@ -819,7 +825,7 @@ export default function SupplierInvoiceShow() {
                                 <Button type="button" variant="ghost" onClick={() => setApproving(false)}>
                                     {t('إلغاء')}
                                 </Button>
-                                <Button type="submit" variant="success" disabled={approval.processing}>
+                                <Button type="submit" variant="success" disabled={approval.processing || (unclassified && nature.purchase_nature === '')}>
                                     {t('اعتماد السند')}
                                 </Button>
                             </DialogFooter>

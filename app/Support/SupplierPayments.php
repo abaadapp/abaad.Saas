@@ -79,7 +79,7 @@ final class SupplierPayments
      *
      * @throws RuntimeException
      */
-    public static function approve(SupplierInvoice $invoice, ?User $by, ?string $overrideReason, array $pay = [], ?bool &$replayedOut = null): SupplierInvoice
+    public static function approve(SupplierInvoice $invoice, ?User $by, ?string $overrideReason, array $pay = [], ?bool &$replayedOut = null, ?OverlapAck $ack = null): SupplierInvoice
     {
         $bid = (int) $invoice->business_id;
 
@@ -117,7 +117,7 @@ final class SupplierPayments
         $paidAt = isset($pay['paid_at']) && $pay['paid_at'] !== '' ? Carbon::parse($pay['paid_at']) : now();
         $replayed = false;
 
-        $result = DB::transaction(function () use ($bid, $invoice, $by, $overrideReason, $bank, $now, $from, $amount, $requestKey, $paidAt, &$replayed) {
+        $result = DB::transaction(function () use ($bid, $invoice, $by, $overrideReason, $bank, $now, $from, $amount, $requestKey, $paidAt, $ack, &$replayed) {
             // المتجرُ قبل السند — ترتيبُ الأقفال الواحد (متجر ← مستند) كما في `Ledger::post`
             Business::whereKey($bid)->lockForUpdate()->firstOrFail();
 
@@ -144,7 +144,7 @@ final class SupplierPayments
                 }
             }
 
-            $approved = SupplierInvoices::approve($invoice, $by, $overrideReason);
+            $approved = SupplierInvoices::approve($invoice, $by, $overrideReason, $ack);
 
             $snapshot = ['paid_from' => $now ? $from : ($bank ? 'bank' : null)];
             if ($bank) {
@@ -153,7 +153,7 @@ final class SupplierPayments
             $approved->update($snapshot);
 
             if ($now) {
-                self::pay($approved, (float) $amount, $paidAt, $from, $bank?->id, $by, $requestKey);
+                self::pay($approved, (float) $amount, $paidAt, $from, $bank?->id, $by, $requestKey, ack: $ack);
             }
 
             return $approved->fresh();
@@ -193,7 +193,7 @@ final class SupplierPayments
      *
      * @throws RuntimeException
      */
-    public static function pay(SupplierInvoice $invoice, float $amount, Carbon $paidAt, string $from, int|string|null $bankAccountId, ?User $by, ?string $requestKey = null, ?bool &$replayed = null): JournalEntry
+    public static function pay(SupplierInvoice $invoice, float $amount, Carbon $paidAt, string $from, int|string|null $bankAccountId, ?User $by, ?string $requestKey = null, ?bool &$replayed = null, ?OverlapAck $ack = null): JournalEntry
     {
         $bid = (int) $invoice->business_id;
 
@@ -211,7 +211,7 @@ final class SupplierPayments
         $fingerprint = self::fingerprint($bid, (int) $invoice->id, $amount, $paidAt, $from, $bankAccountId);
         $replayed = false;
 
-        return DB::transaction(function () use ($bid, $invoice, $amount, $paidAt, $from, $bankAccountId, $by, $requestKey, $fingerprint, &$replayed) {
+        return DB::transaction(function () use ($bid, $invoice, $amount, $paidAt, $from, $bankAccountId, $by, $requestKey, $fingerprint, $ack, &$replayed) {
             /*
              * المتجرُ أوّلًا ثمّ السند — ترتيبُ الأقفال الواحد (`Ledger::post` يطلب المتجر). وكان السندُ
              * يُقفل أوّلًا: فسدادٌ وكاتبٌ يمسك المتجرَ ثمّ السندَ يتقاطعان (deadlock على PostgreSQL).
@@ -239,7 +239,7 @@ final class SupplierPayments
                 }
             }
 
-            return self::postPayment($locked, $amount, $paidAt, $from, $bankAccountId, $by, $requestKey, $fingerprint);
+            return self::postPayment($locked, $amount, $paidAt, $from, $bankAccountId, $by, $requestKey, $fingerprint, $ack);
         });
     }
 
@@ -252,7 +252,7 @@ final class SupplierPayments
      *
      * @throws RuntimeException
      */
-    public static function postPayment(SupplierInvoice $locked, float $amount, Carbon $paidAt, string $from, int|string|null $bankAccountId, ?User $by, ?string $requestKey, string $fingerprint): JournalEntry
+    public static function postPayment(SupplierInvoice $locked, float $amount, Carbon $paidAt, string $from, int|string|null $bankAccountId, ?User $by, ?string $requestKey, string $fingerprint, ?OverlapAck $ack = null): JournalEntry
     {
         $bid = (int) $locked->business_id;
 
@@ -267,6 +267,9 @@ final class SupplierPayments
                 'v' => number_format($locked->outstanding(), 3),
             ]));
         }
+
+        // ومصروفٌ يدويٌّ أخرج الثمنَ من قبل: هذا السدادُ يُخرجه ثانيةً (`SupplierBillOverlap`)
+        SupplierBillOverlap::clearBill($locked, $by, $ack);
 
         if ($from === 'cash') {
             $credit = 'cash';

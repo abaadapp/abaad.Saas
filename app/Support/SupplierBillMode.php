@@ -74,6 +74,20 @@ final class SupplierBillMode
             ?? (SaudPurchases::allowed($businessId) ? self::LEGACY_SAUD : self::LEGACY);
     }
 
+    /**
+     * متجرٌ جديدٌ يختار طريقتَه قبل أوّل سند — فلا يُقيَّد له سندٌ بلا طبيعة.
+     *
+     * «الجديد» بتاريخ إنشائه لا بمعرّفه: `storefront.supplier_bill_mode_required_from`. وفارغُه (الافتراض) لا يُلزم أحدًا؛
+     * يُكتب يومَ النشر بقرار المالك، فلا يتغيّر شيءٌ على متجرٍ سبقه.
+     */
+    public static function mustChooseFirst(int $businessId): bool
+    {
+        $from = config('storefront.supplier_bill_mode_required_from');
+
+        return $from !== null && $from !== '' && self::of($businessId) === self::LEGACY
+            && Business::whereKey($businessId)->where('created_at', '>=', $from)->exists();
+    }
+
     /** أيُخصم السدادُ من حسابٍ ماليّ يُختار (بنكٍ أو صندوق) ويُعتمد معه؟ — المباشرُ وسعودُ القائمة */
     public static function paysFromChosenAccount(int $businessId): bool
     {

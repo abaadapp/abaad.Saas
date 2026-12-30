@@ -11,6 +11,7 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 |---|---|
 | `selling.test.mjs` | what the customer pays, what leaves the shelf and what is booked, to the baisa; once is once; giving back |
 | `stock-and-money.test.mjs` | purchase, bill and payment, transfer, count, expense, invoice and collection |
+| `balance-sheet.test.mjs` | the balance sheet, which no screen of the merchant leads to: it still answers, balances to the baisa, and keeps to its own shop |
 | `permissions.test.mjs` | who opens which page, who may do which act, who gets through the door |
 | `website-and-paymob.test.mjs` | an order of the website, its prices and refusals; a card through Paymob; payment links; notices that lie, repeat or come late |
 | `pay-points-boutiques-reports.test.mjs` | salaries, loyalty points, a boutique's settlement, and the reports of a day whose numbers are known |
@@ -19,7 +20,6 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `automations.test.mjs` | automatic replies of WhatsApp and Instagram in two languages, from the signed notice to what leaves for Meta: text, buttons, the public answer, the ready templates |
 | `campaigns.test.mjs` | a WhatsApp campaign to a set number of people: who gets it, who the next one reaches, and that a wrong number reaches nobody |
 | `refunds-and-payouts.test.mjs` | what Paymob says it gave back, whole, in parts, before the payment, or falsely; and its payouts to the bank: once each, held with a reason when the money is in doubt |
-| `balance-sheet.test.mjs` | the balance sheet, which no screen of the merchant leads to: it still answers, balances to the baisa, and keeps to its own shop |
 | `isolation.test.mjs` | every route that carries a number, asked with the number of another shop: read, written, and inside forms |
 
 ## Rules

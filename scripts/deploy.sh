@@ -141,7 +141,9 @@ node_serves() {
         [[ ! -d "$d" || -x "$d" ]] || { echo "تعذّرت قراءةُ $d"; return 0; }
     done
     [[ ! -e "$NODE_QUEUE_MARK" ]] || { echo "الطابورُ عند Node"; return 0; }
-    [[ "$(readlink "$NODE_WEB_LINK" 2> /dev/null || true)" != *app-node.conf ]] || { echo "الشاشاتُ عند Node"; return 0; }
+    # الرابطُ غائبٌ (خادمٌ لم يعرف التحويل) أو على Laravel، وما سواهما ردّ: app-try.conf يخدم فيه Node بعضَ الزوّار
+    [[ ! -e "$NODE_WEB_LINK" && ! -L "$NODE_WEB_LINK" ]] || [[ "$(readlink "$NODE_WEB_LINK" 2> /dev/null || true)" == app-laravel.conf ]] \
+        || { echo "الشاشاتُ ليست كلُّها عند Laravel"; return 0; }
     [[ ! -e "$NODE_INSTALL_LOCK" ]] || flock -n -s "$NODE_INSTALL_LOCK" true 2> /dev/null \
         || { echo "حزمةُ Node تُركَّب الآن، أو لا يُقرأ $NODE_INSTALL_LOCK"; return 0; }
     return 1

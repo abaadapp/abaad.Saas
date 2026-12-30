@@ -82,8 +82,8 @@ class LaravelIsNotDeployedWhileNodeServesTest extends TestCase
             };
 
             $why = 'Node يخدم المتاجر الآن';
-            // كلُّ شيءٍ عند Node، ثمّ الطابورُ وحده (عادت الشاشاتُ بنفسها)، ثمّ الشاشاتُ وحدها
-            foreach ([[true, 'app-node.conf'], [true, 'app-laravel.conf'], [false, 'app-node.conf']] as [$queue, $link]) {
+            // كلُّ شيءٍ عند Node، ثمّ الطابورُ وحده (عادت الشاشاتُ بنفسها)، ثمّ الشاشاتُ وحدها، ثمّ بعضُ الزوّار، ثمّ ما لا يُعرف
+            foreach ([[true, 'app-node.conf'], [true, 'app-laravel.conf'], [false, 'app-node.conf'], [false, 'app-try.conf'], [false, 'other.conf']] as [$queue, $link]) {
                 $this->assertStringContainsString($why, $run($queue, $link));
                 $this->assertSame([], glob($root.'/state/*'), 'رُدّ بعد أن لُمس شيء');
             }

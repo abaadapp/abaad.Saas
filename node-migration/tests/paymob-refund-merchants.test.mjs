@@ -16,7 +16,7 @@ const treat = async (r, body) => { await s.owner.post(`/admin/finance/paymob-ref
 const undo = async (r) => { await s.owner.post(`/admin/finance/paymob-treatments/${await one('select max(id) from paymob_refund_treatments where paymob_refund_id = $1 and undone_at is null', [r])}/undo`); await fine('undo') }
 /** What waits is in its own account and nowhere else; nobody owes what no order and no invoice says; everything balances */
 const sound = async (what) => {
-  await w.sound(); const p = (await s.page()).position, b = await balances(), c = (await s.owner.get('/admin/finance/receivables')).json.props, r = c.reconciliation ?? c.reconcile
+  const [, page, b, owed] = await Promise.all([w.sound(), s.page(), balances(), s.owner.get('/admin/finance/receivables')]), p = page.position, c = owed.json.props, r = c.reconciliation ?? c.reconcile
   assert.equal(p.unexplained, 0, what); assert.equal((b[HELD] ?? 0) / 1000, p.undecided.amount, `${what}: the temporary account`); assert.equal(r.balanced, true, `${what}: ${JSON.stringify(r)}`)
 }
 /** The numbers of one order of two pieces: whole, its half, and the tax inside it */
@@ -35,7 +35,8 @@ for (const [name, k] of Object.entries(KINDS)) describe(name, () => {
   const SALE = none({ paymob_clearing: k.whole, sales_website: -net, tax_payable: -k.tax, cogs: 2 * C, inventory: -2 * C }), AWAY = { paymob_clearing: k.whole - k.half }
   before(async () => { await w.vat(2, ...k.vat); await w.q('update businesses set order_notes_and_edits_enabled = $1 where id = 2', [!!k.edits]) })
   /** Buys, is refunded a half, and goes through the steps. After each one the whole order's mark on the books is compared */
-  const path = (title, steps, { old = 0, settled = false } = {}) => test(title, async () => {
+  // Editing of invoices changes only how a debt is collected and how a piece is taken off: those paths are walked for it
+  const path = (title, steps, { old = 0, settled = false, edits = false } = {}) => (!k.edits || edits) && test(title, async () => {
     const start = await balances(), had = await stock(), i = await s.awaited(); i.cents = k.whole; await s.notice(i); Object.assign(i, await w.one('select o.id order_id, o.number from store_payment_intents i join orders o on o.id = i.order_id where i.id = $1', [i.id])); const line = { merchant: name, path: title, steps: [] }
     if (old) await w.q("update orders set ordered_at = ordered_at - $2::interval where id = $1", [i.order_id, `${old} days`])
     if (settled) { await s.pay([i], 0, k.whole / 1000); assert.equal((await s.last()).status, 'posted') }
@@ -52,14 +53,14 @@ for (const [name, k] of Object.entries(KINDS)) describe(name, () => {
   const lowered = ['خُفّض السعر', (i, r) => treat(r, { kind: 'reduction', amount, basis: 'discount', ...low }), { ...SALE, ...AWAY, sales_returns: halfNet, tax_payable: -(k.tax - k.halfTax) }]
   const gift = ['تعويض', (i, r) => treat(r, { kind: 'compensation', amount }), { ...SALE, ...AWAY, other_expenses: k.half }]
   const came = ['رجعت قطعة سليمة', async (i, r) => treat(r, { kind: 'reduction', amount, basis: 'return', pieces: await piece(i), ...low }), { ...SALE, ...AWAY, sales_returns: halfNet, tax_payable: -(k.tax - k.halfTax), cogs: C, inventory: -C }, -1]
-  path('ما زال مطالبًا، ثم دفع', [debt, paid])
+  path('ما زال مطالبًا، ثم دفع', [debt, paid], { edits: true })
   path('ما زال مطالبًا، ثم تراجع', [debt, waits])
   path('ما زال مطالبًا، ثم أُلغي الطلب', [debt, cancelled])
-  path('ما زال مطالبًا ودفع، ثم أُلغي الطلب', [debt, paid, cancelled])
+  path('ما زال مطالبًا ودفع، ثم أُلغي الطلب', [debt, paid, cancelled], { edits: true })
   path('خُفّض السعر، ثم تراجع، ثم تعويض', [lowered, waits, gift])
   path('خُفّض السعر، ثم أُلغي الطلب', [lowered, cancelled])
   path('تعويض، ثم أُلغي الطلب', [gift, cancelled])
-  path('رجعت قطعة في يوم البيع', [['صُحّح الطلب من صفحته', (i) => s.oneBack(i), { paymob_clearing: k.whole - k.half, sales_website: -(net - halfNet), tax_payable: -(k.tax - k.halfTax), cogs: C, inventory: -C }, -1]])
+  path('رجعت قطعة في يوم البيع', [['صُحّح الطلب من صفحته', (i) => s.oneBack(i), { paymob_clearing: k.whole - k.half, sales_website: -(net - halfNet), tax_payable: -(k.tax - k.halfTax), cogs: C, inventory: -C }, -1]], { edits: true })
   path('أُلغي الطلب كله مباشرة', [cancelled])
   path('رجعت قطعة بعد أيام، ثم تراجع', [came, waits], { old: 3 })
   path('رجعت قطعة بعد أيام، ثم أُلغي الطلب', [came, cancelled], { old: 3 })

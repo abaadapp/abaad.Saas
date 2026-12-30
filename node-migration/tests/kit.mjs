@@ -62,10 +62,6 @@ export async function world({ connections = 1, env: more = {} } = {}) {
       ABAAD_PDF_CHROMIUM: chromium(), ABAAD_PDF_NO_SANDBOX: '1',
       T4_SESSION_OWNER: 'shared', C10_NODE_ENDS_SESSIONS: '1', T5_PHP_UPLOAD_MAX_FILESIZE: '5M', T5_PHP_POST_MAX_SIZE: '48M', ...more,
     }
-    child = spawn(process.execPath, ['--import=@poppinss/ts-exec', '--import=' + join(import.meta.dirname, 'outside.mjs'), 'bin/server.ts'], {
-      cwd: SERVER, stdio: ['ignore', out, out],
-      env,
-    })
     // What the server put aside for later is done by its worker, as on the live machine, until nothing is left
     w.worker = async () => {
       const near = `http://127.0.0.1:${stand.address().port}/`, meta = { META_GRAPH_URL: near + 'graph.facebook.com', INSTAGRAM_UNIFIED_GRAPH_URL: near + 'graph.facebook.com', MAIL_MAILER: 'log' }
@@ -74,12 +70,28 @@ export async function world({ connections = 1, env: more = {} } = {}) {
       try { for (let i = 0; (await w.one('select count(*) n from jobs')).n > 0; i++) { if (over !== undefined || i > 150) assert.fail(`the worker left work undone (${over ?? 'too slow'})\n${w.log()}`); await sleep(200) } } finally { hand.kill('SIGKILL') }
       assert.deepEqual(await w.q('select exception from failed_jobs'), [])
     }
-    let gone; child.on('exit', (c) => { gone = c ?? 'signal' })
-    for (let i = 0; ; i++) {
-      if (await fetch(w.base + '/up', { signal: AbortSignal.timeout(2000) }).then((r) => r.status < 500, () => false)) break
-      if (gone !== undefined || i > 300) throw new Error(`the server did not start (${gone ?? 'no answer'})\n` + readFileSync(log, 'utf8').slice(-3000))
-      await sleep(200)
+    // One server at a time, always at the same address: w.turn(folder of another version) stops this one and starts that one
+    // on the same database, as a return to the version before does. The folder of Laravel is known by its public/index.php
+    const start = async (repo, laravel) => {
+      if (laravel) child = spawn(process.env.NT_PHP || 'php', ['-d', 'variables_order=EGPCS', '-S', `127.0.0.1:${port}`, join(repo, 'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')], { cwd: join(repo, 'public'), stdio: ['ignore', out, out], detached: true, env: { PATH: process.env.PATH, HOME: dir, PHP_CLI_SERVER_WORKERS: '4', ...laravelEnv() } })
+      else child = spawn(process.execPath, ['--import=@poppinss/ts-exec', '--import=' + join(import.meta.dirname, 'outside.mjs'), 'bin/server.ts'], { cwd: repo ? join(repo, 'node-migration/server') : SERVER, stdio: ['ignore', out, out], env })
+      let gone; child.on('exit', (c) => { gone = c ?? 'signal' })
+      for (let i = 0; ; i++) {
+        if (await fetch(w.base + '/up', { signal: AbortSignal.timeout(4000) }).then((r) => r.status < 500, () => false)) break
+        if (gone !== undefined || i > 300) throw new Error(`the server did not start (${gone ?? 'no answer'})\n` + readFileSync(log, 'utf8').slice(-3000))
+        await sleep(200)
+      }
     }
+    /** Laravel reads the same settings; every way out is a closed door, and it writes its own files in the folder of the test */
+    const laravelEnv = () => {
+      const read = Object.fromEntries(readFileSync(join(dir, '.env'), 'utf8').split('\n').filter((l) => /^[A-Z_0-9]+=/.test(l)).map((l) => { const n = l.indexOf('='); return [l.slice(0, n), l.slice(n + 1).replace(/^"(.*)"$/, '$1')] })), shut = 'http://127.0.0.1:9'
+      const files = join(dir, 'storage'); for (const d of ['views', 'cache/data', 'sessions']) mkdirSync(join(files, 'framework', d), { recursive: true })
+      return { ...read, LARAVEL_STORAGE_PATH: files, APP_ENV: 'local', APP_DEBUG: 'true', LOG_CHANNEL: 'stderr', MAIL_MAILER: 'log', QUEUE_CONNECTION: 'database', http_proxy: shut, https_proxy: shut, HTTP_PROXY: shut, HTTPS_PROXY: shut }
+    }
+    const stop = async () => { const old = child, ended = new Promise((r) => old.on('exit', r)); if (old.exitCode === null) { try { process.kill(-old.pid, 'SIGKILL') } catch { old.kill('SIGKILL') } await ended } }
+    w.turn = async (repo, { laravel = false, env: other = {} } = {}) => { await stop(); Object.assign(env, other); await start(repo, laravel); await w.calm() }
+    after(stop)
+    await start()
   }
 
   /** What the server wrote to its log: shown when a request ends in 5xx */
@@ -150,6 +162,8 @@ export async function world({ connections = 1, env: more = {} } = {}) {
       const text = await r.text(); let json = null; try { json = JSON.parse(text) } catch {}
       // The screens carry the number of their build; the first answer tells it
       if (r.status === 409 && method === 'GET' && json?.version && json.version !== version) { version = json.version; return send(method, path, body, { headers, status }) }
+      // Laravel without built screens has no number, and says so without telling it
+      if (r.status === 409 && method === 'GET' && !json && version !== '') { version = ''; return send(method, path, body, { headers, status }) }
       if (r.status >= 500) assert.fail(`${method} ${path} answered ${r.status}\n${text.slice(0, 600)}\n${w.log()}`)
       if (status !== undefined) assert.equal(r.status, status, `${method} ${path}: ${text.slice(0, 600)}`)
       return { status: r.status, location: r.headers.get('location'), json, text }

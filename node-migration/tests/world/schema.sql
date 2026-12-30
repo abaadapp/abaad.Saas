@@ -9402,12 +9402,6 @@ ALTER TABLE ONLY public.payment_gateways
 ALTER TABLE ONLY public.paymob_refunds
     ADD CONSTRAINT paymob_refunds_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.paymob_refunds
-    ADD CONSTRAINT paymob_refunds_customer_payment_link_id_foreign FOREIGN KEY (customer_payment_link_id) REFERENCES public.customer_payment_links(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.paymob_refunds
-    ADD CONSTRAINT paymob_refunds_store_payment_intent_id_foreign FOREIGN KEY (store_payment_intent_id) REFERENCES public.store_payment_intents(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY public.paymob_settlement_items
     ADD CONSTRAINT paymob_settlement_items_account_id_foreign FOREIGN KEY (account_id) REFERENCES public.accounts(id) ON DELETE SET NULL;
 

@@ -14476,7 +14476,6 @@
     "التشبّع": "Saturation",
     "الإضاءة": "Lightness",
     "رمز اللون": "Colour code",
-    "مفسَّر داخليًا": "Explained by our records",
     "فيه فرق غير مفسَّر": "Has an unexplained difference",
     "لم يُطابَق بكشف Paymob بعد": "Not yet matched with Paymob's statement",
     "من أين جاء هذا الرصيد؟": "Where does this balance come from?",
@@ -14514,6 +14513,8 @@
     ":n استرجاعًا وصل ولم يُكتب في السجل بعد": ":n refunds arrived and are not in the log yet",
     "رابط دُفع مرتين، ولا يُعرف أي الدفعتين رُدّت — راجعه في لوحة Paymob": "A link that was paid twice, and which payment was refunded is not known — check Paymob's dashboard",
     "استُرجع — الأصل غير مؤكد": "Refunded — original payment not certain",
-    "مفسَّر داخليًا، وفيه ما يُراجع": "Explained by our records, with items to review",
-    "ردّته Paymob لعملائك وتخصمه من تحويل قادم": "Paymob gave it back to your customers and takes it from a coming payout"
+    "ردّته Paymob لعملائك وتخصمه من تحويل قادم": "Paymob gave it back to your customers and takes it from a coming payout",
+    "هذا تفسير من سجلاتك وحدها، ولا يعني أن الرصيد مطابق. لا يُعدّ مطابقًا حتى يُقارن بكشف Paymob.": "This is an explanation from your own records only; it does not mean the balance is matched. It counts as matched only after it is compared with Paymob's statement.",
+    "مفسَّر من سجلاتك، وفيه ما يُراجع": "Explained by your records, with items to review",
+    "مفسَّر من سجلاتك": "Explained by your records"
 }

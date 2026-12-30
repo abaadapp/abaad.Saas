@@ -96,13 +96,16 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
             <Card className="p-4">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                     <h3 className="me-auto text-[14px] font-bold text-[#111]">{t('من أين جاء هذا الرصيد؟')}</h3>
-                    <Badge className={!data.explained ? 'bg-[#fee2e2] text-[#991b1b]' : data.apart.count > 0 ? 'bg-[#fef3c7] text-[#92400e]' : 'bg-[#dcfce7] text-[#166534]'} data-testid="paymob-position-explained">
-                        {!data.explained ? t('فيه فرق غير مفسَّر') : data.apart.count > 0 ? t('مفسَّر داخليًا، وفيه ما يُراجع') : t('مفسَّر داخليًا')}
+                    <Badge className={!data.explained ? 'bg-[#fee2e2] text-[#991b1b]' : data.apart.count > 0 ? 'bg-[#fef3c7] text-[#92400e]' : 'bg-[#eff6ff] text-[#1e40af]'} data-testid="paymob-position-explained">
+                        {!data.explained ? t('فيه فرق غير مفسَّر') : data.apart.count > 0 ? t('مفسَّر من سجلاتك، وفيه ما يُراجع') : t('مفسَّر من سجلاتك')}
                     </Badge>
                     <Badge className="bg-[#f3f4f6] text-[#4b5563]" data-testid="paymob-position-statement">
                         {t('لم يُطابَق بكشف Paymob بعد')}
                     </Badge>
                 </div>
+                <p className="mb-2 text-[12px] text-[#6b7280]" data-testid="paymob-position-not-matched">
+                    {t('هذا تفسير من سجلاتك وحدها، ولا يعني أن الرصيد مطابق. لا يُعدّ مطابقًا حتى يُقارن بكشف Paymob.')}
+                </p>
                 {data.balance < 0 && data.explained && data.owed.count > 0 && (
                     <p className="mb-2 rounded-md bg-[#eff6ff] p-2 text-[13px] text-[#1e40af]" data-testid="paymob-position-negative">
                         {t('الرصيد السالب حقيقي بحسب سجلاتك: ردّت Paymob لعملائك مالًا بعد أن حوّلته إليك، فتخصمه من تحويل قادم.')}

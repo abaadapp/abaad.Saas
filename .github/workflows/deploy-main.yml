@@ -53,8 +53,13 @@ on:
     workflows: [Main Gate]
     types: [completed]
     branches: [main]
-  # وبابٌ يدويّ: نشرُ ما على main الآن بلا انتظار دفعةٍ جديدة
+  # وبابٌ يدويّ: نشرُ ما على main الآن بلا انتظار دفعةٍ جديدة — بعبارةٍ تُكتب، فلا تكفي ضغطة
   workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'المتاجر على Node: هذا ينشر Laravel. للمتابعة اكتب DEPLOY LARAVEL'
+        type: string
+        required: true
 
 # نشرتان متوازيتان تسحبان الشجرة نفسها في آنٍ واحد — لا تُلغى الجارية،
 # تُنتظر: إلغاءُ نشرٍ في منتصفه يترك الخادم نصفَ محدَّث
@@ -67,16 +72,39 @@ permissions:
   # لليدويّ: قراءةُ فحص «Main Gate» على البصمة قبل إرسالها
   checks: read
 
+# ═══ موقوفٌ ما دام Node يخدم المتاجر ═══
+#
+# `deploy.sh` ينشر Laravel ويوقف طابوره ويعيد تشغيله، والطابورُ عند Node. فلا يعمل شيءٌ هنا، تلقائيًّا كان
+# أو يدويًّا، إلّا ومتغيّرُ المستودع LARAVEL_DEPLOY قيمتُه on (Settings ← Secrets and variables ← Actions
+# ← Variables)، وغيابُه توقّف. واليدويُّ فوقه من main وحدها وبعبارته. ولا يمسّ هذا الرجوعَ إلى Laravel:
+# `full.sh back` على الخادم لا يمرّ من GitHub. انظر DEPLOYMENT.md «ما دام Node يخدم المتاجر».
 jobs:
+  # الضغطةُ المردودةُ تقول لماذا — لا وظيفةٌ مُتخطّاةٌ بلا كلمة
+  refused:
+    name: مردود — نشر Laravel موقوف
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      (vars.LARAVEL_DEPLOY != 'on' ||
+       github.ref != 'refs/heads/main' ||
+       inputs.confirm != 'DEPLOY LARAVEL')
+    steps:
+      - run: |
+          echo "::error::لم يُنشر شيء. نشرُ Laravel يحتاج: LARAVEL_DEPLOY=on، والتشغيلَ من main، والعبارة. ولا يُفتح ما دام Node يخدم المتاجر — انظر DEPLOYMENT.md"
+          exit 1
+
   deploy:
     name: نشر على الإنتاج ووسمه
     runs-on: ubuntu-latest
     # الشرطُ صريحٌ هنا لا في خطوة: وظيفةٌ تبدأ ثم تنسحب تُقرأ في القائمة
     # كأنها نشرت. واليدويُّ يمرّ بلا `workflow_run`.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.head_branch == 'main')
+      vars.LARAVEL_DEPLOY == 'on' &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.confirm == 'DEPLOY LARAVEL') ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main'))
 
     steps:
       - uses: actions/checkout@v4

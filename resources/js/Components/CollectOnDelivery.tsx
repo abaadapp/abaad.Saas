@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { useForm, usePage } from '@inertiajs/react';
 
 import { Button } from '@/Components/ui/button';
@@ -149,7 +150,7 @@ function CollectForm({
                 </label>
                 <label className="text-[13px]">
                     {t('وسيلة الدفع')}
-                    <select
+                    <SelectBox
                         className="mt-1 block rounded-[8px] border border-[var(--ui-border,#e8e8e8)] p-2"
                         value={form.data.method}
                         onChange={(e) => form.setData('method', e.target.value)}
@@ -158,12 +159,12 @@ function CollectForm({
                         {options.methods.map((x) => (
                             <option key={x} value={x}>{t(x)}</option>
                         ))}
-                    </select>
+                    </SelectBox>
                 </label>
                 {needsAccount && options.accounts.length > 0 && (
                     <label className="text-[13px]">
                         {t('الحساب البنكي')}
-                        <select
+                        <SelectBox
                             className="mt-1 block rounded-[8px] border border-[var(--ui-border,#e8e8e8)] p-2"
                             value={form.data.bank_account_id}
                             onChange={(e) => form.setData('bank_account_id', e.target.value)}
@@ -171,7 +172,7 @@ function CollectForm({
                             {options.accounts.map((a) => (
                                 <option key={a.id} value={String(a.id)}>{a.is_primary ? `${a.name} — ${t('رئيسي')}` : a.name}</option>
                             ))}
-                        </select>
+                        </SelectBox>
                     </label>
                 )}
                 {isCheque && (

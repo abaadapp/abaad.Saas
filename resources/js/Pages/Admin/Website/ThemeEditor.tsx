@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Check,
@@ -86,7 +87,7 @@ function PagePicker({ pages }: { pages: EditorPage[] }) {
     const live = pages.filter((p) => p.on && p.blocked === null && PAGE_DOOR[p.key]);
 
     return (
-        <select
+        <SelectBox
             data-testid="page-picker"
             aria-label={t('الصفحة التي تُحرَّر')}
             value="home"
@@ -102,7 +103,7 @@ function PagePicker({ pages }: { pages: EditorPage[] }) {
                     {t(PAGE_DOOR[p.key].label)}
                 </option>
             ))}
-        </select>
+        </SelectBox>
     );
 }
 

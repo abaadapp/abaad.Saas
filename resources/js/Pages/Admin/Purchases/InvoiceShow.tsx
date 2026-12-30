@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Check, FileText, Paperclip, Wallet, X } from 'lucide-react';
 
@@ -652,21 +653,21 @@ export default function SupplierInvoiceShow() {
 
                         <label className="block text-[13px]">
                             <span className="text-[#6b7280]">{t('من')}</span>
-                            <select
+                            <SelectBox
                                 className="mt-1 h-9 w-full rounded-md border border-[var(--ui-border,#e8e8e8)] px-2 text-[13px]"
                                 value={pay.data.from}
                                 onChange={(e) => pay.setData('from', e.target.value)}
                             >
                                 <option value="cash">{t('الصندوق')}</option>
                                 <option value="bank">{t('البنك')}</option>
-                            </select>
+                            </SelectBox>
                         </label>
 
                         {/* ولمتجر سعود: أيُّ حسابٍ بنكيٍّ يُخصم منه — لا الرئيسيُّ دائمًا */}
                         {saudPurchases && pay.data.from === 'bank' && (
                             <label className="block text-[13px]">
                                 <span className="text-[#6b7280]">{t('الحساب البنكي')}</span>
-                                <select
+                                <SelectBox
                                     className="mt-1 h-9 w-full rounded-md border border-[var(--ui-border,#e8e8e8)] px-2 text-[13px]"
                                     value={saudPayBank}
                                     onChange={(e) => setSaudPayBank(e.target.value)}
@@ -676,7 +677,7 @@ export default function SupplierInvoiceShow() {
                                             {b.label}
                                         </option>
                                     ))}
-                                </select>
+                                </SelectBox>
                             </label>
                         )}
 
@@ -757,21 +758,21 @@ export default function SupplierInvoiceShow() {
                                 {approval.data.pay_now && (
                                     <label className="block text-[13px]">
                                         <span className="text-[#6b7280]">{t('من')}</span>
-                                        <select
+                                        <SelectBox
                                             className="mt-1 h-9 w-full rounded-md border border-[var(--ui-border,#e8e8e8)] px-2 text-[13px]"
                                             value={approval.data.pay_from}
                                             onChange={(e) => approval.setData('pay_from', e.target.value)}
                                         >
                                             <option value="bank">{t('البنك')}</option>
                                             <option value="cash">{t('الصندوق')}</option>
-                                        </select>
+                                        </SelectBox>
                                     </label>
                                 )}
 
                                 {(approval.data.pay_from === 'bank' || !approval.data.pay_now) && (
                                     <label className="block text-[13px]">
                                         <span className="text-[#6b7280]">{t('الحساب البنكي')}</span>
-                                        <select
+                                        <SelectBox
                                             className="mt-1 h-9 w-full rounded-md border border-[var(--ui-border,#e8e8e8)] px-2 text-[13px]"
                                             value={approval.data.bank_account_id}
                                             onChange={(e) => approval.setData('bank_account_id', e.target.value)}
@@ -782,7 +783,7 @@ export default function SupplierInvoiceShow() {
                                                     {b.label}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </SelectBox>
                                     </label>
                                 )}
 

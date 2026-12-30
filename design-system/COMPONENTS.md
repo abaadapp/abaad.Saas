@@ -83,14 +83,10 @@ file:border-0 file:bg-transparent file:text-sm file:font-medium
 
 **Textarea:** نفسه مع `min-h-20` بدل `h-10` وبلا قواعد `file:`.
 
-**سلوكٌ خاصّ — حقول التاريخ/الوقت:**
-الأنواع `date`, `datetime-local`, `time`, `month`, `week` تُعرض `dir="ltr"` تلقائيًّا (خاناتها
-تُقرأ يسارًا-يمينًا حتى في واجهةٍ عربية)، وتأخذ:
-```
-min-w-0
-[&::-webkit-calendar-picker-indicator]:cursor-pointer
-[&::-webkit-calendar-picker-indicator]:opacity-70
-```
+**سلوكٌ خاصّ — حقول التاريخ/الوقت والقوائم والألوان (قرارُ المالك 2026-12-30: لا نافذةَ جهاز):**
+`<Input type="date|time|datetime-local|month">` يفتح تقويمَ أبعاد من تلقائه. وبدل `<select>` يُكتب `<SelectBox>` بالخيارات نفسِها،
+وبدل `<input type="color">` يُكتب `<ColorBox>`: كلُّها في `Components/ui/device-free.tsx`. الحقلُ الأصليّ باقٍ تحتها بقيمته
+و`onChange` وحدوده؛ على الحاسوب يُكتب فيه، وعلى اللمس يُلمس ما فوقه. يحرسه `tests/js/lists-and-dates-open-abaads-own-window.test.tsx`.
 
 **States:** *Focus* حدٌّ `#d1d5db` + حلقة `0 0 0 3px rgba(0,0,0,0.05)` · *Disabled* خلفية
 `#fafafa` وشفافية `0.6` · *Error* الحقل لا يتغيّر، والخطأ يظهر في `Field` تحته.

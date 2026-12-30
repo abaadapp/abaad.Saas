@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -436,7 +437,7 @@ function KeyInput({ value, onChange }: { value: string; onChange: (next: string)
 
 function Choice({ value, onChange, options, label }: { value: string; onChange: (next: string) => void; options: [string, string][]; label: string }) {
     return (
-        <select
+        <SelectBox
             value={value}
             onChange={(e) => onChange(e.target.value)}
             aria-label={label}
@@ -447,7 +448,7 @@ function Choice({ value, onChange, options, label }: { value: string; onChange: 
                     {l}
                 </option>
             ))}
-        </select>
+        </SelectBox>
     );
 }
 

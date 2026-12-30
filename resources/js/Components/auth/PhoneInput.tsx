@@ -1,4 +1,5 @@
 import { useAsciiDigits } from '@/lib/numerals';
+import { SelectBox } from '@/Components/ui/device-free';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -73,7 +74,7 @@ export default function PhoneInput({
                 لوحةُ المفاتيح تفتحها، والهاتفُ يعرضها بعجلته هو، وقارئُ
                 الشاشة يعرفها. ومكوّنٌ مبنيٌّ بيدٍ يحتاج الثلاثةَ من جديد.
             */}
-            <select
+            <SelectBox
                 aria-label={t('مفتاح الدولة')}
                 value={dial}
                 onChange={(e) => onDialChange(e.target.value)}
@@ -84,7 +85,7 @@ export default function PhoneInput({
                         {c.flag} +{c.code}
                     </option>
                 ))}
-            </select>
+            </SelectBox>
 
             <input
                 id={id}

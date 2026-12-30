@@ -1,4 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { useRef, useState } from 'react';
 import { LifeBuoy, MessageSquarePlus, Paperclip, Send, X } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -211,7 +212,7 @@ function NewConversation({
 
                 <label className="block">
                     <span className="mb-1.5 block text-[13px] font-medium text-[#374151]">{t('التصنيف')}</span>
-                    <select
+                    <SelectBox
                         value={form.data.category}
                         onChange={(e) => form.setData('category', e.target.value)}
                         className="h-9 w-full rounded-[10px] border border-[var(--ui-border,#e8e8e8)] px-3 text-[13px]"
@@ -221,7 +222,7 @@ function NewConversation({
                                 {c.label}
                             </option>
                         ))}
-                    </select>
+                    </SelectBox>
                     {form.errors.category && <p className="mt-1 text-[12px] text-[#b91c1c]">{form.errors.category}</p>}
                 </label>
 

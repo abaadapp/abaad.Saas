@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SelectBox } from "@/Components/ui/device-free";
 import { router, useForm, usePage } from "@inertiajs/react";
 import { Undo2 } from "lucide-react";
 import AdminLayout from "@/Layouts/AdminLayout";
@@ -391,7 +392,7 @@ export default function Cheques() {
                         {bankAccounts.length > 0 && (
                             <label className="mt-4 block text-[13px]">
                                 {t("أودع في")}
-                                <select
+                                <SelectBox
                                     className="mt-1 block w-full rounded-[8px] border border-[var(--ui-border,#e8e8e8)] p-2"
                                     value={clearForm.data.bank_account_id}
                                     onChange={(e) =>
@@ -406,7 +407,7 @@ export default function Cheques() {
                                             {a.label}
                                         </option>
                                     ))}
-                                </select>
+                                </SelectBox>
                             </label>
                         )}
 

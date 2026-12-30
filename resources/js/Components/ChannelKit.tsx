@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronDown, type LucideIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -120,6 +120,13 @@ export function BuilderShell({ title, onBack, children, footer, preview, testId 
     testId?: string;
 }) {
     const t = useTranslate();
+
+    // ‏‏يُفتح مكانَ الصفحة ويُغلق إليها — فيُبدأ من أعلاها في الحالين، ولا يُحفظ شيءٌ ولا يُرى
+    useEffect(() => {
+        window.scrollTo?.(0, 0);
+
+        return () => window.scrollTo?.(0, 0);
+    }, []);
 
     return (
         <div className="rounded-[16px] border border-[var(--ui-border,#e8e8e8)] bg-white" data-testid={testId}>

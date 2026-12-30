@@ -9,7 +9,8 @@ import { resolve } from 'node:path'
 import { before, describe, test } from 'node:test'
 import { world } from './kit.mjs'
 
-const w = await world(), ID = 900001, SECRET = 'سرّ-الجار', JAR = 2
+// The switches that are off for the shops are on here: a door that answers 404 to everybody would prove nothing
+const w = await world({ env: { PAYMOB_REFUND_LOG: 'all', PAYMOB_REFUND_SETTLE: 'all', PAYMOB_BANK_MATCH: 'all', PAYMOB_PARTIAL_COLLECT: 'all' } }), ID = 900001, SECRET = 'سرّ-الجار', JAR = 2
 const routes = JSON.parse(readFileSync(resolve(import.meta.dirname, '../manifest/routes.json'), 'utf8')).routes.filter((r) => /^\/(admin|pos)\//.test(r.uri))
 // Parameters that name a thing of the platform and not a row of a shop
 const NOT_A_ROW = new Set(['code', 'tool', 'report', 'type', 'kind'])
@@ -22,6 +23,8 @@ const NOBODY = 900002, answer = (x) => `${x.status} ${x.location ? new URL(x.loc
 const BODY = { name: 'تعدٍّ', title: 'تعدٍّ', reason: 'سببٌ كافٍ', amount: '1.000', quantity: 1, price: '1.000', cost: '1.000', method: 'نقدي', payment_method: 'نقدي', status: 'ملغي', active: true, paid_at: '2026-12-01', issued_at: '2026-12-01', from: 'cash', request_key: 'x1', note: 'تعدٍّ', notes: 'تعدٍّ', body: 'تعدٍّ', reply: 'تعدٍّ', message: 'تعدٍّ', settle: 'refunded', self_approve: true, points: 5, language: 'ar', type: 'إيجار', email: 'x@poc.test', phone: '96890000009', role: 'sales', quantities: { [ID]: 1 },
   order_id: ID, order_ids: [ID], line_id: ID, basis: 'خصم', token: 'x', allow_credit_sales: true, location: 'x', account: 'x', comment: 'x', place_id: 'x', supply: { [ID]: { quantity: 1 } }, kind: 'lost', product_id: 1, qty: 1, key: 'x', checked: true, renews: true, items: [{ product_id: ID, description: 'x', name: 'x', quantity: 1, unit_price: 1, cost: 1 }] }
 
+/** What a table asks of its rows beyond the kinds of its columns */
+const FITS = { paymob_refunds: { kind: 'refund', customer_payment_link_id: null } }
 let tables, stranger, owner
 const same = () => w.q(tables.map((t) => `select '${t.name}' t, (select md5(x::text) from "${t.name}" x where id = ${ID}) h, ${t.shop ? `(select count(*) from "${t.name}" where business_id = ${JAR})` : '0'} n`).join(' union all '))
 const moved = (a, b) => b.filter((r, i) => r.h !== a[i].h || r.n !== a[i].n).map((r) => r.t)
@@ -46,6 +49,7 @@ before(async () => {
       else if (nullable || has_default) continue
       else row[c] = /json/.test(d) ? '[]' : /int|numeric|double|real/.test(d) ? 1 : /bool/.test(d) ? false : /date|time/.test(d) ? '2026-12-01' : d === 'uuid' ? '00000000-0000-4000-8000-000000900001' : String('x').slice(0, len ?? 9)
     }
+    Object.assign(row, FITS[t]); for (const c of Object.keys(row)) if (row[c] === null) delete row[c]
     const k = Object.keys(row), sql = `insert into "${t}" (${k.map((c) => `"${c}"`)}) values (${k.map((_, i) => '$' + (i + 1))})`
     // The other rows a row points to exist too: they are the ones with the same number
     try { await w.q(`do $$ begin set local session_replication_role = replica; execute ${quote(sql, k.map((c) => row[c]))}; end $$`) } catch (e) { failed.push(`${t}: ${e.message}`); continue }

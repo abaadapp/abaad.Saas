@@ -29,8 +29,8 @@ in_ ready > $V/ready 2>&1; ok $? "as production is today, inside it" $V/ready; [
 sudo mkdir -p /var/www/abaad; vm cat env | sudo tee /var/www/abaad/.env > /dev/null; sudo chmod 644 /var/www/abaad/.env; vm cat job.json > /tmp/job.json; echo '127.0.0.1 app.abaadapp.om' | sudo tee -a /etc/hosts > /dev/null; tunnel; in_ watch; sell quiet; ok $? "a shop sells from outside"; [ -e /tmp/load.ready ] || exit 1
 
 set_() { in_ leave "$1"; ok $? "$1 MB left, and it stays"; }
-echo "── 290 MB available: less than the server has at rest (336) ──"
-set_ 290; s=$(in_ now); t=$(mark); in_ cutover > $V/cut 2>&1; ok $? "the cutover" $V/cut; [ $bad = 0 ] || { in_ logs | tail -40 | cut -c1-300; exit 1; }; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
+echo "── the cutover from 260 MB: the server has 336 at rest, and 250 are asked for ──"
+set_ 260; s=$(in_ now); t=$(mark); in_ cutover > $V/cut 2>&1; r=$?; ok $r "the cutover" $V/cut; [ $r = 0 ] || { in_ logs | tail -40 | cut -c1-300; exit 1; }; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
 echo "── 260 MB: just over what is asked for (250) ──"
 in_ prepare one; ok $? "a package is made"; set_ 260; s=$(in_ now); t=$(mark); in_ install one > $V/one 2>&1; ok $? "a package is installed" $V/one; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F; in_ one 5; ok $? "one owner for each"
 set_ 260; s=$(in_ now); t=$(mark); in_ back; ok $? "and back"; in_ one 5; ok $? "one owner after it"; in_ low "$s"; sleep 3; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F

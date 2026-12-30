@@ -71,7 +71,7 @@ server {
     }
 }
 X
-ln -sfn ../sites-available/abaad /etc/nginx/sites-enabled/abaad; rm -f /etc/nginx/sites-enabled/default; nginx -t -q; systemctl restart nginx php8.4-fpm
+ln -sfn ../sites-available/abaad /etc/nginx/sites-enabled/abaad; rm -f /etc/nginx/sites-enabled/default; nginx -t -q; systemctl restart nginx php8.4-fpm || { echo "who holds the ports:"; ss -ltnp "( sport = :443 or sport = :80 )"; exit 1; }
 grep -q app.abaadapp.om /etc/hosts || echo '127.0.0.1 app.abaadapp.om' >> /etc/hosts
 for p in health login admin/orders; do echo "Laravel /$p: $(curl -s -o /tmp/lar.html -w '%{http_code}' https://app.abaadapp.om/$p)"; done; [ "$(curl -s -o /dev/null -w '%{http_code}' https://app.abaadapp.om/login)" = 200 ] || { curl -s https://app.abaadapp.om/health; tail -c 1500 "$A/storage/logs/"*.log; }
 mkdir -p /var/backups/abaad; touch /var/backups/abaad/abaad-drill.dump.cms; echo "OK drill" > /var/log/abaad-backup.status

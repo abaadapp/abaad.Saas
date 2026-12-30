@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// كُتب أوّلَ مرّةٍ مولَّدًا من Laravel، ثمّ عُدّل باليد (30 ديسمبر 2026: الأزرارُ والردُّ العلنيُّ بلغتين) — فلا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { InstagramAutomations } from './InstagramAutomations.js'
 import { WhatsAppAutoReply } from './WhatsAppAutoReply.js'
@@ -66,6 +66,35 @@ export class ChannelAutomations {
 return (($business != null) && R.t((await ChannelAutomationsSwitch.allows(R.int(R.prop($business, "id"))))));
   }
 
+  /** ‏‏عنوانُ الزرّ بالإنجليزيّة — اختياريٌّ، وبغيابه يخرج العنوانُ العربيّ كما كان */
+  static titleEn($b: any): any {
+const $en: any = F.mb_substr(F.trim(R.s((R.at($b, "title_en") ?? ""))), 0, ChannelAutomations.BUTTON_TITLE_MAX);
+return (($en === "") ? R.l() : R.m(["title_en", $en]));
+  }
+
+  /** ‏‏نصُّ لغةٍ كُتب فعلًا: ما بقي فيه قوسان من القالب لم يُكتب بعد، فلا يخرج ولا يمنع التشغيل (قرارُ المالك 2026-12-30: تكفي لغةٌ واحدة) */
+  static written($automation: any, $lang: any): any {
+const $text: any = F.trim(R.s(R.prop($automation, (($lang === "en") ? "reply_en" : "reply_ar"))));
+return (R.t(F.preg_match(ChannelAutomations.PLACEHOLDER, $text)) ? "" : $text);
+  }
+
+  /** ‏‏كُتب بالإنجليزيّة؟ — حرفٌ لاتينيٌّ ولا حرفَ عربيًّا */
+  static isEnglish($text: any): any {
+
+return (!R.t(F.preg_match("/\\p{Arabic}/u", R.s($text))) && R.t(F.preg_match("/\\p{Latin}/u", R.s($text))));
+  }
+
+  /** ‏‏لغةُ النصّ الذي يخرج فعلًا (`render`): من لغتُه الإنجليزيّةُ ولا نصَّ إنجليزيًّا يصله العربيّ — وأزرارُه معه */
+  static spoken($automation: any, $lang: any): any {
+const $ar = (ChannelAutomations.written($automation, "ar") !== ""), $en = (ChannelAutomations.written($automation, "en") !== "");
+return (($lang === "en") ? ($en ? "en" : "ar") : (($ar || !$en) ? "ar" : "en"));
+  }
+
+  static titleIn($b: any, $lang: any): any {
+
+return R.s((($lang === "en") && F.filled((R.at($b, "title_en") ?? null))) ? R.at($b, "title_en") : R.at($b, "title"));
+  }
+
   static buttons($buttons: any, $max: any = ChannelAutomations.MAX_BUTTONS): any {
 let $clean: any, $b: any, $title: any; $max = R.int($max); 
 $clean = R.l();
@@ -76,9 +105,9 @@ if (($title === "")) {
 continue L1;
 }
 if (R.same((R.at($b, "type") ?? null), ChannelAutomations.BUTTON_LINK)) {
-return R.l(R.m(["type", ChannelAutomations.BUTTON_LINK], ["title", $title], ["url", F.mb_substr(F.trim(R.s((R.at($b, "url") ?? ""))), 0, 500)]));
+return R.l(R.add(R.m(["type", ChannelAutomations.BUTTON_LINK], ["title", $title], ["url", F.mb_substr(F.trim(R.s((R.at($b, "url") ?? ""))), 0, 500)]), ChannelAutomations.titleEn($b)));
 }
-$clean = R.put($clean, [R.NEXT], R.m(["type", ChannelAutomations.BUTTON_REPLY], ["title", $title]));
+$clean = R.put($clean, [R.NEXT], R.add(R.m(["type", ChannelAutomations.BUTTON_REPLY], ["title", $title]), ChannelAutomations.titleEn($b)));
 }
 return F.array_slice(R.cp($clean), 0, $max);
   }
@@ -107,7 +136,7 @@ if (F.filled($file)) {
 
   static async deliver($business: any, $connection: any, $automation: any, $row: any, $run: any, $chat: any, $body: any, $lang: any): Promise<any> {
 let $message: any, $sent: any, $ok: any, _t1: any, $code: any, $result: any, _t2: any; $body = R.s($body); $lang = R.s($lang); 
-$message = (await ChannelAutomations.message($automation, $business, $body));
+$message = (await ChannelAutomations.message($automation, $business, $body, $lang));
 if (($chat != null)) {
 $sent = (await WhatsAppOrderReplies.send($chat, $connection, $message, $lang, ((R.s(F.__("رد آلي")) + " · ") + R.s(R.prop($automation, "name")))));
 $ok = R.same(R.prop($sent, "status"), WhatsAppStatus.SENT);
@@ -144,8 +173,8 @@ $channel = R.s($channel);
 return (R.same($channel, ChannelAutomations.WHATSAPP) ? ChannelAutomations.MAX_LIST_ROWS : ChannelAutomations.MAX_BUTTONS);
   }
 
-  static async message($automation: any, $business: any, $body: any): Promise<any> {
-let $buttons: any, $link: any, $url: any, $replies: any, $options: any; $body = R.s($body); 
+  static async message($automation: any, $business: any, $body: any, $lang: any = "ar"): Promise<any> {
+let $buttons: any, $link: any, $url: any, $replies: any, $options: any; $body = R.s($body); $lang = ChannelAutomations.spoken($automation, R.s($lang)); 
 $buttons = F.array_values(F.array_filter(R.arr(R.prop($automation, "buttons")), (($b: any): any => (F.is_array($b) && F.filled((R.at($b, "title") ?? null))))));
 $link = R.call(F.collect($buttons), "firstWhere", ["type", ChannelAutomations.BUTTON_LINK]);
 if (F.filled(R.prop($automation, "attachment_path"))) {
@@ -153,13 +182,13 @@ return R.m(["kind", "media"], ["body", $body], ["path", R.s(R.prop($automation, 
 }
 if (($link != null)) {
 $url = (await ChannelAutomations.url(R.s((R.at($link, "url") ?? "")), $automation, $business));
-return (($url != null) ? R.m(["kind", "cta"], ["body", $body], ["label", R.s(R.at($link, "title"))], ["url", $url]) : R.m(["kind", "text"], ["body", $body]));
+return (($url != null) ? R.m(["kind", "cta"], ["body", $body], ["label", ChannelAutomations.titleIn($link, $lang)], ["url", $url]) : R.m(["kind", "text"], ["body", $body]));
 }
 $replies = F.array_slice(F.array_values(F.array_filter($buttons, (($b: any): any => R.same((R.at($b, "type") ?? null), ChannelAutomations.BUTTON_REPLY)))), 0, ChannelAutomations.MAX_LIST_ROWS);
 if (R.same($replies, R.l())) {
 return R.m(["kind", "text"], ["body", $body]);
 }
-$options = F.array_map((($b: any, $i: any): any => R.l((((R.s(ChannelAutomations.REPLY_ID_PREFIX) + R.s(R.prop($automation, "id"))) + ":") + R.s($i)), R.s(R.at($b, "title")))), $replies, F.array_keys($replies));
+$options = F.array_map((($b: any, $i: any): any => R.l((((R.s(ChannelAutomations.REPLY_ID_PREFIX) + R.s(R.prop($automation, "id"))) + ":") + R.s($i)), ChannelAutomations.titleIn($b, $lang))), $replies, F.array_keys($replies));
 if ((R.cmp(F.count($options), ChannelAutomations.MAX_BUTTONS) > 0)) {
 return R.m(["kind", "list"], ["body", $body], ["button", (R.t(F.preg_match("/\\p{Arabic}/u", $body)) ? "اختر من القائمة" : "Choose")], ["rows", $options]);
 }
@@ -270,8 +299,9 @@ return false;
   }
 
   static async render($automation: any, $business: any, $lang: any, $phone: any = null, $chat: any = null, $known: any = R.l()): Promise<any> {
-let _t1: any, _t2: any, $text: any, $product: any, $values: any, $key: any, $tokens: any, _t3: any, _t4: any; $lang = R.s($lang); if ($phone != null) $phone = R.s($phone); 
-$text = F.trim((($lang === "en") ? (R.t(_t1 = R.s(R.prop($automation, "reply_en"))) ? _t1 : R.s(R.prop($automation, "reply_ar"))) : (R.t(_t2 = R.s(R.prop($automation, "reply_ar"))) ? _t2 : R.s(R.prop($automation, "reply_en")))));
+let $text: any, $product: any, $values: any, $key: any, $tokens: any, _t3: any, _t4: any; $lang = R.s($lang); if ($phone != null) $phone = R.s($phone); 
+$lang = ChannelAutomations.spoken($automation, $lang);
+$text = ChannelAutomations.written($automation, $lang);
 if (($text === "")) {
 return "";
 }
@@ -411,7 +441,9 @@ return false;
 }
 $from = R.s(R.prop($row, "from_phone"));
 $chat = (await R.call(R.call(R.call(WhatsAppChat.query().where("business_id", R.prop($business, "id")), "where", ["phone_number_id", R.s(R.prop($connection, "phone_number_id"))]), "where", ["customer_phone", $from]), "first", []));
-$lang = (((await WhatsAppAutoReply.languageOf(R.int(R.prop($business, "id")), $from)) === "en") ? "en" : "ar");
+// ‏‏لغةُ ملفّه أوّلًا، ومن لا نعرف لغتَه فلغةُ ما كتب
+$lang = (await WhatsAppAutoReply.languageOf(R.int(R.prop($business, "id")), $from));
+$lang = ((F.filled($lang) ? ($lang === "en") : ChannelAutomations.isEnglish(R.at($input, "text"))) ? "en" : "ar");
 $body = (await ChannelAutomations.render($automation, $business, $lang, $from, $chat));
 $reason = ((await WhatsAppAutoReply.blocked($connection, $row)) ?? (((F.trim($body) === "") ? ChannelAutomations.SKIP_EMPTY : null) ?? (await ChannelAutomations.quiet(R.int(R.prop($business, "id")), $from, $automation))));
 $run = (($reason == null) ? (await ChannelAutomations.claim($business, $automation, $row)) : null);
@@ -429,8 +461,8 @@ return true;
   static async unpublishable($a: any): Promise<any> {
 let $instagram: any, $ar: any, $en: any, $texts: any, $link: any, $text: any; 
 $instagram = R.same(R.prop($a, "channel"), ChannelAutomations.INSTAGRAM);
-$ar = F.trim(R.s(R.prop($a, "reply_ar")));
-$en = F.trim(R.s(R.prop($a, "reply_en")));
+$ar = ChannelAutomations.written($a, "ar");
+$en = ChannelAutomations.written($a, "en");
 $texts = R.m([R.NEXT, $ar], [R.NEXT, $en], R.spread(F.array_map("strval", R.arr((R.prop($a, "public_replies") ?? R.l())))));
 if (R.same(R.prop($a, "match"), KeywordMatch.ANY)) {
 if (R.same((await ChannelAutomations.postIds($a)), R.l())) {
@@ -440,6 +472,9 @@ return F.__("«أي تعليق» يعمل على منشورات تختارها �
 return F.__("اكتب كلمة واحدة على الأقل يكتبها الزبون.");
 }
 if ((($ar === "") && ($en === ""))) {
+if ((F.filled(R.prop($a, "reply_ar")) || F.filled(R.prop($a, "reply_en")))) {
+return F.__("أكمل ما بين القوسين [ ] في نص الرد قبل النشر.");
+}
 return F.__("اكتب نص الرد قبل النشر.");
 }
 if (R.t(F.preg_match(ChannelAutomations.PLACEHOLDER, F.implode(" ", $texts)))) {

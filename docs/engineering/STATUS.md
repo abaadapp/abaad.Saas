@@ -24,7 +24,7 @@ Every session merges its own work into Node, in turn: `bash node-migration/merge
 
 Left, in this order:
 1. Printing tried on Node by the owner.
-2. Tests that stand alone for what `node-migration/tests/README.md` still names as not covered: the queue and scheduled commands first.
+2. Tests that stand alone for what `node-migration/tests/README.md` still names as not covered: The queue, the schedule, the notices of orders, and Paymob's refunds and payouts are in since 2026-12-30.
 3. Speed: first baseline on Node at the size of a real shop.
 4. To the owner, each at its own word: protection of `main`, the daily pass, an own road to production for Node, retiring Laravel (after 5 January 2027).
 
@@ -33,6 +33,10 @@ Left, in this order:
 - Live stock on the admin's products and inventory screens: mended, installed on 2026-12-29 with `e947b595a`. `admin.products.stockFeed` is used by no screen now: to be removed as a change of its own.
 - Known and left: a write that lands between a page's rows and its stamp (milliseconds) is seen at the next write or after 5 minutes. Every screen of `useLiveRefresh` has it, before this fix too.
 - `ace serve` on Node (3333) loads two copies of React and its screens fail; the built files are right. Development only. C13 was told of both on 2026-12-29.
+
+- The reminder of an overdue invoice goes out on the second morning after its day, not the first: a day counts as late after 24 full hours. Laravel does the same.
+
+- A payout of Paymob from which it took a refund cannot be written down as it came: the screen wants the payments to equal net and fee. An order given back after it was settled leaves the clearing account below zero, and the next payout waits, held, until later sales fill it; a payment given back in part waits too. Nothing wrong is booked. Laravel does the same. A line for refunds in a payout is an accounting decision.
 
 ## Waiting for the owner or accountant
 

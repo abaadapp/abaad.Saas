@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// كُتب أوّلَ مرّةٍ مولَّدًا من Laravel، ثمّ عُدّل باليد (30 ديسمبر 2026: الأزرارُ والردُّ العلنيُّ بلغتين) — فلا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { InstagramEvent } from './InstagramEvent.js'
 import { InstagramLink } from './InstagramLink.js'
@@ -87,7 +87,7 @@ return InstagramAutomations.LATER;
 
   static async deliver($business: any, $connection: any, $automation: any, $event: any, $run: any, $in: any, $body: any): Promise<any> {
 let $sent: any, $reason: any, $text: any, $public: any; $body = R.s($body); 
-$sent = (R.same(R.at($in, "trigger"), InstagramAutomations.COMMENT) ? (await InstagramMessenger.privateReply($connection, R.at($in, "comment"), $body)) : (await InstagramMessenger.send($connection, R.at($in, "from"), (await ChannelAutomations.message($automation, $business, $body)))));
+$sent = (R.same(R.at($in, "trigger"), InstagramAutomations.COMMENT) ? (await InstagramMessenger.privateReply($connection, R.at($in, "comment"), $body)) : (await InstagramMessenger.send($connection, R.at($in, "from"), (await ChannelAutomations.message($automation, $business, $body, InstagramAutomations.languageOf(R.at($in, "text"), $automation))))));
 if (((!R.t(R.at($sent, "ok")) && R.t(R.at($sent, "later"))) && (R.int(R.prop($event, "attempts")) < (R.num(InstagramAutomations.MAX_ATTEMPTS) - 1)))) {
 (await R.call($run, "delete", []));
 return (await InstagramAutomations.defer($event, true));
@@ -129,9 +129,8 @@ return (F.in_array($from, F.array_filter(R.l(R.s(R.prop($c, "ig_user_id")), R.s(
   }
 
   static languageOf($text: any, $automation: any): any {
-let $latin: any; $text = R.s($text); 
-$latin = (!R.t(F.preg_match("/\\p{Arabic}/u", $text)) && R.t(F.preg_match("/\\p{Latin}/u", $text)));
-return ((R.t($latin) && F.filled(R.prop($automation, "reply_en"))) ? "en" : "ar");
+$text = R.s($text); 
+return ChannelAutomations.spoken($automation, (R.t(ChannelAutomations.isEnglish($text)) ? "en" : "ar"));
   }
 
   static async listening($businessId: any): Promise<any> {
@@ -159,12 +158,23 @@ return !R.t(R.call($runs, "contains", [(($r: any): any => (((R.prop($r, "created
 return (((R.t((await InstagramAutomations.available($business))) && !F.in_array(R.s(R.prop($business, "status")), R.l("معطل", "معطّل", Business.AWAITING_PAYMENT), true)) && !R.t((await Tenancy.locked($business)))) && R.t((await InstagramLink.licensed($business))));
   }
 
+  /** ‏‏من علّق بالإنجليزيّة تُختار له صيغةٌ إنجليزيّة إن كُتبت، ومن علّق بغيرها العربيّة — وبلا صيغةٍ بلغته تبقى كلُّها كما كانت */
+  static inTongue($replies: any, $text: any): any {
+const $arabic = (s: any): any => R.t(F.preg_match("/\\p{Arabic}/u", R.s(s))), $latin = (s: any): any => R.t(F.preg_match("/\\p{Latin}/u", R.s(s)));
+const $english = R.t(ChannelAutomations.isEnglish($text));
+// ‏‏والمتغيّرُ ليس من لغة الصيغة: «{الاسم} check your messages» إنجليزيّة
+const $said = (r: any): any => F.preg_replace("/\\{[^}]*\\}/u", "", R.s(r));
+const $mine = F.array_values(F.array_filter($replies, (($r: any): any => ($english ? !$arabic($said($r)) : ($arabic($said($r)) || !$latin($said($r)))))));
+return (R.same($mine, R.l()) ? $replies : $mine);
+  }
+
   static publicText($automation: any, $in: any): any {
 let $replies: any, $text: any; 
 $replies = F.array_values(F.array_filter(F.array_map("strval", R.arr((R.prop($automation, "public_replies") ?? R.l()))), (($r: any): any => (F.trim($r) !== ""))));
 if (R.same($replies, R.l())) {
 return null;
 }
+$replies = InstagramAutomations.inTongue($replies, R.at($in, "text"));
 $text = ChannelAutomations.renderPublic(R.at($replies, (R.int(F.crc32(R.s(R.at($in, "comment")))) % R.int(F.count($replies)))), R.at($in, "name"));
 return (($text === "") ? null : $text);
   }

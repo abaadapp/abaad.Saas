@@ -5,7 +5,7 @@ name: Laravel exit drill
 on:
   push:
     branches: [migration/laravel-exit]
-    paths: ['node-migration/deploy/**', 'node-migration/server/**', 'node-migration/tests/**', 'ops/backup/**', '.github/workflows/laravel-exit-drill.yml']
+    paths: ['node-migration/deploy/**', 'node-migration/server/**', 'node-migration/tests/**', 'ops/backup/**', 'tests/ops-backup/**', '.github/workflows/laravel-exit-drill.yml']
 
 permissions:
   contents: read
@@ -116,6 +116,7 @@ jobs:
         with: { persist-credentials: false }
       - run: export PATH="/usr/lib/postgresql/16/bin:$PATH"; bash tests/ops-backup/run.sh
       - run: sudo bash tests/ops-backup/sudo-boundary.sh
+      - run: sudo -E bash tests/ops-backup/survey.sh
   # الأمرُ الذي يشغّله المالك (measure)، على قاعدةٍ بترحيلات التطبيق الحقيقيّة
   backup-measure:
     runs-on: ubuntu-24.04

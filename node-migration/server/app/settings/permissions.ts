@@ -3,6 +3,7 @@
  * الجداول كلّها من Laravel (constants.ts المولَّد). والدوالّ نقيّة: ما يحتاج القاعدة (أمتاح صندوق واتساب، أخلف البوتيك شيء) يُحسب
  * مرّةً لكلّ طلب في business.ts ويصل في `flags`.
  */
+import { shutByLaunch } from '../bio/launch.js'
 import { trans } from '../core/validation/translator.js'
 import { permissionList } from '../shell/permission_list.js'
 import { C } from './constants.js'
@@ -98,6 +99,7 @@ export function allows(u: User, section: string): boolean {
 export function may(u: User, action: string): boolean {
   if (isSuperAdmin(u)) return true
   if ((P.INBOX_ACTIONS as string[]).includes(action)) return inboxMay(u, action)
+  if (shutByLaunch(u.flags.closed, action)) return false
   const manual = manualList(u)
   const granted = manual ? manual.includes(action) : allowsAction(u.role, action)
   return granted || inheritsFromSections(u, action)
@@ -167,13 +169,15 @@ export const grantable = (actor: User | null): string[] =>
   actor
     ? [...SECTIONS.filter((s) => allows(actor, s)), ...ACTION_KEYS.filter((a) => may(actor, a))]
     : []
-export const roleGrants = (role: string): string[] => [
-  ...SECTIONS.filter((s) => roleAllows(role, s)),
-  ...ACTION_KEYS.filter((a) => allowsAction(role, a)),
-]
+/** `closed`: ما أُغلق على المتجر. قسمٌ لم يُطلق بعدُ لا يُعدّ ممّا يمنحه الدور، وإلّا مُنع من لا يملكه من تعيين مديرٍ بسببه */
+export const roleGrants = (role: string, closed: string[] = []): string[] =>
+  [
+    ...SECTIONS.filter((s) => roleAllows(role, s)),
+    ...ACTION_KEYS.filter((a) => allowsAction(role, a)),
+  ].filter((k) => !shutByLaunch(closed, k))
 export function mayAssignRole(actor: User | null, role: string): boolean {
   const mine = new Set(grantable(actor))
-  return roleGrants(role).every((k) => mine.has(k))
+  return roleGrants(role, actor?.flags.closed).every((k) => mine.has(k))
 }
 
 // ───── ما يُعرض ويُحفظ من القائمة اليدويّة ─────
@@ -182,7 +186,7 @@ export function shownList(u: User): string[] | null {
   return list === null ? null : unique([...list, ...inheritedActions(u)])
 }
 export const shownRoleGrants = (u: User): string[] =>
-  unique([...roleGrants(u.role ?? ''), ...(manualList(u) ? [] : inheritedActions(u))])
+  unique([...roleGrants(u.role ?? '', u.flags.closed), ...(manualList(u) ? [] : inheritedActions(u))])
 export function permissionsChange(employee: User, submitted: string[] | null): boolean {
   const before = shownList(employee)
   if ((before === null) !== (submitted === null)) return true
@@ -235,6 +239,9 @@ const labelled = (locale: string, table: Table<string>): Table<string> =>
   Object.fromEntries(Object.entries(table).map(([k, v]) => [k, trans(locale, v)]))
 export const sectionLabels = (locale: string) => labelled(locale, C.SECTION_LABELS)
 export const actionLabels = (locale: string) => labelled(locale, ACTIONS)
+/** بلا ما لم يُطلق بعدُ لهذا المتجر */
+export const launched = (closed: string[], labels: Table<string>): Table<string> =>
+  Object.fromEntries(Object.entries(labels).filter(([k]) => !shutByLaunch(closed, k)))
 export const actionHints = (locale: string) => labelled(locale, P.ACTION_HINTS)
 export function actionLabelsFor(
   locale: string,

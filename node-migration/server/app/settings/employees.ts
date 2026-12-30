@@ -198,13 +198,13 @@ const moneyField = (c: Ctx, e: P.User | null) => ({
 /** ما تشترك فيه صفحتا الإضافة والتعديل */
 async function formProps(c: Ctx, e: P.User | null) {
   const list = await titles(c)
-  const titleGrants = Object.fromEntries(list.map((t) => [t.name, P.roleGrants(t.role)]))
+  const titleGrants = Object.fromEntries(list.map((t) => [t.name, P.roleGrants(t.role, c.user.flags.closed)]))
   // من لا قائمةَ يدويّة له: وظائفُ دوره تعرض ما يفتحه حسابُه فعلًا (ومعه ما ورثه من أقسامه)
   if (e && !P.hasManualPermissions(e))
     for (const t of list) if (t.role === e.role) titleGrants[t.name] = P.shownRoleGrants(e)
   return {
-    sections: P.sectionLabels(c.locale),
-    actions: P.actionLabelsFor(c.locale, c.shop.boutiquesHold, c.shop.stockScreenOpen),
+    sections: P.launched(c.user.flags.closed, P.sectionLabels(c.locale)),
+    actions: P.launched(c.user.flags.closed, P.actionLabelsFor(c.locale, c.shop.boutiquesHold, c.shop.stockScreenOpen)),
     actionHints: P.actionHints(c.locale),
     grantable: P.grantable(c.user),
     blockedTitles: list.filter((t) => !P.mayAssignRole(c.user, t.role)).map((t) => t.name),
@@ -339,7 +339,7 @@ function refuseBeyondPlan(
   manual: string[] | null,
   employee: P.User | null = null
 ) {
-  if (manual === null || sameList(P.roleGrants(role), manual)) return
+  if (manual === null || sameList(P.roleGrants(role, c.user.flags.closed), manual)) return
   if (employee && sameList(P.unique(P.shownList(employee) ?? []), manual)) return
   if (featureAllowed(c.shop, 'custom_permissions')) return
   throw invalid(c, { permissions: featureRefusal(c.locale, c.shop, 'custom_permissions') })
@@ -348,7 +348,7 @@ function refuseBeyondPlan(
 function refuseGrantingMore(c: Ctx, role: string, manual: string[] | null) {
   if (P.isOwner(c.user)) return
   const mine = P.grantable(c.user)
-  const beyond = P.unique([...P.roleGrants(role), ...(manual ?? [])]).filter(
+  const beyond = P.unique([...P.roleGrants(role, c.user.flags.closed), ...(manual ?? [])]).filter(
     (k) => !mine.includes(k)
   )
   if (beyond.length)

@@ -1,6 +1,6 @@
 {
     "generated_from": "laravel-ref (git archive HEAD + laravel-patches)",
-    "count": 1029,
+    "count": 1033,
     "routes": [
         {
             "key": "GET /",
@@ -939,6 +939,176 @@
                 "sends_mail": false
             },
             "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "GET /admin/bio",
+            "method": "GET",
+            "uri": "/admin/bio",
+            "name": "admin.bio.index",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability"
+            ],
+            "action": "Node: BioController.index",
+            "source": "node-migration/server/app/bio/controller.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": false,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/bio",
+            "method": "POST",
+            "uri": "/admin/bio",
+            "name": "admin.bio.start",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "may:bio.configure"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "may:bio.configure"
+            ],
+            "action": "Node: BioController.start",
+            "source": "node-migration/server/app/bio/controller.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "PUT /admin/bio/draft",
+            "method": "PUT",
+            "uri": "/admin/bio/draft",
+            "name": "admin.bio.draft",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "may:bio.configure"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "may:bio.configure"
+            ],
+            "action": "Node: BioController.draft",
+            "source": "node-migration/server/app/bio/controller.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "PUT /admin/bio/handle",
+            "method": "PUT",
+            "uri": "/admin/bio/handle",
+            "name": "admin.bio.handle",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "may:bio.configure"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "may:bio.configure"
+            ],
+            "action": "Node: BioController.handle",
+            "source": "node-migration/server/app/bio/controller.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
             "ref_patch": false
         },
         {

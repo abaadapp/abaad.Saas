@@ -35,6 +35,7 @@ import {
   RestoreCrossesTenant,
   TABLES,
 } from './tenant_tables.js'
+import { freeHandles } from '../bio/handles.js'
 import { revokeTickets } from './till.js'
 import { abort, type Handler, type Reply, type Web } from './web.js'
 
@@ -229,6 +230,7 @@ async function insertAll(
         }
       clean.push(row)
     }
+    if (table === 'bio_pages' || table === 'bio_handles') await freeHandles(tx, table, clean, bid)
     await assertParents(tx, table, clean, bid)
     for (let at = 0; at < clean.length; at += 500)
       await insertChunk(tx, table, clean.slice(at, at + 500))

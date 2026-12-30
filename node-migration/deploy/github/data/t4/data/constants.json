@@ -125,6 +125,10 @@
             "admin",
             "manager"
         ],
+        "bio.configure": [
+            "admin",
+            "manager"
+        ],
         "order.websiteNotify": [
             "admin",
             "manager",
@@ -489,6 +493,7 @@
         "expenses",
         "settings",
         "website",
+        "bio",
         "integrations",
         "suppliers",
         "purchases",
@@ -522,6 +527,7 @@
         "finance": "admin.finance.index",
         "expenses": "admin.expenses.index",
         "website": "admin.website.index",
+        "bio": "admin.bio.index",
         "integrations": "admin.integrations.index",
         "settings": "admin.settings.index",
         "suppliers": "admin.suppliers.index",
@@ -592,6 +598,7 @@
     "ACTION_KEYS": [
         "order.edit",
         "website.configure",
+        "bio.configure",
         "order.websiteNotify",
         "preparation.cancel",
         "customerInvoice.preparation.edit",

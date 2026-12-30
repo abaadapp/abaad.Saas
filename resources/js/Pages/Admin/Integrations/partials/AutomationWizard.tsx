@@ -203,6 +203,9 @@ export const utf8Bytes = (text: string): number => new TextEncoder().encode(text
 /** ‏‏وأطولُ نصٍّ فوق زرّ رابطٍ في إنستقرام — `InstagramMessenger::BUTTON_TEXT` */
 export const BUTTON_TEXT = 640;
 
+/** ‏‏نصُّ لغةٍ كُتب فعلًا — ما بقي فيه قوسان لا يُرسل ولا يمنع التشغيل: تكفي لغةٌ واحدة (`ChannelAutomations.written`) */
+export const written = (text: string): string => (PLACEHOLDER.test(text) ? '' : text.trim());
+
 /** ‏‏أيمنع شيءٌ النشر؟ — كما يرفضه الخادم (`ChannelAutomations::unpublishable`) */
 export function publishProblem(
     d: Pick<AutomationDraft, 'keywords' | 'reply_ar' | 'reply_en'> & Partial<Pick<AutomationDraft, 'match' | 'posts' | 'public_replies' | 'buttons'>>,
@@ -216,11 +219,14 @@ export function publishProblem(
         return 'اكتب كلمة واحدة على الأقل يكتبها الزبون.';
     }
 
-    if (d.reply_ar.trim() === '' && d.reply_en.trim() === '') {
-        return 'اكتب نص الرد قبل النشر.';
+    const ar = written(d.reply_ar);
+    const en = written(d.reply_en);
+
+    if (ar === '' && en === '') {
+        return d.reply_ar.trim() === '' && d.reply_en.trim() === '' ? 'اكتب نص الرد قبل النشر.' : 'أكمل ما بين القوسين [ ] في نص الرد قبل النشر.';
     }
 
-    const texts = [d.reply_ar, d.reply_en, ...(d.public_replies ?? [])].join(' ');
+    const texts = [ar, en, ...(d.public_replies ?? [])].join(' ');
 
     if (PLACEHOLDER.test(texts)) {
         return 'أكمل ما بين القوسين [ ] في نص الرد قبل النشر.';
@@ -233,7 +239,7 @@ export function publishProblem(
 
         const link = (d.buttons ?? []).some((b) => b.type === 'link');
 
-        if ([d.reply_ar, d.reply_en].some((text) => utf8Bytes(text.trim()) > bytes || (link && [...text.trim()].length > BUTTON_TEXT))) {
+        if ([ar, en].some((text) => utf8Bytes(text.trim()) > bytes || (link && [...text.trim()].length > BUTTON_TEXT))) {
             return 'النص أطول مما يقبله إنستقرام (نحو 500 حرف عربي) — قصّره.';
         }
     }
@@ -546,11 +552,16 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
                     </button>
                 ))}
             </div>
+            <p className="-mt-2 text-[12px] leading-relaxed text-[#6b7280]" data-testid="wizard-one-language">
+                {t(waiting && written(waiting === 'ar' ? d.reply_en : d.reply_ar) !== ''
+                    ? (waiting === 'en' ? 'النص الإنجليزي لم يكتمل، فلا يُرسل — يصل الجميع النص العربي.' : 'النص العربي لم يكتمل، فلا يُرسل — يصل الجميع النص الإنجليزي.')
+                    : 'تكفي لغة واحدة — العربية أو الإنجليزية.')}
+            </p>
             <Field
-                label={lang === 'ar' ? (onComment ? 'الرسالة الخاصة' : 'نص الرد') : (onComment ? 'الرسالة الخاصة بالإنجليزية (اختياري)' : 'نص الرد بالإنجليزية (اختياري)')}
+                label={lang === 'ar' ? (onComment ? 'الرسالة الخاصة' : 'نص الرد') : (onComment ? 'الرسالة الخاصة بالإنجليزية' : 'نص الرد بالإنجليزية')}
                 hint={instagram
                     ? (lang === 'ar' ? 'تصل لمن كتب بالعربية أو بلا حروف.' : 'تصل لمن كتب بالإنجليزية — وإن تركتها تصله العربية.')
-                    : (lang === 'ar' ? 'يصل بالعربية لمن لا نعرف لغته.' : 'يصل لمن لغته في ملفه الإنجليزية — وإن تركته يصله العربي.')}
+                    : (lang === 'ar' ? 'يصل بالعربية لمن لغته العربية، ولمن كتب بها.' : 'يصل لمن لغته الإنجليزية، ولمن كتب بها — وإن تركته يصله العربي.')}
                 error={lang === 'ar' ? form.errors.reply_ar : form.errors.reply_en}
             >
                 <Textarea
@@ -587,7 +598,7 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
             )}
 
             {onComment && (
-                <Field label="رد علني تحت التعليق (اختياري)" hint="يُكتب بعد أن تصل الرسالة الخاصة. اكتب صيغًا بالعربية وبالإنجليزية: يصل كلًّا ما كُتب بلغة تعليقه." error={errors.public_replies ?? errors['public_replies.0']}>
+                <Field label="رد علني تحت التعليق (اختياري)" hint="يُكتب بعد أن تصل الرسالة الخاصة. تكفي لغة واحدة. وإن كتبت باللغتين يصل كل معلّق ما كُتب بلغته." error={errors.public_replies ?? errors['public_replies.0']}>
                     <div className="space-y-2" data-testid="wizard-public" onFocus={() => setTab('comments')}>
                         {publicReplies.map((r, i) => (
                             <div key={i} className="flex gap-2">
@@ -726,7 +737,7 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
                                 : problem && (
                                     <span className="text-[#b45309]" data-testid="wizard-problem">
                                         {t(problem)}
-                                        {waiting && waiting !== lang && (
+                                        {waiting && waiting !== lang && (lang === 'en' ? d.reply_en : d.reply_ar).trim() === '' && (
                                             <button type="button" onClick={() => setLang(waiting)} className="ms-1 underline underline-offset-2" data-testid="wizard-other-language">
                                                 {t(waiting === 'en' ? 'افتح النص الإنجليزي' : 'افتح النص العربي')}
                                             </button>

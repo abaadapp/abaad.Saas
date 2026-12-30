@@ -129,9 +129,8 @@ return (F.in_array($from, F.array_filter(R.l(R.s(R.prop($c, "ig_user_id")), R.s(
   }
 
   static languageOf($text: any, $automation: any): any {
-let $latin: any; $text = R.s($text); 
-$latin = (!R.t(F.preg_match("/\\p{Arabic}/u", $text)) && R.t(F.preg_match("/\\p{Latin}/u", $text)));
-return ((R.t($latin) && F.filled(R.prop($automation, "reply_en"))) ? "en" : "ar");
+$text = R.s($text); 
+return ChannelAutomations.spoken($automation, (R.t(ChannelAutomations.isEnglish($text)) ? "en" : "ar"));
   }
 
   static async listening($businessId: any): Promise<any> {
@@ -162,7 +161,7 @@ return (((R.t((await InstagramAutomations.available($business))) && !F.in_array(
   /** ‏‏من علّق بالإنجليزيّة تُختار له صيغةٌ إنجليزيّة إن كُتبت، ومن علّق بغيرها العربيّة — وبلا صيغةٍ بلغته تبقى كلُّها كما كانت */
   static inTongue($replies: any, $text: any): any {
 const $arabic = (s: any): any => R.t(F.preg_match("/\\p{Arabic}/u", R.s(s))), $latin = (s: any): any => R.t(F.preg_match("/\\p{Latin}/u", R.s(s)));
-const $english = !$arabic($text) && $latin($text);
+const $english = R.t(ChannelAutomations.isEnglish($text));
 // ‏‏والمتغيّرُ ليس من لغة الصيغة: «{الاسم} check your messages» إنجليزيّة
 const $said = (r: any): any => F.preg_replace("/\\{[^}]*\\}/u", "", R.s(r));
 const $mine = F.array_values(F.array_filter($replies, (($r: any): any => ($english ? !$arabic($said($r)) : ($arabic($said($r)) || !$latin($said($r)))))));

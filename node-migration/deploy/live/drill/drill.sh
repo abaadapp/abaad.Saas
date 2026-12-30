@@ -11,7 +11,7 @@ owned() { $LIVE show | tee $W/show | grep -q '^ONE OWNER FOR EACH: yes'; }
 fresh() { touch /var/backups/abaad/abaad-drill.dump.cms; }
 run() { local o=$1; shift; "$@" > $W/$o 2>&1; }
 # كم انقطع الموقعُ: يُسأل كلَّ عُشر ثانية حتّى يجيب بعد أن سكت
-gap() { local a b; for _ in $(seq 100); do [ "$(curl -sk -o /dev/null -m 2 -w '%{http_code}' https://app.abaadapp.om/up)" -ge 500 ] && break; sleep 0.05; done; a=$(date +%s%N); for _ in $(seq 600); do [ "$(curl -sk -o /dev/null -m 2 -w '%{http_code}' https://app.abaadapp.om/up)" = 200 ] && break; sleep 0.1; done; b=$(date +%s%N); echo $(((b - a) / 1000000)); }
+gap() { local a b; for _ in $(seq 100); do [ "$(curl -sk -o /dev/null -m 2 -w '%{http_code}' https://app.abaadapp.om/health)" -ge 500 ] && break; sleep 0.05; done; a=$(date +%s%N); for _ in $(seq 600); do [ "$(curl -sk -o /dev/null -m 2 -w '%{http_code}' https://app.abaadapp.om/health)" = 200 ] && break; sleep 0.1; done; b=$(date +%s%N); echo $(((b - a) / 1000000)); }
 S() { runuser -u postgres -- psql -X -At -d abaad -c "$1"; }
 cd /
 
@@ -19,7 +19,7 @@ echo "── 0. as production is today; the tools are put, nothing changes ─�
 bash "$R/node-migration/deploy/github/setup.sh" install "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRyaWxsZHJpbGxkcmlsbGRyaWxsZHJpbGxkcmlsbGRyaWw drill" > $W/setup; ok $? "the door and the tools are put" $W/setup
 bash /opt/abaad-node/full.sh show | grep -q 'ONE OWNER FOR EACH: yes'; ok $? "the old way goes on as it was"
 # مهمّةُ بريدٍ واحدةٌ يكتبها Laravel ما دام هنا: يقرأ Node شكلَها نفسَه بعد رحيله
-systemctl stop abaad-node-background; (cd $A && runuser -u www-data -- php -r 'require "vendor/autoload.php"; $a = require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); Illuminate\Support\Facades\Mail::to("m999999@drill.test")->queue(new App\Mail\WebsiteLeadMail(1, ["name" => "x", "business_name" => "x", "phone" => "96890000000", "email" => "s@poc.test", "activity" => "x", "message" => "x", "locale" => "ar", "received_at" => "2026-03-01 09:00", "source" => "x", "lead_url" => "https://x.test/1"]));') > $W/job 2>&1; tail -c 1200 $A/storage/logs/laravel*.log >> $W/job 2>/dev/null; S "select queue, left(payload, 300) from jobs" >> $W/job
+systemctl stop abaad-node-background; (cd $A && runuser -u www-data -- php -r 'require "vendor/autoload.php"; $a = require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); Illuminate\Support\Facades\Mail::to("m999999@drill.test")->queue(new App\Mail\NewOrderMail(App\Models\Order::withoutGlobalScopes()->where("business_id", 1)->orderBy("id")->firstOrFail()));') > $W/job 2>&1; tail -c 1200 $A/storage/logs/laravel*.log >> $W/job 2>/dev/null; S "select queue, left(payload, 300) from jobs" >> $W/job
 S "select payload from jobs order by id desc limit 1" > /tmp/job.json; S "delete from jobs" > /dev/null; systemctl start abaad-node-background; grep -q m999999@drill.test /tmp/job.json; ok $? "a letter written by Laravel is kept as a pattern" $W/job
 rm -f /tmp/load.stop /tmp/load.ready; /opt/abaad-node/runtime/node "$HERE/load.mjs" /opt/abaad-node $F > $W/load 2>&1 & LOAD=$!; for _ in $(seq 60); do [ -e /tmp/load.ready ] && break; sleep 1; done; [ -e /tmp/load.ready ]; ok $? "a shop sells, and does not stop" $W/load; [ -e /tmp/load.ready ] || exit 1
 
@@ -76,7 +76,7 @@ t=$(mark); (setsid $LIVE go $W/y/four > $W/cutoff 2>&1 &); for _ in $(seq 400); 
 fi
 if [ $PART = falls ]; then
 echo "── 6. what falls comes back ──"
-P=$(sed -nE 's/.*:([0-9]+) .*/\1/p' /etc/nginx/conf.d/abaad-node-upstream.conf); systemctl kill -s KILL "abaad-web@$P"; ms=$(gap); echo "      the screens were away for $ms ms"; [ "$ms" -lt 30000 ]; ok $? "the screens killed: they come back alone"; sleep 3
+P=$(sed -nE 's/.*:([0-9]+) .*/\1/p' /etc/nginx/conf.d/abaad-node-upstream.conf); systemctl kill -s KILL "abaad-web@$P"; ms=$(gap); echo "      the screens were away for $ms ms"; [ "$ms" -lt 30000 ]; ok $? "the screens killed: they come back alone"; sleep 15; [ "$(cur)" = "$B1" ] && owned; ok $? "one fall does not change the package" $W/show
 systemctl kill -s KILL abaad-worker; sleep 25; owned; ok $? "the worker killed: it comes back alone" $W/show
 # ضيقُ الذاكرة: يرتاح العامل، وتبقى الشاشات، ثمّ يعود
 mkdir -p /etc/systemd/system/abaad-watch.service.d; cp /proc/meminfo $W/mem; printf '[Service]\nEnvironment=MEMINFO=%s REST=5 EVERY=1\n' $W/mem > /etc/systemd/system/abaad-watch.service.d/drill.conf; systemctl daemon-reload; systemctl restart abaad-watch; sleep 3; t=$(mark); printf 'MemAvailable: 51200 kB\n' > $W/mem; sleep 12
@@ -86,17 +86,19 @@ rm -f /etc/systemd/system/abaad-watch.service.d/drill.conf; systemctl daemon-rel
 f=$(readlink -f $H/current)/app/bin/server.js; edit "$f" '1i throw new Error("drill: broken in place")'; systemctl kill -s KILL "abaad-web@$P"; for _ in $(seq 120); do [ "$(cur)" = "$A1" ] && break; sleep 1; done; sleep 15; [ "$(cur)" = "$A1" ] && owned; ok $? "it keeps falling: the package before serves" $W/show; journalctl -u "abaad-web-rescue@$P" -o cat --no-pager | tail -4
 
 echo "── 7. a start of the machine ──"
-systemctl stop abaad-watch abaad-worker 'abaad-web@*' nginx postgresql; rm -f /run/abaad-live.lock; systemctl reset-failed; mapfile -t U < <(systemctl list-unit-files --state=enabled --no-legend | awk '{print $1}' | grep -E '^(abaad|nginx|postgresql|cron)'); echo "      enabled: ${U[*]}"; systemctl start multi-user.target; systemctl start --no-block "${U[@]}"; for _ in $(seq 60); do owned && break; sleep 1; done; owned; ok $? "what is enabled at start is enough, and Node alone" $W/show; [ "$(curl -sk -o /dev/null -w '%{http_code}' https://app.abaadapp.om/health)" = 200 ]; ok $? "the site answers"
+# القاعدةُ نفسُها تقف هنا: يقف التاجرُ قبلها ويُعدّ ما باع
+touch /tmp/load.stop; wait $LOAD; r=$?; ok $r "all day: nothing lost and nothing twice" /tmp/load.result; cat /tmp/load.result; LOAD=""
+systemctl stop abaad-watch abaad-worker 'abaad-web@*' nginx postgresql; rm -f /run/abaad-live.lock; systemctl reset-failed; mapfile -t U < <(ls /etc/systemd/system/multi-user.target.wants | grep -E '^(abaad|nginx|postgresql|cron)'); echo "      enabled: ${U[*]}"; systemctl start multi-user.target; systemctl start --no-block "${U[@]}"; for _ in $(seq 60); do owned && break; sleep 1; done; owned; ok $? "what is enabled at start is enough, and Node alone" $W/show; [ "$(curl -sk -o /dev/null -w '%{http_code}' https://app.abaadapp.om/health)" = 200 ]; ok $? "the site answers"
 ! printf '%s\n' "${U[@]}" | grep -qE 'queue|abaad-node'; ok $? "nothing of the old way starts with the machine"
 
 fi
 if [ $PART = database ]; then
 echo "── 8. the database: an addition by the owner, and a restore ──"
-make five 'echo 5 > app/public/five.txt'; mkdir -p $W/z && tar -xJf $PK -C $W/z; D=$W/z/five/db; mkdir $D; echo 'begin; set local lock_timeout = '"'3s'"'; alter table plans add column drill_note text; commit;' > $D/up.sql; echo 'alter table plans drop column if exists drill_note;' > $D/back.sql; echo "select count(*), sum(price) from plans;" > $D/facts.sql; echo "select exists(select 1 from information_schema.columns where table_name = 'plans' and column_name = 'drill_note');" > $D/done.sql; echo "select 'plans' from plans where drill_note is not null limit 1;" > $D/may_return.sql
+make five 'echo 5 > app/public/five.txt'; mkdir -p $W/z && tar -xJf $PK -C $W/z; D=$W/z/five/db; mkdir $D; echo 'begin; set local lock_timeout = '"'3s'"'; alter table plans add column drill_note text; commit;' > $D/up.sql; echo 'alter table plans drop column if exists drill_note;' > $D/back.sql; echo "select count(*), sum(monthly_price) from plans;" > $D/facts.sql; echo "select exists(select 1 from information_schema.columns where table_name = 'plans' and column_name = 'drill_note');" > $D/done.sql; echo "select 'plans' from plans where drill_note is not null limit 1;" > $D/may_return.sql
 t=$(mark); fresh; run db $LIVE go $W/z/five; ok $? "an addition to the database, without artisan" $W/db; [ "$(S "select tableowner from pg_tables where tablename = 'plans'")" = abaad ]; ok $? "the tables are the application's own"; sleep 2; [ "$(faults "$t")" = 0 ]; ok $? "no request of the shop failed" $F
 S "update plans set drill_note = 'x' where id = (select min(id) from plans)" > /dev/null; run bad $LIVE back; [ $? != 0 ] && grep -q 'does not know what was written' $W/bad; ok $? "back is refused when the one before would misread" $W/bad; S "update plans set drill_note = null" > /dev/null
 fi
-touch /tmp/load.stop; wait $LOAD; r=$?; ok $r "all day: nothing lost and nothing twice" /tmp/load.result; cat /tmp/load.result
+[ -z "$LOAD" ] || { touch /tmp/load.stop; wait $LOAD; r=$?; ok $r "all day: nothing lost and nothing twice" /tmp/load.result; cat /tmp/load.result; }
 if [ $PART = database ]; then
 run ps $LIVE pause; ok $? "pause: nothing of Abaad writes" $W/ps; [ "$(curl -sk -o /dev/null -w '%{http_code}' https://app.abaadapp.om/login)" = 503 ]; ok $? "a page of rest is shown"; run cr $LIVE can-read; ok $? "the code reads the database while it rests" $W/cr; sleep 20; [ "$(systemctl is-active abaad-worker)" != active ]; ok $? "the watch leaves it at rest"
 S "alter table plans drop column drill_note" > /dev/null; run rs $LIVE resume; ok $? "resume" $W/rs; [ "$(S "select count(*) from information_schema.columns where table_name = 'plans' and column_name = 'drill_note'")" = 1 ]; ok $? "a restored older database gets the addition again"; sleep 15; owned; ok $? "one owner for each" $W/show
@@ -106,9 +108,9 @@ if [ $PART = ways ]; then
 echo "── 9. papers, by the browser of the package, in its own sandbox ──"
 cat > $W/pdf.mjs <<'I'
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; const B = 'https://app.abaadapp.om'; let j = {}; const go = async (p, o = {}) => { const r = await fetch(B + p, { redirect: 'manual', ...o, headers: { cookie: Object.entries(j).map(([k, v]) => k + '=' + v).join('; '), 'x-xsrf-token': decodeURIComponent(j['XSRF-TOKEN'] ?? ''), ...o.headers } }); for (const x of r.headers.getSetCookie()) { const [k, ...v] = x.split(';')[0].split('='); j[k] = v.join('=') } return r }
-await go('/login'); await go('/login', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ email: 'admin_a@poc.test', password: 'test-only' }) }); let bad = 0; for (const k of ['pdf', 'receipt', 'tax-invoice']) { const r = await go(`/admin/orders/${process.argv[2]}/${k}`), b = Buffer.from(await r.arrayBuffer()), ok = r.status === 200 && b.subarray(0, 5).toString() === '%PDF-' && b.includes('/FontFile'); console.log(k, r.status, b.length, ok); if (!ok) bad = 1 } process.exit(bad)
+await go('/login'); await go('/login', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ email: 'admin_a@poc.test', password: 'test-only' }) }); await go('/admin/branch/1/switch'); let bad = 0; for (const k of ['pdf', 'receipt', 'tax-invoice']) { const r = await go(`/admin/orders/${encodeURIComponent(process.argv[2])}/${k}`), b = Buffer.from(await r.arrayBuffer()), ok = r.status === 200 && b.subarray(0, 5).toString() === '%PDF-' && b.includes('/FontFile'); console.log(k, r.status, b.length, ok); if (!ok) bad = 1 } process.exit(bad)
 I
-$H/current/runtime/node $W/pdf.mjs "$(S "select max(id) from orders where business_id = 1")" > $W/pdf 2>&1; ok $? "an invoice, a receipt and a tax invoice are drawn" $W/pdf
+$H/current/runtime/node $W/pdf.mjs "$(S "select number from orders where business_id = 1 and branch_id = 1 order by id desc limit 1")" > $W/pdf 2>&1; ok $? "an invoice, a receipt and a tax invoice are drawn" $W/pdf
 
 fi
 journalctl -u abaad-worker -o cat --no-pager | grep '"event":"schedule"' | grep '"result":"error"' | head -5; ! journalctl -u abaad-worker -o cat --no-pager | grep '"event":"schedule"' | grep -q '"result":"error"'; ok $? "no command of the schedule failed in the live worker"

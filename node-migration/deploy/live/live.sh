@@ -142,9 +142,10 @@ watch() {
     # ثلاثُ مرّاتٍ بلا جواب، وليست في أوّل دقيقتَيها
     if [ $((n % 3)) = 0 ]; then if [ "$(direct "$p" /up 20)" = 000 ]; then mute=$((mute + 1)); else mute=0; fi; if [ $mute -ge 3 ] && [ $((now - last)) -ge 120 ]; then echo "GUARD: the screens do not answer: started again"; mute=0; last=$now; systemctl kill -s KILL "abaad-web@$p"; fi; fi
   done; }
-# يناديه systemd بعد ستّ سقطات
+# يناديه systemd: في إصداراتٍ منه بعد كلّ سقطة (OnFailure)، لا بعد السادسة وحدها. فيُنتظر: عادت وحدها وثبتت؟ لا شيء. استسلم systemd؟ تُجرَّب السابقة
+gave_up() { local i up=0; for i in $(seq 90); do case "$(systemctl is-active "abaad-web@$1")" in failed) return 0 ;; active) up=$((up + 1)); [ $up -lt 10 ] || return 1 ;; inactive) return 1 ;; *) up=0 ;; esac; sleep 1; done; return 1; }
 rescue() {
-  local p b c k; p=$(port); [ "$1" = "$p" ] || { echo "port $1 does not serve: nothing to do"; return 0; }; b=$(prev_id); c=$(now_id); say "RESCUE: $c keeps falling on port $p"; k=$(kept) || k=unknown
+  local p b c k; p=$(port); [ "$1" = "$p" ] || { echo "port $1 does not serve: nothing to do"; return 0; }; gave_up "$p" || { say "the screens on port $p fell and came back alone"; return 0; }; b=$(prev_id); c=$(now_id); say "RESCUE: $c keeps falling on port $p"; k=$(kept) || k=unknown
   if [ -n "$b" ] && [ "$b" != "$c" ] && [ -d "$REL/$b" ] && [ -z "$k" ]; then
     if web_on "$(other "$p")" "$b" && flip "$(other "$p")"; then link "releases/$b" "$H/current"; link "releases/$c" "$H/previous"; systemctl enable --quiet "abaad-web@$(port)"; web_off "$p"; worker_off 60 && worker_on; say "RESCUED: the package before serves: $b"; return 0; fi; web_off "$(other "$p")"; fi
   say "the package before does not serve either, or does not know what was written: the same one starts again in half a minute"; sleep 30; systemctl reset-failed "abaad-web@$p"; systemctl start --no-block "abaad-web@$p"; }
@@ -165,7 +166,7 @@ cut_check() {
   [ ! -e "$H/current" ]; ck $? "not cut over before"; (cd "$OLD" && nice -n 19 sha256sum -c --quiet SHA256SUMS > /dev/null 2>&1); ck $? "the installed package is whole: $(id_of "$OLD")"
   grep -qs ABAAD_NODE_SCHEDULE_EXCEPT "$OLD/app/app/console/schedule.js" && grep -qs ABAAD_RELEASE "$OLD/app/app/pos/support/catalog.js"; ck $? "the installed package knows how to own the whole schedule"
   [ "$(cron_lines | wc -l)" = 1 ]; ck $? "one line of cron runs Laravel's schedule ($(cron_lines | wc -l))"; grep -q "include $D/app-backend.conf;" $NG/sites-available/abaad; ck $? "nginx reads $D/app-backend.conf"; [ -f "$L/web.sh" ] && [ -f "$L/live.sh" ]; ck $? "the tools are in $L"
-  ! (exec 3<> /dev/tcp/127.0.0.1/3334) 2> /dev/null; ck $? "port 3334 is free"; ready; return $bad; }
+  ! (exec 3<> /dev/tcp/127.0.0.1/3334) 2> /dev/null; ck $? "port 3334 is free"; systemctl is-enabled --quiet nginx && systemctl is-enabled --quiet postgresql && systemctl is-enabled --quiet cron; ck $? "nginx, postgresql and cron start with the machine"; ready; return $bad; }
 units() { local f; for f in "$L/units/"*.service; do sed "s#/var/www/abaad#$A#g" "$f" > "/etc/systemd/system/$(basename "$f")"; done; systemctl daemon-reload; }
 cutover() {
   local id; id=$(id_of "$OLD"); mkdir -p "$REL" "$H/slots" "$H/config" "$H/keep" "$H/db" && drop "$id" && cp -al "$OLD" "$REL/$id" || return 1

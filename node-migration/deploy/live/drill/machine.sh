@@ -4,7 +4,7 @@
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] && [ "$(id -u)" = 0 ] || { echo "only on a throwaway GitHub machine, as root"; exit 1; }
 R="$1"; B="$2"; A=/var/www/abaad; N=/opt/abaad-node; HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-systemctl disable --now apache2 2> /dev/null || true; systemctl start postgresql; sed -i "s/^timezone.*/timezone = 'UTC'/" /etc/postgresql/16/main/postgresql.conf; systemctl restart postgresql
+systemctl disable --now apache2 2> /dev/null || true; systemctl enable --quiet postgresql nginx; systemctl start postgresql; sed -i "s/^timezone.*/timezone = 'UTC'/" /etc/postgresql/16/main/postgresql.conf; systemctl restart postgresql
 P=$(openssl rand -hex 16); KEY="base64:$(openssl rand -base64 32)"; (cd /tmp && runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 -c "create role abaad login password '$P'" -c "create database abaad owner abaad encoding 'UTF8' template template0")
 q() { PGPASSWORD="$P" psql -h 127.0.0.1 -U abaad -d abaad -X -q -v ON_ERROR_STOP=1 "$@"; }
 HASH=$("$B/runtime/node" -e 'const b=require(process.argv[1]+"/app/node_modules/bcryptjs");console.log(b.hashSync("test-only",4).replace(/^\$2[ab]/,"$2y"))' "$B")

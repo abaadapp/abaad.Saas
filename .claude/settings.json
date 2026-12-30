@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git log *)",
+      "Bash(git diff *)",
+      "Bash(git show *)",
+      "Bash(git fetch origin *)",
+      "Bash(python3 .claude/skills/verify/scripts/verify.py *)",
+      "Bash(bash .claude/skills/verify/scripts/cloud-setup.sh *)",
+      "Bash(bash .claude/skills/verify/scripts/demo-server.sh *)",
+      "Bash(npx tsc --noEmit)",
+      "Bash(npx vitest run *)",
+      "Bash(vendor/bin/pint --test *)"
+    ],
+    "ask": [
+      "Bash(gh pr merge *)",
+      "Bash(gh api * repos/*/pulls/*/merge*)",
+      "Bash(gh api *pulls/*/merge*)",
+      "Bash(gh api *auto_merge*)",
+      "Bash(gh workflow run *)",
+      "Bash(gh api *dispatches*)",
+      "Bash(gh release *)",
+      "Bash(git tag *)",
+      "Bash(ssh *)",
+      "Bash(scp *)"
+    ],
+    "deny": [
+      "Bash(git push origin main)",
+      "Bash(git push origin main *)",
+      "Bash(git push -u origin main)",
+      "Bash(git push * HEAD:main)",
+      "Bash(git push * HEAD:refs/heads/main)",
+      "Bash(git push --force origin main *)",
+      "Bash(git push * :main)",
+      "Read(./.env.production)"
+    ]
+  }
+}

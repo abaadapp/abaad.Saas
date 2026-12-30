@@ -49,3 +49,31 @@ This file records durable product and engineering decisions so future work does 
 - Why: A second record of what happened drifts from the documents themselves, and the document is the truth. It also costs nothing to backfill: notes migrated from before the approval workflow already carry their stamps.
 - Consequences: The page cannot show transitions that were never stamped — "sent to the supplier" has no column, so it is not claimed. Building it exposed that `approved_at`/`rejected_at` were not cast on `GoodsReceiptNote` or `SupplierInvoice`: `optional($n->approved_at)->format(...)` was being called on a string, and `optional()` returns null on a non-object without throwing, so the goods-receipt screen had shown "approved" with no approval date since it was written, silently. The casts are added and pinned by a test.
 - Revisit when: A transition that must be shown has no timestamp of its own — then give that transition a column, not the page an events table.
+
+### DEC-005 — Who changes a password, and no recovery by mail or phone for now
+- Date: 2026-12-28
+- Status: Approved (owner); not yet fully in code
+- Context: Recovery by mail depends today only on whether mail is configured. Recovery by phone does not exist. A signed-in employee can change their own password (a cashier cannot), and an employee who holds the staff section can reset the password of someone who is not above them.
+- Decision: Recovery by mail and by phone is off for all merchants for now. A password is changed only by the shop's owner, for themselves and for their staff, and by the platform's administrator within their permissions. The first password of a new employee is also the owner's to issue: someone else with the staff section may enter the details, and the account opens once the owner has issued it.
+- Why: The owner's word.
+- Consequences: Mail is not turned on for merchants before recovery has a switch of its own, off by default. The code for it is written once, by session C13 (`feature/one-password-policy` for Laravel, `migration/password-policy` for Node). It goes in before phase 2 of the move (owner, 2026-12-28); its merge still waits for the owner's word.
+- Revisit when: The owner wants recovery back.
+
+### DEC-006 — Node only, and five minutes at most
+- Date: 2026-12-29
+- Status: Approved (owner)
+- Context: Every change was tried on Laravel and on Node, and the long comparisons took up to twenty minutes each. The owner waited for them.
+- Decision: From now on work is made for Node and tried on Node, and the owner waits five minutes at most, where that is possible. Longer checks run in the background and do not hold the answer.
+- Why: The owner's word: Node serves every shop.
+- Later the same day, to session C13: «اعتمد Node وحده». Laravel is frozen as the way back until 5 January 2027, no change of the database's shape before then, and the comparison with Laravel ends with the round then running (recorded in `node-migration/progress/SESSION-STATE-C13.md`, `81b7a7139`).
+- Consequences: Node has almost no tests of its own yet. A server change is proven on the area it touches and by a short regression of selling, money and permissions. What did not finish in five minutes is named as not finished; money, stock and isolation do not go live before their long check ends. No test was removed.
+- Revisit when: Node has tests that stand alone; then the comparison goes.
+
+### DEC-007 — Every session merges its own work into Node, in turn
+- Date: 2026-12-30
+- Status: Approved (owner)
+- Context: Session C13 alone took every piece of work into Node, so sessions waited for it and the owner carried messages between them.
+- Decision: Each session merges its own finished work into `migration/integration` with `node-migration/merge.sh`. Who finishes first goes first; the next is put on top, checked again and sent, without coming back to the owner. The checks take five minutes at most.
+- Why: The owner's word.
+- Consequences: Merging changes nothing for the shops: installing a package stays the owner's act. What needs his word (prices, plans, accounting, policies, Saud's shop, deleting data, `main`) still needs it before the merge.
+- Revisit when: Node has a road to production of its own.

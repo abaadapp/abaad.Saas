@@ -3,6 +3,7 @@
 # يناديه المفتاحُ المقيَّد وحده (command= ← sudo) بوسيطٍ واحد هو سطرُ SSH:
 #   state                      ما المركَّبُ الآن (رقمُ إيداعه)
 #   sums                       بصماتُ ملفّاته: تُبنى منها حزمةُ الفرق
+#   readings                   قراءاتُ ما بعد التركيب: OK أو LOOK، بلا رقمٍ من أرقام المتاجر
 #   deploy <إيداع> <sha256>    والحزمةُ على stdin
 #
 # ═══ ما لا يبلغه من يدفع إلى الفرع ═══
@@ -11,7 +12,7 @@
 # ولا يعيد أحدًا إلى Node: إن رجع المالكُ إلى Laravel (full.sh back) رُدّ كلُّ نشرٍ حتى يعود هو.
 set -uo pipefail
 umask 077
-O="${NODE_DIR:-/opt/abaad-node}"; R="${O%/*}"; TOOL="${INSTALLER:-/usr/local/lib/abaad-node/install.sh}"; WORK="${WORK_DIR:-/root/abaad-node-deploy}"
+O="${NODE_DIR:-/opt/abaad-node}"; R="${O%/*}"; TOOL="${INSTALLER:-/usr/local/lib/abaad-node/install.sh}"; READ="${READINGS:-/usr/local/lib/abaad-node/readings.sh}"; WORK="${WORK_DIR:-/root/abaad-node-deploy}"
 REMOTE="${REMOTE_URL:-https://github.com/abaadapp/abaad.saas.git}"; BRANCH="${DEPLOY_BRANCH:-node-production}"; PAUSED="${PAUSE_FILE:-/etc/abaad/node-deploy-paused}"
 BACKUP="${BACKUP_CMD:-/usr/local/sbin/abaad-backup create}"; MAX=$((64 * 1024 * 1024)); MAX_OUT=$((512 * 1024 * 1024))
 die() { echo "REFUSED  $*" >&2; exit 77; }
@@ -20,6 +21,7 @@ installed() { local s; s=$(cat "$O/SOURCE_COMMIT" 2>/dev/null); [[ "$s" =~ ^[0-9
 case "$IN" in
   state) installed || die "nothing installed"; exit 0 ;;
   sums) cat "$O/SHA256SUMS" || die "no sums"; exit 0 ;;
+  readings) [ -f "$READ" ] || die "the readings are not on the server"; exec timeout 120 bash "$READ" < /dev/null ;;
 esac
 [[ "$IN" =~ ^deploy\ ([0-9a-f]{40})\ ([0-9a-f]{64})$ ]] || die "not a request this door knows"
 SHA="${BASH_REMATCH[1]}"; SUM="${BASH_REMATCH[2]}"

@@ -20,6 +20,10 @@ beforeEach(() => {
     vi.mocked(router.delete).mockClear();
 });
 
+// ‏‏قائمةُ النظام (Radix) تسأل المتصفّحَ عمّا ليس في jsdom
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.scrollIntoView ??= () => {};
+
 describe('متى تُعرض البطاقة', () => {
     it('لا تُعرض لمحلٍّ برقم API واحد — شاشتُه كما كانت', () => {
         expect(showsNumbers(view([line('api')]))).toBe(false);
@@ -87,7 +91,8 @@ describe('اختيارُ رقم الإشعارات والحملات', () => {
         const user = userEvent.setup();
         render(<WhatsappNumbersCard numbers={view([line('api'), line('business_app')])} mayManage coexistenceOpen />);
 
-        await user.selectOptions(screen.getByTestId('choose-campaigns'), 'api');
+        await user.click(within(screen.getByTestId('choose-campaigns')).getByRole('combobox'));
+        await user.click(screen.getByRole('option', { name: 'رقم API' }));
 
         expect(router.post).toHaveBeenCalledWith('/admin.integrations.whatsapp.numbers', { campaigns: 'api' }, expect.anything());
     });
@@ -96,7 +101,8 @@ describe('اختيارُ رقم الإشعارات والحملات', () => {
         const user = userEvent.setup();
         render(<WhatsappNumbersCard numbers={view([line('api'), line('business_app')], { notifications: 'api' })} mayManage coexistenceOpen />);
 
-        await user.selectOptions(screen.getByTestId('choose-notifications'), '');
+        await user.click(within(screen.getByTestId('choose-notifications')).getByRole('combobox'));
+        await user.click(screen.getByRole('option', { name: 'تلقائي' }));
 
         expect(router.post).toHaveBeenCalledWith('/admin.integrations.whatsapp.numbers', { notifications: null }, expect.anything());
     });

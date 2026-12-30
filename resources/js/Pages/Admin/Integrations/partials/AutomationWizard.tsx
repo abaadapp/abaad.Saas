@@ -1,7 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import { AlertTriangle, ArrowLeft, Hash, Image as ImageIcon, Link2, MessageCircle, MessageSquareText, Pencil, Plus, Send, X } from 'lucide-react';
 import { useCallback, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Bubble, BuilderShell, CHOICE_BOX, ChoiceRow, Initial, PhoneFrame, SentencePicker } from '@/Components/ChannelKit';
+import { Bubble, BuilderShell, CHOICE_BOX, ChoiceRow, Initial, PreviewFrame, SentencePicker } from '@/Components/ChannelKit';
 import Field, { Select } from '@/Components/Field';
 import { Button } from '@/Components/ui/button';
 import { Input, Textarea } from '@/Components/ui/input';
@@ -893,7 +893,7 @@ export function ExampleChat({ customer, reply, buttons, comment = false, publicR
     );
 }
 
-/** ‏‏معاينةُ ما يصل في هاتف — والتعليقُ له ثلاثةُ مواضع: المنشور، ثمّ التعليقات، ثمّ الخاصّ */
+/** ‏‏معاينةُ ما يصل — والتعليقُ له ثلاثةُ مواضع: المنشور، ثمّ التعليقات، ثمّ الخاصّ */
 export function ChatPreview({ customer, reply, buttons, store, channel = 'whatsapp', comment = false, publicReply = '', image = null, tab = 'dm', onTab }: PreviewProps & {
     image?: string | null;
     tab?: PreviewTab;
@@ -903,7 +903,7 @@ export function ChatPreview({ customer, reply, buttons, store, channel = 'whatsa
     const at: PreviewTab = comment ? tab : 'dm';
 
     return (
-        <PhoneFrame
+        <PreviewFrame
             testId="chat-preview"
             label="معاينة المحادثة"
             title={at === 'comments' ? <p className="text-center">{t('التعليقات')}</p> : <span className="flex items-center gap-2"><Initial name={store} />{store}</span>}
@@ -948,6 +948,6 @@ export function ChatPreview({ customer, reply, buttons, store, channel = 'whatsa
                         : <p className="text-end text-[12px] text-[#6b7280]">{t('اكتب نص الرد لترى كيف يصل.')}</p>}
                 </div>
             )}
-        </PhoneFrame>
+        </PreviewFrame>
     );
 }

@@ -1,6 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { MessageCircleReply, Save } from 'lucide-react';
-import Field from '@/Components/Field';
+import Field, { Select } from '@/Components/Field';
 import StatusPill from '@/Components/StatusPill';
 import { PageActions, SettingsSection } from '@/Components/Settings';
 import { Button } from '@/Components/ui/button';
@@ -138,18 +138,12 @@ export default function WhatsappAutoReply({ settings, state, defaults, branches,
                     {/* والفرعُ يُعرض حين يكون للمتجر أكثرُ من فرع: سؤالٌ جوابُه واحدٌ ليس سؤالًا */}
                     {branches.length > 1 && (
                         <Field label="الفرع الذي يُذكر في الرد" error={form.errors.branch_id}>
-                            <select
+                            <Select
                                 value={form.data.branch_id}
                                 disabled={! mayManage}
                                 onChange={(e) => form.setData('branch_id', e.target.value)}
-                                className="h-10 w-full rounded-[10px] border border-[#e5e7eb] bg-white px-3 text-[13px] text-[#111]"
-                                data-testid="autoreply-branch"
-                            >
-                                <option value="">{t('بلا فرع')}</option>
-                                {branches.map((b) => (
-                                    <option key={b.id} value={String(b.id)}>{b.name}</option>
-                                ))}
-                            </select>
+                                options={[{ value: '', label: 'بلا فرع' }, ...branches.map((b) => ({ value: String(b.id), label: b.name }))]}
+                            />
                         </Field>
                     )}
 

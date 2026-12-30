@@ -19,6 +19,7 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `schedule-and-notices.test.mjs` | the commands of the night at an hour of your choice, the schedule and the worker of the server, and what an order or an invoice sends to the customer and the owner |
 | `automations.test.mjs` | automatic replies of WhatsApp and Instagram in two languages, from the signed notice to what leaves for Meta: text, buttons, the public answer, the ready templates |
 | `campaigns.test.mjs` | a WhatsApp campaign to a set number of people: who gets it, who the next one reaches, and that a wrong number reaches nobody |
+| `owner-board.test.mjs` | the platform owner's own number on Abaad's shared line: it reaches their board and leaves nothing in Abaad; every other number, and every shop's line, is as before |
 | `refunds-and-payouts.test.mjs` | what Paymob says it gave back, whole, in parts, before the payment, or falsely; and its payouts to the bank: once each, held with a reason when the money is in doubt |
 | `isolation.test.mjs` | every route that carries a number, asked with the number of another shop: read, written, and inside forms |
 

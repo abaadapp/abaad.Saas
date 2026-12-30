@@ -17,6 +17,7 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `whatsapp-and-papers.test.mjs` | a conversation with a customer through a stand-in of Meta; the PDFs of an order (skipped, and said so, where there is no Chromium) |
 | `schedule-and-notices.test.mjs` | the commands of the night at an hour of your choice, the schedule and the worker of the server, and what an order or an invoice sends to the customer and the owner |
 | `automations.test.mjs` | automatic replies of WhatsApp and Instagram in two languages, from the signed notice to what leaves for Meta: text, buttons, the public answer, the ready templates |
+| `campaigns.test.mjs` | a WhatsApp campaign to a set number of people: who gets it, who the next one reaches, and that a wrong number reaches nobody |
 | `refunds-and-payouts.test.mjs` | what Paymob says it gave back, whole, in parts, before the payment, or falsely; and its payouts to the bank: once each, held with a reason when the money is in doubt |
 | `paymob-refund-log.test.mjs` | behind a switch that is off: the log of what Paymob gave back, whatever the order of its notices, and why the clearing account holds what it holds |
 | `paymob-refund-settle.test.mjs` | behind switches that are off: a refund as a line of a payout, the six examples of the accountant's paper, a net of zero or below, the statements of the bank and of Paymob |

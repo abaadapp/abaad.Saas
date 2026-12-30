@@ -14673,5 +14673,17 @@
     "عولج استرجاع Paymob لهذا الطلب من قبل. تراجع عن معالجته من «روابط الدفع» أولًا، ثم صحّح الطلب، حتى لا يُخصم المبلغ مرتين.": "The Paymob refund of this order was already handled. Undo that from “Payment links” first, then correct the order, so the amount is not deducted twice.",
     "«:n» لم يعد في أصنافك، فلا رفّ يعود إليه. علّم أنها رجعت تالفة.": "“:n” is no longer among your products, so it has no shelf to return to. Mark it as damaged.",
     "بيعت القطعة التي رجعت — لا يُتراجع عن إرجاعها. :w": "The returned piece has been sold, so its return cannot be undone. :w",
-    "قطع البوتيكات لا ترجع وحدها بعد يوم البيع. ألغِ الطلب كله من صفحته، أو اختر معالجة أخرى.": "Boutique pieces cannot come back alone after the day of the sale. Cancel the whole order from its page, or choose another handling."
+    "قطع البوتيكات لا ترجع وحدها بعد يوم البيع. ألغِ الطلب كله من صفحته، أو اختر معالجة أخرى.": "Boutique pieces cannot come back alone after the day of the sale. Cancel the whole order from its page, or choose another handling.",
+    "أرسل إلى عدد محدد فقط": "Send to a set number only",
+    "حدّد كم شخصًا تصلهم هذه المرة، والباقي في حملة أخرى.": "Choose how many people get it this time. The rest can wait for another campaign.",
+    "كم شخصًا؟": "How many people?",
+    "اكتب عدد الأشخاص: رقمًا من 1 فأكثر.": "Write the number of people: 1 or more.",
+    "تخطَّ من أُرسلت إليه من قبل": "Skip people it was already sent to",
+    "من خرج إليه هذا القالب في حملة سابقة لا يُعاد إليه، فتصل الحملة من يليهم.": "Anyone this template went to in an earlier campaign is left out, so the campaign reaches the next people.",
+    "اكتب كم شخصًا لنحسب العدد.": "Write how many people and we will count them.",
+    "من :all يطابقون اختيارك، ويبقى :left لحملة أخرى.": "Out of :all who match your choice; :left are left for another campaign.",
+    "هؤلاء كل من بقي في اختيارك.": "That is everyone left in your choice.",
+    "تخطّينا :n أُرسل إليهم هذا القالب من قبل.": "We skipped :n this template was already sent to.",
+    "حملة سابقة بهذا القالب استُرجعت من نسخة احتياطية بلا قائمة من استلمها، فقد تصل بعضهم مرة ثانية.": "An earlier campaign with this template came back from a backup without its list of recipients, so some people may get it twice.",
+    "خرجت حملة بهذا القالب بعد أن حسبنا العدد — انظر القائمة قبل أن ترسل ثانية.": "A campaign with this template went out after we counted. Check the list before sending again."
 }

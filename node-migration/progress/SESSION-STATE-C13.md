@@ -137,3 +137,5 @@ First readings after it, sent by the owner: `8a1ecea9f` serves, both units activ
 The owner's word on 517, typed 30 December: «ادمج 517». Merged into `migration/integration` through `migration/platform-package`; `main` is not touched. The head of `migration/integration` now holds the installed code (`8a1ecea9f`): the next package is built from here.
 
 **30 December, morning (UTC). Approved by the owner, typed: «أركّبه الآن».** `bd79c236f` over `8a1ecea9f`, branch `fix/platform-invoices-nav`, screens only: the sidebar lit «الاشتراكات والتجديدات» on the platform's invoices page. File `deploy/server/menu/abaad-menu.txz` at `ec2b2d77e`. Not done yet when this was written. NOTE: after it, `/root/abaad-menu/install.sh back` returns to `8a1ecea9f` only.
+
+**30 December, 08:16 UTC (12:16 Muscat). `bd79c236f` IS INSTALLED by the owner:** INSTALLED-OK, ONE OWNER FOR EACH: yes; its branch is merged into `migration/integration`. Awaited: his look at the lit entry. Disk: 5.6 GB free and each kept copy of a package takes about 0.85 GB; the oldest `/opt/abaad-node.*` need clearing, by his word, before three more packages.

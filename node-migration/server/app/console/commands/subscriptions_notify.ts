@@ -7,13 +7,15 @@ import { type Stage, subscriptionNotice } from '../mail_templates.js'
 import { generated, has } from '../generated.js'
 import { expired } from './subscriptions_expire.js'
 
-const BEFORE = [14, 7, 1], GRACE = [7, 1]
+const BEFORE = [14, 7, 1]
+/** ما بقي من المهلة حين يُنذَر. وبمهلة أسبوعٍ (الافتراض) يقع «قبل أسبوع» على يوم الانتهاء نفسِه وله رسالتُه، وأوّلُ يومٍ بعده يبقى منه ستّة: فيُنذَر فيه، وإلّا لم يصله شيءٌ حتى آخر يوم */
+const graceNotices = (days: number) => (days === 7 ? [6, 1] : [7, 1])
 /** Tenancy::platform */
 const platform = async (x: Ctx, key: string, fallback: string) => { const v = (await x.one('select value from settings where business_id is null and key = $1 limit 1', [key]))?.value ?? null; return v === null || v === '' ? fallback : String(v) }
 /** Tenancy::isUnpaidSelfSignup — سجّل بنفسه ولم يدفع قطّ: لا مهلةَ له */
 const unpaidSelfSignup = async (x: Ctx, b: Row) => b.registration_source === 'self_signup' && !b.is_demo && !(await x.one(`select 1 from invoices where business_id = $1 and status = 'مدفوعة' and kind = 'اشتراك' limit 1`, [b.id]))
-/** أوّلُ لحظةٍ بعد المهلة هي نهايةُ يومها الأخير */
-const locksAt = async (x: Ctx, b: Row) => addDays(parse(b.ends_at).endOf('day'), (await unpaidSelfSignup(x, b)) ? 0 : Math.max(0, Math.trunc(num(await platform(x, 'grace_days', '7')))))
+/** Tenancy::graceDaysFor */
+const graceDays = async (x: Ctx, b: Row) => (await unpaidSelfSignup(x, b)) ? 0 : Math.max(0, Math.trunc(num(await platform(x, 'grace_days', '7'))))
 
 /** SubscriptionNotices::stageFor — أيُّ إنذارٍ يحلّ اليوم، أو null */
 async function stageFor(x: Ctx, b: Row): Promise<[Stage, number] | null> {
@@ -21,11 +23,12 @@ async function stageFor(x: Ctx, b: Row): Promise<[Stage, number] | null> {
   const left = diffDays(now(), parse(b.ends_at))
   if (left > 0) return BEFORE.includes(left) ? ['before', left] : null
   if (left === 0) return ['today', 0]
-  const at = await locksAt(x, b)
+  // أوّلُ لحظةٍ بعد المهلة هي نهايةُ يومها الأخير
+  const days = await graceDays(x, b), at = addDays(parse(b.ends_at).endOf('day'), days)
   const locked = expired(b.ends_at) && ((await unpaidSelfSignup(x, b)) || ((await platform(x, 'auto_suspend', '1')) !== '0' && at < now()))
   if (locked) return day(addDays(at, 1)) === day(now()) ? ['locked', 0] : null
   const grace = Math.max(0, Math.trunc(at.diff(now().startOf('day'), 'days').days))
-  return GRACE.includes(grace) ? ['grace', grace] : null
+  return graceNotices(days).includes(grace) ? ['grace', grace] : null
 }
 /** WhatsAppPhone::normalize */
 export function phone(raw: string | null): string | null {

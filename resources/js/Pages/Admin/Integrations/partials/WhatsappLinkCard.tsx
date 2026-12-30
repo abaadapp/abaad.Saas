@@ -1,6 +1,6 @@
 import { router, useForm } from '@inertiajs/react';
 import { KeyRound, MessageSquare, PlugZap, RefreshCw, Smartphone, Unplug } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import StatusPill, { type SetupState } from '@/Components/StatusPill';
 import { useConfirm } from '@/Components/ConfirmDialog';
@@ -11,7 +11,7 @@ import OwnAppLink, { type OwnAppView } from '@/Pages/Admin/Integrations/partials
 import { useTranslate } from '@/lib/i18n';
 import BusinessAccountNotice, { problemOf, type BusinessProblem } from '@/Pages/Admin/Integrations/partials/BusinessAccountNotice';
 import EmbeddedSignup, { type EmbeddedConfig, type OnboardingKind, type SignupAssets } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
-import LinkKinds, { initialKind } from '@/Pages/Admin/Integrations/partials/LinkKinds';
+import LinkKinds, { initialKind, LinkSteps } from '@/Pages/Admin/Integrations/partials/LinkKinds';
 import { cn } from '@/lib/utils';
 
 /** حالُ الربط كما حسبها الخادم — انظر App\Support\WhatsAppLink */
@@ -189,6 +189,18 @@ export function CoexistenceSyncBox({ sync }: { sync: CoexistenceSync }) {
     );
 }
 
+/** أختامُ الاستقبال — ظاهرةٌ في «واتساب API»، ومطويّةٌ في «واتساب بزنس» */
+function Facts({ fold, children }: { fold: boolean; children: ReactNode }) {
+    const t = useTranslate();
+
+    return fold ? (
+        <details className="mt-1">
+            <summary className="cursor-pointer underline underline-offset-2">{t('تفاصيل')}</summary>
+            {children}
+        </details>
+    ) : <>{children}</>;
+}
+
 interface Props {
     link: WhatsappLink;
     /** أيستقبل؟ — من الخادم، ولا يُحسب هنا */
@@ -254,6 +266,8 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
     }, [kind]);
 
     const [checking, setChecking] = useState(false);
+    // ‏‏«واتساب بزنس» يقول الحالَ بجملة، والأختامُ تحت «تفاصيل»، ولا معرّفَ حسابٍ فيه
+    const plain = fixedKind === 'coexistence';
     // رمزُ التحقّق بخطوتين — يمرّ إلى الخادم ثمّ إلى ميتا، ولا يُحفظ في أيٍّ منهما
     const registration = useForm({ pin: '' });
 
@@ -270,6 +284,8 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
             status={<StatusPill state={pillFor(state)} label={t(link.label)} connected={connected} />}
         >
             {/* ١ · ما يقوله الحال — جملةٌ واحدة لكلّ حالة، لا شارةٌ وحدَها */}
+            {/* ‏‏و«واتساب بزنس» قبل الربط: شارتُه تقول «غير متصل»، والخطواتُ تحتها تغني عن الجملة */}
+            {! (plain && state === 'disconnected') && (
             <p
                 data-testid="link-line"
                 className={
@@ -301,6 +317,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                 {state === 'expired' && t('انتهت صلاحية التفويض — لا تخرج رسالةٌ حتى تُعيد الربط.')}
                 {state === 'error' && t('حدث خطأ في الربط — أعد المحاولة، وإن تكرّر راجع أبعاد.')}
             </p>
+            )}
 
             {/*
                 ١ب · أيستقبل؟ — «متّصل» يقول إنّ الرقم يُرسل، وهذا يقول هل يصلنا
@@ -310,6 +327,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                 <div data-testid="link-health" data-state={health.key} className={cn('mt-3 rounded-[10px] px-3 py-2 text-[12px] leading-relaxed', HEALTH_TONE[health.tone])}>
                     <p className="font-semibold">{t(health.label)}</p>
                     <p className="mt-0.5">{t(health.hint)}</p>
+                    <Facts fold={plain}>
                     {health.checked_at && <p className="mt-0.5 opacity-80" dir="auto">{t('آخر فحص')}: <span dir="ltr">{health.checked_at}</span></p>}
                     <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 opacity-80" data-testid="link-health-facts">
                         <div>
@@ -331,6 +349,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                             </div>
                         )}
                     </dl>
+                    </Facts>
                 </div>
             )}
 
@@ -400,7 +419,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                             <dd dir="ltr" className="font-medium text-[#111]">{link.display_phone_number}</dd>
                         </div>
                     )}
-                    {link.waba_id && (
+                    {link.waba_id && ! plain && (
                         <div className="flex flex-wrap justify-between gap-3">
                             <dt className="text-[#6b7280]">{t('حساب واتساب للأعمال (WABA ID)')}</dt>
                             <dd dir="ltr" className="font-medium tabular-nums text-[#111]">{link.waba_id}</dd>
@@ -418,7 +437,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                             <dd dir="ltr" className="font-medium text-[#111]">{link.expires_at}</dd>
                         </div>
                     )}
-                    {link.last_webhook_at && (
+                    {link.last_webhook_at && ! plain && (
                         <div className="flex flex-wrap justify-between gap-3">
                             <dt className="text-[#6b7280]">{t('آخر إشعار من ميتا')}</dt>
                             <dd dir="ltr" className="font-medium text-[#111]">{link.last_webhook_at}</dd>
@@ -431,7 +450,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                 ٢ب · مزامنةُ تطبيق واتساب للأعمال — ما وصل من جهات التاجر ومحادثاته السابقة، وما
                 يُطلب منه (أن يبقى التطبيقُ مفتوحًا)، أو لماذا انفصل الرقم.
             */}
-            {link.sync && <CoexistenceSyncBox sync={link.sync} />}
+            {link.sync && (state !== 'disconnected' || link.sync.unlinked) && <CoexistenceSyncBox sync={link.sync} />}
 
             {/*
                 ٣ · إعدادُ الخادم ناقص — يُقال ولا يُترك الزرُّ يفتح نافذةً تفشل.
@@ -449,6 +468,8 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
 
             {/* ٤ · كيف يربط رقمه — بطاقتان يختار منهما، ثمّ ما ستطلبه Meta (`LinkKinds`) */}
             {! own && ! fixedKind && mayManage && config.configured && <LinkKinds config={config} kind={kind} onKind={setKind} keepApi={keepApi} />}
+            {/* ‏‏و«واتساب بزنس» بنوعه الواحد يقول قبل الربط ما ستطلبه Meta — وكانت خطواتُه لا تظهر */}
+            {! own && fixedKind === 'coexistence' && mayManage && config.configured && state === 'disconnected' && <LinkSteps kind="coexistence" />}
 
             {/* والرقمُ على واتساب العادي لا يُربط: يُقال قبل النافذة، ويبقى ظاهرًا إن لم يكتمل الربط */}
             {! own && mayManage && config.configured && kind === 'coexistence' && (state === 'disconnected' || refused) && (
@@ -474,7 +495,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                         }}
                     >
                         {({ open, busy }) => (
-                            <Button type="button" onClick={open} loading={busy || sending} data-testid="connect-whatsapp">
+                            <Button type="button" variant={plain && connected ? 'outline' : 'primary'} onClick={open} loading={busy || sending} data-testid="connect-whatsapp">
                                 {state === 'disconnected' ? <PlugZap /> : <RefreshCw />}
                                 {t(state !== 'disconnected' ? 'إعادة تفويض واتساب' : kind === 'coexistence' ? 'ربط واتساب مع التطبيق' : 'ربط واتساب API')}
                             </Button>

@@ -7,7 +7,7 @@ import ChannelAutomationsSwitch from '@/Pages/Platform/Settings/partials/Channel
 import InstagramPlatformCard, { type InstagramPlatformState } from '@/Pages/Platform/Settings/partials/InstagramPlatformCard';
 
 /**
- * ‏‏إنستقرام كما يراه التاجر — ثلاثُ خطواتٍ وزرٌّ قبل الربط، وبعده الحسابُ ومتى يتجدّد ونقصُ الأذونات
+ * ‏‏إنستقرام كما يراه التاجر — الأذوناتُ الثلاثة وزرٌّ قبل الربط، وبعده الحسابُ ومتى يتجدّد ونقصُ الأذونات
  * والفصل. ومديرُ المنصّة يلصق العناوين في لوحة Meta ثمّ يفتح الربط.
  */
 
@@ -24,11 +24,11 @@ beforeEach(() => {
 });
 
 describe('إنستقرام عند التاجر', () => {
-    it('قبل الربط: ثلاثُ خطواتٍ وزرُّ تسجيل الدخول', async () => {
+    it('قبل الربط: الأذوناتُ الثلاثة وزرُّ تسجيل الدخول', async () => {
         const user = userEvent.setup();
         render(<InstagramScreen view={VIEW} />);
 
-        expect(within(screen.getByTestId('ig-steps')).getAllByRole('listitem')).toHaveLength(3);
+        expect(within(screen.getByTestId('ig-permissions')).getAllByRole('listitem')).toHaveLength(3);
         await user.click(screen.getByTestId('ig-connect'));
         expect(vi.mocked(router.post).mock.calls[0][0]).toContain('admin.integrations.instagram.connect');
     });

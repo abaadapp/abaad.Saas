@@ -82,27 +82,19 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
             )}
 
             {! linked && canLink && (
-                <SettingsSection title="اربط حساب إنستقرام" description="بضغطة واحدة — لا رمز يُنسخ ولا إعداد في Meta." icon={InstagramIcon}>
-                    <ol className="space-y-3" data-testid="ig-steps">
-                        {[
-                            ['حساب احترافي', 'حوّل حساب متجرك إلى «أعمال» أو «صانع محتوى» من إعدادات إنستقرام، واجعله عامًا لتصل التعليقات.'],
-                            ['سجّل الدخول عبر Instagram', 'تفتح صفحة إنستقرام، فتدخل بحساب متجرك.'],
-                            ['اسمح بالأذونات الثلاثة', 'قراءة الحساب، والرسائل، والتعليقات — ثم ترجع إلى هنا مربوطًا.'],
-                        ].map(([title, line], i) => (
-                            <li key={title} className="flex gap-3">
-                                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#111] text-[12px] font-bold text-white tabular-nums">{i + 1}</span>
-                                <div>
-                                    <p className="font-bold text-[#111]">{t(title)}</p>
+                <SettingsSection title="ربط إنستقرام" description="سجّل الدخول عبر Instagram لربط حساب متجرك — لا رمز يُنسخ ولا إعداد في Meta." icon={InstagramIcon}>
+                    <div className="overflow-hidden rounded-[14px] border border-[var(--ui-border,#e8e8e8)] bg-[#f7f7f7]">
+                        <p className="px-4 py-2.5 text-[13px] text-[#6b7280]">{t('الأذونات المطلوبة')}</p>
+                        <ul className="divide-y divide-[#f0f0f0] rounded-[13px] bg-white" data-testid="ig-permissions">
+                            {[
+                                ['الاطلاع على حسابك ومنشوراته', 'يعرض اسم حسابك وصورته، وتختار منشورًا لأتمتته.'],
+                                ['قراءة الرسائل الخاصة وإرسالها', 'تقرأ رسالة زبونك، وترسل ردك الذي كتبته عليها.'],
+                                ['قراءة التعليقات والرد عليها', 'يصل من يعلّق ردك على الخاص، ويُكتب تحت تعليقه.'],
+                            ].map(([title, line]) => (
+                                <li key={title} className="px-4 py-3.5">
+                                    <p className="text-[14px] font-semibold text-[#111]">{t(title)}</p>
                                     <p className="mt-0.5 text-[13px] leading-relaxed text-[#6b7280]">{t(line)}</p>
-                                </div>
-                            </li>
-                        ))}
-                    </ol>
-                    <div className="mt-4 rounded-[12px] bg-[#fafafa] p-4" data-testid="ig-permissions">
-                        <p className="mb-2 text-[13px] font-semibold text-[#111]">{t('الأذونات المطلوبة')}</p>
-                        <ul className="divide-y divide-[var(--ui-border,#e8e8e8)] text-[13px] text-[#374151]">
-                            {['عرض معلومات الحساب ومنشوراته', 'قراءة الرسائل الخاصة وإرسالها', 'قراءة التعليقات والرد عليها'].map((permission) => (
-                                <li key={permission} className="py-2">{t(permission)}</li>
+                                </li>
                             ))}
                         </ul>
                     </div>
@@ -110,12 +102,15 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
                         <p className="mt-4 text-[12px] text-[#6b7280]" data-testid="ig-revoked">{t('كان مربوطًا بـ @:name ثم فُصل.', { name: link.username })}</p>
                     )}
                     {view.may_manage && <BusinessAccountNotice channel="instagram" className="mt-4" />}
-                    <div className="mt-5">
+                    <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
                         {view.may_manage ? (
-                            <Button type="button" onClick={connect} data-testid="ig-connect">
-                                <LogIn />
-                                {t('تسجيل الدخول عبر Instagram')}
-                            </Button>
+                            <>
+                                <p className="text-[12px] text-[#6b7280]">{t('اجعل حسابك عامًا لتصل تعليقاته.')}</p>
+                                <Button type="button" onClick={connect} data-testid="ig-connect">
+                                    <LogIn />
+                                    {t('تسجيل الدخول عبر Instagram')}
+                                </Button>
+                            </>
                         ) : (
                             <p className="text-[12px] text-[#9ca3af]">{t('ربط إنستقرام لصاحب الحساب.')}</p>
                         )}
@@ -131,10 +126,10 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
                         ? <StatusPill state="ready" label="مربوط" />
                         : <StatusPill state="action" label="أعد الربط" />}
                 >
-                    <div className="flex items-center gap-3" data-testid="ig-account">
+                    <div className="flex items-center gap-3 rounded-[14px] border border-[var(--ui-border,#e8e8e8)] p-4" data-testid="ig-account">
                         {link.picture
                             ? <img src={link.picture} alt="" className="size-12 rounded-full object-cover" referrerPolicy="no-referrer" />
-                            : <span className="flex size-12 items-center justify-center rounded-full bg-[#fdf2f8] text-[#e1306c]"><InstagramIcon className="size-5" /></span>}
+                            : <span className="flex size-12 items-center justify-center rounded-full bg-[#f4f4f5] text-[#111]"><InstagramIcon className="size-5" /></span>}
                         <div className="min-w-0">
                             <p className="font-bold text-[#111]" dir="ltr">@{link.username}</p>
                             <p className="text-[12px] text-[#6b7280]">{[link.name, link.account_type].filter(Boolean).join(' · ')}</p>
@@ -176,17 +171,17 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
                     </dl>
 
                     {view.may_manage && (
-                        <div className="mt-6 flex flex-wrap gap-2 border-t border-[#f0f0f0] pt-4">
+                        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[#f0f0f0] pt-4">
+                            <Button type="button" variant="ghost" className="text-[#b91c1c]" onClick={disconnect} data-testid="ig-disconnect">
+                                <Unlink />
+                                {t('فصل الحساب')}
+                            </Button>
                             {canLink && (link.state === 'needs_relink' || link.missing_permissions.length > 0 || ! link.subscribed) ? (
                                 <Button type="button" onClick={connect} data-testid="ig-relink-button">
                                     <LogIn />
                                     {t('أعد الربط')}
                                 </Button>
                             ) : null}
-                            <Button type="button" variant="outline" onClick={disconnect} data-testid="ig-disconnect">
-                                <Unlink />
-                                {t('فصل الحساب')}
-                            </Button>
                         </div>
                     )}
                 </SettingsSection>

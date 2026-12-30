@@ -1,8 +1,8 @@
 import { useForm } from '@inertiajs/react';
-import { ArrowLeft, ArrowRight, Hash, Link2, MessageCircle, MessageSquareText, Plus, Send, Sparkles, X } from 'lucide-react';
-import { useState, type KeyboardEvent } from 'react';
+import { ArrowLeft, Hash, Image as ImageIcon, Link2, MessageCircle, MessageSquareText, Pencil, Plus, Send, X } from 'lucide-react';
+import { useCallback, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Bubble, BuilderShell, CHOICE_BOX, ChoiceRow, Initial, PhoneFrame, SentencePicker } from '@/Components/ChannelKit';
 import Field, { Select } from '@/Components/Field';
-import { SettingsSection } from '@/Components/Settings';
 import { Button } from '@/Components/ui/button';
 import { Input, Textarea } from '@/Components/ui/input';
 import { useTranslate } from '@/lib/i18n';
@@ -239,6 +239,15 @@ export function publishProblem(
     return null;
 }
 
+/** ‏‏اسمٌ لمن لم يكتب اسمًا — أوّلُ كلمةٍ وما يشغّلها واليوم */
+export function autoName(d: Pick<AutomationDraft, 'keywords' | 'match' | 'trigger'>, t: (key: string) => string, max: number, now = new Date()): string {
+    const what = d.match === 'any' ? t('أي تعليق') : (d.keywords[0] ?? t('أتمتة'));
+    const where = t(d.trigger === 'comment' ? 'تعليق على منشور' : 'رسالة');
+    const day = now.toLocaleDateString(`${document.documentElement.lang || 'ar'}-u-nu-latn-ca-gregory`, { day: 'numeric', month: 'long' });
+
+    return [...`${what} · ${where} · ${day}`].slice(0, max).join('');
+}
+
 function Chips({ value, onChange, max, maxLength, placeholder, testId }: {
     value: string[];
     onChange: (next: string[]) => void;
@@ -310,6 +319,11 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
 }) {
     const t = useTranslate();
     const [step, setStep] = useState(1);
+    const [reached, setReached] = useState(editingId === null ? 1 : 3);
+    const [tab, setTab] = useState<PreviewTab>('post');
+    const [image, setImage] = useState<string | null>(null);
+    // ‏‏اختار «منشوراتٍ أختارها» ولم يختر بعد — فلا يمضي وهو يظنّها محدّدةً وهي على كلّ حسابه
+    const [unpicked, setUnpicked] = useState(false);
     const [lang, setLang] = useState<'ar' | 'en'>('ar');
     const form = useForm<AutomationDraft>(initial);
     const d = form.data;
@@ -340,6 +354,8 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
     const preview = renderReply(replyText, sample);
     const problem = publishProblem(onComment ? { ...d, buttons: [] } : d, limits.bytes ?? null);
 
+    const auto = autoName(d, t, limits.name);
+
     const insert = (token: string) => {
         const key = lang === 'en' ? 'reply_en' : 'reply_ar';
         const tok = lang === 'en' ? (VARIABLES.find((v) => v.token === token)?.en ?? token) : token;
@@ -364,6 +380,7 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
 
         form.transform(({ attachment, attachment_name: _name, ...data }) => ({
             ...data,
+            name: data.name.trim() === '' ? auto : data.name,
             ...(attachment instanceof File ? { attachment } : {}),
             ...(upload ? { _method: 'put' } : {}),
             status,
@@ -373,7 +390,20 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
                 public_replies: onComment ? (data.public_replies ?? []).filter((r) => r.trim() !== '') : [],
             } : {}),
         }));
-        const options = { preserveScroll: true, onSuccess: () => onClose() };
+        const options = {
+            preserveScroll: true,
+            onSuccess: () => onClose(),
+            // ‏‏وما رفضه الخادم في خطوةٍ مطويّة يُفتح موضعُه
+            onError: (e: Record<string, string>) => {
+                const at = Object.keys(e);
+
+                if (at.some((k) => k.startsWith('posts') || k === 'trigger')) {
+                    setStep(1);
+                } else if (at.some((k) => /^(keywords|excluded|match)/.test(k))) {
+                    setStep(2);
+                }
+            },
+        };
 
         if (editingId === null) {
             form.post(route(AUTOMATION_ROUTES[channel].store), options);
@@ -394,302 +424,342 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
         form.setData({ ...d, posts: next, match: next.length === 0 && d.match === 'any' ? 'contains' : d.match });
     };
 
-    const STEPS = ['اختر ما يشغّلها', 'حدّد من يصله الرد', 'جهّز الرد'];
+    const go = (n: number) => {
+        if (unpicked) {
+            return;
+        }
 
-    return (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]" data-testid="automation-wizard">
-            <SettingsSection title={editingId === null ? 'أتمتة جديدة' : 'تعديل الأتمتة'} icon={Sparkles}>
-                <ol className="mb-6 flex flex-wrap gap-2" data-testid="wizard-steps">
-                    {STEPS.map((label, i) => (
-                        <li key={label}>
-                            <button
-                                type="button"
-                                onClick={() => setStep(i + 1)}
-                                aria-current={step === i + 1 ? 'step' : undefined}
-                                className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[12px] font-medium ${step === i + 1 ? 'bg-[#111] text-white' : 'bg-[#f3f4f6] text-[#4b4b4b]'}`}
-                            >
-                                <span className="tabular-nums">{i + 1}</span>
+        setStep(n);
+        setReached(Math.max(reached, n));
+        setTab(n === 1 ? 'post' : n === 2 ? 'comments' : 'dm');
+    };
+
+    const onImage = useCallback((next: string | null) => {
+        // ‏‏والمنتقي يُغلق مع خطوته — فالصورةُ تبقى للمعاينة
+        if (next) {
+            setImage(next);
+        }
+    }, []);
+
+    const matchLabel = onComment ? 'في أي موضع من التعليق' : 'في أي موضع من الرسالة';
+    const steps: { title: string; done: string }[] = [
+        {
+            title: 'متى تعمل؟',
+            done: onComment
+                ? `${t('حين يعلّق أحد')} — ${posts.length === 0 ? t('كل المنشورات') : t(':n منشور', { n: posts.length })}`
+                : instagram ? t('حين يراسلك أحد على الخاص أو يرد على قصة') : t('حين يكتب زبونك كلمة'),
+        },
+        { title: 'من يصله الرد؟', done: d.match === 'any' ? t('أي تعليق') : d.keywords.join('، ') || t('لم تُكتب كلمة بعد') },
+        { title: 'ماذا يصله؟', done: '' },
+    ];
+
+    const bodies: ReactNode[] = [
+        <div key="when" className="space-y-4">
+            {instagram ? (
+                <SentencePicker<AutomationTrigger>
+                    lead="عندما"
+                    value={d.trigger ?? 'comment'}
+                    onChange={(next) => { setUnpicked(false); setTrigger(next); }}
+                    testId="wizard-trigger"
+                    optionTestId={(v) => `wizard-trigger-${v}`}
+                    options={[
+                        { value: 'comment', label: 'يعلّق أحد على', hint: 'منشور أو ريلز — يصل صاحب التعليق رد خاص، ويُكتب تحته رد علني إن شئت.', icon: MessageCircle },
+                        { value: 'message', label: 'يراسلك أحد أو يرد على قصتك', hint: 'حين يكتب الزبون في رسائلك كلمة تحددها.', icon: MessageSquareText },
+                    ]}
+                />
+            ) : (
+                <SentencePicker<'keyword' | 'welcome'>
+                    lead="عندما"
+                    value="keyword"
+                    onChange={(next) => { if (next === 'welcome') { onWelcome?.(); } }}
+                    testId="wizard-trigger"
+                    optionTestId={(v) => `wizard-trigger-${v}`}
+                    options={[
+                        { value: 'keyword', label: 'يكتب زبونك كلمة', hint: 'مثل «السعر» أو «التوصيل».', icon: Hash },
+                        { value: 'welcome', label: 'يبدأ محادثة جديدة', hint: 'يرد عليها الترحيب — وتعدّله من صفحة واتساب.', icon: MessageSquareText },
+                    ]}
+                />
+            )}
+            {onComment && <InstagramPosts value={posts} onChange={setPosts} max={limits.posts ?? 20} onImage={onImage} onUnpicked={setUnpicked} />}
+        </div>,
+
+        <div key="who" className="space-y-4">
+            <div className={CHOICE_BOX} role="radiogroup" data-testid="wizard-match">
+                {([
+                    ['contains', matchLabel, '«كم سعر الباقة» فيها «سعر»'],
+                    ['exact', onComment ? 'التعليق كله هو الكلمة' : 'الرسالة كلها هي الكلمة', '«سعر» وحدها لا غير'],
+                    ...(onComment ? [['any', 'أي تعليق', posts.length === 0 ? 'اختر منشورًا في الخطوة الأولى لتفتحه' : 'كل من يعلّق على ما اخترته'] as const] : []),
+                ] as const).map(([value, label, hint]) => (
+                    <ChoiceRow key={value} on={d.match === value} label={label} hint={hint} disabled={value === 'any' && posts.length === 0} onClick={() => form.setData('match', value)} testId={`wizard-match-${value}`} />
+                ))}
+            </div>
+            {d.match !== 'any' && (
+                <Field label="الكلمات التي يكتبها الزبون" hint="اكتب الكلمة واضغط Enter. «السعر» تطابق «السّعر؟» و«سعره» أيضًا." error={form.errors.keywords}>
+                    <Chips value={d.keywords} onChange={(v) => form.setData('keywords', v)} max={limits.keywords} maxLength={limits.keyword} placeholder="مثل: السعر، بكم" testId="wizard-keywords" />
+                </Field>
+            )}
+            <More label="كلمات تمنع الرد (اختياري)" open={initial.excluded.length > 0 || Boolean(form.errors.excluded)}>
+                <Field hint="إن كتبها الزبون لا يخرج هذا الرد — مثل «إلغاء»." error={form.errors.excluded}>
+                    <Chips value={d.excluded} onChange={(v) => form.setData('excluded', v)} max={limits.keywords} maxLength={limits.keyword} placeholder="مثل: إلغاء" testId="wizard-excluded" />
+                </Field>
+            </More>
+        </div>,
+
+        <div key="what" className="space-y-5">
+            <div className="flex gap-2" role="tablist">
+                {(['ar', 'en'] as const).map((l) => (
+                    <button key={l} type="button" role="tab" aria-selected={lang === l} onClick={() => setLang(l)}
+                        className={`rounded-full px-3 py-1 text-[12px] font-medium ${lang === l ? 'bg-[#111] text-white' : 'bg-[#f3f4f6] text-[#4b4b4b]'}`}>
+                        {l === 'ar' ? t('بالعربية') : t('بالإنجليزية')}
+                    </button>
+                ))}
+            </div>
+            <Field
+                label={lang === 'ar' ? (onComment ? 'الرسالة الخاصة' : 'نص الرد') : (onComment ? 'الرسالة الخاصة بالإنجليزية (اختياري)' : 'نص الرد بالإنجليزية (اختياري)')}
+                hint={instagram
+                    ? (lang === 'ar' ? 'تصل لمن كتب بالعربية أو بلا حروف.' : 'تصل لمن كتب بالإنجليزية — وإن تركتها تصله العربية.')
+                    : (lang === 'ar' ? 'يصل بالعربية لمن لا نعرف لغته.' : 'يصل لمن لغته في ملفه الإنجليزية — وإن تركته يصله العربي.')}
+                error={lang === 'ar' ? form.errors.reply_ar : form.errors.reply_en}
+            >
+                <Textarea
+                    value={lang === 'ar' ? d.reply_ar : d.reply_en}
+                    onChange={(e) => form.setData(lang === 'ar' ? 'reply_ar' : 'reply_en', e.target.value)}
+                    maxLength={limits.text}
+                    className="min-h-28"
+                    onFocus={() => setTab('dm')}
+                    dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                    data-testid="wizard-reply"
+                />
+            </Field>
+            {limits.bytes != null && (
+                <p className="-mt-3 text-[12px] text-[#9ca3af] tabular-nums" data-testid="wizard-bytes">
+                    {t('مساحة النص: :used من :max (الحرف العربي بمكانين)', { used: utf8Bytes(lang === 'ar' ? d.reply_ar : d.reply_en), max: limits.bytes })}
+                </p>
+            )}
+            <div className="flex flex-wrap gap-1.5" data-testid="wizard-variables">
+                {variables.map((v) => (
+                    <button key={v.token} type="button" onClick={() => insert(v.token)} className="rounded-full border border-[#e5e7eb] px-2.5 py-1 text-[12px] text-[#4b4b4b] hover:border-[#111]">
+                        + {t(v.label)}
+                    </button>
+                ))}
+            </div>
+
+            {(usesProduct || d.product_id !== null) && (
+                <Field label="المنتج" hint="اسمه وسعره ورابطه يصلون كما هم في متجرك لحظة الرد." error={form.errors.product_id}>
+                    <Select
+                        value={d.product_id ?? ''}
+                        onChange={(e) => form.setData('product_id', e.target.value === '' ? null : Number(e.target.value))}
+                        options={[{ value: '', label: t('اختر منتجًا') }, ...products.map((p) => ({ value: p.id, label: `${p.name} — ${p.price}` }))]}
+                    />
+                </Field>
+            )}
+
+            {onComment && (
+                <Field label="رد علني تحت التعليق (اختياري)" hint="يُكتب بعد أن تصل الرسالة الخاصة. اكتب أكثر من صيغة فتتبدّل بين التعليقات." error={errors.public_replies ?? errors['public_replies.0']}>
+                    <div className="space-y-2" data-testid="wizard-public" onFocus={() => setTab('comments')}>
+                        {publicReplies.map((r, i) => (
+                            <div key={i} className="flex gap-2">
+                                <Input value={r} maxLength={limits.public_reply ?? 300} placeholder={t('مثل: أرسلنا لك التفاصيل على الخاص')}
+                                    onChange={(e) => form.setData('public_replies', publicReplies.map((x, j) => (j === i ? e.target.value : x)))} />
+                                <Button type="button" variant="outline" aria-label={t('إزالة')} onClick={() => form.setData('public_replies', publicReplies.filter((_, j) => j !== i))}>
+                                    <X />
+                                </Button>
+                            </div>
+                        ))}
+                        {publicReplies.length < (limits.public_replies ?? 5) && (
+                            <Button type="button" variant="outline" onClick={() => { form.setData('public_replies', [...publicReplies, '']); setTab('comments'); }} data-testid="wizard-public-add">
+                                <Plus />
+                                {publicReplies.length === 0 ? t('أضف ردًا علنيًا') : t('صيغة أخرى')}
+                            </Button>
+                        )}
+                    </div>
+                </Field>
+            )}
+
+            {onComment ? (
+                <p className="rounded-[10px] bg-[#f9fafb] px-3 py-2 text-[12px] leading-relaxed text-[#6b7280]" data-testid="wizard-no-buttons">
+                    {t('الرد الخاص على التعليق نص بلا أزرار عند إنستقرام — ضع الرابط داخل النص.')}
+                </p>
+            ) : (
+            <Field label="الأزرار (اختياري)" hint={instagram ? 'ثلاثة أزرار رد، أو زر رابط واحد. وأزرار الرد لا تظهر على الحاسوب.' : 'حتى ثلاثة تظهر أزرارًا، ومن أربعة إلى عشرة تظهر قائمة — أو زر رابط واحد.'} error={form.errors.buttons}>
+                <div className="space-y-3" data-testid="wizard-buttons">
+                    <div className="flex flex-wrap gap-2">
+                        {([['none', 'بلا أزرار'], ['reply', 'أزرار رد'], ['link', 'زر رابط'], ...(instagram ? [] : [['file', 'صورة أو ملف'] as const])] as const).map(([mode, label]) => (
+                            <button key={mode} type="button" onClick={() => setButtonMode(mode)} aria-pressed={buttonMode === mode}
+                                className={`rounded-full px-3 py-1 text-[12px] font-medium ${buttonMode === mode ? 'bg-[#111] text-white' : 'bg-[#f3f4f6] text-[#4b4b4b]'}`}>
                                 {t(label)}
                             </button>
-                        </li>
-                    ))}
-                </ol>
-
-                {step === 1 && instagram && (
-                    <div className="space-y-5">
-                        <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" data-testid="wizard-trigger">
-                            {([
-                                ['comment', MessageCircle, 'تعليق على منشور أو ريلز', 'يصل صاحب التعليق رد خاص، ويُكتب تحته رد علني إن شئت.'],
-                                ['message', MessageSquareText, 'رسالة خاصة أو رد على قصة', 'حين يكتب الزبون في رسائلك كلمة تحددها.'],
-                            ] as const).map(([value, Icon, label, hint]) => (
-                                <button key={value} type="button" role="radio" aria-checked={d.trigger === value} onClick={() => setTrigger(value)} data-testid={`wizard-trigger-${value}`}
-                                    className={`rounded-[12px] border p-4 text-start ${d.trigger === value ? 'border-2 border-[#111]' : 'border-[#e5e7eb] hover:border-[#111]'}`}>
-                                    <Icon className="mb-2 size-5" />
-                                    <p className="font-bold text-[#111]">{t(label)}</p>
-                                    <p className="mt-1 text-[12px] leading-relaxed text-[#6b7280]">{t(hint)}</p>
-                                </button>
-                            ))}
-                        </div>
-                        {onComment && <InstagramPosts value={posts} onChange={setPosts} max={limits.posts ?? 20} />}
+                        ))}
                     </div>
-                )}
-
-                {step === 1 && ! instagram && (
-                    <div className="grid gap-3 sm:grid-cols-2" data-testid="wizard-trigger">
-                        <div className="rounded-[12px] border-2 border-[#111] p-4">
-                            <Hash className="mb-2 size-5" />
-                            <p className="font-bold text-[#111]">{t('كلمة في الرسالة')}</p>
-                            <p className="mt-1 text-[12px] leading-relaxed text-[#6b7280]">{t('حين يكتب الزبون كلمة تحددها — مثل «السعر» أو «التوصيل».')}</p>
-                        </div>
-                        <button type="button" onClick={onWelcome} className="rounded-[12px] border border-[#e5e7eb] p-4 text-start hover:border-[#111]" data-testid="wizard-trigger-welcome">
-                            <MessageSquareText className="mb-2 size-5" />
-                            <p className="font-bold text-[#111]">{t('أول رسالة في محادثة جديدة')}</p>
-                            <p className="mt-1 text-[12px] leading-relaxed text-[#6b7280]">{t('يرد عليها الترحيب — وتعدّله من صفحة واتساب.')}</p>
-                        </button>
-                    </div>
-                )}
-
-                {step === 2 && (
-                    <div className="space-y-5">
-                        {d.match !== 'any' && (
-                            <Field label="الكلمات التي يكتبها الزبون" hint="اكتب الكلمة واضغط Enter. «السعر» تطابق «السّعر؟» و«سعره» أيضًا." error={form.errors.keywords}>
-                                <Chips value={d.keywords} onChange={(v) => form.setData('keywords', v)} max={limits.keywords} maxLength={limits.keyword} placeholder="مثل: السعر، بكم" testId="wizard-keywords" />
-                            </Field>
-                        )}
-                        <div className={`grid gap-2 ${onComment ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`} role="radiogroup" data-testid="wizard-match">
-                            {([
-                                ['contains', onComment ? 'في أي موضع من التعليق' : 'في أي موضع من الرسالة', '«كم سعر الباقة» فيها «سعر»'],
-                                ['exact', onComment ? 'التعليق كله هو الكلمة' : 'الرسالة كلها هي الكلمة', '«سعر» وحدها لا غير'],
-                                ...(onComment ? [['any', 'أي تعليق', posts.length === 0 ? 'اختر منشورًا في الخطوة الأولى لتفتحه' : 'كل من يعلّق على ما اخترته'] as const] : []),
-                            ] as const).map(([value, label, hint]) => (
-                                <button
-                                    key={value}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={d.match === value}
-                                    disabled={value === 'any' && posts.length === 0}
-                                    data-testid={`wizard-match-${value}`}
-                                    onClick={() => form.setData('match', value)}
-                                    className={`rounded-[12px] border p-3 text-start disabled:opacity-50 ${d.match === value ? 'border-2 border-[#111]' : 'border-[#e5e7eb]'}`}
-                                >
-                                    <p className="text-[13px] font-bold text-[#111]">{t(label)}</p>
-                                    <p className="mt-0.5 text-[12px] text-[#6b7280]">{t(hint)}</p>
-                                </button>
-                            ))}
-                        </div>
-                        <Field label="كلمات تمنع الرد (اختياري)" hint="إن كتبها الزبون لا يخرج هذا الرد — مثل «إلغاء»." error={form.errors.excluded}>
-                            <Chips value={d.excluded} onChange={(v) => form.setData('excluded', v)} max={limits.keywords} maxLength={limits.keyword} placeholder="مثل: إلغاء" testId="wizard-excluded" />
-                        </Field>
-                    </div>
-                )}
-
-                {step === 3 && (
-                    <div className="space-y-5">
-                        <Field label="اسم الأتمتة" hint={instagram ? 'يراه فريقك في القائمة — لا يراه الزبون.' : 'يراه فريقك في المحادثة وفي القائمة — لا يراه الزبون.'} error={form.errors.name} required>
-                            <Input value={d.name} onChange={(e) => form.setData('name', e.target.value)} maxLength={limits.name} data-testid="wizard-name" />
-                        </Field>
-
-                        <div className="flex gap-2" role="tablist">
-                            {(['ar', 'en'] as const).map((l) => (
-                                <button key={l} type="button" role="tab" aria-selected={lang === l} onClick={() => setLang(l)}
-                                    className={`rounded-full px-3 py-1 text-[12px] font-medium ${lang === l ? 'bg-[#111] text-white' : 'bg-[#f3f4f6] text-[#4b4b4b]'}`}>
-                                    {l === 'ar' ? t('بالعربية') : t('بالإنجليزية')}
-                                </button>
-                            ))}
-                        </div>
-                        <Field
-                            label={lang === 'ar' ? (onComment ? 'الرسالة الخاصة' : 'نص الرد') : (onComment ? 'الرسالة الخاصة بالإنجليزية (اختياري)' : 'نص الرد بالإنجليزية (اختياري)')}
-                            hint={instagram
-                                ? (lang === 'ar' ? 'تصل لمن كتب بالعربية أو بلا حروف.' : 'تصل لمن كتب بالإنجليزية — وإن تركتها تصله العربية.')
-                                : (lang === 'ar' ? 'يصل بالعربية لمن لا نعرف لغته.' : 'يصل لمن لغته في ملفه الإنجليزية — وإن تركته يصله العربي.')}
-                            error={lang === 'ar' ? form.errors.reply_ar : form.errors.reply_en}
-                        >
-                            <Textarea
-                                value={lang === 'ar' ? d.reply_ar : d.reply_en}
-                                onChange={(e) => form.setData(lang === 'ar' ? 'reply_ar' : 'reply_en', e.target.value)}
-                                maxLength={limits.text}
-                                className="min-h-28"
-                                dir={lang === 'ar' ? 'rtl' : 'ltr'}
-                                data-testid="wizard-reply"
-                            />
-                        </Field>
-                        {limits.bytes != null && (
-                            <p className="-mt-3 text-[12px] text-[#9ca3af] tabular-nums" data-testid="wizard-bytes">
-                                {t('مساحة النص: :used من :max (الحرف العربي بمكانين)', { used: utf8Bytes(lang === 'ar' ? d.reply_ar : d.reply_en), max: limits.bytes })}
-                            </p>
-                        )}
-                        <div className="flex flex-wrap gap-1.5" data-testid="wizard-variables">
-                            {variables.map((v) => (
-                                <button key={v.token} type="button" onClick={() => insert(v.token)} className="rounded-full border border-[#e5e7eb] px-2.5 py-1 text-[12px] text-[#4b4b4b] hover:border-[#111]">
-                                    + {t(v.label)}
-                                </button>
-                            ))}
-                        </div>
-
-                        {(usesProduct || d.product_id !== null) && (
-                            <Field label="المنتج" hint="اسمه وسعره ورابطه يصلون كما هم في متجرك لحظة الرد." error={form.errors.product_id}>
-                                <Select
-                                    value={d.product_id ?? ''}
-                                    onChange={(e) => form.setData('product_id', e.target.value === '' ? null : Number(e.target.value))}
-                                    options={[{ value: '', label: t('اختر منتجًا') }, ...products.map((p) => ({ value: p.id, label: `${p.name} — ${p.price}` }))]}
-                                />
-                            </Field>
-                        )}
-
-                        {onComment && (
-                            <Field label="رد علني تحت التعليق (اختياري)" hint="يُكتب بعد أن تصل الرسالة الخاصة. اكتب أكثر من صيغة فتتبدّل بين التعليقات." error={errors.public_replies ?? errors['public_replies.0']}>
-                                <div className="space-y-2" data-testid="wizard-public">
-                                    {publicReplies.map((r, i) => (
-                                        <div key={i} className="flex gap-2">
-                                            <Input value={r} maxLength={limits.public_reply ?? 300} placeholder={t('مثل: أرسلنا لك التفاصيل على الخاص')}
-                                                onChange={(e) => form.setData('public_replies', publicReplies.map((x, j) => (j === i ? e.target.value : x)))} />
-                                            <Button type="button" variant="outline" aria-label={t('إزالة')} onClick={() => form.setData('public_replies', publicReplies.filter((_, j) => j !== i))}>
-                                                <X />
-                                            </Button>
-                                        </div>
-                                    ))}
-                                    {publicReplies.length < (limits.public_replies ?? 5) && (
-                                        <Button type="button" variant="outline" onClick={() => form.setData('public_replies', [...publicReplies, ''])} data-testid="wizard-public-add">
-                                            <Plus />
-                                            {publicReplies.length === 0 ? t('أضف ردًا علنيًا') : t('صيغة أخرى')}
-                                        </Button>
-                                    )}
+                    {buttonMode === 'reply' && (
+                        <div className="space-y-2">
+                            {d.buttons.map((b, i) => (
+                                <div key={i} className="flex gap-2">
+                                    <Input value={b.title} maxLength={limits.button_title} placeholder={t('عنوان الزر — مثل: السعر')}
+                                        onChange={(e) => form.setData('buttons', d.buttons.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
+                                    <Button type="button" variant="outline" aria-label={t('إزالة')} onClick={() => form.setData('buttons', d.buttons.filter((_, j) => j !== i))}>
+                                        <X />
+                                    </Button>
                                 </div>
-                            </Field>
-                        )}
-
-                        {onComment ? (
-                            <p className="rounded-[10px] bg-[#f9fafb] px-3 py-2 text-[12px] leading-relaxed text-[#6b7280]" data-testid="wizard-no-buttons">
-                                {t('الرد الخاص على التعليق نص بلا أزرار عند إنستقرام — ضع الرابط داخل النص.')}
-                            </p>
-                        ) : (
-                        <Field label="الأزرار (اختياري)" hint={instagram ? 'ثلاثة أزرار رد، أو زر رابط واحد. وأزرار الرد لا تظهر على الحاسوب.' : 'حتى ثلاثة تظهر أزرارًا، ومن أربعة إلى عشرة تظهر قائمة — أو زر رابط واحد.'} error={form.errors.buttons}>
-                            <div className="space-y-3" data-testid="wizard-buttons">
-                                <div className="flex flex-wrap gap-2">
-                                    {([['none', 'بلا أزرار'], ['reply', 'أزرار رد'], ['link', 'زر رابط'], ...(instagram ? [] : [['file', 'صورة أو ملف'] as const])] as const).map(([mode, label]) => (
-                                        <button key={mode} type="button" onClick={() => setButtonMode(mode)} aria-pressed={buttonMode === mode}
-                                            className={`rounded-full px-3 py-1 text-[12px] font-medium ${buttonMode === mode ? 'bg-[#111] text-white' : 'bg-[#f3f4f6] text-[#4b4b4b]'}`}>
-                                            {t(label)}
-                                        </button>
-                                    ))}
-                                </div>
-                                {buttonMode === 'reply' && (
-                                    <div className="space-y-2">
-                                        {d.buttons.map((b, i) => (
-                                            <div key={i} className="flex gap-2">
-                                                <Input value={b.title} maxLength={limits.button_title} placeholder={t('عنوان الزر — مثل: السعر')}
-                                                    onChange={(e) => form.setData('buttons', d.buttons.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
-                                                <Button type="button" variant="outline" aria-label={t('إزالة')} onClick={() => form.setData('buttons', d.buttons.filter((_, j) => j !== i))}>
-                                                    <X />
-                                                </Button>
-                                            </div>
-                                        ))}
-                                        {d.buttons.length < limits.buttons && (
-                                            <Button type="button" variant="outline" onClick={() => form.setData('buttons', [...d.buttons, { type: 'reply', title: '' }])}>
-                                                <Plus />
-                                                {t(! instagram && d.buttons.length >= 3 ? 'خيار آخر في القائمة' : 'زر آخر')}
-                                            </Button>
-                                        )}
-                                        <p className="text-[12px] leading-relaxed text-[#9ca3af]">{t('ضغطة الزر تصل بعنوانه — فاجعل عنوانه كلمة أتمتة أخرى ليصل ردها.')}</p>
-                                    </div>
-                                )}
-                                {buttonMode === 'file' && (
-                                    <div className="space-y-2" data-testid="wizard-file">
-                                        <input type="file" accept=".jpg,.jpeg,.png,.pdf" className="block w-full text-[13px]"
-                                            onChange={(e) => form.setData({ ...d, attachment: e.target.files?.[0] ?? null })} />
-                                        {d.attachment_name && ! d.attachment && (
-                                            <p className="text-[12px] text-[#6b7280]">{t('المرفق المحفوظ: :name', { name: d.attachment_name })}</p>
-                                        )}
-                                        <p className="text-[12px] leading-relaxed text-[#9ca3af]">{t('صورة (حتى 5 ميجابايت) أو ملف PDF (حتى 10). يصل مع نص الرد، بلا أزرار.')}</p>
-                                        {form.errors.attachment && <p className="text-[12px] text-[#b91c1c]">{form.errors.attachment}</p>}
-                                    </div>
-                                )}
-                                {buttonMode === 'link' && linkButton && (
-                                    <div className="grid gap-2 sm:grid-cols-2">
-                                        <Input value={linkButton.title} maxLength={limits.button_title} placeholder={t('عنوان الزر')}
-                                            onChange={(e) => form.setData('buttons', [{ ...linkButton, title: e.target.value }])} />
-                                        <Select
-                                            value={['{رابط_المتجر}', '{رابط_المنتج}'].includes(linkButton.url ?? '') ? (linkButton.url as string) : 'custom'}
-                                            onChange={(e) => form.setData('buttons', [{ ...linkButton, url: e.target.value === 'custom' ? 'https://' : e.target.value }])}
-                                            options={[
-                                                { value: '{رابط_المتجر}', label: t('رابط المتجر') },
-                                                { value: '{رابط_المنتج}', label: t('رابط المنتج') },
-                                                { value: 'custom', label: t('رابط آخر') },
-                                            ]}
-                                        />
-                                        {! ['{رابط_المتجر}', '{رابط_المنتج}'].includes(linkButton.url ?? '') && (
-                                            <Input className="sm:col-span-2" dir="ltr" value={linkButton.url ?? ''} placeholder="https://"
-                                                onChange={(e) => form.setData('buttons', [{ ...linkButton, url: e.target.value }])} />
-                                        )}
-                                        {errors['buttons.0.url'] && (
-                                            <p className="text-[12px] text-[#b91c1c] sm:col-span-2">{errors['buttons.0.url']}</p>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        </Field>
-                        )}
-
-                        <Field label="لا يتكرر للزبون نفسه قبل" hint="من سأل عن السعر الآن لا يصله الرد نفسه ثانية قبل هذه المدة." error={form.errors.cooldown_minutes}>
+                            ))}
+                            {d.buttons.length < limits.buttons && (
+                                <Button type="button" variant="outline" onClick={() => form.setData('buttons', [...d.buttons, { type: 'reply', title: '' }])}>
+                                    <Plus />
+                                    {t(! instagram && d.buttons.length >= 3 ? 'خيار آخر في القائمة' : 'زر آخر')}
+                                </Button>
+                            )}
+                            <p className="text-[12px] leading-relaxed text-[#9ca3af]">{t('ضغطة الزر تصل بعنوانه — فاجعل عنوانه كلمة أتمتة أخرى ليصل ردها.')}</p>
+                        </div>
+                    )}
+                    {buttonMode === 'file' && (
+                        <div className="space-y-2" data-testid="wizard-file">
+                            <input type="file" accept=".jpg,.jpeg,.png,.pdf" className="block w-full text-[13px]"
+                                onChange={(e) => form.setData({ ...d, attachment: e.target.files?.[0] ?? null })} />
+                            {d.attachment_name && ! d.attachment && (
+                                <p className="text-[12px] text-[#6b7280]">{t('المرفق المحفوظ: :name', { name: d.attachment_name })}</p>
+                            )}
+                            <p className="text-[12px] leading-relaxed text-[#9ca3af]">{t('صورة (حتى 5 ميجابايت) أو ملف PDF (حتى 10). يصل مع نص الرد، بلا أزرار.')}</p>
+                            {form.errors.attachment && <p className="text-[12px] text-[#b91c1c]">{form.errors.attachment}</p>}
+                        </div>
+                    )}
+                    {buttonMode === 'link' && linkButton && (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                            <Input value={linkButton.title} maxLength={limits.button_title} placeholder={t('عنوان الزر')}
+                                onChange={(e) => form.setData('buttons', [{ ...linkButton, title: e.target.value }])} />
                             <Select
-                                value={d.cooldown_minutes}
-                                onChange={(e) => form.setData('cooldown_minutes', Number(e.target.value))}
-                                options={COOLDOWNS.map((m) => ({ value: m, label: m < 60 ? t(':n دقيقة', { n: m }) : t(':n ساعة', { n: m / 60 }) }))}
+                                value={['{رابط_المتجر}', '{رابط_المنتج}'].includes(linkButton.url ?? '') ? (linkButton.url as string) : 'custom'}
+                                onChange={(e) => form.setData('buttons', [{ ...linkButton, url: e.target.value === 'custom' ? 'https://' : e.target.value }])}
+                                options={[
+                                    { value: '{رابط_المتجر}', label: t('رابط المتجر') },
+                                    { value: '{رابط_المنتج}', label: t('رابط المنتج') },
+                                    { value: 'custom', label: t('رابط آخر') },
+                                ]}
                             />
-                        </Field>
-                    </div>
-                )}
-
-                {errors.status && (
-                    <p className="mt-4 rounded-[10px] bg-[#fef2f2] px-3 py-2 text-[12px] text-[#b91c1c]" data-testid="wizard-error">
-                        {errors.status}
-                    </p>
-                )}
-
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[#f0f0f0] pt-4">
-                    <Button type="button" variant="ghost" onClick={onClose}>
-                        {t('إلغاء')}
-                    </Button>
-                    <div className="flex flex-wrap gap-2">
-                        {step > 1 && (
-                            <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>
-                                <ArrowRight className="rtl:rotate-0 ltr:rotate-180" />
-                                {t('رجوع')}
-                            </Button>
-                        )}
-                        {step < 3 ? (
-                            <Button type="button" onClick={() => setStep(step + 1)} data-testid="wizard-next">
-                                {t('التالي')}
-                                <ArrowLeft className="rtl:rotate-0 ltr:rotate-180" />
-                            </Button>
-                        ) : (
-                            <>
-                                <Button type="button" variant="outline" disabled={! mayManage || form.processing} onClick={() => save('draft')} data-testid="wizard-draft">
-                                    {t('احفظ مسوّدة')}
-                                </Button>
-                                <Button type="button" disabled={! mayManage || form.processing || problem !== null} onClick={() => save('published')} data-testid="wizard-publish">
-                                    <Send />
-                                    {t('انشر')}
-                                </Button>
-                            </>
-                        )}
-                    </div>
+                            {! ['{رابط_المتجر}', '{رابط_المنتج}'].includes(linkButton.url ?? '') && (
+                                <Input className="sm:col-span-2" dir="ltr" value={linkButton.url ?? ''} placeholder="https://"
+                                    onChange={(e) => form.setData('buttons', [{ ...linkButton, url: e.target.value }])} />
+                            )}
+                            {errors['buttons.0.url'] && (
+                                <p className="text-[12px] text-[#b91c1c] sm:col-span-2">{errors['buttons.0.url']}</p>
+                            )}
+                        </div>
+                    )}
                 </div>
-                {step === 3 && problem && (
-                    <p className="mt-2 text-[12px] text-[#b45309]" data-testid="wizard-problem">{t(problem)}</p>
-                )}
-            </SettingsSection>
+            </Field>
+            )}
 
-            <ChatPreview
-                channel={channel}
-                customer={(d.match === 'any' ? null : d.keywords[0]) ?? t('كم السعر؟')}
-                reply={preview}
-                buttons={onComment ? [] : d.buttons.filter((b) => b.title.trim() !== '')}
-                store={context.store}
-                comment={onComment}
-                publicReply={onComment ? renderPublic(publicReplies.find((r) => r.trim() !== '') ?? '', 'sara') : ''}
-            />
-        </div>
+            <More label="خيارات إضافية" open={Boolean(form.errors.cooldown_minutes)}>
+                <Field label="لا يتكرر للزبون نفسه قبل" hint="من سأل عن السعر الآن لا يصله الرد نفسه ثانية قبل هذه المدة." error={form.errors.cooldown_minutes}>
+                    <Select
+                        value={d.cooldown_minutes}
+                        onChange={(e) => form.setData('cooldown_minutes', Number(e.target.value))}
+                        options={COOLDOWNS.map((m) => ({ value: m, label: m < 60 ? t(':n دقيقة', { n: m }) : t(':n ساعة', { n: m / 60 }) }))}
+                    />
+                </Field>
+            </More>
+        </div>,
+    ];
+
+    return (
+        <BuilderShell
+            testId="automation-wizard"
+            title={editingId === null ? 'أتمتة جديدة' : 'تعديل الأتمتة'}
+            onBack={onClose}
+            preview={(
+                <ChatPreview
+                    channel={channel}
+                    customer={(d.match === 'any' ? null : d.keywords[0]) ?? t('كم السعر؟')}
+                    reply={preview}
+                    buttons={onComment ? [] : d.buttons.filter((b) => b.title.trim() !== '')}
+                    store={context.store}
+                    comment={onComment}
+                    publicReply={onComment ? renderPublic(publicReplies.find((r) => r.trim() !== '') ?? '', 'sara') : ''}
+                    image={posts.length > 0 ? image : null}
+                    tab={tab}
+                    onTab={setTab}
+                />
+            )}
+            footer={(
+                <>
+                    {errors.status && <p className="mb-3 rounded-[10px] bg-[#fef2f2] px-3 py-2 text-[12px] text-[#b91c1c]" data-testid="wizard-error">{errors.status}</p>}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[12px] text-[#6b7280]">
+                            {step < 3
+                                ? t(unpicked ? 'اختر منشورًا واحدًا على الأقل.' : 'أكمل الخطوات لتشغيلها')
+                                : problem && <span className="text-[#b45309]" data-testid="wizard-problem">{t(problem)}</span>}
+                        </p>
+                        <div className="ms-auto flex flex-wrap gap-2">
+                            {step < 3 ? (
+                                <Button type="button" onClick={() => go(step + 1)} disabled={unpicked} data-testid="wizard-next">
+                                    {t('التالي')}
+                                    <ArrowLeft className="ltr:rotate-180" />
+                                </Button>
+                            ) : (
+                                <>
+                                    <Button type="button" variant="outline" disabled={! mayManage || form.processing} onClick={() => save('draft')} data-testid="wizard-draft">
+                                        {t('احفظ مسوّدة')}
+                                    </Button>
+                                    <Button type="button" disabled={! mayManage || form.processing || problem !== null} onClick={() => save('published')} data-testid="wizard-publish">
+                                        <Send />
+                                        {t('شغّلها')}
+                                    </Button>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                </>
+            )}
+        >
+            <div className="space-y-1.5">
+                <div className="flex items-center gap-2 text-[13px] font-medium text-[#111]">
+                    <label htmlFor="automation-name">{t('الاسم')}</label>
+                    {d.name.trim() === '' && <span className="rounded-[6px] border border-[var(--ui-border,#e8e8e8)] px-1.5 py-0.5 text-[11px] font-normal text-[#6b7280]">{t('تلقائي')}</span>}
+                </div>
+                <Input id="automation-name" value={d.name} placeholder={auto} onChange={(e) => form.setData('name', e.target.value)} maxLength={limits.name} data-testid="wizard-name" />
+                {form.errors.name ? <p className="text-[12px] text-[#b91c1c]">{form.errors.name}</p> : <p className="text-[12px] text-[#9ca3af]">{t('يراه فريقك وحده.')}</p>}
+            </div>
+
+            <ol className="space-y-3" data-testid="wizard-steps">
+                {steps.map(({ title, done }, i) => {
+                    const n = i + 1;
+                    const mark = <span className={`flex size-6 shrink-0 items-center justify-center rounded-[8px] text-[12px] font-semibold tabular-nums ${n === step ? 'bg-[#111] text-white' : 'border border-[var(--ui-border,#e8e8e8)] text-[#6b7280]'}`}>{n}</span>;
+
+                    return (
+                        <li key={title} aria-current={n === step ? 'step' : undefined} className="border-t border-[#f0f0f0] pt-3 first:border-t-0 first:pt-0">
+                            {n === step ? (
+                                <div className="space-y-4 pb-2">
+                                    <p className="flex items-center gap-2.5 text-[15px] font-bold text-[#111]">{mark}{t(title)}</p>
+                                    {bodies[i]}
+                                </div>
+                            ) : (
+                                <button type="button" disabled={n > reached || unpicked} onClick={() => go(n)} data-testid={`wizard-step-${n}`} className="flex w-full items-center gap-2.5 py-1 text-start disabled:opacity-60">
+                                    {mark}
+                                    <span className="shrink-0 text-[14px] font-semibold text-[#4b4b4b]">{t(title)}</span>
+                                    {n <= reached && (
+                                        <>
+                                            <span className="min-w-0 flex-1 truncate text-[12px] text-[#6b7280]">{done}</span>
+                                            <Pencil className="size-3.5 shrink-0 text-[#9ca3af]" />
+                                        </>
+                                    )}
+                                </button>
+                            )}
+                        </li>
+                    );
+                })}
+            </ol>
+        </BuilderShell>
+    );
+}
+
+/** ‏‏مطويٌّ لما لا يحتاجه أحدٌ أوّلَ مرّة — ويُفتح إن كان فيه شيءٌ أو خطأ */
+export function More({ label, open, children }: { label: string; open?: boolean; children: ReactNode }) {
+    const t = useTranslate();
+
+    return (
+        <details open={open} className="rounded-[14px] border border-[var(--ui-border,#e8e8e8)] px-4 py-3">
+            <summary className="cursor-pointer text-[13px] font-medium text-[#4b4b4b]">{t(label)}</summary>
+            <div className="pt-3">{children}</div>
+        </details>
     );
 }
 
@@ -698,13 +768,9 @@ export function renderPublic(text: string, name: string): string {
     return renderReply(text, { name });
 }
 
-const PREVIEW_SKIN: Record<AutomationChannel, { panel: string; customer: string; reply: string; button: string }> = {
-    whatsapp: { panel: 'bg-[#efeae2]', customer: 'bg-white text-[#111]', reply: 'bg-[#d9fdd3] text-[#111]', button: 'bg-white text-[#027eb5]' },
-    instagram: { panel: 'bg-[#f5f5f5]', customer: 'bg-[#e4e6eb] text-[#111]', reply: 'bg-[#3797f0] text-white', button: 'bg-white text-[#0064d1]' },
-};
+export type PreviewTab = 'post' | 'comments' | 'dm';
 
-/** ‏‏معاينةُ المحادثة الناتجة — ما كتبه الزبون، ثمّ الردُّ بأزراره. والتعليقُ تحته الردُّ العلنيّ ثمّ الرسالةُ الخاصّة */
-export function ChatPreview({ customer, reply, buttons, store, channel = 'whatsapp', comment = false, publicReply = '' }: {
+interface PreviewProps {
     customer: string;
     reply: string;
     buttons: AutomationButton[];
@@ -712,44 +778,91 @@ export function ChatPreview({ customer, reply, buttons, store, channel = 'whatsa
     channel?: AutomationChannel;
     comment?: boolean;
     publicReply?: string;
-}) {
+}
+
+const PreviewButtons = ({ buttons }: { buttons: AutomationButton[] }) => (
+    <>
+        {buttons.map((b, i) => (
+            <div key={i} className="ms-auto flex w-fit min-w-32 max-w-[88%] items-center justify-center gap-1 rounded-[10px] border border-[var(--ui-border,#e8e8e8)] bg-white px-3 py-1.5 text-[13px] font-medium text-[#111]" data-testid="preview-button">
+                {b.type === 'link' && <Link2 className="size-3.5" />}
+                {b.title}
+            </div>
+        ))}
+    </>
+);
+
+/** ‏‏مثالُ المحادثة الناتجة في «طريقة العمل» — بلا هاتف */
+export function ExampleChat({ customer, reply, buttons, comment = false, publicReply = '' }: Omit<PreviewProps, 'store' | 'channel'>) {
     const t = useTranslate();
-    const skin = PREVIEW_SKIN[channel];
+    const small = 'text-[11px] text-[#6b7280]';
 
     return (
-        <aside className={`h-fit rounded-[16px] p-4 ${skin.panel}`} data-testid="chat-preview" aria-label={t('معاينة المحادثة')}>
-            <p className="mb-3 text-center text-[11px] font-medium text-[#6b7280]">{t('معاينة')} · {store}</p>
-            <div className="space-y-2">
-                {comment ? (
-                    <div className="rounded-[12px] bg-white p-3 text-[13px] text-[#111]" data-testid="preview-comment">
-                        <p className="text-[11px] text-[#6b7280]">{t('تحت منشورك')}</p>
-                        <p className="mt-1" data-testid="preview-customer"><span className="font-bold" dir="ltr">sara</span> {customer}</p>
-                        {publicReply !== '' && (
-                            <p className="mt-1.5 ms-4" data-testid="preview-public"><span className="font-bold">{store}</span> {publicReply}</p>
-                        )}
+        <div className="space-y-2 rounded-[14px] border border-[var(--ui-border,#e8e8e8)] p-4" data-testid="example-chat">
+            {comment && <p className={small}>{t('تعليق على منشورك')}</p>}
+            <Bubble from="customer">{customer}</Bubble>
+            {comment && publicReply !== '' && <><p className={`${small} text-end`}>{t('ردك العلني')}</p><Bubble from="store">{publicReply}</Bubble></>}
+            {comment && <p className={`${small} text-end`}>{t('ثم على الخاص')}</p>}
+            <Bubble from="store">{reply}</Bubble>
+            <PreviewButtons buttons={buttons} />
+        </div>
+    );
+}
+
+/** ‏‏معاينةُ ما يصل في هاتف — والتعليقُ له ثلاثةُ مواضع: المنشور، ثمّ التعليقات، ثمّ الخاصّ */
+export function ChatPreview({ customer, reply, buttons, store, channel = 'whatsapp', comment = false, publicReply = '', image = null, tab = 'dm', onTab }: PreviewProps & {
+    image?: string | null;
+    tab?: PreviewTab;
+    onTab?: (tab: PreviewTab) => void;
+}) {
+    const t = useTranslate();
+    const at: PreviewTab = comment ? tab : 'dm';
+
+    return (
+        <PhoneFrame
+            testId="chat-preview"
+            label="معاينة المحادثة"
+            title={at === 'comments' ? <p className="text-center">{t('التعليقات')}</p> : <span className="flex items-center gap-2"><Initial name={store} />{store}</span>}
+            tabs={comment ? [
+                { key: 'post', label: 'المنشور', icon: ImageIcon },
+                { key: 'comments', label: 'التعليقات', icon: MessageCircle },
+                { key: 'dm', label: 'الخاص', icon: Send },
+            ] : undefined}
+            active={at}
+            onTab={(key) => onTab?.(key as PreviewTab)}
+            note={channel === 'instagram' ? 'معاينة تقريبية لما يراه زبونك في إنستقرام.' : 'معاينة تقريبية لما يراه زبونك في واتساب.'}
+        >
+            {at === 'post' && (
+                <div data-testid="preview-post">
+                    {image
+                        ? <img src={image} alt="" referrerPolicy="no-referrer" className="aspect-square w-full object-cover" />
+                        : <div className="flex aspect-square w-full flex-col items-center justify-center gap-2 bg-[#f1f1f1] text-[12px] text-[#6b7280]"><ImageIcon className="size-6" />{t('يظهر منشورك هنا')}</div>}
+                    <div className="flex gap-4 px-4 py-3 text-[#111]" aria-hidden><MessageCircle className="size-5" /><Send className="size-5" /></div>
+                </div>
+            )}
+            {at === 'comments' && (
+                <div className="space-y-3 p-4 text-[13px] text-[#111]" data-testid="preview-comment">
+                    <div className="flex gap-2.5">
+                        <Initial name="sara" className="bg-[#e5e5e5] text-[#111]" />
+                        <p className="min-w-0 pt-1" data-testid="preview-customer"><span className="font-bold" dir="ltr">sara</span> {customer}</p>
                     </div>
-                ) : (
-                    <div className={`ms-auto w-fit max-w-[85%] rounded-[12px] rounded-se-none px-3 py-2 text-[13px] shadow-sm ${skin.customer}`} data-testid="preview-customer">
-                        {customer}
-                    </div>
-                )}
-                {comment && <p className="text-center text-[11px] text-[#6b7280]">{t('ثم على الخاص')}</p>}
-                {reply !== '' ? (
-                    <div className="w-fit max-w-[85%]">
-                        <div className={`whitespace-pre-line break-words rounded-[12px] rounded-ss-none px-3 py-2 text-[13px] leading-relaxed shadow-sm ${skin.reply}`} data-testid="preview-reply">
-                            {reply}
+                    {publicReply !== '' && (
+                        <div className="ms-8 flex gap-2.5">
+                            <Initial name={store} className="size-6 text-[10px]" />
+                            <p className="min-w-0" data-testid="preview-public"><span className="font-bold">{store}</span> {publicReply}</p>
                         </div>
-                        {buttons.map((b, i) => (
-                            <div key={i} className={`mt-1 flex items-center justify-center gap-1 rounded-[10px] px-3 py-1.5 text-[13px] font-medium shadow-sm ${skin.button}`} data-testid="preview-button">
-                                {b.type === 'link' && <Link2 className="size-3.5" />}
-                                {b.title}
-                            </div>
-                        ))}
-                    </div>
-                ) : (
-                    <p className="text-[12px] text-[#6b7280]">{t('اكتب نص الرد لترى كيف يصل.')}</p>
-                )}
-            </div>
-        </aside>
+                    )}
+                </div>
+            )}
+            {at === 'dm' && (
+                <div className="space-y-2 p-4">
+                    {comment
+                        ? <p className="px-4 pb-2 text-center text-[11px] leading-relaxed text-[#6b7280]">{t('رسالة خاصة لمن علّق على منشورك')}</p>
+                        : <Bubble from="customer" testId="preview-customer">{customer}</Bubble>}
+                    {reply !== ''
+                        ? <><Bubble from="store" testId="preview-reply">{reply}</Bubble><PreviewButtons buttons={buttons} /></>
+                        : <p className="text-end text-[12px] text-[#6b7280]">{t('اكتب نص الرد لترى كيف يصل.')}</p>}
+                </div>
+            )}
+        </PhoneFrame>
     );
 }

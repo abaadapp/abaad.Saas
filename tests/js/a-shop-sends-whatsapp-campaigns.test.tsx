@@ -82,6 +82,7 @@ describe('حملةٌ جديدة', () => {
         expect(screen.getByTestId('offer-body')).toHaveTextContent('أهلًا سارة');
 
         await user.type(screen.getByTestId('campaign-name'), 'عرض الجمعة');
+        await user.click(screen.getByTestId('campaign-next'));
         expect(screen.getByTestId('campaign-launch')).toBeDisabled();
         await user.click(screen.getByTestId('campaign-consent'));
         await user.type(screen.getByTestId('campaign-confirm'), '41');
@@ -104,13 +105,17 @@ describe('حملةٌ جديدة', () => {
 
         await user.click(screen.getByTestId('campaign-new'));
         await waitFor(() => expect(screen.getByTestId('campaign-count')).toHaveTextContent('42 رسالة'));
+        await user.click(screen.getByTestId('campaign-next'));
         await user.type(screen.getByTestId('campaign-confirm'), '42');
+        await user.click(screen.getByTestId('builder-back'));
+        await user.click(screen.getByTestId('campaign-segment'));
         count = 7;
         await user.click(screen.getByTestId('segment-never'));
-        expect(screen.getByTestId('campaign-confirm')).toHaveValue('');
         await waitFor(() => expect(screen.getByTestId('campaign-count')).toHaveTextContent('7 رسالة'));
         expect(asked.at(-1)).toMatchObject({ segment: 'never' });
         expect(screen.queryByTestId('audience-min')).toBeNull();
+        await user.click(screen.getByTestId('campaign-next'));
+        expect(screen.getByTestId('campaign-confirm')).toHaveValue('');
     });
 
     it('بلا قالبٍ معتمدٍ لا حملة، وبمانعٍ لا زرّ', async () => {
@@ -132,6 +137,8 @@ describe('سلامةُ رقم التاجر (WA-CAMPAIGN-SAFETY)', () => {
         const user = userEvent.setup();
         render(<CampaignsScreen view={VIEW} />);
         await user.click(screen.getByTestId('campaign-new'));
+        await waitFor(() => expect(screen.getByTestId('campaign-next')).toBeEnabled());
+        await user.click(screen.getByTestId('campaign-next'));
 
         expect(screen.getByTestId('campaign-warning').textContent).toContain('تقف رسائل طلباتك وردودك أيضًا');
         expect(screen.getByTestId('campaign-consent').closest('label')?.textContent).toContain('الشكاوى قد تقيّد رقمي');

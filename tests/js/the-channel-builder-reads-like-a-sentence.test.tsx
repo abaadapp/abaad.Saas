@@ -1,0 +1,143 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { router as core } from '@inertiajs/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AutomationsScreen, type AutomationsView } from '@/Pages/Admin/Integrations/partials/AutomationsScreen';
+import { autoName } from '@/Pages/Admin/Integrations/partials/AutomationWizard';
+import { NextSteps } from '@/Pages/Admin/Integrations/WhatsappBusiness';
+import WhatsappLinkCard, { type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
+
+/**
+ * ‏‏شاشاتُ واتساب وإنستقرام ببساطة راقي (طلبُ المالك 2026-12-30): «أتمتة جديدة» تسأل من أين تبدأ، والمُنشئُ جملةٌ
+ * تُقرأ وبجانبها هاتف، والاسمُ يُكتب وحده، ومن اختار «منشورات أختارها» لا يمضي حتى يختار.
+ */
+const VIEW: AutomationsView = {
+    available: true, may_manage: true, automations: [], welcome: null,
+    templates: [{ key: 'ig_dm', name: 'ساعات العمل', description: 'وصف', trigger: 'message', match: 'contains', keywords: ['الدوام'], reply_ar: 'نفتح 9', reply_en: '', buttons: [], needs_product: false }],
+    products: [], context: { store: 'محل الورد', store_link: null }, variables: {},
+    limits: { automations: 50, keywords: 20, keyword: 40, name: 80, text: 900, buttons: 3, button_title: 20, cooldown_max: 10080, posts: 20, public_replies: 5, public_reply: 300, bytes: 1000 },
+};
+const sent: Record<string, unknown>[] = [];
+let refuse: Record<string, string> | null = null;
+
+beforeEach(() => {
+    sent.length = 0;
+    refuse = null;
+    vi.spyOn(core, 'post').mockImplementation(((_url: string, data: Record<string, unknown>, options: { onError?: (e: Record<string, string>) => void }) => {
+        sent.push(data);
+        if (refuse) options.onError?.(refuse);
+    }) as never);
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, posts: [{ id: '1', caption: 'باقة', image: 'https://cdn.test/1.jpg', reel: false, link: null, at: null }], error: null }) })));
+});
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
+
+describe('«أتمتة جديدة»', () => {
+    it('من الصفر بنوعها أو من قالب، والقالبُ يفتح المُنشئ مملوءًا', async () => {
+        const user = userEvent.setup();
+        render(<AutomationsScreen view={VIEW} channel="instagram" />);
+
+        await user.click(screen.getByTestId('automation-new'));
+        const dialog = screen.getByTestId('automation-new-dialog');
+        expect(within(dialog).getByTestId('new-comment')).toBeInTheDocument();
+        expect(within(dialog).queryByTestId('new-campaign')).toBeNull();
+        await user.click(within(dialog).getByTestId('new-from-template'));
+        await user.click(within(dialog).getByTestId('new-template-ig_dm'));
+
+        expect(screen.queryByTestId('automation-new-dialog')).toBeNull();
+        expect(screen.getByTestId('wizard-name')).toHaveValue('ساعات العمل');
+        expect(screen.getByTestId('wizard-trigger')).toHaveTextContent('يراسلك أحد');
+    });
+
+    it('واتساب: الحملةُ لمن فُتحت له وحده، والترحيبُ لمن له ترحيب', async () => {
+        const user = userEvent.setup();
+        const { unmount } = render(<AutomationsScreen view={VIEW} campaigns="/campaigns" />);
+        await user.click(screen.getByTestId('automation-new'));
+        expect(screen.getByTestId('new-campaign')).toBeInTheDocument();
+        expect(screen.queryByTestId('new-welcome')).toBeNull();
+        unmount();
+
+        render(<AutomationsScreen view={VIEW} />);
+        await user.click(screen.getByTestId('automation-new'));
+        expect(screen.queryByTestId('new-campaign')).toBeNull();
+    });
+});
+
+describe('المُنشئ', () => {
+    const open = async () => {
+        const user = userEvent.setup();
+        render(<AutomationsScreen view={VIEW} channel="instagram" />);
+        await user.click(screen.getByTestId('automation-new'));
+        await user.click(screen.getByTestId('new-comment'));
+
+        return user;
+    };
+
+    it('«منشورات أختارها» بلا منشورٍ لا تمضي، وصورةُ المختار في الهاتف، والاسمُ يُكتب وحده', async () => {
+        const user = await open();
+
+        await user.click(screen.getByTestId('ig-posts-some'));
+        await waitFor(() => expect(screen.getByTestId('wizard-next')).toBeDisabled());
+        await user.click(await screen.findByTestId('ig-post-1'));
+        expect(screen.getByTestId('wizard-next')).toBeEnabled();
+        expect(screen.getByTestId('preview-post').querySelector('img')).toHaveAttribute('src', 'https://cdn.test/1.jpg');
+
+        await user.click(screen.getByTestId('wizard-next'));
+        await user.type(within(screen.getByTestId('wizard-keywords')).getByRole('textbox'), 'بكم{Enter}');
+        await user.click(screen.getByTestId('wizard-next'));
+        await user.type(screen.getByTestId('wizard-reply'), 'السعر 12');
+        await user.click(screen.getByTestId('wizard-publish'));
+
+        expect(sent[0].name).toMatch(/^بكم · تعليق على منشور · /);
+        expect(sent[0]).toMatchObject({ status: 'published', posts: [{ id: '1' }], keywords: ['بكم'] });
+    });
+
+    it('وما رفضه الخادم في خطوةٍ مطويّة يُفتح موضعُه', async () => {
+        const user = await open();
+        await user.click(screen.getByTestId('wizard-next'));
+        await user.type(within(screen.getByTestId('wizard-keywords')).getByRole('textbox'), 'بكم{Enter}');
+        await user.click(screen.getByTestId('wizard-next'));
+        refuse = { keywords: 'كلمةٌ لأتمتةٍ أخرى' };
+        await user.click(screen.getByTestId('wizard-draft'));
+
+        expect(screen.getByTestId('wizard-keywords')).toBeInTheDocument();
+        expect(screen.getByText('كلمةٌ لأتمتةٍ أخرى')).toBeInTheDocument();
+    });
+
+    it('الاسمُ التلقائيّ لا يجاوز السقف', () => {
+        expect(autoName({ keywords: ['س'.repeat(40)], match: 'contains', trigger: 'keyword' }, (k) => k, 20)).toHaveLength(20);
+    });
+});
+
+describe('«واتساب بزنس»', () => {
+    const LINK: WhatsappLink = {
+        state: 'disconnected', label: 'غير مربوط', waba_id: null, meta_business_id: null, phone_number_id: null, display_phone_number: null, coexistence: false,
+        connected_at: null, connected_by: null, last_webhook_at: null, expires_at: null, days_left: null, alert_days: null, error_code: null, error_message: null,
+    };
+    const CONFIG = { configured: true, app_id: '1', config_id: '2', graph_version: 'v26.0', feature_type: '', session_info_version: '3', coexistence_open: true };
+
+    it('يقول قبل الربط ما ستطلبه Meta، ولا يقوله لمن رُبط ولا في «واتساب API»', () => {
+        const a = render(<WhatsappLinkCard link={LINK} config={CONFIG} mayManage fixedKind="coexistence" />);
+        expect(within(screen.getByTestId('link-steps')).getAllByRole('listitem')).toHaveLength(3);
+        expect(screen.getByTestId('link-billing')).toHaveTextContent('رسوم Meta على حسابك أنت');
+        a.unmount();
+
+        const b = render(<WhatsappLinkCard link={{ ...LINK, state: 'connected', coexistence: true }} config={CONFIG} mayManage fixedKind="coexistence" />);
+        expect(screen.queryByTestId('link-steps')).toBeNull();
+        b.unmount();
+
+        render(<WhatsappLinkCard link={LINK} config={CONFIG} mayManage fixedKind="cloud_api" />);
+        expect(screen.queryByTestId('link-steps')).toBeNull();
+    });
+
+    it('الخطواتُ التالية لا تعرض ما لم يُفتح', () => {
+        const a = render(<NextSteps app={{ campaigns: true, automations: true }} />);
+        expect(within(screen.getByTestId('business-next')).getAllByRole('link')).toHaveLength(3);
+        a.unmount();
+
+        render(<NextSteps app={{ campaigns: false, automations: false }} />);
+        expect(within(screen.getByTestId('business-next')).getAllByRole('link')).toHaveLength(1);
+    });
+});

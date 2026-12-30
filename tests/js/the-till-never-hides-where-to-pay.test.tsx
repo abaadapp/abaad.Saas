@@ -121,19 +121,25 @@ describe('ذيلُ سلّة الصندوق', () => {
     });
 
     /**
-     * والسلّةُ تنكمش رأسيًّا تحت ٧٦٨ ولا تنكمش عرضًا فوقها.
+     * وعلى الهاتف تُمرَّر الشاشةُ كلُّها، ولا يتقاسم المنتجاتُ والسلّةُ ارتفاعًا لا يسعهما.
      *
-     * فوق الحدّ الصفُّ أفقيّ، والانكماشُ يدفعها خارج الإطار فتُقصّ — وهو
-     * عطبٌ وقع مرّةً وموثّقٌ في المصدر. وتحته العمودُ رأسيّ، والانكماشُ هو
-     * ما يمنع قصَّ ذيلها على الهاتف.
+     * كانت السلّةُ تنكمش إلى ٢٠rem داخل عمودٍ لا يُمرَّر: بقي زرُّ الدفع ظاهرًا وبقي
+     * للمنتجات صفر، فلا يُباع من هاتف (#150). والقياسُ في متصفّحٍ حقيقيّ:
+     * `node-migration/deploy/drill/phone_till.mjs`.
      */
-    it('والسلّةُ تنكمش رأسيًّا على الهاتف لا عرضًا على اللوحيّ', () => {
+    it('وعلى الهاتف: العمودُ يُمرَّر، وللمنتجات ارتفاعُها، والسلّةُ بطولها', () => {
         const src = readFileSync(resolve(process.cwd(), 'resources/js/Pages/Pos/Index.tsx'), 'utf8');
-        const aside = src.slice(src.indexOf('<aside className="'), src.indexOf('<aside className="') + 260);
+        const tag = (from: string) => src.slice(src.indexOf(from), src.indexOf('>', src.indexOf(from)));
+        const columns = tag('<div data-testid="pos-columns"');
+        const grid = tag('<div ref={gridScrollRef}');
+        const aside = tag('<aside className="');
 
+        // بلا تمريرٍ للعمود تُقصّ السلّةُ وزرُّ الدفع معها
+        expect(columns).toContain('max-md:overflow-y-auto');
+        expect(grid).toContain('max-md:h-[50dvh]');
+        expect(grid).toContain('max-md:flex-none');
+        expect(aside).toContain('max-md:shrink-0');
+        // وعلى اللوحيّ الصفُّ أفقيّ: الانكماشُ يدفع السلّةَ خارج الإطار
         expect(aside).toContain('md:shrink-0');
-        expect(aside).toContain('max-md:min-h-[20rem]');
-        // ولا `shrink-0` مطلقةً تعود فتُبطل الأولى
-        expect(aside).not.toMatch(/\sshrink-0/);
     });
 });

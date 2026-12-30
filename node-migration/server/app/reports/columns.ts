@@ -15,7 +15,7 @@ type Col = readonly [string, string, string]
  */
 const NET_SALES = 'صافي المبيعات'
 const named = (r: string, cols: Col[]): Col[] =>
-  r === 'profit' ? cols.map((x) => (x[0] === 'sales' ? ([x[0], NET_SALES, x[2]] as Col) : x)) : cols
+  r === 'profit' || r === 'seasons' ? cols.map((x) => (x[0] === 'sales' ? ([x[0], NET_SALES, x[2]] as Col) : x)) : cols
 const MAP = Object.fromEntries(
   Object.entries(C.COLUMNS as unknown as Record<string, Col[]>).map(([r, cols]) => [
     r,
@@ -27,7 +27,7 @@ type CardRow = [string, string, string, [string, string, string]?]
 const CARDS = Object.fromEntries(
   Object.entries(C.CARDS as unknown as Record<string, CardRow[]>).map(([r, rows]) => [
     r,
-    r === 'profit'
+    r === 'profit' || r === 'seasons'
       ? rows.flatMap((x): CardRow[] =>
           x[0] === 'sales'
             ? [

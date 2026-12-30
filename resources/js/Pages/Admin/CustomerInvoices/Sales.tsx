@@ -63,6 +63,9 @@ interface Props {
         collected: number;
         outstanding: number;
         cancelled: number;
+        /** ما رُدَّ وأُلغي في الفترة، والصافي — من الدفتر؛ فارغان لسجلٍّ محصورٍ بصفوف */
+        returns?: number | null;
+        net_sales?: number | null;
         /** غيرُ الملغى — أساسُ المتوسّط */
         live_count?: number;
         average?: number;
@@ -406,7 +409,19 @@ export default function CustomerInvoicesSales({
               */}
             <StatCards className="mb-4" data-testid="sales-card-grid">
                 <div className="contents" data-testid="sales-cards">
-                    <StatCard stat={{ label: t('إجمالي المبيعات'), value: m(totals.sales), icon: 'wallet', color: 'primary' }} index={0} />
+                    <StatCard
+                        stat={{
+                            label: t('إجمالي المبيعات'),
+                            value: m(totals.sales),
+                            icon: 'wallet',
+                            color: 'primary',
+                            /* ما رُدَّ وأُلغي في الفترة والصافي — بتعريف لوحة التحكّم؛ ولا يُرسلهما الخادم لسجلٍّ محصورٍ بصفوف */
+                            ...(Math.abs(totals.returns ?? 0) > 0.0005
+                                ? { hint: [t('مرتجعات وإلغاءات: :a', { a: m(totals.returns ?? 0) }), t('صافي المبيعات: :a', { a: m(totals.net_sales ?? totals.sales) })].join('\n') }
+                                : {}),
+                        }}
+                        index={0}
+                    />
                     <StatCard stat={{ label: t('مبيعات نقطة البيع'), value: m(bySource.pos.sales), icon: 'store', color: 'primary' }} index={1} />
                     <StatCard stat={{ label: t('مبيعات الموقع الإلكتروني'), value: m(bySource.website.sales), icon: 'shopping-cart', color: 'info' }} index={2} />
                     <StatCard stat={{ label: t('مبيعات فواتير العملاء'), value: m(bySource.invoice.sales), icon: 'file-text', color: 'secondary' }} index={3} />

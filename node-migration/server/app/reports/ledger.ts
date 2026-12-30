@@ -101,8 +101,16 @@ const ORDER_OF_ENTRY = sql`
     left join orders on orders.id = journal_entries.sourceable_id
     and journal_entries.sourceable_type = ${CLASS.Order}`
 const byChannel = (channel: string | null): boolean => channel !== null && channel !== ''
+/** «invoice» بابُ فواتير العملاء في سجلّ المبيعات: قيودُها وإشعاراتُها وعكسُها، لا قيودُ الطلبات */
+export const INVOICE_DOOR = 'invoice'
+const INVOICE_ENTRIES = list([STR.INV_SOURCE, STR.INV_CREDIT, STR.INV_DEBIT])
 const onChannel = (channel: string | null): Frag =>
-  byChannel(channel) ? sql` and orders.id is not null${channelScope(channel)}` : NONE
+  !byChannel(channel)
+    ? NONE
+    : channel === INVOICE_DOOR
+      ? sql` and (journal_entries.source in (${INVOICE_ENTRIES}) or exists (select 1 from journal_entries as undone_of
+        where undone_of.id = journal_entries.reverses_id and undone_of.source in (${INVOICE_ENTRIES})))`
+      : sql` and orders.id is not null${channelScope(channel)}`
 export async function salesSides(c: Ctx, w: Win, channel: string | null = null): Promise<Sides> {
   const r = await one(
     c,

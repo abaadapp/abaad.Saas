@@ -4,7 +4,8 @@
  * لا تُحفظ هنا ولا تظهر في صندوقٍ ولا دعمٍ ولا مبيعات. وما يُرسل إلى اللوحة نصُّ الرسالة ومعرّفُها
  * وحدهما، موقَّعَين بسرٍّ بين الخادمين؛ واللوحةُ لا ترى رمزَ ميتا ولا رسالةَ أحدٍ غيره.
  *
- * ثلاثُ قيمٍ في بيئة الخادم، وغيابُ واحدةٍ يعني أنّ شيئًا لا يتغيّر:
+ * ثلاثُ قيمٍ في ‎.env‎ مع إعدادات واتساب (لا في config/node.env: يُكتب من جديدٍ مع كلّ تركيب)، وغيابُ واحدةٍ
+ * يعني أنّ شيئًا لا يتغيّر:
  *   OWNER_BOARD_PHONE   رقمُه بمفتاح الدولة، أرقامًا
  *   OWNER_BOARD_URL     عنوانُ لوحته (https)
  *   OWNER_BOARD_SECRET  سرُّ التوقيع، ٣٢ حرفًا فأكثر
@@ -12,14 +13,14 @@
 import { createHmac } from 'node:crypto'
 import { MetaWhatsAppClient } from './gen/generated/classes/MetaWhatsAppClient.js'
 import { WhatsAppMode } from './gen/generated/classes/WhatsAppMode.js'
-import { Log, R } from './gen/runtime/index.js'
+import { F, Log, R } from './gen/runtime/index.js'
 
 const DOWN = 'لوحتك لا تردّ الآن ولم يُسجَّل شيء. أعد إرسال الرسالة بعد قليل.'
 
 function settings() {
-  const phone = (process.env.OWNER_BOARD_PHONE ?? '').replace(/\D/g, '')
-  const url = process.env.OWNER_BOARD_URL ?? ''
-  const secret = process.env.OWNER_BOARD_SECRET ?? ''
+  const phone = String(F.env('OWNER_BOARD_PHONE', '') ?? '').replace(/\D/g, '')
+  const url = String(F.env('OWNER_BOARD_URL', '') ?? '')
+  const secret = String(F.env('OWNER_BOARD_SECRET', '') ?? '')
   return phone.length >= 10 && url.startsWith('https://') && secret.length >= 32 ? { phone, url, secret } : null
 }
 

@@ -70,6 +70,23 @@ jobs:
       - if: matrix.what == 'server'
         run: sudo rm -f /usr/bin/php*; bash node-migration/deploy/github/test.sh
       - run: bash node-migration/deploy/github/checks.sh ${{ matrix.what }}
+  # المستودعُ بلا ملفّ PHP واحد: يُبنى ويُختبر
+  without-php:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { what: ['package', 'server', 'screens'] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: sudo rm -f /usr/bin/php* /usr/bin/composer /usr/local/bin/composer; bash node-migration/deploy/live/drill/strip.sh
+      - if: matrix.what == 'package'
+        run: bash node-migration/deploy/live/drill/package.sh "$RUNNER_TEMP/pack"
+      - if: matrix.what != 'package'
+        run: LIMIT=600 bash node-migration/deploy/github/checks.sh ${{ matrix.what }}
   backup-tool:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import {
     ArrowDown, ArrowUp, CircleAlert, Eye, FileText, Heading, Image as ImageIcon, Images, LayoutGrid, Megaphone,
     MousePointerClick, PanelsTopLeft, Shapes, ShoppingBag, Trash2, Type, X,
@@ -249,7 +250,7 @@ export default function PageContent({
                             {collections.length === 0 ? (
                                 <p className="rounded-[10px] bg-[#f9fafb] px-3 py-2 text-[12px] text-[#6b7280]">{t('لا مجموعات بعد — أنشئها من «مجموعات المتجر»، أو اختر المنتجات هنا مباشرةً.')}</p>
                             ) : (
-                                <select
+                                <SelectBox
                                     value={b.slug}
                                     onChange={(e) => edit(j, b, { slug: e.target.value })}
                                     aria-label={t('المجموعة')}
@@ -260,7 +261,7 @@ export default function PageContent({
                                     {collections.map((c) => (
                                         <option key={c.slug} value={c.slug}>{(c.title_ar || c.title_en) + (c.visible ? '' : ` — ${t('مخفيّة')}`)}</option>
                                     ))}
-                                </select>
+                                </SelectBox>
                             )}
                         </Field>
                         {text('عنوان آخر — اختياري', b[`title${sfx}`], (v) => edit(j, b, { [`title${sfx}`]: v }), `${id}-title`, 80)}

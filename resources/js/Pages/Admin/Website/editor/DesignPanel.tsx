@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ColorBox } from '@/Components/ui/device-free';
 import { router } from '@inertiajs/react';
 import { Check, ChevronDown } from 'lucide-react';
 import Field, { Select } from '@/Components/Field';
@@ -265,8 +266,7 @@ export default function DesignPanel({ template, templates, theme, options, layou
                 {colors.map((c) => (
                     <Field key={c.key} label={c.label} hint={c.hint}>
                         <div className="flex items-center gap-3">
-                            <input
-                                type="color"
+                            <ColorBox
                                 aria-label={t(c.label)}
                                 value={local[c.key] ?? '#000000'}
                                 onChange={(e) => save({ ...local, [c.key]: e.target.value })}

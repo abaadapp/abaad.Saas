@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { SelectBox } from '@/Components/ui/device-free';
 
 import Field from '@/Components/Field';
 import { useTranslate } from '@/lib/i18n';
@@ -183,7 +184,7 @@ export function ShortcutsField({
                 {categories.length === 0 ? (
                     <p className="text-[13px] text-[#6b7280]">{t('لا فئاتٍ في متجرك بعد.')}</p>
                 ) : (
-                    <select
+                    <SelectBox
                         data-testid="shortcut-add"
                         aria-label={t('أضف فئة')}
                         value=""
@@ -201,7 +202,7 @@ export function ShortcutsField({
                                 {c.name}
                             </option>
                         ))}
-                    </select>
+                    </SelectBox>
                 )}
             </div>
         </Field>

@@ -14466,5 +14466,14 @@
     "امسحه ليصل الجميع النص الإنجليزي": "Clear it so everyone gets the English text",
     "لا تخرج رسالة بين العاشرة مساءً والثامنة صباحًا.": "No message goes out between 10 pm and 8 am.",
     "تبدأ الآن": "Starts now",
-    "هذا اليوم": "Today"
+    "هذا اليوم": "Today",
+    "الدقائق": "Minutes",
+    "مساءً": "PM",
+    "صباحًا": "AM",
+    "اختر الوقت": "Choose a time",
+    "اختر التاريخ": "Choose a date",
+    "الوقت الآن": "Now",
+    "التشبّع": "Saturation",
+    "الإضاءة": "Lightness",
+    "رمز اللون": "Colour code"
 }

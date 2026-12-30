@@ -1,9 +1,7 @@
 import * as React from 'react';
+import { isWhen, WhenInput } from '@/Components/ui/device-free';
 import { useAsciiDigits } from '@/lib/numerals';
 import { cn } from '@/lib/utils';
-
-/** أنواع التاريخ/الوقت — تُعالَج بشكل موحّد (اتجاه وقياس) في مكان واحد */
-const DATETIME_TYPES = ['date', 'datetime-local', 'time', 'month', 'week'];
 
 /**
  * هل يقبل هذا الحقل كسورًا؟ — يُقرأ من `step` لا من قائمةٍ تُكتب باليد.
@@ -41,15 +39,6 @@ const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLI
          */
         const decimal = type === 'number' && fractional(props.step);
         /*
-         * حقول التاريخ/الوقت تُعرض LTR دائمًا: خاناتها (سنة/شهر/يوم) وأيقونة
-         * التقويم تُقرأ يسارًا-يمينًا حتى في واجهة عربية. بلا ذلك تنقلب ترتيب
-         * الخانات ويتبدّل موضع الأيقونة، فيختلف شكل الحقل عن أخواته — وهذا ما
-         * كان يظهر في بعض النوافذ التي نسيت dir. يُضبط هنا مرّةً لكل الحقول،
-         * ويبقى قابلًا للتجاوز بتمرير dir صراحةً.
-         */
-        const isDateTime = type !== undefined && DATETIME_TYPES.includes(type);
-
-        /*
          * وما يُكتب على مفتاح الإدخال: «تم».
          *
          * تختار لوحةُ iOS الكلمةَ بنفسها حين لا نقول: «اذهب» لحقلٍ وحيدٍ في
@@ -61,30 +50,28 @@ const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLI
          * كلٍّ منها قائمةٌ باليد تنسى التاليَ. ومن له مفتاحٌ آخر يقوله صراحةً
          * فيُقدَّم عليها — بحثُ نقطة البيع «بحث»، ونماذجُ الدخول «اذهب».
          */
+        const look = cn(
+            'flex h-10 w-full rounded-[10px] border border-[var(--ui-border,#e8e8e8)] bg-white px-3 py-2 touch:h-11',
+            'text-sm text-[#111] placeholder:text-[#9ca3af]',
+            'transition-[border-color,box-shadow] focus:border-[#d1d5db] focus:outline-none',
+            'focus:shadow-[0_0_0_3px_rgba(0,0,0,0.05)]',
+            'disabled:cursor-not-allowed disabled:bg-[#fafafa] disabled:opacity-60',
+            'file:border-0 file:bg-transparent file:text-sm file:font-medium',
+        );
+
+        // ‏‏والتاريخُ والوقتُ بتقويم أبعاد لا بنافذة الجهاز — مرّةً هنا لكلّ حقولهما
+        if (isWhen(type)) {
+            return <WhenInput {...props} type={type} dir={dir} ref={attach} className={cn(look, className)} />;
+        }
+
         return (
             <input
                 enterKeyHint={enterKeyHint ?? 'done'}
                 type={decimal ? 'text' : type}
                 inputMode={props.inputMode ?? (decimal ? 'decimal' : undefined)}
                 ref={attach}
-                dir={dir ?? (isDateTime ? 'ltr' : undefined)}
-                className={cn(
-                    'flex h-10 w-full rounded-[10px] border border-[var(--ui-border,#e8e8e8)] bg-white px-3 py-2 touch:h-11',
-                    'text-sm text-[#111] placeholder:text-[#9ca3af]',
-                    'transition-[border-color,box-shadow] focus:border-[#d1d5db] focus:outline-none',
-                    'focus:shadow-[0_0_0_3px_rgba(0,0,0,0.05)]',
-                    'disabled:cursor-not-allowed disabled:bg-[#fafafa] disabled:opacity-60',
-                    'file:border-0 file:bg-transparent file:text-sm file:font-medium',
-                    /*
-                     * تطبيع حقول التاريخ: min-w-0 كي لا يفرض عرضُها الجوهريّ
-                     * (خانات yyyy/mm/dd + الأيقونة) قياسًا أدنى يكسر الشبكة أو
-                     * يجعلها أعرض من الحقل المجاور. وأيقونة تقويمٍ واضحة قابلة
-                     * للنقر بدل الباهتة الافتراضية.
-                     */
-                    isDateTime &&
-                        'min-w-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-70',
-                    className,
-                )}
+                dir={dir}
+                className={cn(look, className)}
                 {...props}
             />
         );

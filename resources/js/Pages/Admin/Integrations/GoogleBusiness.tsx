@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Bell, ChevronLeft, ChevronRight, Link2Off, MapPin, MessageSquare, RefreshCw, Star, Store } from 'lucide-react';
 import { GoogleMapsMark } from '@/Components/BrandMarks';
@@ -444,7 +445,7 @@ export default function GoogleBusinessPage() {
                     >
                         <div className="mb-3 flex flex-wrap items-center gap-2">
                             {branches.length > 1 && (
-                                <select
+                                <SelectBox
                                     aria-label={t('الفرع')}
                                     value={filters.branch ?? ''}
                                     onChange={(e) => filter({ branch: e.target.value ? Number(e.target.value) : null })}
@@ -454,9 +455,9 @@ export default function GoogleBusinessPage() {
                                     {branches.map((b) => (
                                         <option key={b.id} value={b.id}>{b.name}</option>
                                     ))}
-                                </select>
+                                </SelectBox>
                             )}
-                            <select
+                            <SelectBox
                                 aria-label={t('التقييم')}
                                 value={filters.stars ?? ''}
                                 onChange={(e) => filter({ stars: e.target.value ? Number(e.target.value) : null })}
@@ -466,7 +467,7 @@ export default function GoogleBusinessPage() {
                                 {[5, 4, 3, 2, 1].map((n) => (
                                     <option key={n} value={n}>{t('⭐ :n', { n })}</option>
                                 ))}
-                            </select>
+                            </SelectBox>
                             <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[#111]">
                                 <input
                                     type="checkbox"

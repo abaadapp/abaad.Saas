@@ -15,6 +15,7 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `website-and-paymob.test.mjs` | an order of the website, its prices and refusals; a card through Paymob; payment links; notices that lie, repeat or come late |
 | `pay-points-boutiques-reports.test.mjs` | salaries, loyalty points, a boutique's settlement, and the reports of a day whose numbers are known |
 | `whatsapp-and-papers.test.mjs` | a conversation with a customer through a stand-in of Meta; the PDFs of an order (skipped, and said so, where there is no Chromium) |
+| `schedule-and-notices.test.mjs` | the commands of the night at an hour of your choice, the schedule and the worker of the server, and what an order or an invoice sends to the customer and the owner |
 | `automations.test.mjs` | automatic replies of WhatsApp and Instagram in two languages, from the signed notice to what leaves for Meta: text, buttons, the public answer, the ready templates |
 | `isolation.test.mjs` | every route that carries a number, asked with the number of another shop: read, written, and inside forms |
 
@@ -29,8 +30,12 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 - Nothing leaves the machine: `outside.mjs` turns every call to another host to the stand-in of the test (`w.outside`).
 - `world/world.sql` is invented. Nothing of a merchant ever enters it.
 
+## Time, queue and mail
+
+`w.command('2027-02-01 06:00:00', 'subscriptions:expire')` runs one command at that hour of the shops and gives back its mail; `w.minutes(...)` passes minutes of the schedule; `w.queue(hour)` works the queue until nothing is due; `w.service('node:worker', { ABAAD_NODE_WORKER: 'alone' }, enough)` starts the real one and stops it. No mail leaves the machine.
+
 ## Not covered yet
 
-Printing on a real printer (the owner). Scheduled commands and the work of the queue, order notices and campaigns of WhatsApp among it. Paymob's refunds and settlements. Instagram and Google. Of the website: its editor, gift cards and delivery times. Of payroll: advances, deductions, end of service. The platform's own screens (subscriptions, its invoices). For these a change is still tried by hand.
+Printing on a real printer (the owner). Campaigns of WhatsApp. Of the scheduled commands at least twenty of a first day of the month are run and none may end in an error, but only seven have their result checked: subscriptions, payment links, sales missing from the books, salaries, low stock, the letter of the day, reminders of invoices. Paymob's refunds and settlements. Instagram and Google. Of the website: its editor, gift cards and delivery times. Of payroll: advances, deductions, end of service. The platform's own screens (subscriptions, its invoices). For these a change is still tried by hand.
 
 The numbers of selling, stock, money and permissions were also asked of Laravel once, on 2026-12-29 (v6.785): the same.

@@ -117,6 +117,7 @@ jobs:
       - run: export PATH="/usr/lib/postgresql/16/bin:$PATH"; bash tests/ops-backup/run.sh
       - run: sudo bash tests/ops-backup/sudo-boundary.sh
       - run: sudo -E bash tests/ops-backup/survey.sh
+        timeout-minutes: 4
   # الأمرُ الذي يشغّله المالك (measure)، على قاعدةٍ بترحيلات التطبيق الحقيقيّة
   backup-measure:
     runs-on: ubuntu-24.04

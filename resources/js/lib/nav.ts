@@ -47,6 +47,8 @@ import {
 } from 'lucide-react';
 
 export interface NavItem {
+    /** صفحتُه وحدها: ما تحت اسمه صفحاتٌ لها أصحابُها، فلا يُضيء لها (`litRoute`) */
+    alone?: boolean;
     label: string;
     icon: LucideIcon;
     route: string;
@@ -406,7 +408,7 @@ export const PLATFORM_NAV: NavGroup[] = [
     {
         heading: 'الاشتراكات والمالية',
         items: [
-            { label: 'الاشتراكات والتجديدات', icon: RefreshCw, route: 'super-admin.subscriptions.index' },
+            { label: 'الاشتراكات والتجديدات', icon: RefreshCw, route: 'super-admin.subscriptions.index', alone: true },
             { label: 'الفواتير والتحصيلات', icon: Wallet, route: 'super-admin.subscriptions.invoices' },
             /* عقودُ أبعاد مع عملائها — تُرسَل برابطٍ وتُوقَّع من الهاتف */
             {
@@ -494,3 +496,22 @@ export const PLATFORM_SALES_NAV: NavGroup[] = PLATFORM_NAV
 
 /** أدوارُ المنصّة — حساباتٌ بلا نشاط تجاريّ (`Roles::PLATFORM` في الخادم) */
 export const PLATFORM_ROLES: string[] = ['super_admin', 'platform_sales'];
+
+/**
+ * العنصرُ المضيء لصفحةٍ — واحدٌ لا أكثر: الاسمُ نفسُه، ثمّ العائلة (`admin.products.create`)، ثمّ ما يغطّيه.
+ *
+ * والاسمُ نفسُه أوّلًا: كانت «الاشتراكات والتجديدات» (`super-admin.subscriptions.index`) تأخذ صفحةَ
+ * «الفواتير والتحصيلات» (`super-admin.subscriptions.invoices`) لأنّها تسبقها في القائمة.
+ */
+export function litRoute(items: NavItem[], current: string | undefined): string | undefined {
+    if (! current) return undefined;
+
+    const leaves = items.flatMap((i) => i.children ?? [i]);
+    const matches = (name: string) => current === name || current.startsWith(name.replace(/\.index$/, '.'));
+
+    return (
+        leaves.find((i) => i.route === current)?.route ??
+        leaves.find((i) => ! i.alone && matches(i.route))?.route ??
+        items.find((i) => i.covers?.some(matches))?.route
+    );
+}

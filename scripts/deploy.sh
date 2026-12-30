@@ -122,6 +122,38 @@ fi
     || die "حساب النشر ($(id -un)) لا يملك $APP_DIR/.git — لا يُنشر في شجرةٍ يملكها غيرُه. راجع DEPLOYMENT.md"
 
 # ---------------------------------------------------------------------------
+# ═══ لا يُنشر Laravel وNode يخدم المتاجر ═══
+#
+# أثران يكتبهما التحويلُ (`/opt/abaad-node/full.sh go`) ويزيلهما الرجوع (`full.sh back`): منعُ عامل Laravel
+# في systemd، ووجهةُ nginx. وأيُّهما بقي كفى: شاشاتٌ عادت وحدها إلى Laravel والطابورُ عند Node ليست رجوعًا
+# تامًّا. قبل القفل وgit والنسخة والطابور. الطريقُ الرجوعُ أوّلًا، والمتغيّران أدناه للاختبار وحده. ولا يمسّ
+# rollback-code.sh.
+# ---------------------------------------------------------------------------
+NODE_QUEUE_MARK="${NODE_QUEUE_MARK:-/etc/systemd/system/abaad-queue.service.d/node-owns-the-queue.conf}"
+NODE_WEB_LINK="${NODE_WEB_LINK:-/etc/nginx/abaad/app-backend.conf}"
+# والحزمةُ الجديدةُ لـNode تُركَّب دقيقةً أو دقيقتين والمتاجرُ على Laravel بلا أثرٍ من الاثنين. الملفُّ يبقى بعدها
+# فيُسأل القفلُ لا وجودُه
+NODE_INSTALL_LOCK="${NODE_INSTALL_LOCK:-/run/abaad-node-install.lock}"
+node_serves() {
+    local d
+    # ما لا يُقرأ ليس «غائبًا»
+    for d in "${NODE_QUEUE_MARK%/*}" "${NODE_WEB_LINK%/*}"; do
+        [[ ! -d "$d" || -x "$d" ]] || { echo "تعذّرت قراءةُ $d"; return 0; }
+    done
+    [[ ! -e "$NODE_QUEUE_MARK" ]] || { echo "الطابورُ عند Node"; return 0; }
+    # الرابطُ غائبٌ (خادمٌ لم يعرف التحويل) أو على Laravel، وما سواهما ردّ: app-try.conf يخدم فيه Node بعضَ الزوّار
+    [[ ! -e "$NODE_WEB_LINK" && ! -L "$NODE_WEB_LINK" ]] || [[ "$(readlink "$NODE_WEB_LINK" 2> /dev/null || true)" == app-laravel.conf ]] \
+        || { echo "الشاشاتُ ليست كلُّها عند Laravel"; return 0; }
+    [[ ! -e "$NODE_INSTALL_LOCK" ]] || flock -n -s "$NODE_INSTALL_LOCK" true 2> /dev/null \
+        || { echo "حزمةُ Node تُركَّب الآن، أو لا يُقرأ $NODE_INSTALL_LOCK"; return 0; }
+    return 1
+}
+if WHY="$(node_serves)"; then
+    die "Node يخدم المتاجر الآن ($WHY) — لا يُنشر Laravel، ولم يُلمس شيء.
+    لنشره: أعِد المتاجر إليه أوّلًا بيد المالك (bash /opt/abaad-node/full.sh back) ثمّ أعِد النشر."
+fi
+
+# ---------------------------------------------------------------------------
 # ═══ .git نظيفٌ قبل أيّ git ═══
 #
 # حسابُ النشر يشغّل composer وnpm وكودَ كلّ إيداعٍ يُنشر، ويملك .git: نشرٌ خبيثٌ مرّةً يزرع

@@ -10,16 +10,21 @@ avail() { awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo; }
 case "$1" in
   ready) bash "$HERE/machine.sh" "$R" /home/drill/pack && bash "$R/node-migration/deploy/github/setup.sh" install "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRyaWxsZHJpbGxkcmlsbGRyaWxsZHJpbGxkcmlsbGRyaWw drill" > $W/setup && letter && install -o drill -m 600 /tmp/job.json /home/drill/job.json && install -o drill -m 600 $A/.env /home/drill/env && packs ;;
   # ما بقي من ذاكرةٍ يُضبط على رقمٍ بعينه: ذاكرةٌ محجوزةٌ لا تُخلى (لا swap هنا)، تقوم مقامَ ما على الخادم وليس في الآلة. ولا يقتلها النظام: يُختبر أبعادُ لا هي
-  leave) systemctl stop 'hog-*' 2> /dev/null; sleep 1; for i in 1 2 3 4 5 6; do n=$(($(avail) - $2)); [ $n -gt 4 ] || break; [ $n -gt 24 ] && n=$((n - 9)); systemd-run --quiet --collect --unit=hog-$i -p OOMScoreAdjust=-1000 python3 -c "import time; x = bytearray(b'\\x01') * ($n * 1048576); time.sleep(1e6)"; sleep 2; done; echo "available: $(avail) MB (asked $2)" ;;
-  free) systemctl stop 'hog-*' 2> /dev/null; sleep 1; echo "available: $(avail) MB" ;;
+  # يُعاد الضبطُ حتى يثبت أدنى المتاح ثلاثَ ثوانٍ بين المطلوب و15 فوقه، فإن لم يثبت سقط الفحصُ هنا باسمه
+  leave) x=0; for _ in $(seq 8); do systemctl stop hog 2> /dev/null; sleep 1; n=$(($(avail) - $2 - x)); [ $n -gt 4 ] && systemd-run --quiet --collect --unit=hog -p OOMScoreAdjust=-1000 python3 -c "import time; x = bytearray(b'\\x01') * ($n * 1048576); time.sleep(1e6)"; sleep 2; a=9999; for _ in 1 2 3 4 5 6; do b=$(avail); [ "$b" -lt $a ] && a=$b; sleep 0.5; done; [ $a -ge "$2" ] && [ $a -le $(($2 + 15)) ] && { echo "available: $a MB at the least in 3 s (asked $2)"; exit 0; }; x=$((x + $2 + 7 - a)); done; echo "NOT SET: $a MB (asked $2)"; exit 1 ;;
+  # الضيقُ مرّةً واحدة: ما يُخلى بعده (العاملُ يرتاح) هو المختبَر، فلا يُملأ ثانيةً
+  squeeze) systemctl stop hog 'hog-*' 2> /dev/null; sleep 1; for i in 1 2 3 4 5 6; do n=$(($(avail) - $2)); [ $n -gt 4 ] || break; [ $n -gt 24 ] && n=$((n - 9)); systemd-run --quiet --collect --unit=hog-$i -p OOMScoreAdjust=-1000 python3 -c "import time; x = bytearray(b'\\x01') * ($n * 1048576); time.sleep(1e6)"; sleep 2; done; echo "available: $(avail) MB (asked $2)" ;;
+  free) systemctl stop hog 'hog-*' 2> /dev/null; sleep 1; echo "available: $(avail) MB" ;;
   watch) systemd-run --quiet --unit=meter bash -c 'while sleep 0.5; do echo "$(date +%s%3N) $(awk "/^MemAvailable/{print int(\$2/1024)}" /proc/meminfo) $(awk -F"[= ]" "/^full/{print \$3}" /proc/pressure/memory) $(awk "/^oom_kill /{print \$2}" /proc/vmstat)"; done >> /var/tmp/meter' ;;
   # أدنى ما بلغه المتاحُ منذ لحظة، وأعلى ضغط، وعددُ من قتلهم النظام
   low) awk -v s="$2" '$1>=s{n++; if(m==""||$2<m) m=$2; if($3>p) p=$3; k=$4} END{printf "lowest available %d MB, memory pressure %.1f%%, killed by the system %d (%d readings)\n", m, p, k, n}' /var/tmp/meter ;;
   now) date +%s%3N ;;
   cutover) fresh; $LIVE cutover-check && $LIVE cutover ;;
-  install) make "$2" "echo $2 > app/public/$2.txt"; door; r=$?; tail -4 $W/door; exit $r ;;
-  refused) make "$2" "echo $2 > app/public/$2.txt"; b=$(cur); door && exit 1; grep -m1 'memory available' $W/door; [ "$(cur)" = "$b" ] ;;
-  back) $LIVE back | tail -2 ;;
+  # الحزمةُ تُبنى قبل ضبط الذاكرة: بناؤها عملُ GitHub لا الخادم
+  prepare) make "$2" "echo $2 > app/public/$2.txt"; echo "SHA=$SHA PK=$PK" > $W/ready-pack; [ -s "$PK" ] ;;
+  install) . $W/ready-pack; door; r=$?; grep -E '^STOP|memory available|INSTALLED' $W/door; tail -4 $W/door; [ $r = 0 ] && [ "$(cur)" = "$SHA" ] ;;
+  refused) . $W/ready-pack; b=$(cur); door && exit 1; grep -m1 '^STOP  memory available' $W/door || { tail -5 $W/door; exit 1; }; [ "$(cur)" = "$b" ] ;;
+  back) b=$(cur); $LIVE back > $W/back; r=$?; tail -2 $W/back; [ $r = 0 ] && grep -q 'BACK-OK' $W/back && [ "$(cur)" != "$b" ] ;;
   one) for _ in $(seq "${2:-1}"); do $LIVE show > $W/show; grep -q '^ONE OWNER FOR EACH: yes' $W/show && exit 0; sleep 1; done; cat $W/show; exit 1 ;;
   worker) systemctl is-active abaad-worker; exit 0 ;;
   guard) journalctl -u abaad-watch -o cat --no-pager | grep -E 'GUARD|WATCH:' | tail -8 ;;

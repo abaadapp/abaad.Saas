@@ -23,7 +23,7 @@ import { awaitingLinks, awaitingRefunds, hasLiveLinks, paymentLinksReady } from 
 import { paymentDistribution, salesTrend } from './sales.js'
 import { type Frag, list, pluck, raw, sql, when } from './sql.js'
 
-const { DASHBOARD, STR, CLASS } = C
+const { DASHBOARD, STR } = C
 const EPOCH = at(1970, 1, 1)
 type Card = Record<string, unknown>
 type Trend = { trend?: string; up?: boolean }
@@ -34,44 +34,6 @@ export function seesMoney(c: Ctx): boolean {
   const u = c.user
   if (u === null) return false
   return u.role === 'super_admin' || P.isOwner(u) || (u as any).dashboard_money !== false
-}
-
-// ── بيعُ فواتير العملاء المستقلّة (StandaloneInvoiceSales): ضريبتُها وإيرادُها من الدفتر
-const INVOICE_SOURCES = list([STR.INV_SOURCE, STR.INV_CREDIT, STR.INV_DEBIT])
-const invoiceLines = (c: Ctx, { from, to }: Range, branch: number | null): Frag => sql`
-  from journal_lines
-  inner join journal_entries as je on je.id = journal_lines.journal_entry_id
-  inner join accounts as a on a.id = journal_lines.account_id
-  left join journal_entries as orig on orig.id = je.reverses_id
-  where je.business_id = ${c.bid} and a.business_id = ${c.bid} and je.posted = true
-  and ((je.reverses_id is null and je.source in (${INVOICE_SOURCES})) or orig.source in (${INVOICE_SOURCES}))
-  and (a.system_key = 'tax_payable' or a.type = ${STR.REVENUE_TYPE})
-  and not exists (select 1 from customer_credit_note_orders as cn
-    inner join orders as co on co.id = cn.order_id
-    where cn.customer_credit_note_id = je.sourceable_id
-    and je.sourceable_type = ${CLASS.CustomerCreditNote} and co.status = ${STR.CANCELLED})
-  and je.entry_date >= ${ymd(from)}${when(to !== null, () => sql` and je.entry_date < ${ymd(to!)}`)}${when(
-    branch !== null,
-    () => sql` and je.branch_id = ${branch}`
-  )}`
-const NET_CREDIT = raw('sum(journal_lines.credit - journal_lines.debit)')
-// ما بِيع وما رُدَّ من السطور نفسِها: الفاتورةُ وإشعارُها المدين بيعٌ، وما سواهما — إشعارٌ دائن أو عكسُ قيدٍ بإلغاء — ردٌّ.
-// والعكسُ يؤرَّخ بيوم الإلغاء لا بيوم الفاتورة، فيومٌ أُلغيت فيه فواتيرُ قديمة كان يقرأ بيعَه سالبًا؛ والصافي هو هو.
-const SOLD_SOURCES = list([STR.INV_SOURCE, STR.INV_DEBIT])
-const SOLD_CREDIT = sql`sum(journal_lines.credit - journal_lines.debit) filter (where je.reverses_id is null and je.source in (${SOLD_SOURCES}))`
-export type SalesSides = { gross: number; undone: number; net: number }
-export const invoiceSides = async (
-  c: Ctx,
-  range: Range,
-  branch: number | null
-): Promise<SalesSides> => {
-  const r = await one(
-    c,
-    sql`select ${SOLD_CREDIT} as gross, ${NET_CREDIT} as net${invoiceLines(c, range, branch)}`
-  )
-  const gross = r3(fl(r?.gross))
-  const net = r3(fl(r?.net))
-  return { gross, undone: r3(gross - net), net }
 }
 
 const soldOrders = (c: Ctx, branch: number | null): Frag => sql`
@@ -107,17 +69,9 @@ async function salesYear(c: Ctx, branch: number | null) {
   }
 }
 
-/** DashboardMetrics::paymentDistribution — وفواتيرُ العملاء شريحةٌ معها */
-async function distribution(c: Ctx, p: Period, branch: number | null) {
-  const { labels, series } = await paymentDistribution(c, p, null, branch)
-  const { gross: invoices } = await invoiceSides(c, { from: p.start ?? EPOCH, to: p.end }, branch)
-  const slices = labels.map((label, i) => ({ label, amount: series[i] }))
-  if (invoices !== 0) {
-    slices.push({ label: t(c.locale, 'فواتير العملاء'), amount: invoices })
-    slices.sort((a, b) => b.amount - a.amount)
-  }
-  return { labels: slices.map((s) => s.label), series: slices.map((s) => s.amount) }
-}
+/** DashboardMetrics::paymentDistribution — شرائحُ «إجمالي المبيعات» نفسِه، وفواتيرُ العملاء شريحةٌ فيها */
+const distribution = (c: Ctx, p: Period, branch: number | null) =>
+  paymentDistribution(c, p, null, branch)
 
 // ── المقبوضات (Receipts::between): ما دخل حساباتِ المال من جهة العميل
 async function receipts(c: Ctx, from: T, to: T, branch: number | null) {

@@ -96,26 +96,64 @@ const sides = (net: unknown, back: unknown): Sides => ({
   net: r3(fl(net)),
 })
 const SIDES = sql`SUM(${CREDIT}) as net, SUM(${CREDIT}) filter (where ${UNDONE}) as back`
-export async function salesSides(c: Ctx, w: Win): Promise<Sides> {
-  const r = await one(c, sql`select ${SIDES}${posted(c, w, SALES)}`)
-  return sides(r?.net, r?.back)
-}
-/** والساعةُ من لحظة الطلب كما في `creditByBucket`؛ وما لا طلبَ له في أوّل اليوم */
-export async function salesSidesByBucket(c: Ctx, w: Win, u: Unit): Promise<Map<string, Sides>> {
-  const hourly = u === 'hour'
-  const join = hourly
-    ? sql`
+/** قيدُ الطلب يحمل طلبَه: منه قناةُ البيع وساعتُه وطريقةُ دفعه. والقناةُ تحصر القراءةَ في قيود طلباتها — وفاتورةُ العميل لا قناةَ لها */
+const ORDER_OF_ENTRY = sql`
     left join orders on orders.id = journal_entries.sourceable_id
     and journal_entries.sourceable_type = ${CLASS.Order}`
-    : NONE
+const byChannel = (channel: string | null): boolean => channel !== null && channel !== ''
+const onChannel = (channel: string | null): Frag =>
+  byChannel(channel) ? sql` and orders.id is not null${channelScope(channel)}` : NONE
+export async function salesSides(c: Ctx, w: Win, channel: string | null = null): Promise<Sides> {
+  const r = await one(
+    c,
+    sql`select ${SIDES}${posted(c, w, sql`${SALES}${onChannel(channel)}`, byChannel(channel) ? ORDER_OF_ENTRY : NONE)}`
+  )
+  return sides(r?.net, r?.back)
+}
+/** ضريبةُ المخرجات لقناةٍ بعينها — من قيود طلباتها */
+export const channelTax = async (c: Ctx, w: Win, channel: string) =>
+  r3(await total(c, CREDIT, posted(c, w, sql`${OUTPUT_TAX}${onChannel(channel)}`, ORDER_OF_ENTRY)))
+/** والساعةُ من لحظة الطلب كما في `creditByBucket`؛ وما لا طلبَ له في أوّل اليوم */
+export async function salesSidesByBucket(
+  c: Ctx,
+  w: Win,
+  u: Unit,
+  channel: string | null = null
+): Promise<Map<string, Sides>> {
+  const hourly = u === 'hour'
+  const join = hourly || byChannel(channel) ? ORDER_OF_ENTRY : NONE
   const bucket = hourly
     ? sql`COALESCE(${bucketSql('COALESCE(orders.ordered_at, orders.created_at)', 'hour')}, '00')`
     : bucketSql('journal_entries.entry_date', u)
   const found = await q(
     c,
-    sql`select ${bucket} as bucket, ${SIDES}${posted(c, w, SALES, join)} group by bucket`
+    sql`select ${bucket} as bucket, ${SIDES}${posted(c, w, sql`${SALES}${onChannel(channel)}`, join)} group by bucket`
   )
   return new Map(found.map((r) => [String(r.bucket ?? ''), sides(r.net, r.back)]))
+}
+/**
+ * ما بِيع في الفترة موزَّعًا على طرق الدفع: مجموعُه «إجمالي المبيعات» نفسُه، لأنّه يُقرأ من سطوره.
+ * طلبٌ بطريقة دفعه، وفاتورةُ عميلٍ في شريحتها، وما سواهما (قيدُ إيرادٍ يدويّ) في «أخرى».
+ */
+export const PAID_BY_INVOICE = '__invoices'
+export const PAID_OTHERWISE = '__other'
+export async function soldByPayment(
+  c: Ctx,
+  w: Win,
+  channel: string | null = null
+): Promise<{ method: string; total: number; count: number }[]> {
+  const found = await q(
+    c,
+    sql`select COALESCE(orders.payment_method, CASE WHEN journal_entries.source in (${list([STR.INV_SOURCE, STR.INV_DEBIT])})
+      THEN ${PAID_BY_INVOICE} ELSE ${PAID_OTHERWISE} END) as method,
+    SUM(${CREDIT}) filter (where not ${UNDONE}) as s,
+    COUNT(DISTINCT journal_entries.id) filter (where not ${UNDONE}) as n${posted(c, w, sql`${SALES}${onChannel(channel)}`, ORDER_OF_ENTRY)}
+    group by method`
+  )
+  return found
+    .map((r) => ({ method: String(r.method), total: r3(fl(r.s)), count: int(r.n) }))
+    .filter((r) => Math.abs(r.total) > 0.0005)
+    .sort((a, b) => b.total - a.total)
 }
 /** ما رُدَّ في الفترة من بيعِ ما قبلها: عكسٌ أصلُه قبل بدايتها، أو إشعارٌ دائن على فاتورةٍ صدرت قبلها — بلا الضريبة، كما يقرؤه الربح */
 export async function undoneFromBefore(c: Ctx, w: Win): Promise<number> {
@@ -199,8 +237,7 @@ export async function cogsByBucket(
       String(r.bucket ?? ''),
       fl(r.cost_snapshot) + (costs.get(r.product_id) ?? 0) * (int(r.qty) - int(r.costed_qty))
     )
-  if (channel !== null && channel !== '') return cogs
-
+  const whole = !byChannel(channel)
   // طلبٌ أُلغي بعد أن قُيّد بيعُه: إيرادُه باقٍ في يومه ومعكوسٌ في يوم الإلغاء، فتكلفتُه كذلك — تُطرح في يومه وتُردّ يومَ عُكس قيدُه.
   // وكان يُسقَط من التكلفة كلِّها، فيقرأ يومُ الإلغاء خسارةَ البيع كاملًا ويومُ البيع ربحًا بلا تكلفة. وما لم يُقيَّد بيعُه لا يدخل.
   const undone = sql`(select o.id, o.ordered_at, max(r.entry_date) as undone_on
@@ -208,7 +245,7 @@ export async function cogsByBucket(
     inner join journal_entries as s on s.sourceable_type = ${CLASS.Order} and s.sourceable_id = o.id
     and s.business_id = o.business_id and s.source = ${SALE_SOURCE}
     inner join journal_entries as r on r.reverses_id = s.id and r.posted = true
-    where o.business_id = ${c.bid} and o.is_held = false and o.status = ${STR.CANCELLED}${when(w.branch, () => sql` and o.branch_id = ${w.branch}`)}
+    where o.business_id = ${c.bid} and o.is_held = false and o.status = ${STR.CANCELLED}${when(w.branch, () => sql` and o.branch_id = ${w.branch}`)}${byChannel(channel) ? (channel === 'unknown' ? raw(' and o.channel is null') : sql` and o.channel = ${channel}`) : NONE}
     group by o.id, o.ordered_at) as u on u.id = order_items.order_id`
   const turns: [1 | -1, Frag, Frag][] = [
     [1, stamped('u.ordered_at', w), unit === null ? raw("'all'") : bucketSql('u.ordered_at', unit)],
@@ -236,6 +273,7 @@ export async function cogsByBucket(
         sign *
           (fl(r.cost_snapshot) + (costs.get(r.product_id) ?? 0) * (int(r.qty) - int(r.costed_qty)))
       )
+    if (!whole) continue
     for (const r of await q(
       c,
       sql`select ${at} as bucket, SUM(COALESCE(order_item_addons.cost, 0) * order_item_addons.quantity) as cost
@@ -247,6 +285,8 @@ export async function cogsByBucket(
     ))
       add(String(r.bucket ?? ''), sign * fl(r.cost))
   }
+
+  if (!whole) return cogs
 
   for (const r of await q(
     c,

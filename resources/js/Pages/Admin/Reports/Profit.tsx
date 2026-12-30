@@ -107,14 +107,14 @@ export default function ReportsProfit() {
         { label: t('صافي الإيرادات'), value: m(summary.net_revenue), icon: 'wallet', color: 'primary' },
         { label: t('مجمل الربح'), value: m(summary.gross_profit), icon: 'coins', color: 'success' },
         {
-            label: t('إجمالي المبيعات'),
+            label: t('صافي المبيعات'),
             value: m(summary.sales),
             icon: 'shopping-bag',
             color: 'primary',
             ...(Math.abs(summary.returns ?? 0) > 0.0005
                 ? {
                       hint: [
-                          t('قبل المرتجعات والإلغاءات: :a', { a: m(summary.gross_sales ?? summary.sales) }),
+                          t('إجمالي المبيعات: :a', { a: m(summary.gross_sales ?? summary.sales) }),
                           t('مرتجعات وإلغاءات: :a', { a: m(summary.returns ?? 0) }),
                       ].join('\n'),
                   }
@@ -237,7 +237,7 @@ export default function ReportsProfit() {
                     <TableHeader>
                         <TableRow className="hover:bg-transparent">
                             <TableHead>{t('الفترة')}</TableHead>
-                            <TableHead className="text-end">{t('إجمالي المبيعات')}</TableHead>
+                            <TableHead className="text-end">{t('صافي المبيعات')}</TableHead>
                             <TableHead className="text-end">{t('الضريبة المحصلة')}</TableHead>
                             <TableHead className="text-end">{t('صافي الإيرادات')}</TableHead>
                             <TableHead className="text-end">{t('تكلفة البضاعة المباعة')}</TableHead>

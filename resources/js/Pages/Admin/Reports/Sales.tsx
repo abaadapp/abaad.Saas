@@ -201,20 +201,20 @@ export default function ReportsSales() {
 
     const stats = !summary ? scopedStats : [
         /*
-         * الرقمُ هو ما يقوله الملفُّ المصدَّر (`sales`: بعد ما رُدَّ وأُلغي)،
-         * وتحته ما كان قبل الردّ وما رُدَّ — بتعريف لوحة التحكّم نفسِه.
+         * «إجمالي المبيعات»: ما بِيع قبل ما رُدَّ وأُلغي، وتحته ما رُدَّ و«صافي
+         * المبيعات» — بتسمية لوحة التحكّم نفسِها ورقمِها.
          * وخادمٌ لا يرسل الفصلَ يُعرض رقمُه كما كان.
          */
         {
             label: t('إجمالي المبيعات'),
-            value: m(summary.sales),
+            value: m(summary.gross_sales ?? summary.sales),
             icon: 'wallet',
             color: 'primary',
             ...(Math.abs(summary.returns ?? 0) > 0.0005
                 ? {
                       hint: [
-                          t('قبل المرتجعات والإلغاءات: :a', { a: m(summary.gross_sales ?? summary.sales) }),
                           t('مرتجعات وإلغاءات: :a', { a: m(summary.returns ?? 0) }),
+                          t('صافي المبيعات: :a', { a: m(summary.sales) }),
                       ].join('\n'),
                   }
                 : {}),

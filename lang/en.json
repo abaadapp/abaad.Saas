@@ -3519,6 +3519,7 @@
     "صافي الأرباح": "Net profit",
     "مرتجعات وإلغاءات: :a": "Returns and cancellations: :a",
     "صافي المبيعات: :a": "Net sales: :a",
+    "قبل المرتجعات والإلغاءات: :a": "Before returns and cancellations: :a",
     "غير مرحَّل للدفتر: :a (:n) — لا يدخل المصروفات ولا الربح": "Not posted to the ledger: :a (:n) — not in expenses or profit",
     "يشمل ردَّ مبيعاتٍ من فترات سابقة: :a": "Includes undoing sales of earlier periods: :a",
     "تنبيه: مبيعات بقيمة :a (:n بندًا) بلا تكلفة مسجَّلة — الربح لا يطرح تكلفتها": "Note: sales of :a (:n lines) have no recorded cost — the profit does not deduct their cost",

@@ -108,14 +108,14 @@ export default function ReportsProfit() {
         { label: t('مجمل الربح'), value: m(summary.gross_profit), icon: 'coins', color: 'success' },
         {
             label: t('إجمالي المبيعات'),
-            value: m(summary.gross_sales ?? summary.sales),
+            value: m(summary.sales),
             icon: 'shopping-bag',
             color: 'primary',
             ...(Math.abs(summary.returns ?? 0) > 0.0005
                 ? {
                       hint: [
+                          t('قبل المرتجعات والإلغاءات: :a', { a: m(summary.gross_sales ?? summary.sales) }),
                           t('مرتجعات وإلغاءات: :a', { a: m(summary.returns ?? 0) }),
-                          t('صافي المبيعات: :a', { a: m(summary.sales) }),
                       ].join('\n'),
                   }
                 : {}),

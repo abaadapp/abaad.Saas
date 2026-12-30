@@ -1033,7 +1033,7 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
                         ينكمش حين يطول (انظر تعليقَه)، والانكماشُ يأكل من
                         البنود حتّى تختفي — فتُقرأ سلّةٌ فارغةٌ وفيها بضاعة.
                     */}
-                    <div className="min-h-[7rem] flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+                    <div className="min-h-[7rem] flex-1 overflow-y-auto overscroll-contain px-3 py-3 max-md:overscroll-auto">
                         {cart.items.length === 0 ? (
                             <div className="flex h-full flex-col items-center justify-center py-10 text-center">
                                 <div className="mb-3 flex size-16 items-center justify-center rounded-2xl bg-gray-100 text-gray-400">
@@ -1159,7 +1159,7 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
                         وزرُّ الدفع خرج منه إلى قاعٍ مثبَّت — فلا يُقصّ ولا
                         يحتاج تمريرًا أصلًا.
                     */}
-                    <div className="min-h-0 space-y-2.5 overflow-y-auto overscroll-contain border-t border-gray-100 p-3" data-testid="pos-summary">
+                    <div className="min-h-0 space-y-2.5 overflow-y-auto overscroll-contain border-t border-gray-100 p-3 max-md:overscroll-auto" data-testid="pos-summary">
                         <div className="flex items-center justify-between text-sm text-gray-600">
                             <span>{t('المجموع الفرعي')}</span>
                             <span className="font-medium text-gray-800">{money(cart.subtotal)}</span>

@@ -139,7 +139,9 @@ describe('ذيلُ سلّة الصندوق', () => {
         expect(grid).toContain('max-md:h-[50dvh]');
         expect(grid).toContain('max-md:flex-none');
         expect(aside).toContain('max-md:shrink-0');
+        // وإصبعٌ على البنود أو الملخّص يحرّك الشاشة: `contain` وحدَها تبتلع السحب
+        expect(src.match(/overscroll-contain/g)).toHaveLength(src.match(/max-md:overscroll-auto/g)!.length);
         // وعلى اللوحيّ الصفُّ أفقيّ: الانكماشُ يدفع السلّةَ خارج الإطار
-        expect(aside).toContain('md:shrink-0');
+        expect(aside).toMatch(/\smd:shrink-0/);
     });
 });

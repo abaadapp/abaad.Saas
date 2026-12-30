@@ -15,6 +15,9 @@ umask 077
 O="${NODE_DIR:-/opt/abaad-node}"; R="${O%/*}"; TOOL="${INSTALLER:-/usr/local/lib/abaad-node/install.sh}"; READ="${READINGS:-/usr/local/lib/abaad-node/readings.sh}"; WORK="${WORK_DIR:-/root/abaad-node-deploy}"
 REMOTE="${REMOTE_URL:-https://github.com/abaadapp/abaad.saas.git}"; BRANCH="${DEPLOY_BRANCH:-node-production}"; PAUSED="${PAUSE_FILE:-/etc/abaad/node-deploy-paused}"
 BACKUP="${BACKUP_CMD:-/usr/local/sbin/abaad-backup create}"; MAX=$((64 * 1024 * 1024)); MAX_OUT=$((512 * 1024 * 1024))
+# بعد التحويل إلى Node وحده (deploy/live) الحيُّ في /opt/abaad/current، وأداتُه live.sh: لا full.sh ولا Laravel
+LT="${LIVE_TOOL:-/usr/local/lib/abaad-node/live.sh}"; LIVE=""; if [ -z "${NODE_DIR:-}" ] && [ -L "${LIVE_HOME:-/opt/abaad}/current" ]; then LIVE=1; O="${LIVE_HOME:-/opt/abaad}/current"; TOOL="$LT"; fi
+shown() { if [ -n "$LIVE" ]; then bash "$LT" show; else bash "$O/full.sh" show; fi 2>/dev/null; }
 die() { echo "REFUSED  $*" >&2; exit 77; }
 IN="${1:-}"; [ $# = 1 ] || die "one argument"
 installed() { local s; s=$(cat "$O/SOURCE_COMMIT" 2>/dev/null); [[ "$s" =~ ^[0-9a-f]{7,40}$ ]] && echo "$s"; }
@@ -30,7 +33,7 @@ SHA="${BASH_REMATCH[1]}"; SUM="${BASH_REMATCH[2]}"
 mkdir -p "$WORK" || die "no work folder"
 exec 9> "$WORK/lock"; flock -n 9 || die "another deploy is running"
 NOW=$(installed) || die "nothing installed"
-S=$(bash "$O/full.sh" show 2>/dev/null)
+S=$(shown)
 [ "$(grep -c -e '^screens: *node' -e '^ONE OWNER FOR EACH: yes' <<< "$S")" = 2 ] || die "Node does not serve everything now. The owner brings it back first; a merge never does"
 # رأسُ الفرع المحميّ عند GitHub، لا ما قاله المفتاح. ودمجٌ تلاه غيرُه يُترك للأحدث
 HEAD=$(timeout 60 git ls-remote "$REMOTE" "refs/heads/$BRANCH" 2>/dev/null | cut -f1)
@@ -69,9 +72,9 @@ echo "BACKUP-OK"
 # مجلّدٌ جديدٌ في الحزمة يقرؤه www-data: من هنا فصاعدًا كصلاحيّات التركيب بيد المالك
 umask 022
 # لا يرث قفلَ المدخل ما يشغّله التركيب
-bash "$P/install.sh" go < /dev/null 9>&-; r=$?
-[ $r = 0 ] && [ "$(installed)" = "$TO" ] || { echo "NOT-INSTALLED (code $r). Installed now: $(installed)"; bash "$O/full.sh" show 2>/dev/null; exit 1; }
+if [ -n "$LIVE" ]; then bash "$LT" go "$P" < /dev/null 9>&-; r=$?; else bash "$P/install.sh" go < /dev/null 9>&-; r=$?; fi
+[ $r = 0 ] && [ "$(installed)" = "$TO" ] || { echo "NOT-INSTALLED (code $r). Installed now: $(installed)"; shown; exit 1; }
 # يبقى القائمُ والذي قبله (إليه يرجع install.sh back). وما قبلهما يُمحى: كلُّ نسخةٍ نحو 0.85GB
-for d in "$R"/abaad-node.*; do [[ "${d##*/}" =~ ^abaad-node\.[0-9a-f]{4}$ ]] && [ -d "$d" ] && [ ! -L "$d" ] && [ "$d" != "$R/abaad-node.${NOW:0:4}" ] && rm -rf "$d"; done
+[ -n "$LIVE" ] || for d in "$R"/abaad-node.*; do [[ "${d##*/}" =~ ^abaad-node\.[0-9a-f]{4}$ ]] && [ -d "$d" ] && [ ! -L "$d" ] && [ "$d" != "$R/abaad-node.${NOW:0:4}" ] && rm -rf "$d"; done
 for d in "$WORK"/*; do [[ "${d##*/}" =~ ^[0-9a-f]{40}$ ]] && [ "$d" != "$P" ] && [[ "${d##*/}" != "$NOW"* ]] && rm -rf "$d"; done
 echo "INSTALLED-OK $TO"

@@ -5,11 +5,12 @@
 set -uo pipefail
 umask 077
 O="${NODE_DIR:-/opt/abaad-node}"; ACCESS="${ACCESS_LOG:-/var/log/nginx/access.log}"; DETAIL="${DETAIL_LOG:-/var/log/abaad-node-readings.log}"; NEED_MB="${NEED_MB:-250}"; NEED_DISK="${NEED_DISK:-2500}"
+LIVE=""; UNITS="abaad-node abaad-node-background"; if [ -z "${NODE_DIR:-}" ] && [ -L /opt/abaad/current ]; then LIVE=1; O=/opt/abaad/current; UNITS="abaad-web@$(sed -nE 's/.*127\.0\.0\.1:([0-9]+).*/\1/p' /etc/nginx/conf.d/abaad-node-upstream.conf) abaad-worker"; fi
 SQL="${SQL_CMD:-runuser -u postgres -- psql -X -d abaad}"; bad=0
 say() { if [ "$1" = 0 ]; then echo "OK    $2"; else echo "LOOK  $2"; bad=1; fi; }
 { echo "==== $(date -u '+%F %T') UTC  $(cat "$O/SOURCE_COMMIT" 2> /dev/null)"; free -m; df -m "$O"; ps -eo rss,etimes,user,args --sort=-rss | cut -c1-140 | head -14; } >> "$DETAIL" 2>&1
-S=$(bash "$O/full.sh" show 2> /dev/null); [ "$(grep -c -e '^screens: *node' -e '^ONE OWNER FOR EACH: yes' <<< "$S")" = 2 ]; say $? "Node serves everything, one owner for each"
-for u in abaad-node abaad-node-background; do [ "$(systemctl is-active "$u" 2> /dev/null)" = active ] && [ "$(systemctl show -p NRestarts --value "$u" 2> /dev/null)" = 0 ]; say $? "$u runs, and was not restarted by a fault"; done
+S=$(if [ -n "$LIVE" ]; then bash /usr/local/lib/abaad-node/live.sh show; else bash "$O/full.sh" show; fi 2> /dev/null); [ "$(grep -c -e '^screens: *node' -e '^ONE OWNER FOR EACH: yes' <<< "$S")" = 2 ]; say $? "Node serves everything, one owner for each"
+for u in $UNITS; do [ "$(systemctl is-active "$u" 2> /dev/null)" = active ] && [ "$(systemctl show -p NRestarts --value "$u" 2> /dev/null)" = 0 ]; say $? "$u runs, and was not restarted by a fault"; done
 # الأعطالُ منذ رُكّبت هذه النسخةُ لا قبلها. ساعةُ السجلّ ساعةُ الخادم
 since=$(date -d "@$(stat -c %Z "$O" 2> /dev/null || echo 0)" +%Y%m%d%H%M%S)
 if [ -r "$ACCESS" ]; then n=$(tail -n 20000 "$ACCESS" | awk -v s="$since" 'BEGIN{split("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec",m," ");for(i in m)k[m[i]]=sprintf("%02d",i)} $9 ~ /^5[0-9][0-9]$/ {split(substr($4,2),d,"[/:]"); if (d[3] k[d[2]] d[1] d[4] d[5] d[6] >= s) {n++; print > "/dev/stderr"}} END{print n+0}' 2>> "$DETAIL"); [ "$n" = 0 ]; say $? "no request ended in a fault since the install"; else say 1 "the log of requests is not readable"; fi

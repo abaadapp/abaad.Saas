@@ -1,0 +1,53 @@
+name: Laravel exit drill
+
+# تمرينُ خروج PHP على جهازٍ مؤقّت: كما الإنتاجُ اليوم، ثمّ Node وحده، ثمّ يُحذف PHP وكودُ Laravel والبيعُ جارٍ.
+# لا سرَّ فيه، ولا يتّصل بخادم أبعاد، ولا ينشر شيئًا. بياناتٌ اصطناعيّة.
+on:
+  push:
+    branches: [migration/laravel-exit]
+    paths: ['node-migration/deploy/**', 'node-migration/server/**', '.github/workflows/laravel-exit-drill.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laravel-exit-drill
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      # البناءُ بلا PHP على الجهاز
+      - run: |
+          sudo rm -f /usr/bin/php* /usr/local/bin/composer /usr/bin/composer; ! command -v php
+          bash node-migration/deploy/live/drill/package.sh "$RUNNER_TEMP/pack"
+          tar -C "$RUNNER_TEMP" -cf - pack | zstd -3 -T0 -q -o pack.tar.zst
+      - uses: actions/upload-artifact@v4
+        with: { name: pack, path: pack.tar.zst, compression-level: 0, retention-days: 3 }
+  drill:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', extensions: 'pdo_pgsql, mbstring, intl, bcmath, gd, zip', coverage: none }
+      - run: |
+          composer install --no-dev --prefer-dist --no-interaction --no-progress --quiet
+          sudo apt-get install -y -qq php8.4-fpm nginx > /dev/null
+      - uses: actions/download-artifact@v4
+        with: { name: pack }
+      - run: tar -C "$RUNNER_TEMP" --zstd -xf pack.tar.zst && rm pack.tar.zst
+      - name: The machine, as production is today
+        run: sudo -E bash node-migration/deploy/live/drill/machine.sh "$PWD" "$RUNNER_TEMP/pack"
+      - name: The drill
+        run: sudo -E bash node-migration/deploy/live/drill/drill.sh "$PWD"
+      - if: failure()
+        run: sudo sh -c 'tail -50 /var/log/abaad-live.log; tail -30 /tmp/load.log; cat /tmp/drill/load; journalctl -u "abaad-*" --no-pager -o short-iso | grep -v "\"event\":\"\(job\|schedule\)\"" | tail -120; tail -20 /var/log/nginx/error.log' || true

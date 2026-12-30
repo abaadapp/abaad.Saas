@@ -166,8 +166,18 @@ resolve_db() {
 
 # ── the app, the queue, the scheduler: fixed commands (tests: a hook script) ──
 artisan() { if [ "$DB_AS" = "-" ]; then "$PHP_BIN" "$APP_DIR/artisan" "$@"; else sudo -u "$APP_RUN_AS" "$PHP_BIN" "$APP_DIR/artisan" "$@"; fi; }
+# After the move to Node alone (node-migration/deploy/live) there is no artisan and no queue unit: one command rests everything and wakes it
+LIVE_TOOL=/usr/local/lib/abaad-node/live.sh
+live() { [ "$TEST_MODE" != 1 ] && [ -L /opt/abaad/current ] && [ -f "$LIVE_TOOL" ]; }
 app() {  # down | up | queue-stop | queue-start | migrations | health
     if [ "$TEST_MODE" = 1 ]; then [ -n "$HOOK" ] || return 0; "$HOOK" "$1" </dev/null; return $?; fi
+    if live; then case "$1" in
+        down)        bash "$LIVE_TOOL" pause </dev/null >/dev/null 2>&1; return $?;;    # the screens, the queue and the schedule stop writing
+        up)          bash "$LIVE_TOOL" resume </dev/null >/dev/null 2>&1; return $?;;    # and starts the queue
+        queue-stop)  ! systemctl is-active --quiet abaad-worker; return $?;;
+        queue-start) return 0;;
+        migrations)  bash "$LIVE_TOOL" can-read </dev/null; return $?;;
+    esac; fi
     case "$1" in
         down)        artisan down --retry=60 </dev/null >/dev/null 2>&1;;    # scheduled tasks stop with it; queue:work idles in maintenance
         up)          artisan up </dev/null >/dev/null 2>&1;;
@@ -638,11 +648,12 @@ cmd_verify() {
 mig_of_code() { ls -1 "$APP_DIR"/database/migrations/*.php 2>/dev/null | sed 's#.*/##; s/\.php$//' | sort | tail -1; }
 mig_check() {  # sets MIG_NOTE; dies when the backup is NEWER than the code
     local want code
-    want="$(awk -F= '/^last_migration=/{print $2}' "$F.manifest" 2>/dev/null)"; code="$(mig_of_code)"
+    want="$(awk -F= '/^last_migration=/{print $2}' "$F.manifest" 2>/dev/null)"; if live; then code="$(psqlq "$DB" -c "select max(migration) from migrations")"; else code="$(mig_of_code)"; fi
     MIG_NOTE="backup's last migration ${want:-unknown}; code's last migration ${code:-unknown}"
     MIG_OLDER=0
     if [ -n "$want" ] && [ -n "$code" ] && [ "$want" != "$code" ]; then
-        [ -f "$APP_DIR/database/migrations/$want.php" ] || die "the backup's last migration ($want) is not in this code — it was made by NEWER code. Deploy that code first."
+        if live; then [[ "$want" < "$code" ]] || die "the backup's shape ($want) is newer than the live database's ($code). Install that package first."
+        else [ -f "$APP_DIR/database/migrations/$want.php" ] || die "the backup's last migration ($want) is not in this code — it was made by NEWER code. Deploy that code first."; fi
         MIG_OLDER=1
     fi
 }
@@ -964,7 +975,7 @@ cmd_restore() {
     say "    The site is STILL in maintenance and the queue STOPPED. Before turning them on:"
     say "      abaad-backup resume            (shows waiting/failed jobs, then asks)"
     say "    To go back to the previous database instead:  abaad-backup rollback-restore"
-    [ "$MIG_OLDER" = 0 ] || say "    Pending migrations first:  sudo -u $APP_RUN_AS $PHP_BIN $APP_DIR/artisan migrate --force"
+    [ "$MIG_OLDER" = 0 ] || if live; then say "    That backup is older than the last addition to the database: resume adds it again before anyone comes in."; else say "    Pending migrations first:  sudo -u $APP_RUN_AS $PHP_BIN $APP_DIR/artisan migrate --force"; fi
 }
 
 rollback_swap() {  # inside a restore that has just swapped: the restored copy steps aside, the kept one comes back.
@@ -1691,7 +1702,7 @@ cmd_server() {
     local code; code="$(curl -s -o /dev/null -w '%{http_code} %{time_total}s' --max-time 10 ${HEALTH_HOST:+-H "Host: $HEALTH_HOST"} "$HEALTH_URL" 2>/dev/null || echo 'no answer')"
     say "  site health:     $code  ($HEALTH_URL)"
     if command -v systemctl >/dev/null && [ "$TEST_MODE" != 1 ]; then
-        local u; for u in nginx php8.4-fpm postgresql "$QUEUE_UNIT" cron; do say "  service:         $u $(systemctl is-active "$u" 2>/dev/null)"; done
+        local u; for u in nginx postgresql cron $(if live; then echo abaad-web@3333 abaad-web@3334 abaad-worker abaad-watch; else echo php8.4-fpm "$QUEUE_UNIT"; fi); do say "  service:         $u $(systemctl is-active "$u" 2>/dev/null)"; done
     fi
 }
 

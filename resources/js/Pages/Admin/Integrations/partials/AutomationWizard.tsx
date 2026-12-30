@@ -191,10 +191,18 @@ export function renderReply(text: string, values: Record<string, string>): strin
 
     for (const v of VARIABLES) {
         const key = v.en.slice(1, -1);
+
+        // ‏‏متجرٌ بلا موقع: يُحذف الرابطُ وما يمهّد له — كما في `ChannelAutomations.withoutLink`
+        if (/link$/.test(key) && ! values[key]) {
+            for (const token of [v.token, v.en]) {
+                out = out.replace(new RegExp(`[^.!؟?،\\n—–:]*:\\s*${token.replace(/[{}]/g, '\\$&')}`, 'gu'), '');
+            }
+        }
+
         out = out.split(v.token).join(values[key] ?? '').split(v.en).join(values[key] ?? '');
     }
 
-    return out.replace(/[ \t]+([،,.!؟?])/gu, '$1').replace(/[ \t]{2,}/gu, ' ').trim();
+    return out.replace(/[ \t]+([،,.!؟?])/gu, '$1').replace(/[ \t]{2,}/gu, ' ').replace(/[\s—–،]+$/u, '').trim();
 }
 
 /** ‏‏النصُّ كما يعدّه إنستقرام — الحرفُ العربيّ بايتان */
@@ -742,6 +750,12 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
             )}
             footer={(
                 <>
+                    {step === 3 && context.store_link === null && /\{(رابط_المتجر|رابط_المنتج|store_link|product_link)\}/u.test([d.reply_ar, d.reply_en, ...d.buttons.map((b) => b.url ?? '')].join(' ')) && (
+                        <p className="mb-3 flex items-start gap-2.5 rounded-[12px] bg-[#fffbeb] px-3.5 py-3 text-[12px] leading-relaxed text-[#92400e]" role="status" data-testid="wizard-no-site">
+                            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                            {t('متجرك بلا موقع منشور، فيصل الرد بلا الرابط. اكتب رابطًا آخر، أو انشر موقعك.')}
+                        </p>
+                    )}
                     {step === 3 && old && (
                         <div className="mb-3 flex items-start gap-2.5 rounded-[12px] bg-[#fffbeb] px-3.5 py-3 text-[12px] leading-relaxed text-[#92400e]" role="status" data-testid="wizard-old-language">
                             <AlertTriangle className="mt-0.5 size-4 shrink-0" />

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { router as core } from '@inertiajs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutomationsScreen, type AutomationsView } from '@/Pages/Admin/Integrations/partials/AutomationsScreen';
-import { autoName, buttonIn, publicIn, untouchedLang } from '@/Pages/Admin/Integrations/partials/AutomationWizard';
+import { autoName, buttonIn, publicIn, renderReply, untouchedLang } from '@/Pages/Admin/Integrations/partials/AutomationWizard';
 import { NextSteps } from '@/Pages/Admin/Integrations/WhatsappBusiness';
 import WhatsappLinkCard, { type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
 
@@ -239,5 +239,22 @@ describe('غيّر لغةً وبقيت الأخرى على نصّ القالب',
         expect(untouchedLang({ reply_ar: 'ب', reply_en: '' }, { reply_ar: 'أ', reply_en: '' })).toBeNull();
         expect(untouchedLang({ reply_ar: 'ب', reply_en: 'at [hours]' }, { reply_ar: 'أ', reply_en: 'at [hours]' })).toBeNull();
         expect(untouchedLang({ reply_ar: '', reply_en: 'a' }, from)).toBeNull();
+    });
+});
+
+describe('متجرٌ بلا موقع', () => {
+    it('يُنبَّه أنّ الردّ يصل بلا رابط، والمعاينةُ بلا جملةٍ مبتورة — ومن له موقعٌ لا يُنبَّه', async () => {
+        const site = (store_link: string | null): AutomationsView => ({ ...VIEW, context: { store: 'محل', store_link }, templates: [{ ...VIEW.templates[0], reply_ar: 'أهلًا! تفاصيله من هنا: {رابط_المتجر}', reply_en: '' }] });
+        const user = userEvent.setup();
+        for (const [link, said] of [[null, 'أهلًا!'], ['https://x.test', 'أهلًا! تفاصيله من هنا: https://x.test']] as const) {
+            const { unmount } = render(<AutomationsScreen view={site(link)} channel="instagram" />);
+            await user.click(screen.getByTestId('template-ig_dm'));
+            await user.click(screen.getByTestId('wizard-next'));
+            await user.click(screen.getByTestId('wizard-next'));
+            expect(screen.queryByTestId('wizard-no-site') !== null).toBe(link === null);
+            expect(screen.getByTestId('preview-reply').textContent).toBe(said);
+            unmount();
+        }
+        expect(renderReply('{product} costs {price}\nDetails: {product_link}', { product: 'Rose', price: '2' })).toBe('Rose costs 2');
     });
 });

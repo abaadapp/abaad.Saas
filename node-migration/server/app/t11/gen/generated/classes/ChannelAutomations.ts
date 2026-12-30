@@ -1,6 +1,7 @@
 // كُتب أوّلَ مرّةٍ مولَّدًا من Laravel، ثمّ عُدّل باليد (30 ديسمبر 2026: الأزرارُ والردُّ العلنيُّ بلغتين) — فلا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { InstagramAutomations } from './InstagramAutomations.js'
+import { Money } from './Money.js'
 import { WhatsAppAutoReply } from './WhatsAppAutoReply.js'
 import { ChannelAutomationsSwitch } from './ChannelAutomationsSwitch.js'
 import { Activity } from './Activity.js'
@@ -298,6 +299,21 @@ return false;
 }
   }
 
+  /** ‏‏السعرُ بلغة الرسالة لا بلغة العامل: «2.500 ر.ع» لمن يُكلَّم بالعربيّة و«2.500 OMR» لغيره */
+  static priceIn($value: any, $currency: any, $lang: any): any {
+const $symbol = R.s(F.__(R.s((R.at($currency, "symbol") ?? "")), R.l(), $lang)), $amount = R.s(Money.amount(R.num($value), $currency));
+return (R.t((R.at($currency, "before") ?? false)) ? ($symbol + " " + $amount) : ($amount + " " + $symbol));
+  }
+
+  /** ‏‏متجرٌ بلا موقع لا رابطَ له: يُحذف الرابطُ وما يمهّد له («تفاصيله وطلبه من هنا:»)، فلا تصل جملةٌ مبتورة */
+  static withoutLink($text: any, $tokens: any): any {
+let $out = R.s($text);
+for (const [, $t] of R.each($tokens)) {
+$out = R.s(F.preg_replace(("/[^.!؟?،\\n—–:]*:\\s*" + R.s(F.preg_quote($t, "/")) + "/u"), "", $out) ?? $out);
+}
+return F.preg_replace("/[\\s—–،]+$/u", "", $out);
+  }
+
   static async render($automation: any, $business: any, $lang: any, $phone: any = null, $chat: any = null, $known: any = R.l()): Promise<any> {
 let $text: any, $product: any, $values: any, $key: any, $tokens: any, _t3: any, _t4: any; $lang = R.s($lang); if ($phone != null) $phone = R.s($phone); 
 $lang = ChannelAutomations.spoken($automation, $lang);
@@ -313,7 +329,10 @@ $tokens = v4;
 if (!R.t(ChannelAutomations.uses($text, $tokens))) {
 continue L4;
 }
-$values = R.put($values, [$key], R.cp((R.at($known, $key) ?? (_t3 = $key, (_t3 === "name") ? (await ChannelAutomations.name($business, $phone, $chat)) : (_t3 === "store") ? F.trim(R.s((($lang === "en") ? (R.t(_t4 = R.prop($business, "name_en")) ? _t4 : R.prop($business, "name")) : R.prop($business, "name")))) : (_t3 === "store_link") ? R.s((await ChannelAutomations.storeLink($business))) : (_t3 === "product") ? (($product == null) ? "" : F.trim(R.s(((($lang === "en") && F.filled((R.prop($product, "name_en") ?? null))) ? R.prop($product, "name_en") : R.prop($product, "name"))))) : (_t3 === "price") ? (($product == null) ? "" : Storefront.amount(R.num(R.prop($product, "price")), (await Storefront.currency($business)))) : (_t3 === "product_link") ? R.s((await ChannelAutomations.productLink($business, $product))) : (_t3 === "last_order") ? (await ChannelAutomations.lastOrder($business, $phone, $chat, $lang)) : R.unmatched()))));
+$values = R.put($values, [$key], R.cp((R.at($known, $key) ?? (_t3 = $key, (_t3 === "name") ? (await ChannelAutomations.name($business, $phone, $chat)) : (_t3 === "store") ? F.trim(R.s((($lang === "en") ? (R.t(_t4 = R.prop($business, "name_en")) ? _t4 : R.prop($business, "name")) : R.prop($business, "name")))) : (_t3 === "store_link") ? R.s((await ChannelAutomations.storeLink($business))) : (_t3 === "product") ? (($product == null) ? "" : F.trim(R.s(((($lang === "en") && F.filled((R.prop($product, "name_en") ?? null))) ? R.prop($product, "name_en") : R.prop($product, "name"))))) : (_t3 === "price") ? (($product == null) ? "" : ChannelAutomations.priceIn(R.prop($product, "price"), (await Storefront.currency($business)), $lang)) : (_t3 === "product_link") ? R.s((await ChannelAutomations.productLink($business, $product))) : (_t3 === "last_order") ? (await ChannelAutomations.lastOrder($business, $phone, $chat, $lang)) : R.unmatched()))));
+if ((R.s(R.at($values, $key)) === "") && F.in_array($key, R.l("store_link", "product_link"), true)) {
+$text = ChannelAutomations.withoutLink($text, $tokens);
+}
 $text = F.str_replace($tokens, R.at($values, $key), $text);
 }
 $text = (F.preg_replace("/[ \\t]+([،,.!؟?])/u", "$1", $text) ?? $text);

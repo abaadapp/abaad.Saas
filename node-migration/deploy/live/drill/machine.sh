@@ -12,7 +12,7 @@ q -f "$R/node-migration/tests/world/schema.sql" > /dev/null
 { echo 'set session_replication_role = replica;'; HASH="$HASH" perl -pe 's/\@PASSWORD\@/$ENV{HASH}/g' "$R/node-migration/tests/world/world.sql"; echo "update public.businesses set starts_at = current_date - 365, ends_at = current_date + 365; analyze;"; } > /tmp/world.sql
 chmod 644 /tmp/world.sql; (cd /tmp && runuser -u postgres -- psql -X -q -v ON_ERROR_STOP=1 -d abaad -f /tmp/world.sql > /dev/null)
 # Laravel كما هو على الخادم
-mkdir -p /var/www; cp -a "$R" "$A"; rm -rf "${A:?}/node_modules" "${A:?}/node-migration" "${A:?}/.git"; mkdir -p "$A/storage/app/public" "$A/storage/app/private" "$A/storage/framework/"{cache,sessions,views} "$A/storage/logs" "$A/public/build"; [ -e "$A/public/build/manifest.json" ] || echo '{}' > "$A/public/build/manifest.json"
+mkdir -p /var/www; cp -a "$R" "$A"; rm -rf "${A:?}/node_modules" "${A:?}/node-migration" "${A:?}/.git"; mkdir -p "$A/storage/app/public" "$A/storage/app/private" "$A/storage/framework/"{cache,sessions,views} "$A/storage/logs" "$A/public/build"; echo '{"resources/css/app.css":{"file":"assets/a.css","src":"resources/css/app.css","isEntry":true},"resources/js/app.tsx":{"file":"assets/a.js","src":"resources/js/app.tsx","isEntry":true}}' > "$A/public/build/manifest.json"
 cat > "$A/.env" <<X
 APP_NAME=Abaad
 APP_ENV=production
@@ -73,6 +73,7 @@ server {
 X
 ln -sfn ../sites-available/abaad /etc/nginx/sites-enabled/abaad; rm -f /etc/nginx/sites-enabled/default; nginx -t -q; systemctl restart nginx php8.4-fpm
 grep -q app.abaadapp.om /etc/hosts || echo '127.0.0.1 app.abaadapp.om' >> /etc/hosts
+for p in health login admin/orders; do echo "Laravel /$p: $(curl -s -o /tmp/lar.html -w '%{http_code}' https://app.abaadapp.om/$p)"; done; [ "$(curl -s -o /dev/null -w '%{http_code}' https://app.abaadapp.om/login)" = 200 ] || { curl -s https://app.abaadapp.om/health; tail -c 1500 "$A/storage/logs/"*.log; }
 mkdir -p /var/backups/abaad; touch /var/backups/abaad/abaad-drill.dump.cms; echo "OK drill" > /var/log/abaad-backup.status
 # Node بالطريقة القديمة، بأدواتها هي
 cp -a "$B" "$N"; bash "$N/install.sh" install; systemctl start abaad-node

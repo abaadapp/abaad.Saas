@@ -66,6 +66,10 @@ export const netRevenue = async (c: Ctx, w: Win) =>
   r3(await total(c, CREDIT, posted(c, w, REVENUE)))
 export const outputTax = async (c: Ctx, w: Win) =>
   r3(await total(c, CREDIT, posted(c, w, OUTPUT_TAX)))
+export const OTHER_INCOME = sql` and accounts.system_key = 'other_income'`
+/** دخلٌ ليس بيعًا: يدخل صافي الإيراد والربح، ولا يدخل المبيعات */
+export const otherIncome = async (c: Ctx, w: Win) =>
+  r3(await total(c, CREDIT, posted(c, w, OTHER_INCOME)))
 export const boutiqueShares = async (c: Ctx, w: Win) =>
   r3(await total(c, DEBIT, posted(c, w, SHARES)))
 export const operatingExpenses = async (c: Ctx, w: Omit<Win, 'branch'>) =>
@@ -75,8 +79,12 @@ export const operatingExpenses = async (c: Ctx, w: Omit<Win, 'branch'>) =>
 // الصافي إيرادُ الدفتر وضريبتُه كما تقوله التقارير. والمردودُ منه: كلُّ قيدِ عكسٍ (إلغاءُ فاتورةٍ أو طلب)، وكلُّ إشعارٍ دائن،
 // ناقصًا ما أُعيد قيدُه بعد تصحيح (قيدُ بيعٍ ثانٍ للمستند نفسه). وما بِيع = الصافي + المردود. لا قيدَ يتغيّر ولا تاريخ.
 const SALE_SOURCE = 'مبيعات'
+// وليس كلُّ إيرادٍ بيعًا: «إيرادات أخرى» (خصوماتُ مسيرة الرواتب، ربحُ بيع أصل) دخلٌ يدخل الربحَ لا المبيعات، و«حصص البوتيك»
+// تُطرح من الإيراد لا من المبيعات — فلا يدخلان ما بِيع ولا ما رُدّ.
+const NOT_A_SALE = list(['other_income', 'boutique_shares'])
 const SALES = sql`
-  and (accounts.type = ${STR.REVENUE_TYPE} or (accounts.system_key = 'tax_payable'
+  and ((accounts.type = ${STR.REVENUE_TYPE} and (accounts.system_key is null or accounts.system_key not in (${NOT_A_SALE})))
+  or (accounts.system_key = 'tax_payable'
   and exists (select 1 from journal_lines as rl
   inner join accounts as ra on ra.id = rl.account_id where rl.journal_entry_id = journal_entries.id
   and ra.type = ${STR.REVENUE_TYPE})))`
@@ -490,19 +498,22 @@ export type Derived = {
   net_profit: number
   margin: number | null
   boutique_shares?: number
+  /** دخلٌ ليس بيعًا (خصوماتُ رواتب، ربحُ بيع أصل): في صافي الإيراد والربح، خارجَ `sales` */
+  other_income?: number
 }
 export function derive(
   sales: number,
   tax: number,
   cogs: number,
   expenses: number,
-  sh = 0
+  sh = 0,
+  other = 0
 ): Derived {
   const net = r3(sales - tax - sh)
   const gross = r3(net - cogs)
   const profit = r3(gross - expenses)
   return {
-    sales: r3(sales),
+    sales: r3(sales - other),
     tax: r3(tax),
     net_revenue: net,
     cogs: r3(cogs),
@@ -511,6 +522,7 @@ export function derive(
     net_profit: profit,
     margin: net > 0 ? round((profit / net) * 100, 1) : null,
     ...(Math.abs(sh) >= 0.0005 ? { boutique_shares: r3(sh) } : {}),
+    ...(Math.abs(other) >= 0.0005 ? { other_income: r3(other) } : {}),
   }
 }
 export type Summary = Derived & {
@@ -533,9 +545,10 @@ export async function summary(
   const spent = branch === null ? await operatingExpenses(c, w) : await attributed(c, w)
   const un = branch === null ? null : await unallocated(c, start, end)
   const undone = (await salesSides(c, w)).undone
+  const other = await otherIncome(c, w)
   return {
-    ...derive(revenue + tax + sh, tax, cogs, spent, sh),
-    gross_sales: r3(revenue + tax + sh + undone),
+    ...derive(revenue + tax + sh, tax, cogs, spent, sh, other),
+    gross_sales: r3(revenue + tax + sh - other + undone),
     returns: undone,
     unallocated: r3(un?.amount ?? 0),
     unallocated_count: un?.count ?? 0,
@@ -589,6 +602,7 @@ export async function rows(c: Ctx, p: Period, branch: number | null) {
   const revenue = await creditByBucket(c, w, REVENUE, unit)
   const taxes = await creditByBucket(c, w, OUTPUT_TAX, unit)
   const sh = await creditByBucket(c, w, SHARES, unit)
+  const others = await creditByBucket(c, w, OTHER_INCOME, unit)
   const cogs = await cogsByBucket(c, w, null, unit)
   const at0 = raw("'00'")
   const by = (col: string) => (unit === 'hour' ? at0 : bucketSql(col, unit))
@@ -628,7 +642,7 @@ export async function rows(c: Ctx, p: Period, branch: number | null) {
     out.push({
       key,
       period: label,
-      ...derive((revenue.get(key) ?? 0) + tax + s, tax, cogs.get(key) ?? 0, e, s),
+      ...derive((revenue.get(key) ?? 0) + tax + s, tax, cogs.get(key) ?? 0, e, s, others.get(key) ?? 0),
     })
     cur = unit === 'hour' ? cur + 3600000 : unit === 'month' ? addMonths(cur, 1) : cur + DAY
   }

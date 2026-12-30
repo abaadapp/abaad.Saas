@@ -64,6 +64,21 @@ describe('one ledger behind every figure of sales', () => {
     const sum = (one.performance ?? one.report ?? one).summary
     assert.deepEqual([sum.gross_sales, sum.returns, sum.sales], [15, 10, 5])
   })
+  // a payroll run books 46.000 of deductions as other income: it is profit, not a sale — no card of sales moves
+  test('other income is not a sale: the cards of sales stay, the profit takes it and says so', async () => {
+    const profit = async () => (await props('/admin/reports/profit?' + both)).summary, before = await profit()
+    const acc = async (key) => (await w.one('select id from accounts where business_id = 1 and system_key = $1', [key])).id
+    const e = (await w.one("insert into journal_entries (business_id, number, entry_date, description, source, posted, created_at, updated_at) values (1, 'T-OTHER', $1, 'خصومات المسيرة', 'رواتب', true, now(), now()) returning id", [today()])).id
+    await w.q('insert into journal_lines (journal_entry_id, account_id, debit, credit) values ($1, $2, 46, 0), ($1, $3, 0, 46)', [e, await acc('cash'), await acc('other_income')])
+    const after = await profit()
+    assert.deepEqual([after.gross_sales, after.returns, after.sales], [15, 10, 5])
+    assert.equal(after.other_income, 46); assert.equal(Math.round((after.net_profit - before.net_profit) * 1000), 46000)
+    const t = (await props('/admin/customer-invoices/sales?' + both)).totals; assert.deepEqual([t.sales, t.returns, t.net_sales], [15, 10, 5])
+    const board = (await props('/admin/dashboard?' + both)).stats
+    assert.match(String(board.find((x) => x.key === 'sales').value), /15\.000/)
+    assert.match(String(board.find((x) => x.key === 'net_profit').hint), /46\.000/)
+    const r = (await props('/admin/reports/sales?' + both)).summary; assert.deepEqual([r.gross_sales, r.returns, r.sales], [15, 10, 5])
+  })
   test('another shop sees none of it', async () => {
     const other = await w.as('admin_b'), t = (await props('/admin/customer-invoices/sales?' + both, other)).totals
     assert.deepEqual([t.sales, t.returns, t.net_sales], [0, 0, 0])

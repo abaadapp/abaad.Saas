@@ -12,6 +12,7 @@ import {
   SOLD,
   uncostedSales,
   undoneFromBefore,
+  otherIncome,
   unpostedExpenses,
 } from './ledger.js'
 import { displayMoney } from './money.js'
@@ -449,6 +450,7 @@ async function cards(
   const fromBefore = await undoneFromBefore(c, here)
   const bare = await uncostedSales(c, here)
   const waiting = branch === null ? await unpostedExpenses(c, here) : { count: 0, amount: 0 }
+  const other = await otherIncome(c, here)
   const unposted =
     waiting.count > 0
       ? t(l, 'غير مرحَّل للدفتر: :a (:n) — لا يدخل المصروفات ولا الربح', {
@@ -459,6 +461,7 @@ async function cards(
   const notes = {
     unposted,
     profit: joined([
+      Math.abs(other) > 0.0005 ? t(l, 'يشمل إيرادات أخرى ليست مبيعات: :a', { a: isolated(other) }) : null,
       Math.abs(fromBefore) > 0.0005
         ? t(l, 'يشمل ردَّ مبيعاتٍ من فترات سابقة: :a', { a: isolated(fromBefore) })
         : null,

@@ -24,6 +24,8 @@ export interface ProfitFigures {
     /** ما بِيع قبل ما رُدَّ وأُلغي، وما رُدَّ وأُلغي — للملخّص وحده، و`sales` صافيهما */
     gross_sales?: number;
     returns?: number;
+    /** دخلٌ ليس بيعًا: في الربح، خارجَ `sales` */
+    other_income?: number;
     tax: number;
     net_revenue: number;
     cogs: number;
@@ -102,6 +104,8 @@ export default function ReportsProfit() {
             value: m(summary.net_profit),
             icon: summary.net_profit >= 0 ? 'trending-up' : 'trending-down',
             color: summary.net_profit >= 0 ? 'success' : 'danger',
+            /* دخلٌ ليس بيعًا (خصومات رواتب، ربح بيع أصل): في الربح وصافي الإيرادات، خارجَ المبيعات */
+            ...(Math.abs(summary.other_income ?? 0) > 0.0005 ? { hint: t('يشمل إيرادات أخرى ليست مبيعات: :a', { a: m(summary.other_income ?? 0) }) } : {}),
         },
         { label: t('هامش صافي الربح'), value: pct(summary.margin), icon: 'percent', color: 'info' },
         { label: t('صافي الإيرادات'), value: m(summary.net_revenue), icon: 'wallet', color: 'primary' },

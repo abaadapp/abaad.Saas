@@ -37,7 +37,6 @@ import {
 import { categoryName, one, q, type Ctx } from './context.js'
 import { type Frag, list, NONE, pluck, raw, type Row, sql, when } from './sql.js'
 import {
-  boutiqueShares,
   channelScope,
   cogsFor,
   netRevenue,
@@ -100,7 +99,8 @@ export async function reportSummary(
   const sides = await salesSides(c, w, channel)
   const tax = byChannel ? await channelTax(c, w, channel!) : await outputTax(c, w)
   const net = byChannel ? r3(sides.net - tax) : await netRevenue(c, w)
-  const sales = byChannel ? sides.net : r3(net + tax + (await boutiqueShares(c, w)))
+  // المبيعاتُ صافي ما بِيع من الدفتر في الحالين؛ و«إيرادات أخرى» تبقى في `net` والربح ولا تدخلها
+  const sales = sides.net
   const undone = sides.undone
   const whole = !byChannel && branch === null
   const expenses = whole ? await operatingExpenses(c, w) : 0

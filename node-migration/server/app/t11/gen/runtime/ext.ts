@@ -11,7 +11,7 @@ import { cachePrefix, env as envText } from '../../../console/ctx.js'
 import { hashPassword } from '../../../settings/password.js'
 import { acquireLock, push, releaseLock, websiteLeadMail, type Job } from '../../../console/laravel_queue.js'
 import { PhpObject, serialize, unserialize } from '../../../console/php_serialize.js'
-import { cacheForget, cacheGet, cachePut } from '../../../website/base.js'
+import { cacheForget as forgetOn, cacheGet as getOn, cachePut as putOn } from '../../../website/base.js'
 import { imageSize } from '../../../website/image_size.js'
 import { target } from '../../../website/outbound.js'
 import { arr, cls, each, fn, fromJs, int, l, m, num, PArr, PhpError, s, t, Unsupported } from './core.js'
@@ -111,6 +111,7 @@ export const Rule = {
 const js = (x: any): any => (x instanceof PArr ? (x.isList() ? x.vals().map(js) : Object.fromEntries([...x].map(([k, v]) => [k, js(v)]))) : x)
 const secs = (x: any): number => (x instanceof Carbon ? Math.max(0, Math.round((x.getTimestamp() as number) - Date.now() / 1000)) : int(x))
 const FOREVER = 315360000
+const cacheGet = (k: string) => getOn(k, ctx().db), cachePut = (k: string, v: unknown, n: number) => putOn(k, v, n, ctx().db), cacheForget = (k: string) => forgetOn(k, ctx().db)
 export const Cache = {
   get: async (k: any, d: any = null) => fromJs(await cacheGet(s(k))) ?? value(d),
   has: async (k: any) => (await cacheGet(s(k))) !== null,

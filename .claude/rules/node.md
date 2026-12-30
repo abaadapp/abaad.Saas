@@ -59,4 +59,4 @@ git push -u origin <your branch> && bash node-migration/merge.sh
 ## Open
 
 - Where Node's code and its road to production live after the seven clean days: not decided, not yet put to the owner (C13, 2026-12-29). Until then the code stays on `migration/integration` and packages are installed by hand.
-- **Tests that stand alone** exist for selling, stock, money, permissions and isolation: `node node-migration/tests/run.mjs`, under a minute, no Laravel. Not covered: website, Paymob, WhatsApp, PDF, payroll, boutiques, points, reports, schedule. There a change rests on what is run by hand. Then: one home for each rule.
+- **Tests that stand alone:** `node node-migration/tests/run.mjs`, about a minute, no Laravel. What they cover and what they do not: the README beside them. For the rest a change rests on what is run by hand. Then: one home for each rule.

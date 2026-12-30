@@ -12,6 +12,9 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `selling.test.mjs` | what the customer pays, what leaves the shelf and what is booked, to the baisa; once is once; giving back |
 | `stock-and-money.test.mjs` | purchase, bill and payment, transfer, count, expense, invoice and collection |
 | `permissions.test.mjs` | who opens which page, who may do which act, who gets through the door |
+| `website-and-paymob.test.mjs` | an order of the website, its prices and refusals; a card through Paymob; payment links; notices that lie, repeat or come late |
+| `pay-points-boutiques-reports.test.mjs` | salaries, loyalty points, a boutique's settlement, and the reports of a day whose numbers are known |
+| `whatsapp-and-papers.test.mjs` | a conversation with a customer through a stand-in of Meta; the PDFs of an order (skipped, and said so, where there is no Chromium) |
 | `isolation.test.mjs` | every route that carries a number, asked with the number of another shop: read, written, and inside forms |
 
 ## Rules
@@ -22,10 +25,11 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 - A new route with a number is covered by itself. A new table that cannot be filled fails the test by name.
 - A cell of the permission table changes only at the owner's word.
 - A change of the database's shape: `node node-migration/tests/run.mjs --shape change.sql` writes `world/schema.sql` anew; both in the same commit.
+- Nothing leaves the machine: `outside.mjs` turns every call to another host to the stand-in of the test (`w.outside`).
 - `world/world.sql` is invented. Nothing of a merchant ever enters it.
 
 ## Not covered yet
 
-The website and its orders, Paymob, WhatsApp, PDF and printing, payroll, boutiques, loyalty points, reports' figures, scheduled commands and the queue. For these a change is still tried by hand.
+Printing on a real printer (the owner). Scheduled commands and the work of the queue, order notices and campaigns of WhatsApp among it. Paymob's refunds and settlements. Instagram and Google. Of the website: its editor, gift cards and delivery times. Of payroll: advances, deductions, end of service. The platform's own screens (subscriptions, its invoices). For these a change is still tried by hand.
 
 The numbers of selling, stock, money and permissions were also asked of Laravel once, on 2026-12-29 (v6.785): the same.

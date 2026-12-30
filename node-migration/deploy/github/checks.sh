@@ -8,10 +8,15 @@ cd "$(git rev-parse --show-toplevel)"; LIMIT="${LIMIT:-300}"; L=$(mktemp -d); tr
 start() { local n=$1; shift; timeout -k 5 $((LIMIT - SECONDS + T0)) "$@" > "$L/${#names[@]}" 2>&1 & pids+=($!); names+=("$n"); }
 W="${1:-all}"; case "$W" in all | server | screens) ;; *) echo "server, screens i/n, or nothing"; exit 1 ;; esac
 if [ "$W" != screens ]; then
+  # الأوراقُ بالمتصفّح الذي على الخادم (runtime الحزمة: chromium/)، لا بما على هذا الجهاز: بإصداره وبصمته
+  if [ -z "${ABAAD_PDF_CHROMIUM:-}" ] && [ ! -d /opt/pw-browsers ]; then
+    Z=698e182d4e1144476a76e1453057a7cd8b4a5532270ff8813942df620b02a802; curl -fsSL --retry 3 https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64/chrome-headless-shell-linux64.zip -o "$L/b.zip" && echo "$Z  $L/b.zip" | sha256sum -c --quiet && unzip -q "$L/b.zip" -d "$L/browser" || { echo "FAIL  the browser of the papers"; exit 1; }
+    export ABAAD_PDF_CHROMIUM="$L/browser/chrome-headless-shell-linux64/chrome-headless-shell"
+  fi
   start 'selling, money, permissions, isolation' node node-migration/tests/run.mjs
   start 'types of the server' bash node-migration/tests/types.sh
   start 'types of the screens' npx tsc --noEmit
 fi
 if [ "$W" != server ]; then start "the screens ${2:-}" npx vitest run --testTimeout=20000 ${2:+--shard="$2"}; fi
-for i in "${!pids[@]}"; do r=0; wait "${pids[$i]}" || r=$?; if [ $r = 0 ]; then echo "PASS  ${names[$i]}"; else bad=1; [ $r = 124 ] && echo "TIME  ${names[$i]}: not finished in $LIMIT seconds, so not passed" || { echo "FAIL  ${names[$i]}"; grep -aE '^ *(✖|×|FAIL)|error TS|AssertionError' "$L/$i" | head -20 | cut -c1-240; }; fi; done
+for i in "${!pids[@]}"; do r=0; wait "${pids[$i]}" || r=$?; if [ $r = 0 ]; then echo "PASS  ${names[$i]}"; else bad=1; [ $r = 124 ] && echo "TIME  ${names[$i]}: not finished in $LIMIT seconds, so not passed" || { echo "FAIL  ${names[$i]}"; grep -aE -A8 '^ *(✖|×|FAIL)|error TS|AssertionError' "$L/$i" | head -60 | cut -c1-240; }; fi; done
 echo "$([ $bad = 0 ] && echo PASS || echo FAIL)  checks, $((SECONDS - T0))s"; exit $bad

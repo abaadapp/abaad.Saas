@@ -149,7 +149,7 @@ export async function world({ connections = 1 } = {}) {
       const text = await r.text(); let json = null; try { json = JSON.parse(text) } catch {}
       // The screens carry the number of their build; the first answer tells it
       if (r.status === 409 && method === 'GET' && json?.version && json.version !== version) { version = json.version; return send(method, path, body, { headers, status }) }
-      if (r.status >= 500) assert.fail(`${method} ${path} answered ${r.status}\n${text.slice(0, 600)}\n${w.log()}`)
+      if (r.status >= 500 && r.status !== status) assert.fail(`${method} ${path} answered ${r.status}\n${text.slice(0, 600)}\n${w.log()}`)
       if (status !== undefined) assert.equal(r.status, status, `${method} ${path}: ${text.slice(0, 600)}`)
       return { status: r.status, location: r.headers.get('location'), json, text }
     }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { FileText, MessageCircle, Paperclip, Pencil, Trash2, Undo2 } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -1077,7 +1078,7 @@ export function PayForm({
             </label>
             <label className="text-[13px]">
                 {t('وسيلة الدفع')}
-                <select
+                <SelectBox
                     className="mt-1 block rounded-[8px] border border-[var(--ui-border,#e8e8e8)] p-2"
                     value={form.data.method}
                     onChange={(e) => form.setData('method', e.target.value)}
@@ -1086,7 +1087,7 @@ export function PayForm({
                     {methods.map((x) => (
                         <option key={x} value={x}>{t(x)}</option>
                     ))}
-                </select>
+                </SelectBox>
             </label>
 
             {/*
@@ -1099,7 +1100,7 @@ export function PayForm({
             {needsAccount && accounts.length > 0 && (
                 <label className="text-[13px]">
                     {t('الحساب البنكي')}
-                    <select
+                    <SelectBox
                         className="mt-1 block rounded-[8px] border border-[var(--ui-border,#e8e8e8)] p-2"
                         value={form.data.bank_account_id}
                         onChange={(e) => form.setData('bank_account_id', e.target.value)}
@@ -1109,7 +1110,7 @@ export function PayForm({
                                 {a.is_primary ? `${a.name} — ${t('رئيسي')}` : a.name}
                             </option>
                         ))}
-                    </select>
+                    </SelectBox>
                     {form.errors.bank_account_id && (
                         <p className="text-[12px] text-[#b91c1c]">{form.errors.bank_account_id}</p>
                     )}

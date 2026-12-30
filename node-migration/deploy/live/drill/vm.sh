@@ -11,7 +11,7 @@ site() { curl -sk -o /dev/null -m 5 -w '%{http_code}' "https://app.abaadapp.om$1
 up() { for _ in $(seq 90); do vm true 2> /dev/null && return 0; sleep 2; done; return 1; }
 start() { sudo qemu-system-x86_64 -enable-kvm -cpu host -smp "$1" -m "$2" -drive file=$V/disk.qcow2,if=virtio,cache=unsafe -drive file=$V/seed.img,if=virtio,format=raw -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:443-:443 -display none -serial file:$V/serial.log -daemonize -pidfile $V/pid; }
 tunnel() { ssh "${O[@]}" -f -N -o ExitOnForwardFailure=yes -L 127.0.0.1:5432:127.0.0.1:5432 -R 127.0.0.1:2525:127.0.0.1:2525 drill@127.0.0.1; }
-sell() { rm -f /tmp/load.quiet /tmp/load.stop /tmp/load.ready /tmp/load.result; "$B/runtime/node" "$HERE/load.mjs" "$B" $F > $V/load 2>&1 & LOAD=$!; for _ in $(seq 60); do [ -e /tmp/load.ready ] && return 0; sleep 1; done; cat $V/load; return 1; }
+sell() { [ "${1:-}" = quiet ] && touch /tmp/load.quiet || rm -f /tmp/load.quiet; rm -f /tmp/load.stop /tmp/load.ready /tmp/load.result; "$B/runtime/node" "$HERE/load.mjs" "$B" $F > $V/load 2>&1 & LOAD=$!; for _ in $(seq 60); do [ -e /tmp/load.ready ] && return 0; sleep 1; done; cat $V/load; return 1; }
 count() { touch /tmp/load.stop; wait $LOAD; ok $? "$1" /tmp/load.result; tr -d '\n' < /tmp/load.result; echo; }
 trap 'r=$?; [ $r = 0 ] || in_ logs; exit $r' EXIT
 
@@ -26,11 +26,9 @@ vm 'sudo systemctl disable --now apt-daily.timer apt-daily-upgrade.timer unatten
 wait $x && wait $y || exit 1; vm sudo systemctl poweroff 2> /dev/null; for _ in $(seq 60); do sudo kill -0 "$(sudo cat $V/pid 2> /dev/null)" 2> /dev/null || break; sleep 1; done
 start 1 1024; up || exit 1; vm 'nproc; free -m'; m=$(vm "awk '/^MemTotal/{print int(\$2/1024)}' /proc/meminfo"); [ "$m" -ge 930 ] && [ "$m" -le 985 ]; ok $? "one processor and $m MB, as the server (961)"
 in_ ready > $V/ready 2>&1; ok $? "as production is today, inside it" $V/ready; [ $bad = 0 ] || exit 1; in_ sizes
-sudo mkdir -p /var/www/abaad; vm cat env | sudo tee /var/www/abaad/.env > /dev/null; sudo chmod 644 /var/www/abaad/.env; vm cat job.json > /tmp/job.json; echo '127.0.0.1 app.abaadapp.om' | sudo tee -a /etc/hosts > /dev/null; tunnel; in_ watch; sell; ok $? "a shop sells from outside"; [ -e /tmp/load.ready ] || exit 1
+sudo mkdir -p /var/www/abaad; vm cat env | sudo tee /var/www/abaad/.env > /dev/null; sudo chmod 644 /var/www/abaad/.env; vm cat job.json > /tmp/job.json; echo '127.0.0.1 app.abaadapp.om' | sudo tee -a /etc/hosts > /dev/null; tunnel; in_ watch; sell quiet; ok $? "a shop sells from outside"; [ -e /tmp/load.ready ] || exit 1
 
 set_() { in_ leave "$1"; ok $? "$1 MB left, and it stays"; }
-echo "── what is left by itself: selling without a pause, then a quiet hour ──"
-s=$(in_ now); sleep 60; in_ curve "$s"; in_ sizes; touch /tmp/load.quiet; s=$(in_ now); sleep 45; in_ curve "$s"; in_ sizes
 echo "── 290 MB available: less than the server has at rest (336) ──"
 set_ 290; s=$(in_ now); t=$(mark); in_ cutover > $V/cut 2>&1; ok $? "the cutover" $V/cut; [ $bad = 0 ] || { in_ logs | tail -40 | cut -c1-300; exit 1; }; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
 echo "── 260 MB: just over what is asked for (250) ──"
@@ -45,6 +43,8 @@ await go('/login'); await go('/login', { method: 'POST', headers: { 'content-typ
 for (const p of [`orders/${n}/pdf`, `orders/${n}/receipt`, `orders/${n}/tax-invoice`, 'orders/export-pdf?expected_business_id=1']) { const t = Date.now(), r = await go('/admin/' + p), b = Buffer.from(await r.arrayBuffer()), ok = r.status === 200 && b.subarray(0, 5).toString() === '%PDF-'; console.log('     ', p.replace(n, 'N'), r.status, b.length + ' bytes', Date.now() - t + ' ms'); if (!ok) bad = 1 } process.exit(bad)
 I
 "$B/runtime/node" --no-warnings $V/pdf.mjs "$(in_ orders)"; ok $? "an invoice, a receipt, a tax invoice and the list of all orders"; in_ low "$s"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
+echo "── what is left by itself after a minute of selling without a pause (a package asks for 250) ──"
+in_ free; s=$(in_ now); sleep 60; in_ curve "$s"; in_ sizes
 echo "── under 60 MB: the guard ──"
 t=$(mark); s=$(in_ now); in_ squeeze 45; w=active; for _ in $(seq 20); do w=$(in_ worker); [ "$w" != active ] && break; sleep 2; done; [ "$w" != active ]; ok $? "the worker rests"; [ "$(site /health)" = 200 ]; ok $? "the screens stay"; in_ low "$s"; in_ free; in_ one 120; ok $? "room again: the worker comes back"; in_ guard; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
 count "all of it: nothing lost and nothing twice"

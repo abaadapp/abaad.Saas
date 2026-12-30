@@ -31,8 +31,8 @@ case "$1" in
   worker) systemctl is-active abaad-worker; exit 0 ;;
   guard) journalctl -u abaad-watch -o cat --no-pager | grep -E 'GUARD|WATCH:' | tail -8 ;;
   orders) S "select number from orders where business_id = 1 and branch_id = 1 order by id desc limit 1" ;;
-  sizes) for u in abaad-web@3333 abaad-web@3334 abaad-worker postgresql@16-main nginx php8.4-fpm; do systemctl is-active -q $u && echo "$u $(($(systemctl show -p MemoryCurrent --value $u) / 1048576))MB now, $(($(systemctl show -p MemoryPeak --value $u) / 1048576))MB at most"; done; free -m | sed -n 2,3p ;;
-  phpoff) systemctl disable --now php8.4-fpm 2> /dev/null; sleep 2; echo "available: $(avail) MB" ;;
+  sizes) for u in abaad-node abaad-node-background abaad-web@3333 abaad-web@3334 abaad-worker postgresql@16-main nginx php8.4-fpm; do systemctl is-active -q $u && echo "$u $(($(systemctl show -p MemoryCurrent --value $u) / 1048576))MB now, $(($(systemctl show -p MemoryPeak --value $u) / 1048576))MB at most"; done; free -m | sed -n 2,3p ;;
+  phpoff) echo "available with PHP: $(avail) MB"; systemctl disable --now php8.4-fpm 2> /dev/null; sleep 2; echo "available without PHP: $(avail) MB" ;;
   boot) echo "started: $(systemd-analyze 2> /dev/null | head -1)"; journalctl -b -k --no-pager | grep -ciE 'out of memory|oom-kill' ;;
   logs) tail -40 /var/log/abaad-live.log; cat $W/door 2> /dev/null | tail -30; journalctl -b -u 'abaad-*' --no-pager -o short-iso | grep -v '"event":"\(job\|schedule\)"' | tail -60; journalctl -k --no-pager | grep -iE 'oom|killed' | tail -20 ;;
   *) exit 2 ;;

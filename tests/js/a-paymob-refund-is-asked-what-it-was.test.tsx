@@ -38,6 +38,11 @@ describe('ماذا كان هذا الاسترجاع؟', () => {
         fireEvent.change(screen.getByLabelText('وردة'), { target: { value: '9' } }); save();
         expect(sent.body).toMatchObject({ kind: 'reduction', basis: 'return', tax: null, pieces: [{ id: 3, quantity: 2, sound: true }] });
     });
+    it('خفضُ ضريبة المرتجع يحمل تاريخ رجوع البضاعة، والخصمُ لا يحمله', () => {
+        open({ pieces: [{ id: 3, name: 'وردة', left: 2 }] }); pick('goods'); fireEvent.change(screen.getByLabelText('وردة'), { target: { value: '1' } }); fireEvent.click(screen.getByTestId('paymob-decide-lower'));
+        fireEvent.change(screen.getByLabelText('تاريخ رجوع البضاعة'), { target: { value: '2026-12-01' } }); save(); expect(sent.body).toMatchObject({ basis: 'return', confirmed: true, returned_on: '2026-12-01' });
+        pick('price'); save(); expect(sent.body).not.toHaveProperty('returned_on');
+    });
     it('«ما زال مطالبًا بالدفع» خيارٌ ظاهرٌ دائمًا، وأوّلُها', () => { for (const over of [{}, { type: 'link' as const, invoice: true, order: null }]) { const { unmount } = open(over); expect(screen.getAllByRole('radio')[0].getAttribute('data-testid')).toBe('paymob-decide-debt'); unmount(); } });
     it('التعويضُ والدينُ لا يذكران ضريبةً', () => { open(); for (const [k, kind] of [['gift', 'compensation'], ['debt', 'debt']]) { pick(k); expect(screen.queryByTestId('paymob-decide-tax')).toBeNull(); save(); expect(sent.body).toEqual({ kind, amount: '5.250', reason: 'بطلب العميل', token: expect.any(String) }); } });
     it('متجرٌ غيرُ مسجَّل: لا ذكرَ للضريبة', () => { open({ tax: null }); pick('price'); expect(screen.queryByTestId('paymob-decide-tax')).toBeNull(); });

@@ -39,7 +39,7 @@ export const KINDS = ['debt', 'credit', 'reduction', 'compensation']
 const rules = () => ({
   rules: {
     kind: ['required', 'string', 'in:' + KINDS.join(',')], amount: ['required', 'numeric', 'min:0.001'], tax: ['nullable', 'numeric', 'min:0'], basis: ['nullable', 'string', 'in:return,discount'],
-    confirmed: ['nullable', 'boolean'], token: ['required', 'string', 'min:8', 'max:64'], reason: ['required', 'string', 'min:3', 'max:255'],
+    confirmed: ['nullable', 'boolean'], returned_on: ['nullable', 'date', 'before_or_equal:today'], token: ['required', 'string', 'min:8', 'max:64'], reason: ['required', 'string', 'min:3', 'max:255'],
     pieces: ['nullable', 'array'], 'pieces.*.id': ['required', 'integer'], 'pieces.*.quantity': ['required', 'integer', 'min:1'], 'pieces.*.sound': ['required', 'boolean'],
   },
 })
@@ -66,16 +66,22 @@ async function originalInvoice(a: Api, id: number): Promise<Original> {
   return { number: i.number, on: String(i.issued_at).slice(0, 10), tax: left, most: (amount) => (total > 0 ? round3(Math.min(left, (amount * num(i.tax_total)) / total)) : 0) }
 }
 /** أتُخفَّض الضريبة؟ المبلغُ من التاجر لا منّا، بعد أن يصحّ شرطُه؛ وغيرُ المسجَّل لا ضريبةَ له */
-async function taxOf(a: Api, data: Row, amount: number, o: Original): Promise<{ tax: number; confirmed: string | null }> {
+async function taxOf(a: Api, data: Row, amount: number, o: Original, refunded: string): Promise<{ tax: number; confirmed: string | null }> {
   const { x, bid, t } = a
   const tax = round3(num(data.tax ?? 0))
   if (tax <= 0) return { tax: 0, confirmed: null }
   if (!(await vat.enabled(x, bid))) throw new Refused(t('المتجر غير مسجّل في ضريبة القيمة المضافة — لا ضريبةَ تُخفَّض.'))
-  if (!data.confirmed) throw new Refused(data.basis === 'return' ? t('أكّد أن البضاعة عادت خلال ثلاثة أشهر ولم ينتفع بها أحد، لتُخفَّض الضريبة.') : t('أكّد أن للمتجر سياسة خصم معلنة وثابتة، لتُخفَّض الضريبة.'))
-  if (data.basis === 'return' && day(now()) > day(parse(o.on).plus({ months: MONTHS }))) throw new Refused(t('مضى على التوريد (:d) أكثر من ثلاثة أشهر — لا تُخفَّض ضريبته من هنا. راجع محاسبك الضريبي.', { d: o.on }))
+  if (!data.confirmed) throw new Refused(data.basis === 'return' ? t('أكّد أن البضاعة عادت ولم يحقق أي طرف منفعة من ذلك، لتُخفَّض الضريبة.') : t('أكّد أن للمتجر سياسة خصم معلنة وثابتة، لتُخفَّض الضريبة.'))
+  if (data.basis === 'return') {
+    // المادّة 48 (4): استرجاعُ السلع وإعادةُ المقابل كلاهما خلال ثلاثة أشهر من التوريد. العبرةُ بتاريخيهما لا بيوم تسجيلهما هنا
+    if (!filled(data.returned_on)) throw new Refused(t('اكتب تاريخ رجوع البضاعة، لتُخفَّض الضريبة.'))
+    const back = day(parse(data.returned_on)), last = day(parse(o.on).plus({ months: MONTHS }))
+    if (back < o.on) throw new Refused(t('تاريخ رجوع البضاعة قبل تاريخ البيع (:d).', { d: o.on }))
+    if (back > last || refunded > last) throw new Refused(t('رجعت البضاعة أو أُعيد المبلغ بعد أكثر من ثلاثة أشهر من البيع (:d) — لا تُخفَّض ضريبته من هنا. راجع محاسبك الضريبي.', { d: o.on }))
+  }
   const most = o.most(amount)
   if (tax > most + 0.001) throw new Refused(t('الضريبة أكبر مما يحمله المبلغ — أقصاها :n.', { n: amount3(most) }))
-  return { tax, confirmed: data.basis === 'return' ? 'عادت البضاعة أو أُلغي التوريد، وأُعيد المقابل، خلال ثلاثة أشهر، ولم ينتفع أحد الطرفين (المادة 48)' : 'سياسة خصم معلنة وثابتة، والخصم بإشعار دائن (المادة 49)' }
+  return { tax, confirmed: data.basis === 'return' ? `رجعت البضاعة في ${day(parse(data.returned_on))} وأُعيد المقابل في ${refunded}، خلال ثلاثة أشهر من التوريد، ولم يحقق أي طرف منفعة (المادة 48)` : 'سياسة خصم معلنة وثابتة، والخصم بإشعار دائن (المادة 49)' }
 }
 type Piece = { id: number; name: string; quantity: number; sound: boolean }
 /** عملُ الصندوق على اتّصال هذا الطلب ومعاملتِه */
@@ -170,7 +176,7 @@ export const treat = action(async (a) => {
           row.journal_entry_id = (await post(x, { bid, description: `${t('عاد على العميل من طلب')} ${order.number}`, date: await openOr(x, bid, now()), source: 'دين على العميل', branchId: order.branch_id, userId: c.user.id, from: { type: 'App\\Models\\Order', id: order.id, business_id: bid }, lines: [{ account: 'receivable', debit: amount }, { account: 'paymob_clearing', credit: amount }] })).id
         } else if (kind === 'reduction') {
           if (p.type !== 'intent') throw new Refused(t('لهذه الدفعة فاتورة — أصدر عليها إشعارًا دائنًا.'))
-          const o = await originalOrder(a, (await x.one('select order_id as id from store_payment_intents where id = $1', [p.id]))!.id), v = await taxOf(a, data, amount, o)
+          const o = await originalOrder(a, (await x.one('select order_id as id from store_payment_intents where id = $1', [p.id]))!.id), v = await taxOf(a, data, amount, o, day(parse(r.refunded_at ?? r.created_at)))
           const n = num((await x.one("select coalesce(max(substring(number from '^RCN-(\\d+)')::bigint), 0) as n from paymob_refund_treatments where business_id = $1 and number like 'RCN-%'", [bid]))!.n)
           Object.assign(row, { basis: data.basis, tax: v.tax, confirmed: v.confirmed, number: 'RCN-' + String(n + 1).padStart(6, '0') })
           const net = round3(amount - v.tax), goods = data.basis === 'return' ? await goodsBack(a, o.order, Object.values((data.pieces ?? []) as Row[]), row.number, data.reason) : null
@@ -184,7 +190,7 @@ export const treat = action(async (a) => {
           await lowerLink(a, p.id, amount, `${t('ردّت Paymob :a من الدفعة', { a: amount3(amount) })} — ${data.reason}`.slice(0, 255))
           award_ = p.id
           if (kind === 'credit') {
-            const o = await originalInvoice(a, p.invoice_id!), v = await taxOf(a, data, amount, o), token = `paymob-refund:${data.token}`
+            const o = await originalInvoice(a, p.invoice_id!), v = await taxOf(a, data, amount, o, day(parse(r.refunded_at ?? r.created_at))), token = `paymob-refund:${data.token}`
             const note = await issueCreditNote(a, p.invoice_id!, { amount, tax: v.tax, basis: data.basis, reason: data.reason, orderId: null, pieces: null }, { userId: c.user.id, requestKey: token.slice(0, 64), fingerprint: sha({ token }) })
             Object.assign(row, { basis: data.basis, tax: v.tax, confirmed: v.confirmed, number: null, customer_credit_note_id: note.id })
           }

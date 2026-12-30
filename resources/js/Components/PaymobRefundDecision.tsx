@@ -32,7 +32,7 @@ type Choice = 'goods' | 'price' | 'gift' | 'debt';
  */
 export default function PaymobRefundDecision({ id, decide, money, onClose }: { id: number; decide: Decide; money: (v: number) => string; onClose: () => void }) {
     const t = useTranslate();
-    const form = useForm<{ choice: Choice | ''; amount: string; reason: string; lower: boolean; tax: string; back: Record<number, number>; damaged: boolean }>({ choice: '', amount: decide.left.toFixed(3), reason: '', lower: false, tax: (decide.tax ?? 0).toFixed(3), back: {}, damaged: false });
+    const form = useForm<{ choice: Choice | ''; amount: string; reason: string; lower: boolean; tax: string; back: Record<number, number>; damaged: boolean; returned_on: string }>({ choice: '', amount: decide.left.toFixed(3), reason: '', lower: false, tax: (decide.tax ?? 0).toFixed(3), back: {}, damaged: false, returned_on: new Date().toLocaleDateString('en-CA') });
     // النافذةُ الواحدة قرارٌ واحد: إعادةُ الإرسال لا تكتب ثانيةً
     const [token] = useState(() => crypto.randomUUID());
     const { choice } = form.data;
@@ -55,7 +55,7 @@ export default function PaymobRefundDecision({ id, decide, money, onClose }: { i
             amount: d.amount,
             reason: d.reason,
             token,
-            ...(lowers ? { basis: d.choice === 'goods' ? 'return' : 'discount', confirmed: d.lower, tax: d.lower ? d.tax : null } : {}),
+            ...(lowers ? { basis: d.choice === 'goods' ? 'return' : 'discount', confirmed: d.lower, tax: d.lower ? d.tax : null, ...(d.lower && d.choice === 'goods' ? { returned_on: d.returned_on } : {}) } : {}),
             ...(named ? { pieces: Object.entries(d.back).filter(([, n]) => n > 0).map(([id, quantity]) => ({ id: Number(id), quantity, sound: !d.damaged })) } : {}),
         }));
         form.post(route('admin.finance.paymobRefunds.treat', id), { preserveScroll: true, onSuccess: (page) => Object.keys(page.props.errors ?? {}).length === 0 && onClose() });
@@ -123,10 +123,15 @@ export default function PaymobRefundDecision({ id, decide, money, onClose }: { i
                                         <span>
                                             <span className="block font-bold">{t('أخفّض ضريبة القيمة المضافة أيضًا')}</span>
                                             <span className="text-[12px] text-[#6b7280]">
-                                                {choice === 'goods' ? t('أؤكد أن البضاعة عادت خلال ثلاثة أشهر من البيع، ولم ينتفع بها أحد.') : t('أؤكد أن للمتجر سياسة خصم معلنة وثابتة.')}
+                                                {choice === 'goods' ? t('أؤكد أن البضاعة رجعت ورُدّ مبلغها خلال ثلاثة أشهر من البيع، ولم يحقق أي طرف منفعة من ذلك.') : t('أؤكد أن للمتجر سياسة خصم معلنة وثابتة.')}
                                             </span>
                                         </span>
                                     </label>
+                                    {form.data.lower && choice === 'goods' && (
+                                        <Field label="تاريخ رجوع البضاعة">
+                                            <Input type="date" dir="ltr" value={form.data.returned_on} onChange={(e) => form.setData('returned_on', e.target.value)} aria-label={t('تاريخ رجوع البضاعة')} />
+                                        </Field>
+                                    )}
                                     {form.data.lower && (
                                         <Field label="الضريبة" hint="اقتراح بحسب ضريبة الفاتورة — راجعه">
                                             <Input dir="ltr" inputMode="decimal" value={form.data.tax} onChange={(e) => form.setData('tax', e.target.value)} aria-label={t('الضريبة')} />

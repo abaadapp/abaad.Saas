@@ -25,7 +25,8 @@ const sweep = () => {
     try {
       process.kill(pid, 0)
     } catch (e: any) {
-      if (e.code === 'ESRCH') rmSync(join(tmpdir(), d), { recursive: true, force: true })
+      // وما لا يُمسح (تركه مستخدمٌ آخر) يبقى: لا يمنع ورقةً تُرسم
+      if (e.code === 'ESRCH') try { rmSync(join(tmpdir(), d), { recursive: true, force: true }) } catch {}
     }
   }
 }

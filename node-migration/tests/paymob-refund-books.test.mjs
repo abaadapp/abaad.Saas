@@ -9,7 +9,7 @@ import { DOOR, shop } from './paymob-shop.mjs'
 const ON = { PAYMOB_REFUND_LOG: 'all', PAYMOB_REFUND_SETTLE: 'all', PAYMOB_BANK_MATCH: 'all', PAYMOB_PARTIAL_COLLECT: 'all', PAYMOB_REFUND_ENTRY: 'all', PAYMOB_FEE_TAX: 'all' }
 const w = await world({ connections: 5, env: ON }), one = async (sql, p) => Object.values(await w.one(sql, p))[0]; let s
 const back = async (i, cents = i.cents, more) => { await s.back(i, cents, { created_at: `${today()}T09:00:00.000000`, ...more }); return one('select max(id) from paymob_refunds') }
-const treat = (id, body, who = s.owner) => who.post(`/admin/finance/paymob-refunds/${id}/treat`, { reason: 'بطلب العميل', token: crypto.randomUUID(), ...body }), ok = async (act) => { await act; assert.deepEqual(await s.errors(), {}) }
+const treat = (id, body, who = s.owner) => who.post(`/admin/finance/paymob-refunds/${id}/treat`, { reason: 'بطلب العميل', token: crypto.randomUUID(), returned_on: today(), ...body }), ok = async (act) => { await act; assert.deepEqual(await s.errors(), {}) }
 const no = async (act, field = 'amount') => { const had = await w.print(2); await act(); const e = await s.errors(); assert.ok(e[field] ?? Object.keys(e).length, 'not refused'); const now = await w.print(2); assert.deepEqual(Object.keys(had).filter((t) => had[t] !== now[t] && t !== 'activity_logs'), []); return Object.values(e).flat().join() }
 const HELD = 'paymob_refunds_pending'
 const balances = async () => Object.fromEntries((await w.q("select a.system_key k, (sum(l.debit - l.credit) * 1000)::int v from journal_lines l join accounts a on a.id = l.account_id where a.business_id = 2 group by 1")).map((x) => [x.k, x.v]))

@@ -204,6 +204,10 @@ export const PRODUCT_TABS: SectionTab[] = [
  *
  * وكشف الحساب البنكي ليس تبويبًا: هو صفحةُ حسابٍ بعينه تُفتح من قائمة
  * الحسابات، فبقاؤه تبويبًا كان يعني بابًا يقود إلى «أوّل حساب» أيًّا كان.
+ *
+ * والميزانيةُ العمومية ليست هنا بقرار المالك (2026-12-30): رُفعت من واجهة
+ * التاجر تبسيطًا، ومعها من البحث لأنّه يقرأ هذه القائمة. وحسابُها ومسارُها
+ * (`admin.finance.balanceSheet`) باقيان، والاختباراتُ تقرأ منهما توازنَ الدفتر.
  */
 export const FINANCE_TABS: SectionTab[] = [
     { label: 'الملخّص المالي', routeName: 'admin.finance.summary', section: 'finance' },
@@ -222,7 +226,6 @@ export const FINANCE_TABS: SectionTab[] = [
     { label: 'الحسابات البنكية', routeName: 'admin.finance.index', section: 'finance' },
     { label: 'القيود اليومية', routeName: 'admin.finance.journal', section: 'finance' },
     { label: 'شجرة الحسابات', routeName: 'admin.finance.chart', section: 'finance' },
-    { label: 'الميزانية العمومية', routeName: 'admin.finance.balanceSheet', section: 'finance' },
     { label: 'أصول ثابتة', routeName: 'admin.finance.assets', section: 'finance' },
 ];
 

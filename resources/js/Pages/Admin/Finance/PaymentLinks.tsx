@@ -443,7 +443,7 @@ export default function PaymentLinksPage() {
 
             <CreateDialog open={creating} onClose={() => setCreating(false)} customers={customers} />
             <SettleDialog feeTax={props.may_fee_tax === true} open={settling} onClose={() => setSettling(false)} payouts={payouts} more={more} chunk={props.payouts_chunk ?? 500} bankAccounts={bankAccounts} />
-            {naming && <LegacyDialog settlement={naming} payouts={payouts.filter((p) => p.type !== 'refund')} more={more} paused={!!props.payouts_paused} onClose={() => setNaming(null)} ask={ask} />}
+            {naming && <LegacyDialog settlement={naming} payouts={payouts} more={more} paused={!!props.payouts_paused} onClose={() => setNaming(null)} ask={ask} />}
             {confirmDialog}
         </AdminLayout>
     );

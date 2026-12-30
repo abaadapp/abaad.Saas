@@ -80,6 +80,7 @@ export default class FinanceController {
   settlementAttribute = fin(settlements.attribute, 'paymob.settle')
   settlementUnattribute = fin(settlements.unattribute, 'paymob.settle')
   paymobRefundStore = fin(settlements.addRefund, 'paymob.settle')
+  paymobRefundRemove = fin(settlements.removeRefund, 'paymob.settle')
   paymobStatementCheck = fin(settlements.checkStatement, 'paymob.settle')
 
   payrollIndex = fin(payroll.index)

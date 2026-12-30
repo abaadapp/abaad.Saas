@@ -9468,7 +9468,7 @@ ALTER TABLE ONLY public.paymob_settlement_items
     ADD CONSTRAINT paymob_settlement_items_decided_by_foreign FOREIGN KEY (decided_by) REFERENCES public.users(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.paymob_settlement_items
-    ADD CONSTRAINT paymob_settlement_items_paymob_refund_id_foreign FOREIGN KEY (paymob_refund_id) REFERENCES public.paymob_refunds(id);
+    ADD CONSTRAINT paymob_settlement_items_paymob_refund_id_foreign FOREIGN KEY (paymob_refund_id) REFERENCES public.paymob_refunds(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.paymob_settlement_items
     ADD CONSTRAINT paymob_settlement_items_paymob_settlement_id_foreign FOREIGN KEY (paymob_settlement_id) REFERENCES public.paymob_settlements(id) ON DELETE CASCADE;

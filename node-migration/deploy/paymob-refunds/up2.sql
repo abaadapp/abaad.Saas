@@ -6,7 +6,7 @@ set local statement_timeout = '60s';
 alter table paymob_refunds add column created_by bigint, add column note varchar(255);
 alter table paymob_refunds add constraint paymob_refunds_created_by_foreign foreign key (created_by) references users (id) on delete set null;
 alter table paymob_settlement_items add column paymob_refund_id bigint;
-alter table paymob_settlement_items add constraint paymob_settlement_items_paymob_refund_id_foreign foreign key (paymob_refund_id) references paymob_refunds (id);
+alter table paymob_settlement_items add constraint paymob_settlement_items_paymob_refund_id_foreign foreign key (paymob_refund_id) references paymob_refunds (id) on delete set null;
 -- الاسترجاعُ يُخصم في تسويةٍ واحدة: آخرُ الحرّاس، كما للمدفوعة
 alter table paymob_settlement_items add constraint paymob_settlement_items_refund_once unique (paymob_refund_id);
 alter table paymob_settlements add column fee_tax numeric(12,3), add column fee_invoice varchar(80);

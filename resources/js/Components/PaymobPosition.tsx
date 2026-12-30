@@ -39,6 +39,12 @@ interface Refund {
     settled: boolean;
     /** رقمُ التسوية التي خُصم فيها */
     deducted?: number | null;
+    /** سُوّيت دفعتُه بما بقي منها، فخُصم معها */
+    within?: boolean;
+    /** لا يُعرف لأيّ الدفعتين هو: مفتاحُ الدفعة المسجّلة، ليُقال */
+    ask?: string;
+    /** كُتب بيده ولم تحمله تسوية */
+    removable?: boolean;
     /** رابطٌ رُدّ جزءٌ منه ولم يُعالَج: رقمُه، وما رُدّ */
     keep?: number;
     back?: number;
@@ -265,12 +271,26 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
                                     </TableCell>
                                     <TableCell>
                                         {t(KIND[r.kind])}
-                                        {r.kind !== 'other' && <span className="block text-[12px] text-[#6b7280]">{r.deducted ? t('خُصم في التسوية #:n', { n: String(r.deducted) }) : r.settled ? t('بعد التسوية') : t('قبل التسوية')}</span>}
+                                        {r.kind !== 'other' && <span className="block text-[12px] text-[#6b7280]">{r.deducted ? t('خُصم في التسوية #:n', { n: String(r.deducted) }) : r.within ? t('خُصم ضمن صافي دفعته') : r.settled ? t('بعد التسوية') : t('قبل التسوية')}</span>}
                                     </TableCell>
                                     <TableCell>
                                         <Badge className={HANDLED[r.handled].className} data-testid="paymob-refund-handled">
                                             {t(HANDLED[r.handled].label)}
                                         </Badge>
+                                        {r.ask && data.may_check && (
+                                            <span className="mt-1 flex flex-wrap gap-1.5" data-testid="paymob-refund-original">
+                                                {[false, true].map((second) => (
+                                                    <Button key={String(second)} size="sm" variant="outline" onClick={() => router.post(route('admin.finance.paymobRefunds.store'), { payment: r.ask!, number: r.number, amount: String(r.amount), second }, { preserveScroll: true })}>
+                                                        {t(second ? 'للدفعة الثانية' : 'للدفعة المسجّلة')}
+                                                    </Button>
+                                                ))}
+                                            </span>
+                                        )}
+                                        {r.removable && data.may_check && (
+                                            <Button size="sm" variant="outline" className="ms-2" data-testid="paymob-refund-remove" onClick={() => router.post(route('admin.finance.paymobRefunds.remove', r.id), {}, { preserveScroll: true })}>
+                                                {t('حذف')}
+                                            </Button>
+                                        )}
                                         {r.keep && (
                                             <Button
                                                 size="sm"

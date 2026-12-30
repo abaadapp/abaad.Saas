@@ -12,7 +12,7 @@ import { displayName } from './bank.js'
 import { carbon } from './dates.js'
 import { account, balance, cut, post as postEntry } from './ledger.js'
 
-import { BANK_MATCH, COUNTED, enabled, FEE_TAX, SETTLE, widened } from './paymob_refunds.js'
+import { BANK_MATCH, COUNTED, enabled, FEE_TAX, LEFT, SETTLE, widened } from './paymob_refunds.js'
 import { payments, unexplained, type Paid } from './paymob_position.js'
 import { matches } from './paymob_bank.js'
 
@@ -61,7 +61,7 @@ const open = (table: string, type: string, live: string) =>
      and not exists (select 1 from paymob_settlement_items s where s.${column(type)} = p.id)`
 const PAID = `${open('store_payment_intents', 'intent', '')} union all ${open('customer_payment_links', 'link', ' and p.is_live = true')}`
 const BACK = `select 'refund' as type, r.id as id, coalesce(r.refunded_at, r.created_at) as at from paymob_refunds r left join store_payment_intents i on i.id = r.store_payment_intent_id left join customer_payment_links k on k.id = r.customer_payment_link_id
-     where r.business_id = $1 and ${COUNTED} and (i.status = 'paid' or (k.status = 'paid' and k.is_live = true)) and not exists (select 1 from paymob_settlement_items s where s.paymob_refund_id = r.id)`
+     where r.business_id = $1 and ${COUNTED} and (i.status = 'paid' or (k.status = 'paid' and k.is_live = true)) and not exists (select 1 from paymob_settlement_items s where s.paymob_refund_id = r.id) and ${LEFT} >= r.amount - 0.0005`
 const WAITING = (f: F) => `from (${PAID}${refunds(f) ? ' union all ' + BACK : ''}) c`
 const IN_ORDER = 'order by at asc, type asc, id asc'
 export const waiting = (f: F) => f.x.count(`select count(*) as n ${WAITING(f)}`, [f.bid])
@@ -380,7 +380,7 @@ async function settle(f: F, s: Row, rows: Placed[]): Promise<void> {
   const due = round3(num(s.net)) + round3(num(s.fee))
   if (!same(sum(rows), due)) why.push(f.t('تغيّر مبلغُ مدفوعةٍ: مجموعُها :g والصافي والرسوم :s', { g: amount3(sum(rows)), s: amount3(due) }))
   const fromClearing = round3(sum(rows.filter((r) => r.booked === CLEARING)))
-  why.push(...(await clearingShort(f, fromClearing)))
+  why.push(...(await clearingShort(f, fromClearing)), ...(await overDeducted(f, s.id)))
   if (why.length) {
     await f.x.update('paymob_settlements', s, { status: HELD, hold_reason: cut(why.join(' · '), 500) }, CASTS)
     return
@@ -388,6 +388,14 @@ async function settle(f: F, s: Row, rows: Placed[]): Promise<void> {
   const inBank = new Map<number, number>()
   for (const r of rows) if (r.booked === BANK) inBank.set(r.account_id!, round3((inBank.get(r.account_id!) ?? 0) + r.amount))
   await postSettlement(f, s, fromClearing, inBank)
+}
+/** بعد أن كُتبت البنود وقبل القيد: لا يُخصم من دفعةٍ أكثرُ ممّا رُدّ منها، في سطرها أو في صافيها، هنا أو في تسويةٍ قبلها */
+async function overDeducted(f: F, id: number): Promise<string[]> {
+  if (!refunds(f)) return []
+  const rows = await f.x.q(`select r.id from paymob_settlement_items s join paymob_refunds r on r.id = s.paymob_refund_id where s.paymob_settlement_id = $1 and ${LEFT} < -0.0005`, [id])
+  const out: string[] = []
+  for (const r of rows) out.push(f.t('«:n» خُصم من قبل ضمن صافي دفعته — لا يُخصم مرّتين', { n: (await classify(f, 'refund', r.id)).label }))
+  return out
 }
 async function clearingShort(f: F, wanted: number): Promise<string[]> {
   const there = await clearing(f)
@@ -564,7 +572,7 @@ export async function postDraft(f: F, id: number): Promise<Row> {
     if (doubtful.length)
       why.push(f.t(':n مدفوعة لم يتأكّد أين مالُها — منها :list', { n: doubtful.length, list: doubtful.slice(0, 3).map((i) => `${i.source}: ${i.reason}`).join(' · ') }))
     if (!same(gross, due)) why.push(f.t('مجموعُ المدفوعات المختارة (:g) لا يساوي الصافيَ والرسوم (:s).', { g: amount3(gross), s: amount3(due) }))
-    why.push(...(await clearingShort(f, fromClearing)))
+    why.push(...(await clearingShort(f, fromClearing)), ...(await overDeducted(f, id)))
     await x.update('paymob_settlements', s, { gross, hold_reason: why.length ? cut(why.join(' · '), 500) : null }, CASTS)
     if (why.length) {
       await log(f, 'updated', `لم يُرحَّل تحويل Paymob — بقي مسوّدة: ${items.length} مدفوعة، إجمالي ${amount3(gross)}`, id)
@@ -635,6 +643,8 @@ export async function attribute(f: F, id: number, items: unknown, given: string)
       await once(f, () =>
         x.insert('paymob_settlement_items', { business_id: bid, paymob_settlement_id: id, [column(r.type)]: r.id, source: r.key, amount: r.amount, booked: LEGACY, account_id: null, reason: cut(note, 255), decided_by: f.uid })
       )
+    const twice = await overDeducted(f, id)
+    if (twice.length) throw refuse(twice[0])
     await log(f, 'updated', `حدّد ما حمله تحويل Paymob سُجّل قبل التحديث: ${rows.length} مدفوعة بـ ${amount3(sum)} — ${cut(note, 120)}`, id)
   })
 }

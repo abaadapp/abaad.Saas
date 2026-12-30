@@ -33,7 +33,7 @@ import {
   ownedNow,
   rawRows,
   RestoreCrossesTenant,
-  TABLES,
+  tablesNow,
 } from './tenant_tables.js'
 import { revokeTickets } from './till.js'
 import { abort, type Handler, type Reply, type Web } from './web.js'
@@ -175,7 +175,7 @@ async function guardedRestore(w: Web, data: Backup | null, what: string): Promis
 }
 async function apply(tx: PoolClient, data: Backup, bid: number, me: number): Promise<void> {
   const mine = await ownedNow(tx, bid)
-  const tables = TABLES.filter((t) => t !== 'users')
+  const tables = (await tablesNow(tx)).filter((t) => t !== 'users')
   for (const table of [...tables].reverse())
     await tx.query(`delete from "${table}" where ${owned(table)}`, [bid])
   await restoreBusiness(tx, data.business, bid, mine.paths)

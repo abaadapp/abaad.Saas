@@ -9,6 +9,7 @@ import { ISSUED, outstanding, SUMS } from './figures.js'
 import { action, blank, dateOf, empty, filled, guarded, key, Missing, num, Refused, refusal, round3, sha, type Api, type Row } from './kit.js'
 import { bankLeaf, post, reverse } from './ledger.js'
 import { clearingEntry } from '../finance/cheques.js'
+import { award } from '../console/support/loyalty.js'
 import { reversePayment } from './loyalty.js'
 import { enabled, PARTIAL, register, returned } from '../finance/support/paymob_refunds.js'
 import { afterPayment, assertPortable } from './preparation.js'
@@ -267,7 +268,7 @@ export const keepRest = action(async (a) => {
   if (!(await x.one('select id from customer_payment_links where business_id = $1 and id = $2', [bid, id]))) throw new Missing('CustomerPaymentLink')
   return guarded('payment', async () => {
     const kept = await x.tx(async () => {
-      await x.q('select id from businesses where id = $1 for update', [bid])
+      // ترتيبُ الأقفال كما في الإشعار والإلغاء: الرابط، ثمّ التحصيل، ثمّ المتجر (عند القيد)
       const l = (await x.one('select * from customer_payment_links where id = $1 for update', [id]))!
       await register(x, 'link', id, 'backfill')
       const back = returned((await x.q('select kind, amount from paymob_refunds where customer_payment_link_id = $1', [id])) as any), old = l.customer_payment_id === null ? null : await x.one('select * from customer_payments where id = $1 for update', [l.customer_payment_id])
@@ -279,10 +280,13 @@ export const keepRest = action(async (a) => {
       await undo(a, old.id, t('ردّت Paymob :a من الدفعة', { a: amount3(back) }))
       const customer = (await x.one('select * from customers where id = $1 and business_id = $2', [l.customer_id, bid]))!
       const payment = await collect(a, { customer, amount: rest, method: PAYMOB, reference: l.provider_transaction_id, notes: `${t('ما بقي من رابط دفع')} ${l.reference}`, shares: l.customer_invoice_id === null ? [] : [[l.customer_invoice_id, rest]], userId: c.user.id })
-      await x.update('customer_payment_links', l, { customer_payment_id: payment.id })
+      // ما اكتسبه الأوّلُ سُحب بإلغائه؛ ويكتسب ما بقي
+      const meta = l.meta === null ? {} : typeof l.meta === 'string' ? JSON.parse(l.meta) : l.meta
+      await x.update('customer_payment_links', l, { customer_payment_id: payment.id, ...(meta.loyalty === 'awarded' ? { meta: JSON.stringify({ ...meta, loyalty: 'pending' }) } : {}) }, { meta: 'json' })
       await a.log('updated', `أبقى ${amount3(rest)} من تحصيل ${old.number} بعد أن ردّت Paymob ${amount3(back)} — التحصيل ${payment.number}`, payment.id, 'customer_payment')
       return payment
     })
+    if (kept) await award(x, id).catch((e) => x.report(e))
     return { back: true, toast: kept ? { msg: t('بقي التحصيل :n، وعاد ما رُدّ على الفاتورة', { n: kept.number }), type: 'success' } : { msg: t('عولج هذا الاسترجاع من قبل'), type: 'info' } }
   })
 })

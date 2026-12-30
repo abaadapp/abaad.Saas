@@ -61,6 +61,8 @@ async function flag(x: Ctx, link: Row, state: string, why: string | null) {
   if (why !== null) meta.loyalty_note = why
   await save(x, link, meta)
 }
+/** اكتسابُ الرابط مرّةً؛ ولتحصيلٍ حلّ محلَّ ما أُلغي منه (رُدّ جزءٌ منه) مفتاحُه */
+const earnKey = async (x: Ctx, link: Row, payment: unknown) => ((await x.one('select 1 from point_transactions where source_key = $1', ['link:' + link.id])) ? `link:${link.id}:${payment}` : 'link:' + link.id)
 export async function award(x: Ctx, linkId: number): Promise<boolean> {
   return x.tx(async () => {
     const link = await x.one('select * from customer_payment_links where id = $1 limit 1 for update', [linkId])
@@ -72,7 +74,7 @@ export async function award(x: Ctx, linkId: number): Promise<boolean> {
     const balance = Number((await x.q('update customers set points = points + $2, updated_at = $3 where id = $1 returning points', [customer.id, points, stamp()]))[0].points)
     await x.insert('point_transactions', {
       business_id: Number(link.business_id), customer_id: customer.id, customer_invoice_id: invoice!.id, customer_payment_id: payment!.id, type: 'earn', points, balance_after: balance,
-      note: strLimit('اكتساب من سداد الفاتورة ' + (invoice!.number ?? '') + ' برابط الدفع — التحصيل ' + payment!.number, 250, ''), source_key: 'link:' + link.id,
+      note: strLimit('اكتساب من سداد الفاتورة ' + (invoice!.number ?? '') + ' برابط الدفع — التحصيل ' + payment!.number, 250, ''), source_key: await earnKey(x, link, payment!.id),
     })
     await flag(x, link, 'awarded', null)
     return true

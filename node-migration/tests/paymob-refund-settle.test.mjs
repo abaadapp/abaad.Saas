@@ -108,6 +108,41 @@ describe('a part of a payment link', () => {
   test('refused: nothing was given back, all of it was, or another shop asks', async () => { const l = await s.linked(); await nothing(() => keep(l)); assert.equal((await keep(l, await w.as('admin_a'))).status, 404); const r = await refund(l); await nothing(() => keep(l)); assert.equal(await owes(l), '0.000'); await s.uncollect(l); await s.pay([l, r], 0, 0); await empty() })
 })
 
+describe('found by an independent reader before anybody used it', () => {
+  const one = async (sql, p) => Object.values(await w.one(sql, p))[0], newest = async () => 'refund:' + (await one('select max(id) from paymob_refunds')), offered = async () => (await s.owner.get(DOOR + '/candidates')).json.payouts.map((p) => p.key)
+  test('a payment settled at what was left of it, and Paymob’s notice comes after: not deducted again', async () => {
+    const a = await s.bought(); await s.oneBack(a); await w.q("insert into transactions (business_id, reference, type, kind, method, amount, order_id, occurred_at, created_at, updated_at) values (2, 'T-R', 'مصروف', 'order_refund', 'بطاقة', 5.25, $1, now(), now(), now())", [a.order_id]); await s.pay([a], 0.05, 5.2); assert.equal((await s.last()).status, 'posted'); assert.equal(await s.clearing(), '0.000'); await s.back(a, 5250); const r = await newest()
+    assert.ok(!(await offered()).includes(r)); assert.equal((await s.page()).position.refunds.find((x) => 'refund:' + x.id === r).within, true); await nothing(() => s.pay([r], 0, -5.25)); assert.equal((await s.last()).status, 'held'); assert.match((await s.last()).why, /مرّتين/); await s.owner.post(`${DOOR}/${(await s.last()).id}/cancel`); await empty()
+  })
+  test('voided and settled, then its refund arrives under another number: not deducted again', async () => { const a = await s.bought(); await s.notice(a, { is_voided: true }); await s.cancel(a); await s.pay([a, await newest()], 0, 0); await s.back(a); assert.ok(!(await offered()).includes(await newest())); await empty() })
+  test('a card expense stays among the movements of the bank', async () => {
+    await w.q("insert into transactions (business_id, reference, type, method, amount, occurred_at, created_at, updated_at) values (2, 'T-E', 'مصروف', 'بطاقة', 5, now(), now(), now())"); const b = (await w.one("insert into bank_accounts (business_id, bank_name, active, is_primary, created_at, updated_at) values (2, 'y', true, false, now(), now()) returning id")).id
+    const l = (await w.one("insert into bank_statement_lines (business_id, bank_account_id, date, amount, created_at, updated_at) values (2, $1, $2, -5, now(), now()) returning id", [b, today()])).id; await s.owner.post('/admin/bank/rematch', { bank_account_id: b }); assert.equal(await one('select match_status from bank_statement_lines where id = $1', [l]), 'مطابق'); await w.q('delete from bank_statement_lines'); await w.q('delete from transactions where kind is null and amount = 5 and business_id = 2'); await w.q('delete from bank_accounts where id = $1', [b])
+  })
+  test('an old payout that carried a refund is named with it, and what came before it is free again', async () => {
+    const [a, b] = [await s.bought(), await s.bought()], r = await half(a); const e = await w.booked(async () => {}); assert.deepEqual(e, []); const old = (await w.one("insert into paymob_settlements (business_id, gross, fee, net, settled_on, status, created_at, updated_at) values (2, 15.75, 0, 15.75, current_date, 'legacy', now() + interval '5 hours', now()) returning id")).id
+    const c = await s.bought(); await s.pay([c], 0, 10.5); assert.equal((await s.last()).status, 'held'); await s.owner.post(`${DOOR}/${old}/attribute`, { items: [a.key, b.key, r], note: 'كشف رقم 7' }); assert.deepEqual(await s.errors(), {}); await s.owner.post(`${DOOR}/${(await s.last()).id}/retry`); assert.equal((await s.last()).status, 'posted')
+    await w.q('delete from paymob_settlement_items where paymob_settlement_id = $1', [old]); await w.q('delete from paymob_settlements where id = $1', [old]); await s.pay([a, b, r], 0, 15.75); await empty()
+  })
+  test('a link paid twice and a refund of unknown original: the owner says of which, and it settles', async () => {
+    for (const second of [false, true]) {
+      const l = await s.linked(), id = s.next(); await s.notice(l, { id: s.next() }); await s.back(l, 10500, { id, parent_transaction: undefined }); const r = 'refund:' + (await one('select id from paymob_refunds where provider_refund_id = $1', [String(id)])); assert.equal((await s.page()).position.refunds.find((x) => 'refund:' + x.id === r).ask, l.key)
+      await s.owner.post('/admin/finance/paymob-refunds', { payment: l.key, number: String(id), amount: 10.5, second }); assert.deepEqual(await s.errors(), {}); if (second) await s.pay([l], 0, 10.5); else { await s.uncollect(l); await s.pay([l, r], 0, 0) } assert.equal((await s.last()).status, 'posted'); await empty()
+    }
+  })
+  test('by hand on the wrong payment: the signed notice moves it; it is deleted by hand too, but not what Paymob said', async () => {
+    const [a, b] = [await s.bought(), await s.bought()], id = s.next(), add = (i, number) => s.owner.post('/admin/finance/paymob-refunds', { payment: i.number, number: String(number), amount: 10.5 }), of = () => one('select store_payment_intent_id from paymob_refunds where provider_refund_id = $1', [String(id)])
+    await add(a, id); assert.equal(await of(), a.id); await s.back(b, 10500, { id }); assert.equal(await of(), b.id); const extra = s.next(); await add(a, extra); const x = Number((await newest()).split(':')[1]); await s.owner.post(`/admin/finance/paymob-refunds/${x}/remove`); assert.equal(await one('select count(*) from paymob_refunds where id = $1', [x]), 0)
+    await s.back(a); const told = Number((await newest()).split(':')[1]); await s.owner.post(`/admin/finance/paymob-refunds/${told}/remove`); assert.equal(await one('select count(*) from paymob_refunds where id = $1', [told]), 1); assert.equal((await (await w.as('admin_a')).post(`/admin/finance/paymob-refunds/${told}/remove`)).status, 404)
+    await s.cancel(a); await s.cancel(b); await s.pay([a, b, `refund:${told}`, 'refund:' + (await one('select id from paymob_refunds where provider_refund_id = $1', [String(id)]))], 0, 0); assert.equal((await s.last()).status, 'posted'); await empty()
+  })
+  test('a statement of a past day is compared with the books of that day', async () => { const a = await s.bought(), say = (stated) => s.owner.post('/admin/finance/paymob-statement-checks', { stated_on: plus(-3), stated }), state = async () => (await s.page()).position.statement.state; await say(0); assert.equal(await state(), 'moved'); await say(10.5); assert.equal(await state(), 'differs'); await s.pay([a], 0, 10.5); await say(0); assert.equal(await state(), 'matched') })
+  test('the points of what is still paid stay with the customer', async () => {
+    for (const [k, v] of [['loyalty_enabled', '1'], ['loyalty_earn_rate', '1']]) await w.q('insert into settings (business_id, key, value) values (2, $1, $2)', [k, v]); const points = () => one('select points from customers where id = $1', [s.customer]), had = await points(), l = await s.linked(); const full = (await points()) - had; assert.equal(full, 10)
+    const r = await refund(l, 5250); await s.owner.post(`/admin/finance/payment-links/${l.id}/keep-rest`); assert.equal((await points()) - had, 5); await s.pay([l, r], 0, 5.25); await empty(); await w.q("delete from settings where key like 'loyalty%'")
+  })
+})
+
 describe('the statement of the bank and of Paymob', () => {
   const line = (date, amount, reference = null) => w.one("insert into bank_statement_lines (business_id, bank_account_id, date, description, reference, amount, created_at, updated_at) values (2, $1, $2, 'x', $3, $4, now(), now()) returning id", [bank, date, reference, amount]), rematch = () => s.owner.post('/admin/bank/rematch', { bank_account_id: bank })
   let bank; const states = async () => Object.fromEntries((await s.page()).settlements.map((x) => [x.id, x.bank_line?.state ?? null]))
@@ -122,10 +157,16 @@ describe('the statement of the bank and of Paymob', () => {
     await w.q('delete from bank_statement_lines where business_id = 2'); await s.bought(); const l = await line(today(), 10.5); await rematch(); assert.equal((await w.one('select transaction_id t from bank_statement_lines where id = $1', [l.id])).t, null)
   })
   test('matched with Paymob is said only after its statement said the same, and no longer when something moved', async () => {
-    const say = (stated, who = s.owner) => who.post('/admin/finance/paymob-statement-checks', { stated_on: today(), stated }), state = async () => (await s.page()).position.statement; assert.equal(await state(), null)
+    const say = (stated, who = s.owner) => who.post('/admin/finance/paymob-statement-checks', { stated_on: today(), stated }), state = async () => (await s.page()).position.statement; await w.q('delete from paymob_statement_checks'); assert.equal(await state(), null)
     const now = Number(await s.clearing()); await nothing(() => say(now)); assert.equal((await state()).state, 'matched'); const a = await s.bought(); assert.equal((await state()).state, 'moved'); await say(now); assert.deepEqual([(await state()).state, (await state()).difference], ['differs', 10.5])
     // Given back at Paymob and not handled here: the difference is that very payment
     await s.back(a); await say(now); assert.equal((await state()).state, 'review'); await s.cancel(a); await say(now); assert.equal((await state()).state, 'matched'); assert.equal((await say(1, await w.as('admin_a'))).status, 404)
   })
+})
+// Last: a restore drops the keys of the gateway, as it should, and nobody pays after it
+test('a backup of the shop is taken and restored, with its refunds, payouts and matched lines', async () => {
+    const read = async () => Object.fromEntries(await Promise.all(['paymob_refunds', 'paymob_settlement_items', 'paymob_settlements', 'paymob_statement_checks', 'bank_statement_lines'].map(async (t) => [t, (await w.one(`select count(*) || ':' || coalesce(md5(string_agg(x::text, '|' order by id)), '') v from ${t} x where business_id = 2`)).v])))
+    const b = (await w.one("insert into bank_accounts (business_id, bank_name, active, is_primary, created_at, updated_at) values (2, 'z', true, false, now(), now()) returning id")).id, a = await s.bought(); await s.pay([a], 0.3, 10.2, { bank_account_id: b }); await w.q("insert into bank_statement_lines (business_id, bank_account_id, date, amount, created_at, updated_at) values (2, $1, $2, 10.2, now(), now())", [b, today()]); await s.owner.post('/admin/bank/rematch', { bank_account_id: b }); assert.ok((await w.one('select count(*) n from bank_statement_lines where paymob_settlement_id is not null')).n > 0)
+    const had = await read(); await s.owner.post('/admin/backup/create'); const made = await s.owner.post('/admin/backup/latest/restore', { confirm: '1' }); assert.ok(made.status < 400, made.text); const flash = (await s.owner.get('/admin/expenses')).json.props; assert.match(JSON.stringify([flash.flash, flash.errors]), /تمت استعادة/); assert.deepEqual(await read(), had)
 })
 test('the books and the shelves are sound', () => w.sound())

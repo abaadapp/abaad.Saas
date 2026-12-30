@@ -10,7 +10,7 @@
 import { num, type Row } from '../../console/ctx.js'
 import { round3 } from '../../t3/money.js'
 import type { F } from '../core.js'
-import { behind, enabled, PARTIAL, returned, SETTLE, widened, type Of } from './paymob_refunds.js'
+import { behind, enabled, LEFT, PARTIAL, returned, SETTLE, widened, type Of } from './paymob_refunds.js'
 
 const SHOWN = 30
 const zero = (v: number) => Math.abs(v) < 0.0005
@@ -84,25 +84,33 @@ const oldPayouts = async (f: F) =>
 const stray = (balance: number, all: Paid[], old: number) => round3(balance - total(all, (p) => p.books) + old)
 export const unexplained = async (f: F, balance: number) => stray(balance, await payments(f), await oldPayouts(f))
 
-/** آخرُ مقارنةٍ بكشف Paymob. «مطابق» حين ساوى الكشفُ الدفترَ ولم يتغيّر بعدها شيء؛ وإلّا فالفرقُ بمبلغه */
-async function statement(f: F, balance: number, expected: number | null) {
+/** رصيدُ 1360 في آخر يومٍ بعينه: كشفُ يومٍ مضى يُقارن بدفتر يومه لا بدفتر اليوم */
+export const balanceOn = async (f: F, day: string) =>
+  round3(num(await f.x.value(`select sum(l.debit - l.credit) from journal_lines l join journal_entries e on e.id = l.journal_entry_id join accounts a on a.id = l.account_id
+    where e.business_id = $1 and e.posted = true and a.business_id = $1 and a.system_key = 'paymob_clearing' and e.entry_date <= $2`, [f.bid, day])))
+/** آخرُ مقارنةٍ بكشف Paymob. «مطابق» حين يساوي الكشفُ دفترَ يومه الآن أيضًا ولم يتحرّك بعده شيء؛ وإلّا فالفرقُ بمبلغه */
+async function statement(f: F, balance: number) {
   const c = await f.x.one('select * from paymob_statement_checks where business_id = $1 order by id desc limit 1', [f.bid])
   if (!c) return null
-  const said = num(c.stated), then = num(c.books), agreed = zero(said - then)
-  return { stated_on: c.stated_on, stated: said, reference: c.reference, difference: round3(then - said),
-    state: agreed ? (zero(balance - then) ? 'matched' : 'moved') : c.expected !== null && zero(said - num(c.expected)) ? 'review' : 'differs', expected }
+  const said = num(c.stated), on = String(c.stated_on).slice(0, 10), books = await balanceOn(f, on)
+  return { stated_on: on, stated: said, reference: c.reference, difference: round3(books - said),
+    // ساواه حين قورن أو يساويه الآن: مطابقٌ ما لم يتحرّك الحسابُ بعده، فيُقال «تحرّك» لا «يختلف»
+    state: zero(said - books) || zero(said - num(c.books)) ? (zero(balance - said) && zero(books - said) ? 'matched' : 'moved') : c.expected !== null && zero(said - num(c.expected)) ? 'review' : 'differs' }
 }
-export async function check(f: F, balance: number, data: Row): Promise<void> {
-  const all = await payments(f), known = all.every((p) => p.paymob !== null)
-  await f.x.insert('paymob_statement_checks', { business_id: f.bid, stated_on: String(data.stated_on).slice(0, 10), stated: round3(num(data.stated)), books: balance, expected: known ? total(all, (p) => p.paymob!) : null, reference: data.reference || null, created_by: f.uid })
+export async function check(f: F, data: Row, today: string): Promise<number> {
+  const day = String(data.stated_on).slice(0, 10), books = await balanceOn(f, day), all = await payments(f)
+  // ما ينبغي أن يكون عند Paymob يُعرف اليومَ وحدَه: لكشف يومٍ مضى يبقى فارغًا ولا يُخمَّن
+  const expected = day === today && all.every((p) => p.paymob !== null) ? total(all, (p) => p.paymob!) : null
+  await f.x.insert('paymob_statement_checks', { business_id: f.bid, stated_on: day, stated: round3(num(data.stated)), books, expected, reference: data.reference || null, created_by: f.uid })
+  return books
 }
 
 export async function position(f: F, balance: number) {
   const wide = await widened(f.x), may = enabled(SETTLE, f.bid), all = await payments(f), byKey = new Map(all.map((p) => [p.key, p]))
   const agreed = all.filter((p) => p.why === null), waiting = agreed.filter((p) => p.books > 0.0005), owed = agreed.filter((p) => p.books < -0.0005), old = await oldPayouts(f)
-  const left = stray(balance, all, old), known = all.every((p) => p.paymob !== null)
+  const left = stray(balance, all, old)
   const apart = all.filter((p) => p.why !== null)
-  const log = await f.x.q(`select r.*${wide ? ", (select i.paymob_settlement_id from paymob_settlement_items i join paymob_settlements s on s.id = i.paymob_settlement_id where i.paymob_refund_id = r.id and s.status = 'posted') as deducted" : ''} from paymob_refunds r where r.business_id = $1 order by coalesce(r.refunded_at, r.created_at) desc, r.id desc limit 50`, [f.bid])
+  const log = await f.x.q(`select r.*${wide ? `, (select i.paymob_settlement_id from paymob_settlement_items i join paymob_settlements s on s.id = i.paymob_settlement_id where i.paymob_refund_id = r.id and s.status = 'posted') as deducted, ${LEFT} < 0.0005 as closed` : ''} from paymob_refunds r where r.business_id = $1 order by coalesce(r.refunded_at, r.created_at) desc, r.id desc limit 50`, [f.bid])
   const cut = (rows: Paid[]) => rows.slice(0, SHOWN).map((p) => ({ key: p.key, label: p.label, invoice: p.invoice, paid_at: p.paid_at, amount: p.amount, returned: p.returned, books: p.books, paymob: p.paymob, why: p.why }))
   // الأسطرُ الخمسةُ تُجمع إلى الرصيد: ينتظر، ويُخصم لاحقًا، ومختلَفٌ فيه، وتحويلاتٌ قديمة، وغيرُ مفسَّر
   return {
@@ -113,7 +121,7 @@ export async function position(f: F, balance: number) {
     unexplained: zero(left) ? 0 : left,
     explained: zero(left),
     /** null: لا كشفَ من Paymob قورن به بعد، فلا يُقال «مطابق» */
-    statement: may ? await statement(f, balance, known ? total(all, (p) => p.paymob!) : null) : null,
+    statement: may ? await statement(f, balance) : null,
     ...(may ? { may_check: f.may('paymob.settle') } : {}),
     apart: { count: apart.length, amount: total(apart, (p) => p.books), rows: cut(apart) },
     behind: await behind(f.x, f.bid),
@@ -122,9 +130,9 @@ export async function position(f: F, balance: number) {
       const state = ['other', 'unsure'].includes(r.kind) || !p ? 'unknown' : handled(p)
       return { id: Number(r.id), number: r.provider_refund_id, transaction: r.provider_transaction_id, kind: r.kind, amount: r.amount === null ? null : num(r.amount), at: (r.refunded_at ?? r.created_at)?.slice(0, 16) ?? null,
         label: p?.label ?? null, order: p?.type === 'intent' ? p.number : null, invoice: p?.invoice ?? null, invoice_id: p?.invoice_id ?? null,
-        settled: p ? p.settled > 0.0005 : false, ...(may ? { deducted: r.deducted === null || r.deducted === undefined ? null : Number(r.deducted) } : {}), handled: state,
+        settled: p ? p.settled > 0.0005 : false, ...(may ? { deducted: r.deducted === null || r.deducted === undefined ? null : Number(r.deducted), within: r.deducted === null && r.closed === true && ['refund', 'void'].includes(r.kind), ...(r.kind === 'unsure' && p ? { ask: p.key } : {}), ...(r.source === 'manual' && r.deducted === null ? { removable: true } : {}) } : {}), handled: state,
         // جزءٌ من رابطٍ والعميلُ ما زال مدينًا به: بابُه هنا
-        ...(p?.type === 'link' && state === 'none' && p.returned! < p.amount && enabled(PARTIAL, f.bid) && f.may('customerPayment.cancel') && f.may('paymob.settle') ? { keep: p.id, back: p.returned } : {}) }
+        ...(p?.type === 'link' && state === 'none' && p.returned! < p.amount && enabled(PARTIAL, f.bid) && f.may('customerPayment.cancel') && f.may('customerPayment.create') && f.may('paymob.settle') ? { keep: p.id, back: p.returned } : {}) }
     }),
   }
 }

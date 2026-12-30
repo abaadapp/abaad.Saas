@@ -67,6 +67,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.finance.paymobSettlements.attribute': [C, 'settlementAttribute'],
   'admin.finance.paymobSettlementItems.remove': [C, 'settlementUnattribute'],
   'admin.finance.paymobRefunds.store': [C, 'paymobRefundStore'],
+  'admin.finance.paymobRefunds.remove': [C, 'paymobRefundRemove'],
   'admin.finance.paymobStatementChecks.store': [C, 'paymobStatementCheck'],
 
   'admin.payroll.index': [C, 'payrollIndex'],

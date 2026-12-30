@@ -6,7 +6,7 @@ import { num, type Row } from '../console/ctx.js'
 import { Abort, type Reply } from '../settings/http.js'
 import { amount3, round3 } from '../t3/money.js'
 import { stamp } from '../console/clock.js'
-import { carbon } from './support/dates.js'
+import { carbon, today } from './support/dates.js'
 import { PAYMOB_SETTLE } from './constants.js'
 import { findOrFail, given, id, query, runtimeMessage, toast, type F } from './core.js'
 import { displayName } from './support/bank.js'
@@ -135,7 +135,7 @@ export async function postDraft(f: F): Promise<Reply> {
 }
 export async function attribute(f: F): Promise<Reply> {
   const { id: key } = await own(f)
-  const data = await f.r.validateSet(rules.attributeSettlement())
+  const data = await f.r.validateSet(wider(f, rules.attributeSettlement()))
   await onItems(f, () => S.attribute(f, key, data.items, data.note))
   return toast(f.t('حُدّد ما حمله التحويل القديم'))
 }
@@ -150,30 +150,55 @@ export async function unattribute(f: F): Promise<Reply> {
 const only = (f: F) => {
   if (!enabled(SETTLE, f.bid)) throw new Abort(404)
 }
-/** استرجاعٌ في كشف Paymob لم يصل إشعارُه، أو وصل بلا مبلغ: يُكتب برقم عمليّته، فإن وصل الإشعارُ بعدها عُرف به ولم يتكرّر */
+/**
+ * استرجاعٌ في كشف Paymob لم يصل إشعارُه، أو وصل بلا مبلغ: يُكتب برقم عمليّته، فإن وصل الإشعارُ بعدها عُرف به ولم يتكرّر.
+ * وما وصل ولا يُعرف أصلُه (رابطٌ دُفع مرّتين) يُقال هنا لأيّ الدفعتين هو.
+ */
 export async function addRefund(f: F): Promise<Reply> {
   only(f)
-  const data = await f.r.validateSet({ rules: { payment: ['required', 'string', 'max:64'], number: ['required', 'string', 'regex:/^[0-9]{1,64}$/'], amount: ['required', 'numeric', 'gt:0'], refunded_at: ['nullable', 'date'], note: ['nullable', 'string', 'max:255'] } })
+  const data = await f.r.validateSet({ rules: { payment: ['required', 'string', 'max:64'], number: ['required', 'string', 'regex:/^[0-9]{1,64}$/'], amount: ['required', 'numeric', 'min:0.001'], refunded_at: ['nullable', 'date'], note: ['nullable', 'string', 'max:255'], second: ['sometimes', 'boolean'] } })
   const amount = round3(num(data.amount)), refuse = (field: string, message: string) => ValidationException.withMessages({ [field]: message }, f.c.locale)
   await f.x.tx(async () => {
     await f.x.q('select id from businesses where id = $1 for update', [f.bid])
-    const p = (await payments(f)).find((q) => [q.key, q.number, q.invoice].includes(String(data.payment).trim()))
-    if (!p) throw refuse('payment', f.t('مدفوعةٌ ليست من مدفوعات Paymob المقبوضة في متجرك.'))
+    const asked = String(data.payment).trim(), found = (await payments(f)).filter((q) => [q.key, q.number, q.invoice, q.transaction].includes(asked))
+    if (!found.length) throw refuse('payment', f.t('مدفوعةٌ ليست من مدفوعات Paymob المقبوضة في متجرك.'))
+    if (found.length > 1) throw refuse('payment', f.t('لهذا الرقم أكثر من دفعة — اكتب رقم عملية الدفع الأصلية في Paymob.'))
+    const p = found[0]
     await register(f.x, p.type, p.id, 'backfill')
-    if (await f.x.has('select 1 from paymob_refunds where business_id = $1 and provider_refund_id = $2', [f.bid, data.number]) || String(data.number) === p.transaction) throw refuse('number', f.t('هذا الرقم مسجّلٌ من قبل — لا يُكتب استرجاعٌ مرّتين.'))
+    const had = await f.x.one('select * from paymob_refunds where business_id = $1 and provider_refund_id = $2', [f.bid, data.number])
+    if (had && had.kind === 'unsure' && Number(had[column(p.type)]) === p.id) {
+      const extra = (await f.x.value(`select meta::jsonb->'extra_transactions'->>0 from customer_payment_links where id = $1`, [p.id])) as string | null
+      await f.x.update('paymob_refunds', had, data.second ? { kind: 'other', provider_transaction_id: extra } : { kind: 'refund', provider_transaction_id: p.transaction })
+      await f.x.log('updated', `حدّد أصل استرجاع Paymob ${data.number}: ${data.second ? 'الدفعة الثانية' : p.label}`, { subjectId: Number(had.id), subjectType: 'paymob_refund' })
+      return
+    }
+    if (had || String(data.number) === p.transaction) throw refuse('number', f.t('هذا الرقم مسجّلٌ من قبل — لا يُكتب استرجاعٌ مرّتين.'))
     if (round3((p.returned ?? 0) + amount) > p.amount + 0.0005) throw refuse('amount', f.t('مجموع ما رُدّ يزيد على الدفعة (:a).', { a: amount3(p.amount) }))
     const r = await f.x.insert('paymob_refunds', { business_id: f.bid, [column(p.type)]: p.id, provider_refund_id: data.number, provider_transaction_id: p.transaction, kind: 'refund', amount, currency: 'OMR',
       refunded_at: data.refunded_at ? stamp(carbon(data.refunded_at)) : null, source: 'manual', created_by: f.uid, note: data.note || null })
     await f.x.log('created', `أضاف استرجاع Paymob بيده: ${data.number} بمبلغ ${amount3(amount)} من ${p.label}`, { subjectId: Number(r.id), subjectType: 'paymob_refund' })
   })
-  return toast(f.t('أُضيف الاسترجاع — عالج طلبه أو فاتورته ثم اختره في التسوية'))
+  return toast(f.t('سُجّل الاسترجاع — عالج طلبه أو فاتورته ثم اختره في التسوية'))
+}
+/** ما كُتب بيده خطأً ولم تحمله تسوية. وما قالته Paymob لا يُحذف */
+export async function removeRefund(f: F): Promise<Reply> {
+  only(f)
+  await f.x.tx(async () => {
+    await f.x.q('select id from businesses where id = $1 for update', [f.bid])
+    const r = await f.x.one('select * from paymob_refunds where business_id = $1 and id = $2', [f.bid, id(f)])
+    if (!r) throw new Abort(404)
+    if (r.source !== 'manual' || (await f.x.has('select 1 from paymob_settlement_items where paymob_refund_id = $1', [r.id]))) throw ValidationException.withMessages({ number: f.t('لا يُحذف إلّا استرجاعٌ كُتب بيده ولم تحمله تسوية.') }, f.c.locale)
+    await f.x.q('delete from paymob_refunds where id = $1', [r.id])
+    await f.x.log('deleted', `حذف استرجاع Paymob كُتب بيده: ${r.provider_refund_id} بمبلغ ${amount3(num(r.amount))}`, { subjectId: Number(r.id), subjectType: 'paymob_refund' })
+  })
+  return toast(f.t('حُذف الاسترجاع'))
 }
 /** رصيدُ المتجر كما يقوله كشفُ Paymob: يُقارن ويُحفظ، ولا يُكتب به قيد */
 export async function checkStatement(f: F): Promise<Reply> {
   only(f)
   const data = await f.r.validateSet({ rules: { stated_on: ['required', 'date', 'before_or_equal:today'], stated: ['required', 'numeric'], reference: ['nullable', 'string', 'max:80'] } })
-  const balance = await S.clearing(f), stated = round3(num(data.stated))
-  await check(f, balance, data)
+  const stated = round3(num(data.stated))
+  const balance = await check(f, data, today())
   await f.x.log('created', `قارن كشف Paymob: في الكشف ${amount3(stated)} وفي الدفتر ${amount3(balance)}`, { subjectType: 'paymob_settlement' })
   return Math.abs(stated - balance) < 0.0005 ? toast(f.t('الرصيد مطابق لكشف Paymob')) : toast(f.t('الفرق بين الدفتر وكشف Paymob: :a', { a: amount3(balance - stated) }), 'warning')
 }

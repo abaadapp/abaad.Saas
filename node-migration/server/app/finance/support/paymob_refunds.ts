@@ -26,6 +26,8 @@ export const FEE_TAX = 'PAYMOB_FEE_TAX'
 export function enabled(key: string, bid: number): boolean {
   // كلُّ مرحلةٍ تقف على السجلّ: لا تُفتح بلا فتحه
   if (key !== LOG && !enabled(LOG, bid)) return false
+  // والردُّ الجزئيّ وضريبةُ الرسوم يقفان على سطر الاسترجاع في التسوية
+  if ((key === PARTIAL || key === FEE_TAX) && !enabled(SETTLE, bid)) return false
   const said = (env(key) ?? '').toLowerCase().split(',').map((v) => v.trim())
   return said.includes('all') || said.includes(String(bid))
 }
@@ -69,7 +71,18 @@ export async function widened(x: Query): Promise<boolean> {
   return second
 }
 /** ما يُخصم من التسوية: عمليّاتُ الردّ، أو الإلغاءُ كلُّه حين لا عمليّةَ ردّ. SQL على `r` */
+const widenedAndTaken = async (x: Query, id: number) => (await widened(x)) && (await x.q('select 1 from paymob_settlement_items where paymob_refund_id = $1', [id])).length > 0
 export const COUNTED = `(r.kind = 'refund' or (r.kind = 'void' and not exists (select 1 from paymob_refunds o where o.kind = 'refund' and (o.store_payment_intent_id = r.store_payment_intent_id or o.customer_payment_link_id = r.customer_payment_link_id))))`
+/**
+ * ما بقي ليُخصم من استرجاعات دفعةِ `r`: المردودُ، ناقصًا ما خُصم في سطر استرجاعٍ منها، وناقصًا ما خُصم ضمن صافي الدفعة نفسِها
+ * (دفعةٌ سُوّيت بما بقي منها قبل أن يصل إشعارُ ردّها). الفهرسُ الفريد يمنع السطرَ مرّتين، وهذا يمنع المبلغَ مرّتين. SQL على `r`، والتسويةُ الملغاةُ لا تُحسب
+ */
+const SAME = (o: string) => `(${o}.store_payment_intent_id = r.store_payment_intent_id or ${o}.customer_payment_link_id = r.customer_payment_link_id)`
+export const LEFT = `(
+  coalesce((select sum(o.amount) from paymob_refunds o where o.kind = 'refund' and ${SAME('o')}), (select max(o.amount) from paymob_refunds o where o.kind = 'void' and ${SAME('o')}), 0)
+  + coalesce((select sum(i.amount) from paymob_settlement_items i join paymob_refunds o on o.id = i.paymob_refund_id where ${SAME('o')}), 0)
+  - coalesce((select sum(greatest(p.amount - i.amount, 0)) from paymob_settlement_items i join (select id as intent, null::bigint as link, amount from store_payment_intents union all select null, id, amount from customer_payment_links) p on p.intent = i.store_payment_intent_id or p.link = i.customer_payment_link_id
+      where i.store_payment_intent_id = r.store_payment_intent_id or i.customer_payment_link_id = r.customer_payment_link_id), 0))`
 /** ما رُدّ من الدفعة: مجموعُ عمليّات الردّ، أو كلُّها إن أُلغيت، أو null حين لا يُعرف: قالت Paymob «مستردّة» ولم تقل كم، أو لا يُعرف أيُّ دفعةٍ رُدّت */
 export function returned(rows: { kind: string; amount: unknown }[]): number | null {
   if (rows.some((r) => r.kind === 'unsure')) return null
@@ -94,7 +107,15 @@ export async function register(x: Query, of: Of, id: number, source: 'notice' | 
   let wrote = 0
   for (const r of told(of, p)) {
     const seen = notice?.id === r.id ? notice : undefined
-    const [had] = await x.q('select provider_transaction_id as parent from paymob_refunds where business_id = $1 and provider_refund_id = $2', [p.business_id, r.id])
+    const [had] = await x.q(`select id, provider_transaction_id as parent, source, ${column(of)} as mine from paymob_refunds where business_id = $1 and provider_refund_id = $2`, [p.business_id, r.id])
+    if (had && Number(had.mine) !== Number(id)) {
+      // كُتب بيده على دفعةٍ أخرى: الإشعارُ الموقَّعُ أصدق. وما خُصم في تسويةٍ لا يُنقل من تحتها
+      const moved = had.source === 'manual' && !(await widenedAndTaken(x, had.id))
+      if (!moved) throw new Error(`paymob: refund ${r.id} is already recorded on another payment`)
+      const other = column(of === 'intent' ? 'link' : 'intent')
+      await x.q(`update paymob_refunds set ${other} = null, ${column(of)} = $2, provider_transaction_id = null where id = $1`, [had.id, id])
+      had.parent = null
+    }
     const parent = seen?.parent ?? (had?.parent as string | null | undefined) ?? null
     let kind = r.kind, from = parent ?? (r.kind === 'other' ? null : own)
     // رابطٌ دُفع مرّتين: ردُّ الدفعة الثانية ليس ردًّا لما سُجّل، وما لا يُعرف أصلُه يُقال «غيرُ مؤكّد» ولا يُخمَّن

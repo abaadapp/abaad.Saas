@@ -14552,5 +14552,13 @@
     "كما في فاتورة Paymob الضريبية — لا تُحسب بنسبة": "As in Paymob's tax invoice — not computed by a rate",
     "رقم فاتورة Paymob": "Paymob invoice number",
     "مفسَّر داخليًا، وفيه ما يُراجع": "Explained by our records, with items to review",
-    "ردّته Paymob لعملائك وتخصمه من تحويل قادم": "Paymob gave it back to your customers and takes it from a coming payout"
+    "ردّته Paymob لعملائك وتخصمه من تحويل قادم": "Paymob gave it back to your customers and takes it from a coming payout",
+    "خُصم ضمن صافي دفعته": "Deducted within the net of its payment",
+    "للدفعة الثانية": "Of the second payment",
+    "للدفعة المسجّلة": "Of the recorded payment",
+    "«:n» خُصم من قبل ضمن صافي دفعته — لا يُخصم مرّتين": "“:n” was already deducted within the net of its payment — it is not deducted twice",
+    "لهذا الرقم أكثر من دفعة — اكتب رقم عملية الدفع الأصلية في Paymob.": "This number has more than one payment — enter the original payment's number at Paymob.",
+    "سُجّل الاسترجاع — عالج طلبه أو فاتورته ثم اختره في التسوية": "Refund recorded — handle its order or invoice, then choose it in the settlement",
+    "لا يُحذف إلّا استرجاعٌ كُتب بيده ولم تحمله تسوية.": "Only a refund entered by hand and not in a settlement can be deleted.",
+    "حُذف الاسترجاع": "Refund deleted"
 }

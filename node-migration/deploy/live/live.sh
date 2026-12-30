@@ -51,7 +51,7 @@ drain() { local i c=0; for i in $(seq 130); do if [ -z "$(ss -Htn state establis
 web_off() { systemctl disable --quiet "abaad-web@$1" 2> /dev/null; systemctl stop "abaad-web@$1"; systemctl reset-failed "abaad-web@$1" 2> /dev/null; rm -f "${H:?}/slots/${1:?}"; }
 web_on() { link "../releases/$2" "$H/slots/$1"; systemctl reset-failed "abaad-web@$1" 2> /dev/null; systemctl start "abaad-web@$1" && healthy "$1"; }
 # ملفّاتُ الشاشات في مجلّدٍ واحدٍ يجمع كلَّ النسخ: شاشةٌ فُتحت قبل التركيب تكمل ملفّاتِها
-assets() { mkdir -p "$H/web/assets"; cp -Rn "$REL/$1/app/public/assets/." "$H/web/assets/" 2> /dev/null; [ -z "$(comm -23 <(cd "$REL/$1/app/public/assets" && find . -type f | sort) <(cd "$H/web/assets" && find . -type f | sort))" ]; }
+assets() { mkdir -p "$H/web/assets"; cp -R --update=none "$REL/$1/app/public/assets/." "$H/web/assets/" 2> /dev/null; [ -z "$(comm -23 <(cd "$REL/$1/app/public/assets" && find . -type f | sort) <(cd "$H/web/assets" && find . -type f | sort))" ]; }
 
 # change <الداخلة>: من هنا يتبدّل ما يعمل. وأيُّ فشلٍ يعيد ما كان
 change() {
@@ -176,7 +176,7 @@ cutover() {
   chown -R root:$U "$H/config"; chmod 750 "$H/config"; chmod 640 "$H/config/"*.env; units
   printf 'abi <abi/4.0>,\ninclude <tunables/global>\n# the PDF browser of Abaad only: may open its own sandbox\nprofile abaad-live-chromium %s/*/chromium/chrome-headless-shell flags=(unconfined) {\n  userns,\n}\n' "$REL" > /etc/apparmor.d/abaad-live-chromium && apparmor_parser -r /etc/apparmor.d/abaad-live-chromium 2>> "$LOGF"
   install -m 644 "$L/nginx/abaad-live-proxy.conf" "$D/"; printf 'location ^~ /assets/ { root %s/web; expires 1y; add_header Cache-Control "public, immutable"; access_log off; try_files $uri =404; }\nlocation / { try_files $uri @node; }\nlocation @node { include %s/abaad-live-proxy.conf; }\nlocation ~ \\.php$ { include %s/abaad-live-proxy.conf; }\n' "$H" "$D" "$D" > "$D/app-live.conf"
-  [ ! -d "$L/db" ] || cp -Rn "$L/db/." "$H/db/"; link "releases/$id" "$H/current"; printf 'upstream abaad_node { server 127.0.0.1:3334 max_fails=0; }\n' > "$UP"
+  [ ! -d "$L/db" ] || cp -R --update=none "$L/db/." "$H/db/"; link "releases/$id" "$H/current"; printf 'upstream abaad_node { server 127.0.0.1:3334 max_fails=0; }\n' > "$UP"
   say "CUTOVER of $id: the same package, on port 3334"; systemctl stop abaad-node-background
   if ! web_on 3334 "$id"; then say "FAILED: it did not answer"; web_off 3334; undo_cut; return 1; fi
   link app-live.conf "$D/app-backend.conf"; if ! { reload_nginx && sleep 1 && works; }; then say "FAILED: the site did not answer"; link app-node.conf "$D/app-backend.conf"; reload_nginx; web_off 3334; undo_cut; return 1; fi

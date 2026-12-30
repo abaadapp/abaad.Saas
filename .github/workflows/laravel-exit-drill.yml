@@ -85,8 +85,11 @@ jobs:
       - run: sudo rm -f /usr/bin/php* /usr/bin/composer /usr/local/bin/composer; bash node-migration/deploy/live/drill/strip.sh
       - if: matrix.what == 'package'
         run: bash node-migration/deploy/live/drill/package.sh "$RUNNER_TEMP/pack"
-      - if: matrix.what != 'package'
-        run: LIMIT=600 bash node-migration/deploy/github/checks.sh ${{ matrix.what }}
+      - if: matrix.what == 'server'
+        run: LIMIT=600 bash node-migration/deploy/github/checks.sh server
+      # اختباراتُ شاشاتٍ تقرأ قوالبَ PHP: تُسمّى هنا، وتُنقل قبل حذف المستودع (docs/LARAVEL-EXIT.md §5)
+      - if: matrix.what == 'screens'
+        run: npm ci --no-audit --no-fund --silent; NO_COLOR=1 npx vitest run --testTimeout=20000 --reporter=dot > /tmp/v.log 2>&1 || { grep -E '^ *FAIL' /tmp/v.log | sed -E 's/ > .*//' | sort | uniq -c; tail -8 /tmp/v.log; exit 1; }
   backup-tool:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

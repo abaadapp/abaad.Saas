@@ -14447,5 +14447,9 @@
     "خلال مدة": "Period",
     "افتح النص الإنجليزي": "Open the English text",
     "افتح النص العربي": "Open the Arabic text",
-    "إعادة تفويض واتساب": "Reauthorize WhatsApp"
+    "إعادة تفويض واتساب": "Reauthorize WhatsApp",
+    "يُكتب بعد أن تصل الرسالة الخاصة. اكتب صيغًا بالعربية وبالإنجليزية: يصل كلًّا ما كُتب بلغة تعليقه.": "Posted after the private message arrives. Write versions in Arabic and in English: each commenter gets the one in the language they wrote.",
+    "هذه عناوين الأزرار بالإنجليزية. ما تتركه فارغًا يصل بعنوانه العربي.": "These are the button titles in English. Any you leave empty arrive with their Arabic title.",
+    "هذه عناوين الأزرار بالعربية. واكتب الإنجليزية من تبويب «بالإنجليزية» فوق.": "These are the button titles in Arabic. Write the English ones from the “In English” tab above.",
+    "عنوان الزر بالإنجليزية": "Button title in English"
 }

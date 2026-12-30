@@ -11,6 +11,8 @@ import InstagramPosts, { type AutomationPost } from '@/Pages/Admin/Integrations/
 export interface AutomationButton {
     type: 'reply' | 'link';
     title: string;
+    /** ‏‏عنوانُه لمن يصله النصّ الإنجليزيّ — وبغيابه `title` */
+    title_en?: string;
     url?: string;
 }
 
@@ -246,6 +248,20 @@ export const uiLang = (): 'ar' | 'en' => (document.documentElement.lang === 'en'
 export const sampleWord = (keywords: string[], lang: 'ar' | 'en'): string | undefined =>
     keywords.find((k) => /\p{Script=Arabic}/u.test(k) === (lang === 'ar')) ?? keywords[0];
 
+const titled = (b: AutomationButton): boolean => b.title.trim() !== '' || (b.title_en ?? '').trim() !== '';
+
+/** ‏‏الزرُّ كما يصل بلغة النصّ — كما في `ChannelAutomations.titleIn` */
+export const buttonIn = (b: AutomationButton, lang: 'ar' | 'en'): AutomationButton => ({ ...b, title: (lang === 'en' ? b.title_en?.trim() || b.title : b.title.trim() || b.title_en) ?? '' });
+
+/** ‏‏الصيغُ العلنيّةُ لمن علّق بهذه اللغة، وكلُّها إن لم تُكتب بلغته — كما في `InstagramAutomations.inTongue` */
+export function publicIn(replies: string[], lang: 'ar' | 'en'): string[] {
+    const written = replies.filter((r) => r.trim() !== '');
+    const has = (r: string, script: RegExp) => script.test(r.replace(/\{[^}]*\}/gu, ''));
+    const mine = written.filter((r) => (lang === 'en' ? ! has(r, /\p{Script=Arabic}/u) : has(r, /\p{Script=Arabic}/u) || ! has(r, /\p{Script=Latin}/u)));
+
+    return mine.length > 0 ? mine : written;
+}
+
 /** ‏‏اللغةُ التي ما زال في نصّها قوسان ينتظران — والتاجرُ قد يكون في تبويب الأخرى فلا يراهما */
 export const waitingLang = (d: Pick<AutomationDraft, 'reply_ar' | 'reply_en'>): 'ar' | 'en' | null =>
     (PLACEHOLDER.test(d.reply_ar) ? 'ar' : PLACEHOLDER.test(d.reply_en) ? 'en' : null);
@@ -362,6 +378,9 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
         last_order: lang === 'en' ? 'Your order 1024: Preparing' : 'طلبك رقم 1024: قيد التجهيز',
     };
     const replyText = lang === 'en' ? (d.reply_en || d.reply_ar) : (d.reply_ar || d.reply_en);
+    // ‏‏اللغةُ التي تصل فعلًا: تبويبٌ بلا نصٍّ يعرض نصَّ الأخرى، وأزرارُها معه
+    const spoken = lang === 'en' ? (d.reply_en ? 'en' : 'ar') : (d.reply_ar || ! d.reply_en ? 'ar' : 'en');
+    const titleKey = lang === 'en' ? 'title_en' : 'title';
     const preview = renderReply(replyText, sample);
     const problem = publishProblem(onComment ? { ...d, buttons: [] } : d, limits.bytes ?? null);
 
@@ -380,7 +399,7 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
         form.setData({
             ...d,
             buttons: mode === 'link'
-                ? [{ type: 'link', title: t('افتح المتجر'), url: '{رابط_المتجر}' }]
+                ? [{ type: 'link', title: 'افتح المتجر', title_en: 'Open store', url: '{رابط_المتجر}' }]
                 : mode === 'reply' ? [{ type: 'reply', title: '' }] : [],
             attachment: null,
             remove_attachment: mode !== 'file' && Boolean(initial.attachment_name),
@@ -397,7 +416,7 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
             ...(attachment instanceof File ? { attachment } : {}),
             ...(upload ? { _method: 'put' } : {}),
             status,
-            buttons: onComment ? [] : data.buttons.filter((b) => b.title.trim() !== ''),
+            buttons: onComment ? [] : data.buttons.filter(titled).map((b) => ({ ...b, title: b.title.trim() || (b.title_en ?? '').trim() })),
             ...(instagram ? {
                 posts: onComment ? (data.posts ?? []) : [],
                 public_replies: onComment ? (data.public_replies ?? []).filter((r) => r.trim() !== '') : [],
@@ -568,11 +587,11 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
             )}
 
             {onComment && (
-                <Field label="رد علني تحت التعليق (اختياري)" hint="يُكتب بعد أن تصل الرسالة الخاصة. اكتب أكثر من صيغة فتتبدّل بين التعليقات." error={errors.public_replies ?? errors['public_replies.0']}>
+                <Field label="رد علني تحت التعليق (اختياري)" hint="يُكتب بعد أن تصل الرسالة الخاصة. اكتب صيغًا بالعربية وبالإنجليزية: يصل كلًّا ما كُتب بلغة تعليقه." error={errors.public_replies ?? errors['public_replies.0']}>
                     <div className="space-y-2" data-testid="wizard-public" onFocus={() => setTab('comments')}>
                         {publicReplies.map((r, i) => (
                             <div key={i} className="flex gap-2">
-                                <Input value={r} maxLength={limits.public_reply ?? 300} placeholder={t('مثل: أرسلنا لك التفاصيل على الخاص')}
+                                <Input value={r} dir="auto" maxLength={limits.public_reply ?? 300} placeholder={t('مثل: أرسلنا لك التفاصيل على الخاص')}
                                     onChange={(e) => form.setData('public_replies', publicReplies.map((x, j) => (j === i ? e.target.value : x)))} />
                                 <Button type="button" variant="outline" aria-label={t('إزالة')} onClick={() => form.setData('public_replies', publicReplies.filter((_, j) => j !== i))}>
                                     <X />
@@ -604,12 +623,17 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
                             </button>
                         ))}
                     </div>
+                    {(buttonMode === 'reply' || buttonMode === 'link') && (
+                        <p className="text-[12px] leading-relaxed text-[#6b7280]" data-testid="wizard-buttons-language">
+                            {t(lang === 'en' ? 'هذه عناوين الأزرار بالإنجليزية. ما تتركه فارغًا يصل بعنوانه العربي.' : 'هذه عناوين الأزرار بالعربية. واكتب الإنجليزية من تبويب «بالإنجليزية» فوق.')}
+                        </p>
+                    )}
                     {buttonMode === 'reply' && (
                         <div className="space-y-2">
                             {d.buttons.map((b, i) => (
                                 <div key={i} className="flex gap-2">
-                                    <Input value={b.title} maxLength={limits.button_title} placeholder={t('عنوان الزر — مثل: السعر')}
-                                        onChange={(e) => form.setData('buttons', d.buttons.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
+                                    <Input value={lang === 'en' ? b.title_en ?? '' : b.title} dir="auto" maxLength={limits.button_title} placeholder={lang === 'en' ? b.title || 'Price' : t('عنوان الزر — مثل: السعر')}
+                                        onChange={(e) => form.setData('buttons', d.buttons.map((x, j) => (j === i ? { ...x, [titleKey]: e.target.value } : x)))} />
                                     <Button type="button" variant="outline" aria-label={t('إزالة')} onClick={() => form.setData('buttons', d.buttons.filter((_, j) => j !== i))}>
                                         <X />
                                     </Button>
@@ -637,8 +661,8 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
                     )}
                     {buttonMode === 'link' && linkButton && (
                         <div className="grid gap-2 sm:grid-cols-2">
-                            <Input value={linkButton.title} maxLength={limits.button_title} placeholder={t('عنوان الزر')}
-                                onChange={(e) => form.setData('buttons', [{ ...linkButton, title: e.target.value }])} />
+                            <Input value={lang === 'en' ? linkButton.title_en ?? '' : linkButton.title} dir="auto" maxLength={limits.button_title} placeholder={t('عنوان الزر')}
+                                onChange={(e) => form.setData('buttons', [{ ...linkButton, [titleKey]: e.target.value }])} />
                             <Select
                                 value={['{رابط_المتجر}', '{رابط_المنتج}'].includes(linkButton.url ?? '') ? (linkButton.url as string) : 'custom'}
                                 onChange={(e) => form.setData('buttons', [{ ...linkButton, url: e.target.value === 'custom' ? 'https://' : e.target.value }])}
@@ -683,10 +707,10 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
                     channel={channel}
                     customer={(d.match === 'any' ? null : sampleWord(d.keywords, lang)) ?? t('كم السعر؟')}
                     reply={preview}
-                    buttons={onComment ? [] : d.buttons.filter((b) => b.title.trim() !== '')}
+                    buttons={onComment ? [] : d.buttons.filter(titled).map((b) => buttonIn(b, spoken))}
                     store={context.store}
                     comment={onComment}
-                    publicReply={onComment ? renderPublic(publicReplies.find((r) => r.trim() !== '') ?? '', 'sara') : ''}
+                    publicReply={onComment ? renderPublic(publicIn(publicReplies, lang)[0] ?? '', 'sara') : ''}
                     image={posts.length > 0 ? image : null}
                     tab={tab}
                     onTab={setTab}

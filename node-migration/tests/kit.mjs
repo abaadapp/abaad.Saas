@@ -51,19 +51,28 @@ export async function world({ connections = 1 } = {}) {
     appKey = randomBytes(32)
     const port = await freePort(), dir = join(NT_TMP, name); mkdirSync(dir)
     w.base = `http://127.0.0.1:${port}`
-    const set = { APP_KEY: 'base64:' + appKey.toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4', META_WHATSAPP_APP_SECRET: 'meta-secret', META_WHATSAPP_VERIFY_TOKEN: 'meta-verify', META_GRAPH_URL: 'https://graph.facebook.com' }
+    const set = { APP_KEY: 'base64:' + appKey.toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4', META_WHATSAPP_APP_ID: '1001', META_WHATSAPP_APP_SECRET: 'meta-secret', META_WHATSAPP_VERIFY_TOKEN: 'meta-verify', META_GRAPH_URL: 'https://graph.facebook.com' }
     writeFileSync(join(dir, '.env'), readFileSync(join(NT_TMP, 'env.example'), 'utf8').split('\n').map((l) => { const k = l.split('=')[0]; return k in set ? `${k}=${set[k]}` : l }).join('\n'))
     log = join(dir, 'server.log'); const out = openSync(log, 'a')
+    const env = {
+      PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC', NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), LOG_LEVEL: 'error', APP_KEY: randomBytes(24).toString('hex'), APP_URL: w.base,
+      SESSION_DRIVER: 'cookie', DB_DATABASE: join(dir, 'unused.sqlite3'), ABAAD_LARAVEL_ENV: join(dir, '.env'), ABAAD_DATA_DIR: NT_DATA, ABAAD_DB_POOL: String(connections), ABAAD_NODE_DATABASE: name,
+      NT_OUTSIDE: `http://127.0.0.1:${stand.address().port}`, ABAAD_PAYMOB_BASE: 'https://oman.paymob.com',
+      ABAAD_PDF_CHROMIUM: chromium(), ABAAD_PDF_NO_SANDBOX: '1',
+      T4_SESSION_OWNER: 'shared', C10_NODE_ENDS_SESSIONS: '1', T5_PHP_UPLOAD_MAX_FILESIZE: '5M', T5_PHP_POST_MAX_SIZE: '48M',
+    }
     child = spawn(process.execPath, ['--import=@poppinss/ts-exec', '--import=' + join(import.meta.dirname, 'outside.mjs'), 'bin/server.ts'], {
       cwd: SERVER, stdio: ['ignore', out, out],
-      env: {
-        PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC', NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), LOG_LEVEL: 'error', APP_KEY: randomBytes(24).toString('hex'), APP_URL: w.base,
-        SESSION_DRIVER: 'cookie', DB_DATABASE: join(dir, 'unused.sqlite3'), ABAAD_LARAVEL_ENV: join(dir, '.env'), ABAAD_DATA_DIR: NT_DATA, ABAAD_DB_POOL: String(connections), ABAAD_NODE_DATABASE: name,
-        NT_OUTSIDE: `http://127.0.0.1:${stand.address().port}`, ABAAD_PAYMOB_BASE: 'https://oman.paymob.com',
-        ABAAD_PDF_CHROMIUM: chromium(), ABAAD_PDF_NO_SANDBOX: '1',
-        T4_SESSION_OWNER: 'shared', C10_NODE_ENDS_SESSIONS: '1', T5_PHP_UPLOAD_MAX_FILESIZE: '5M', T5_PHP_POST_MAX_SIZE: '48M',
-      },
+      env,
     })
+    // What the server put aside for later is done by its worker, as on the live machine, until nothing is left
+    w.worker = async () => {
+      const near = `http://127.0.0.1:${stand.address().port}/`, meta = { META_GRAPH_URL: near + 'graph.facebook.com', INSTAGRAM_UNIFIED_GRAPH_URL: near + 'graph.facebook.com', MAIL_MAILER: 'log' }
+      const hand = spawn(process.execPath, ['ace', 'node:worker'], { cwd: SERVER, stdio: ['ignore', out, out], env: { ...env, ...meta, ABAAD_NODE_WORKER: 'alone' } })
+      let over; hand.on('exit', (c) => { over = c ?? 'signal' })
+      try { for (let i = 0; (await w.one('select count(*) n from jobs')).n > 0; i++) { if (over !== undefined || i > 150) assert.fail(`the worker left work undone (${over ?? 'too slow'})\n${w.log()}`); await sleep(200) } } finally { hand.kill('SIGKILL') }
+      assert.deepEqual(await w.q('select exception from failed_jobs'), [])
+    }
     let gone; child.on('exit', (c) => { gone = c ?? 'signal' })
     for (let i = 0; ; i++) {
       if (await fetch(w.base + '/up', { signal: AbortSignal.timeout(2000) }).then((r) => r.status < 500, () => false)) break

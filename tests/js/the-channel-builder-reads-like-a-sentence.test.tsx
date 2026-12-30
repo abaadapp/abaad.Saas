@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { router as core } from '@inertiajs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutomationsScreen, type AutomationsView } from '@/Pages/Admin/Integrations/partials/AutomationsScreen';
-import { autoName } from '@/Pages/Admin/Integrations/partials/AutomationWizard';
+import { autoName, buttonIn, publicIn } from '@/Pages/Admin/Integrations/partials/AutomationWizard';
 import { NextSteps } from '@/Pages/Admin/Integrations/WhatsappBusiness';
 import WhatsappLinkCard, { type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
 
@@ -174,5 +174,36 @@ describe('القالبُ بلغة الواجهة', () => {
         expect((screen.getByTestId('wizard-reply') as HTMLTextAreaElement).value).toContain('Our hours');
         await user.clear(screen.getByTestId('wizard-reply'));
         expect(screen.getByTestId('wizard-publish')).toBeEnabled();
+    });
+});
+
+describe('الأزرارُ والردُّ العلنيُّ بلغتين', () => {
+    afterEach(() => { document.documentElement.lang = ''; });
+
+    it('عنوانُ الزرّ يُكتب من تبويب لغته، والمعاينةُ تعرضه بلغة النصّ، ويُحفظ العنوانان', async () => {
+        document.documentElement.lang = 'ar';
+        const user = userEvent.setup();
+        render(<AutomationsScreen view={{ ...VIEW, templates: [{ ...VIEW.templates[0], reply_en: 'We open at 9', buttons: [{ type: 'reply', title: 'السعر', title_en: 'Price' }] }] }} channel="instagram" />);
+        await user.click(screen.getByTestId('template-ig_dm'));
+        await user.click(screen.getByTestId('wizard-next'));
+        await user.click(screen.getByTestId('wizard-next'));
+        expect(screen.getByTestId('preview-button')).toHaveTextContent('السعر');
+
+        await user.click(screen.getByRole('tab', { name: 'بالإنجليزية' }));
+        expect(screen.getByTestId('preview-button')).toHaveTextContent('Price');
+        const title = within(screen.getByTestId('wizard-buttons')).getByRole('textbox');
+        await user.clear(title);
+        await user.type(title, 'How much');
+        expect(screen.getByTestId('preview-button')).toHaveTextContent('How much');
+
+        await user.click(screen.getByTestId('wizard-publish'));
+        expect(sent[0].buttons).toEqual([{ type: 'reply', title: 'السعر', title_en: 'How much' }]);
+    });
+
+    it('بلا عنوانٍ إنجليزيٍّ يُعرض العربيّ، والصيغُ العلنيّةُ تُختار بلغة التعليق وإلّا بقيت كلُّها', () => {
+        expect(buttonIn({ type: 'reply', title: 'السعر' }, 'en').title).toBe('السعر');
+        expect(publicIn(['على الخاص', '{الاسم} check DM', ' '], 'en')).toEqual(['{الاسم} check DM']);
+        expect(publicIn(['على الخاص', '{name} check DM'], 'ar')).toEqual(['على الخاص']);
+        expect(publicIn(['على الخاص'], 'en')).toEqual(['على الخاص']);
     });
 });

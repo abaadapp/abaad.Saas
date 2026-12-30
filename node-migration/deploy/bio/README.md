@@ -30,7 +30,7 @@
 ### 1. النسخةُ الاحتياطيّة
 من نافذة الخادم، للنظام كلِّه، وكلُّها تبقى على الخادم مشفّرة ولا يُنزَّل منها شيء (كلمةُ المالك، 2026-12-30): القاعدةُ بكلّ متاجرها، ثمّ صورُ المتاجر ومرفقاتُها وملفُّ الإعداد، ثمّ مستنداتُ المنصّة. وكلُّ واحدةٍ تُفكّ في الذاكرة وتُطابَق:
 ```bash
-abaad-backup create && abaad-backup verify latest --decrypt && abaad-backup files && abaad-backup files-test latest && abaad-backup docs && abaad-backup docs-test latest && echo "ALL-BACKED-UP" ; abaad-backup list | head -3
+abaad-backup create && abaad-backup verify latest --decrypt && abaad-backup files && abaad-backup files-test latest && abaad-backup docs && abaad-backup docs-test latest && echo "ALL-BACKED-UP" ; abaad-backup list | tail -3
 ```
 **يُقبل:** `ALL-BACKED-UP`، ونسخةُ القاعدة بتاريخ الدقيقة. وإلّا وقف كلُّ شيء هنا. و`files` تُبقي أحدثَ أربعٍ وتحذف ما قبلها.
 

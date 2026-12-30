@@ -109,6 +109,17 @@ export default function LinkKinds({ config, kind, onKind, keepApi = false }: Pro
                 })}
             </div>
 
+            <LinkSteps kind={kind} />
+        </div>
+    );
+}
+
+/** ما ستطلبه Meta ثمّ على من رسومُها — تقرؤه البطاقتان هنا، وصفحةُ «واتساب بزنس» بنوعها الواحد */
+export function LinkSteps({ kind }: { kind: OnboardingKind }) {
+    const t = useTranslate();
+
+    return (
+        <>
             {/* ما ستطلبه Meta — ثلاثُ خطواتٍ مرقّمة لما اختاره، لا مصطلحَ تقنيًّا فيها */}
             <div className="mt-4 rounded-[12px] bg-[#fafafa] p-4" data-testid="link-steps" data-kind={kind}>
                 <p className="mb-3 text-[13px] font-semibold text-[#111]">{t('ما الذي ستطلبه Meta')}</p>
@@ -142,6 +153,6 @@ export default function LinkKinds({ config, kind, onKind, keepApi = false }: Pro
                     {t('الفوترة في Meta')}
                 </a>
             </p>
-        </div>
+        </>
     );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Film, ImageOff, RefreshCw } from 'lucide-react';
+import { CHOICE_BOX, ChoiceRow } from '@/Components/ChannelKit';
 import { Button } from '@/Components/ui/button';
 import { useTranslate } from '@/lib/i18n';
 
@@ -23,10 +24,14 @@ interface PickerPost extends AutomationPost {
  * والمنشوراتُ تُقرأ من إنستقرام حين يختار «منشورات أختارها» لا مع الصفحة. وما اختير سابقًا وليس في
  * آخر المنشورات يبقى محفوظًا ويُعرض باسمه.
  */
-export default function InstagramPosts({ value, onChange, max }: {
+export default function InstagramPosts({ value, onChange, max, onImage, onUnpicked }: {
     value: AutomationPost[];
     onChange: (next: AutomationPost[]) => void;
     max: number;
+    /** صورةُ أوّل منشورٍ مختار — لمعاينة الهاتف */
+    onImage?: (image: string | null) => void;
+    /** «منشورات أختارها» بلا منشورٍ بعد — فلا يمضي المعالج */
+    onUnpicked?: (unpicked: boolean) => void;
 }) {
     const t = useTranslate();
     const [choosing, setChoosing] = useState(value.length > 0);
@@ -66,6 +71,20 @@ export default function InstagramPosts({ value, onChange, max }: {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [choosing, round]);
 
+    const image = posts?.find((p) => p.id === value[0]?.id)?.image ?? null;
+
+    useEffect(() => {
+        onImage?.(image);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [image]);
+
+    const unpicked = choosing && value.length === 0;
+
+    useEffect(() => {
+        onUnpicked?.(unpicked);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [unpicked]);
+
     const toggle = (p: AutomationPost) => {
         if (value.some((v) => v.id === p.id)) {
             onChange(value.filter((v) => v.id !== p.id));
@@ -77,20 +96,9 @@ export default function InstagramPosts({ value, onChange, max }: {
     const elsewhere = posts === null ? [] : value.filter((v) => ! posts.some((p) => p.id === v.id));
 
     return (
-        <div className="space-y-3" data-testid="ig-posts">
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('على أي منشورات؟')}>
-                <button type="button" role="radio" aria-checked={! choosing} onClick={() => { setChoosing(false); onChange([]); }} data-testid="ig-posts-all"
-                    className={`rounded-full px-3 py-1.5 text-[12px] font-medium ${! choosing ? 'bg-[#111] text-white' : 'bg-[#f3f4f6] text-[#4b4b4b]'}`}>
-                    {t('كل المنشورات والريلز')}
-                </button>
-                <button type="button" role="radio" aria-checked={choosing} onClick={() => setChoosing(true)} data-testid="ig-posts-some"
-                    className={`rounded-full px-3 py-1.5 text-[12px] font-medium ${choosing ? 'bg-[#111] text-white' : 'bg-[#f3f4f6] text-[#4b4b4b]'}`}>
-                    {t('منشورات أختارها')}
-                </button>
-            </div>
-
-            {choosing && (
-                <>
+        <div className={CHOICE_BOX} role="radiogroup" aria-label={t('على أي منشورات؟')} data-testid="ig-posts">
+            <ChoiceRow on={choosing} label="منشورات أو ريلز أختارها" onClick={() => setChoosing(true)} testId="ig-posts-some">
+                <div className="space-y-3">
                     <p className="text-[12px] text-[#6b7280] tabular-nums" data-testid="ig-posts-count">{t('اخترت :n من :max', { n: value.length, max })}</p>
                     {posts === null && <p className="text-[13px] text-[#9ca3af]">{t('نقرأ منشوراتك…')}</p>}
                     {error && (
@@ -132,8 +140,9 @@ export default function InstagramPosts({ value, onChange, max }: {
                             ))}
                         </ul>
                     )}
-                </>
-            )}
+                </div>
+            </ChoiceRow>
+            <ChoiceRow on={! choosing} label="كل المنشورات والريلز" hint="ومنها ما تنشره لاحقًا." onClick={() => { setChoosing(false); onChange([]); }} testId="ig-posts-all" />
         </div>
     );
 }

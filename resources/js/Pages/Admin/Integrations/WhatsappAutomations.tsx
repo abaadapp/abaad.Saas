@@ -18,27 +18,31 @@ export default function IntegrationsWhatsappAutomations() {
 
     return (
         <AdminLayout title="أتمتة واتساب">
-            {/* ‏‏يعود إلى تطبيق التاجر: «واتساب بزنس» لمن لا رقمَ API له، و«واتساب API» لغيره */}
-            <BackLink
-                routeName={whatsappSettingsRoute(home)}
-                href={route(whatsappSettingsRoute(home))}
-                label={whatsappAppName(home)}
-            />
-            <PageHeader title="أتمتة واتساب" subtitle={t('ردود تخرج وحدها حين يكتب زبونك كلمة تحددها')} />
-            <SettingsPage width="wide">
-                <WhatsappTabs active="automations" campaigns={campaigns === true} automations home={home} from />
-                {/* ‏‏ومن أيّ رقمٍ يخرج الردّ — لمن فتحها من بطاقة تطبيقٍ لم يربطه بعد */}
-                {lines.length > 0 && (
-                    <p className="text-[13px] text-[#374151]" data-testid="automations-from">
-                        {lines.length > 1 ? t('يخرج الرد من الرقم الذي كتب إليه الزبون') : t('تخرج الردود من رقم')}
-                        {lines.length === 1 && (
-                            <>
-                                : {t(whatsappAppName(lines[0].kind === 'business_app' ? 'business' : 'api'))} {lines[0].number && <span dir="ltr">{lines[0].number}</span>}
-                            </>
-                        )}
-                    </p>
-                )}
-                <AutomationsScreen view={view} home={home} />
+            <SettingsPage width="full">
+                <AutomationsScreen
+                    view={view}
+                    home={home}
+                    campaigns={campaigns === true ? route('admin.marketing.whatsapp.campaigns', { app: home }) : undefined}
+                    tabs={(action) => (
+                        <div>
+                            {/* ‏‏يعود إلى تطبيق التاجر: «واتساب بزنس» لمن لا رقمَ API له، و«واتساب API» لغيره */}
+                            <BackLink routeName={whatsappSettingsRoute(home)} href={route(whatsappSettingsRoute(home))} label={whatsappAppName(home)} />
+                            <PageHeader title="أتمتة واتساب" subtitle={t('ردود تخرج وحدها حين يكتب زبونك كلمة تحددها')} />
+                            <WhatsappTabs active="automations" campaigns={campaigns === true} automations home={home} from action={action} />
+                        </div>
+                    )}
+                    // ‏‏ومن أيّ رقمٍ يخرج الردّ — لمن فتحها من بطاقة تطبيقٍ لم يربطه بعد
+                    header={lines.length > 0 && (
+                        <p className="text-[13px] text-[#374151]" data-testid="automations-from">
+                            {lines.length > 1 ? t('يخرج الرد من الرقم الذي كتب إليه الزبون') : t('تخرج الردود من رقم')}
+                            {lines.length === 1 && (
+                                <>
+                                    : {t(whatsappAppName(lines[0].kind === 'business_app' ? 'business' : 'api'))} {lines[0].number && <span dir="ltr">{lines[0].number}</span>}
+                                </>
+                            )}
+                        </p>
+                    )}
+                />
             </SettingsPage>
         </AdminLayout>
     );

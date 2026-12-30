@@ -136,7 +136,9 @@ describe('صفحة أتمتة إنستقرام', () => {
         expect(screen.getByTestId('wizard-no-buttons')).toBeInTheDocument();
         expect(screen.queryByTestId('wizard-buttons')).toBeNull();
         expect(screen.queryByRole('button', { name: '+ حالة آخر طلب' })).toBeNull();
+        await user.click(screen.getByTestId('preview-tab-comments'));
         expect(screen.getByTestId('preview-public')).toHaveTextContent('وصلتك التفاصيل');
+        await user.click(screen.getByTestId('preview-tab-dm'));
         expect(screen.getByTestId('preview-reply')).toHaveTextContent('أهلًا sara! https://rose.abaadapp.om');
 
         await user.click(screen.getByTestId('wizard-public-add'));
@@ -168,7 +170,10 @@ describe('صفحة أتمتة إنستقرام', () => {
         render(<AutomationsScreen view={VIEW} channel="instagram" />);
 
         await user.click(screen.getByTestId('template-ig_dm_hours'));
+        expect(screen.getByTestId('wizard-trigger')).toHaveTextContent('يراسلك أحد');
+        await user.click(screen.getByTestId('wizard-trigger'));
         expect(screen.getByTestId('wizard-trigger-message')).toHaveAttribute('aria-checked', 'true');
+        await user.click(screen.getByTestId('wizard-trigger-message'));
         expect(screen.queryByTestId('ig-posts')).toBeNull();
         await user.click(screen.getByTestId('wizard-next'));
         expect(screen.queryByTestId('wizard-match-any')).toBeNull();

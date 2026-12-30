@@ -1,13 +1,14 @@
 import { InstagramTabs } from '@/Components/ChannelTabs';
 import { Link, usePage } from '@inertiajs/react';
-import { AlertTriangle, Info } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import BackLink from '@/Components/BackLink';
-import { SettingsPage, SettingsSection } from '@/Components/Settings';
+import { SettingsPage } from '@/Components/Settings';
 import { Button } from '@/Components/ui/button';
 import { useTranslate } from '@/lib/i18n';
 import { AutomationsScreen, type AutomationsView } from '@/Pages/Admin/Integrations/partials/AutomationsScreen';
+import { More } from '@/Pages/Admin/Integrations/partials/AutomationWizard';
 import type { InstagramLinkView } from '@/Pages/Admin/Integrations/Instagram';
 import type { PageProps } from '@/types';
 
@@ -49,20 +50,27 @@ export default function IntegrationsInstagramAutomations() {
 
     return (
         <AdminLayout title="أتمتة إنستقرام">
-            <BackLink routeName="admin.integrations.instagram" href={route('admin.integrations.instagram')} label="إنستقرام" />
-            <PageHeader title="أتمتة إنستقرام" subtitle={t('ردود خاصة على التعليقات، وردود على الرسائل — بكلمات تحددها')} />
-            <SettingsPage width="wide">
-                <InstagramTabs active="automations" automations />
-                <InstagramAutomationsNotice link={link} />
-                <AutomationsScreen view={view} channel="instagram" />
-                <SettingsSection title="حدود إنستقرام" icon={Info}>
+            <SettingsPage width="full">
+                <AutomationsScreen
+                    view={view}
+                    channel="instagram"
+                    tabs={(action) => (
+                        <div>
+                            <BackLink routeName="admin.integrations.instagram" href={route('admin.integrations.instagram')} label="إنستقرام" />
+                            <PageHeader title="أتمتة إنستقرام" subtitle={t('ردود خاصة على التعليقات، وردود على الرسائل — بكلمات تحددها')} />
+                            <InstagramTabs active="automations" automations action={action} />
+                        </div>
+                    )}
+                    header={<InstagramAutomationsNotice link={link} />}
+                />
+                <More label="حدود إنستقرام">
                     <ul className="list-disc space-y-1.5 ps-5 text-[13px] leading-relaxed text-[#6b7280]" data-testid="ig-limits">
                         <li>{t('رسالة خاصة واحدة لكل تعليق. وبعدها يكتب الزبون إليك لتكمل معه.')}</li>
                         <li>{t('من لا يتابعك تصله الرسالة في «طلبات المراسلة» — فالرد العلني ينبهه إليها.')}</li>
                         <li>{t('تصل التعليقات من حساب عام، لا من حساب خاص.')}</li>
                         <li>{t('إن رددت بنفسك على زبون من تطبيق إنستقرام، تصمت الأتمتة عنه ساعة.')}</li>
                     </ul>
-                </SettingsSection>
+                </More>
             </SettingsPage>
         </AdminLayout>
     );

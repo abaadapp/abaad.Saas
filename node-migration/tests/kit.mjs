@@ -20,8 +20,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  *   const w = await world()
  * One connection to the database: a request that asks for a second while it holds the first waits for itself, and fails
  * here. A file that lets many come at one moment asks for as many as the live server has: { connections: 5 }
+ * `settings`: values of the server's environment that this file needs.
  */
-export async function world({ connections = 1 } = {}) {
+export async function world({ connections = 1, settings = {} } = {}) {
   const w = {}
   let pool, child, log, stand, appKey, env, folder
   // The world outside: rules answer, calls are kept. A host nobody expected is answered 418 and stays in `calls`
@@ -42,7 +43,7 @@ export async function world({ connections = 1 } = {}) {
     stand = createHttp(async (req, res) => {
       const parts = []; for await (const c of req) parts.push(c)
       const text = Buffer.concat(parts).toString(), url = req.url.slice(1); let body = text; try { body = JSON.parse(text) } catch {}
-      w.outside.calls.push({ method: req.method, url, body, auth: req.headers.authorization })
+      w.outside.calls.push({ method: req.method, url, body, auth: req.headers.authorization, headers: req.headers })
       const rule = w.outside.rules.find((r) => url.includes(r.url)), { status = 200, json = {}, down } = typeof rule?.answer === 'function' ? rule.answer({ url, body }) : (rule?.answer ?? { status: 418 })
       if (down) return req.socket.destroy()
       res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(json))
@@ -60,6 +61,7 @@ export async function world({ connections = 1 } = {}) {
       NT_OUTSIDE: `http://127.0.0.1:${stand.address().port}`, ABAAD_PAYMOB_BASE: 'https://oman.paymob.com',
       ABAAD_PDF_CHROMIUM: chromium(), ABAAD_PDF_NO_SANDBOX: '1',
       T4_SESSION_OWNER: 'shared', C10_NODE_ENDS_SESSIONS: '1', T5_PHP_UPLOAD_MAX_FILESIZE: '5M', T5_PHP_POST_MAX_SIZE: '48M',
+      ...settings,
     }
     child = spawn(process.execPath, ['--import=@poppinss/ts-exec', '--import=' + join(import.meta.dirname, 'outside.mjs'), 'bin/server.ts'], {
       cwd: SERVER, stdio: ['ignore', out, out],

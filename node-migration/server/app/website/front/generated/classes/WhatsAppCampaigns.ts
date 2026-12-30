@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// Written from Laravel once, changed by hand since: no generator is run over it again.
 /* eslint-disable */
 import { WhatsAppCampaignsSwitch } from './WhatsAppCampaignsSwitch.js'
 import { WhatsAppCampaign } from './WhatsAppCampaign.js'
@@ -85,7 +85,10 @@ if ((($at != null) && (R.t(R.call($at, "lt", [R.call(F.now(), "addMinutes", [5])
 return $refused("scheduled_at", F.__("اختر وقتًا بعد خمس دقائق على الأقل وخلال :n يومًا.", R.m(["n", WhatsAppCampaigns.SCHEDULE_DAYS])));
 }
 $filter = (await WhatsAppCampaignAudience.clean($business, R.arr((R.at($data, "audience") ?? R.l()))));
-$people = R.at((await WhatsAppCampaignAudience.resolve($business, $filter)), "people");
+if ((R.at($filter, "limit") ?? null) === 0) {
+return $refused("audience", F.__("اكتب عدد الأشخاص: رقمًا من 1 فأكثر."));
+}
+$people = R.at((await WhatsAppCampaignAudience.resolve($business, $filter, R.prop($template, "id"))), "people");
 $count = F.count($people);
 if (($count === 0)) {
 return $refused("audience", F.__("لا عميل تصله هذه الحملة — وسّع الاختيار."));

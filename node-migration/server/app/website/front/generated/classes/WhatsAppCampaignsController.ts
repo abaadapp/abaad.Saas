@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// Written from Laravel once, changed by hand since: no generator is run over it again.
 /* eslint-disable */
 import { Controller } from './Controller.js'
 import { WhatsAppCampaign } from './WhatsAppCampaign.js'
@@ -91,8 +91,8 @@ $business = (await this.business());
 if (!R.t(this.mayManage())) {
 return R.call(F.response(), "json", [R.m(["ok", false], ["error", F.__("هذا الإعداد لصاحب الحساب.")]), 403]);
 }
-$r = (await WhatsAppCampaignAudience.resolve($business, (await WhatsAppCampaignAudience.clean($business, (await this.audience($request))))));
-return R.call(F.response(), "json", [R.m(["ok", true], ["count", F.count(R.at($r, "people"))], ["skipped", R.at($r, "skipped")])]);
+$r = (await WhatsAppCampaignAudience.resolve($business, (await WhatsAppCampaignAudience.clean($business, (await this.audience($request)))), R.int(R.call($request, "input", ["template_id"]) ?? 0)));
+return R.call(F.response(), "json", [R.m(["ok", true], ["count", F.count(R.at($r, "people"))], ["matched", R.at($r, "matched")], ["skipped", R.at($r, "skipped")])]);
   }
 
   async resume($campaign: any): Promise<any> {

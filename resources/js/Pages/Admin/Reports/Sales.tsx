@@ -29,6 +29,9 @@ import ArchivedBoutiqueBadge from '@/Components/ArchivedBoutiqueBadge';
 
 interface Summary {
     sales: number;
+    /** ما بِيع قبل ما رُدَّ وأُلغي، وما رُدَّ وأُلغي — و`sales` صافيهما */
+    gross_sales?: number;
+    returns?: number;
     /** ثمنُ الإضافات — جزءٌ من `sales` لا فوقه (انظر `AddonSales`) */
     addons?: number;
     cogs: number;
@@ -197,7 +200,24 @@ export default function ReportsSales() {
             ];
 
     const stats = !summary ? scopedStats : [
-        { label: t('إجمالي المبيعات'), value: m(summary.sales), icon: 'wallet', color: 'primary' },
+        /*
+         * ما بِيع في الفترة، وتحته ما رُدَّ وأُلغي فيها والصافي — بتعريف لوحة
+         * التحكّم نفسِه. وخادمٌ لا يرسل الفصلَ يُعرض رقمُه كما كان.
+         */
+        {
+            label: t('إجمالي المبيعات'),
+            value: m(summary.gross_sales ?? summary.sales),
+            icon: 'wallet',
+            color: 'primary',
+            ...(Math.abs(summary.returns ?? 0) > 0.0005
+                ? {
+                      hint: [
+                          t('مرتجعات وإلغاءات: :a', { a: m(summary.returns ?? 0) }),
+                          t('صافي المبيعات: :a', { a: m(summary.sales) }),
+                      ].join('\n'),
+                  }
+                : {}),
+        },
         // التكلفة بجانب الربح لا في ورقةٍ أخرى: من يقرأ ربحًا يحتاج أن يرى ممّ طُرح
         { label: t('تكلفة البضاعة المباعة'), value: m(summary.cogs), icon: 'package', color: 'info' },
         {

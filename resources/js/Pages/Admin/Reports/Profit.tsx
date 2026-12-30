@@ -21,6 +21,9 @@ import type { PageProps } from '@/types';
 /** أرقامُ فترة — كما يبنيها `Profitability::derive` */
 export interface ProfitFigures {
     sales: number;
+    /** ما بِيع قبل ما رُدَّ وأُلغي، وما رُدَّ وأُلغي — للملخّص وحده، و`sales` صافيهما */
+    gross_sales?: number;
+    returns?: number;
     tax: number;
     net_revenue: number;
     cogs: number;
@@ -103,7 +106,20 @@ export default function ReportsProfit() {
         { label: t('هامش صافي الربح'), value: pct(summary.margin), icon: 'percent', color: 'info' },
         { label: t('صافي الإيرادات'), value: m(summary.net_revenue), icon: 'wallet', color: 'primary' },
         { label: t('مجمل الربح'), value: m(summary.gross_profit), icon: 'coins', color: 'success' },
-        { label: t('إجمالي المبيعات'), value: m(summary.sales), icon: 'shopping-bag', color: 'primary' },
+        {
+            label: t('إجمالي المبيعات'),
+            value: m(summary.gross_sales ?? summary.sales),
+            icon: 'shopping-bag',
+            color: 'primary',
+            ...(Math.abs(summary.returns ?? 0) > 0.0005
+                ? {
+                      hint: [
+                          t('مرتجعات وإلغاءات: :a', { a: m(summary.returns ?? 0) }),
+                          t('صافي المبيعات: :a', { a: m(summary.sales) }),
+                      ].join('\n'),
+                  }
+                : {}),
+        },
         { label: t('الضريبة المحصلة'), value: m(summary.tax), icon: 'receipt', color: 'secondary' },
         { label: t('تكلفة البضاعة المباعة'), value: m(summary.cogs), icon: 'package', color: 'warning' },
         {

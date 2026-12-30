@@ -1,6 +1,6 @@
 // «مبيعات الفترة» says what was sold; what was returned or cancelled in the period stands under it, and the net under that.
 // A cancelled invoice is undone by an entry dated the day of the cancel, so a day in which old invoices were cancelled
-// read a negative sale (30.400 + 99.400 − 211.800 = −82.000 on a real day). No entry and no date is touched: only what the card says.
+// read a negative sale. No entry and no date is touched: only what the card says.
 // Tax is off; the rose sells at 2.500. Numbers by hand in the comments.
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
@@ -39,48 +39,48 @@ const entries = () => w.one("select count(*)::int n, coalesce(sum(l.debit), 0)::
 
 describe('what was sold, what was undone, and the net', () => {
   let old
-  test('nothing undone: the card says the sale and no more — 4 roses 10.000 and an invoice of yesterday 112.400', async () => {
-    old = await invoice(112.4, yesterday); await sell(4, 's1')
+  test('nothing undone: the card says the sale and no more — 4 roses 10.000 and an invoice of yesterday 40.000', async () => {
+    old = await invoice(40, yesterday); await sell(4, 's1')
     assert.deepEqual(await sides(), [10, null, null])
-    assert.deepEqual(await sides('period=yesterday'), [112.4, null, null])
-    assert.deepEqual(await sides(since(yesterday)), [122.4, null, null])
+    assert.deepEqual(await sides('period=yesterday'), [40, null, null])
+    assert.deepEqual(await sides(since(yesterday)), [50, null, null])
   })
-  test('the invoice of yesterday is cancelled today: today sold 10.000, undone 112.400, net −102.400 — it read −102.400 as the sale', async () => {
+  test('the invoice of yesterday is cancelled today: today sold 10.000, undone 40.000, net −30.000 — it read −30.000 as the sale', async () => {
     const before = await entries()
     await cancel(old)
-    assert.deepEqual(await sides(), [10, 112.4, -102.4])
+    assert.deepEqual(await sides(), [10, 40, -30])
     assert.equal(await tile(), 10)
     // yesterday keeps what it sold, and the two days together net to the 10.000 that stands
-    assert.deepEqual(await sides('period=yesterday'), [112.4, null, null])
-    assert.deepEqual(await sides(since(yesterday)), [122.4, 112.4, 10])
+    assert.deepEqual(await sides('period=yesterday'), [40, null, null])
+    assert.deepEqual(await sides(since(yesterday)), [50, 40, 10])
     // nothing of yesterday's books moved: the cancel wrote one entry, dated today
     assert.deepEqual(await entries(), before)
     assert.equal((await w.one("select count(*)::int n from journal_entries where business_id = 1 and reverses_id is not null and entry_date = $1", [today()])).n, 1)
   })
-  test('an invoice of 20.000 made and cancelled the same day: sold 30.000, undone 132.400, net as before', async () => {
+  test('an invoice of 20.000 made and cancelled the same day: sold 30.000, undone 60.000, net as before', async () => {
     await cancel(await invoice(20))
-    assert.deepEqual(await sides(), [30, 132.4, -102.4])
+    assert.deepEqual(await sides(), [30, 60, -30])
     assert.equal(await tile(), 30)
   })
-  test('a credit note of 3.000 on an invoice of 8.000 is a return: sold 38.000, undone 135.400, net −97.400', async () => {
+  test('a credit note of 3.000 on an invoice of 8.000 is a return: sold 38.000, undone 63.000, net −25.000', async () => {
     const id = await invoice(8)
     await owner.post(`/admin/customer-invoices/${id}/credit-note`, { amount: '3.000', tax_amount: '0', basis: 'discount', reason: 'خصم لاحق', token: 'note-1' })
     assert.equal((await w.one('select count(*)::int n from customer_credit_notes where business_id = 1')).n, 1)
-    assert.deepEqual(await sides(), [38, 135.4, -97.4])
+    assert.deepEqual(await sides(), [38, 63, -25])
   })
   test('every period that holds today says the same three; the net is what the books say', async () => {
     for (const range of ['week', 'month', 'year']) {
       const [sold, undone, net] = await sides('range=' + range)
-      // yesterday may fall before the week, the month or the year began: then its 112.400 is not in what was sold
+      // yesterday may fall before the week, the month or the year began: then its 40.000 is not in what was sold
       const start = (await w.one(`select date_trunc($1, $2::date + (case when $1 = 'week' then 1 else 0 end))::date - (case when $1 = 'week' then 1 else 0 end) <= $3::date as inside`, [range, today(), yesterday])).inside
-      assert.deepEqual([range, sold, undone, net], [range, start ? 150.4 : 38, 135.4, start ? 15 : -97.4])
+      assert.deepEqual([range, sold, undone, net], [range, start ? 78 : 38, 63, start ? 15 : -25])
     }
     const books = Number((await w.one("select sum(l.credit - l.debit)::numeric(12,3)::text v from journal_lines l join journal_entries e on e.id = l.journal_entry_id join accounts a on a.id = l.account_id where e.business_id = 1 and e.posted and a.type = 'إيراد' and e.entry_date >= $1", [yesterday])).v)
     assert.deepEqual([books, (await sides(since(yesterday)))[2]], [15, 15])
   })
-  // 10.000 − 4 × 1.100 of cost = 5.600 stands; today alone carries the 112.400 of yesterday and reads −106.800: said, not hidden
+  // 10.000 − 4 × 1.100 of cost = 5.600 stands; today alone carries what was undone and reads −29.400: said, not hidden
   test('the profit is the net of the books, in the day and over the two days', async () => {
-    assert.deepEqual([await profit('range=today'), await profit(since(yesterday))], [-101.8, 10.6])
+    assert.deepEqual([await profit('range=today'), await profit(since(yesterday))], [-29.4, 10.6])
   })
   test('the neighbour sold nothing and is told nothing', async () => assert.deepEqual(await sides('range=today', await w.as('admin_b')), [0, null, null]))
   test('the books are sound', () => w.sound())

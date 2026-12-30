@@ -2,11 +2,13 @@
 \pset footer off
 \pset border 1
 \pset null '-'
-\set biz 5
-\set d0 '''2026-12-30'''
-\set d1 '''2026-12-31'''
-\set m0 '''2026-12-01'''
-\set m1 '''2027-01-01'''
+-- يصف بطاقات اللوحة كما كانت قبل توحيد تعريف المبيعات على الدفتر (reports/ledger.ts salesSides)؛ يبقى أداةَ تدقيقٍ للقراءة فقط
+-- القيم التالية أمثلة لا بيانات متجر حقيقيّ: يضع المشغّل رقم المتجر والتواريخ قبل التشغيل، ولا تُرفع مخرجاته
+\set biz 1
+\set d0 '''2030-01-15'''
+\set d1 '''2030-01-16'''
+\set m0 '''2030-01-01'''
+\set m1 '''2030-02-01'''
 
 select (current_database() ~ '^abaad_restoretest_[0-9]{14}$') as ok \gset
 \if :ok
@@ -182,7 +184,7 @@ select r.id, r.number, r.period, r.status, r.gross, r.deductions, r.net, r.appro
   (select count(*) from payroll_lines pl where pl.payroll_run_id = r.id) as lines,
   (select coalesce(sum(pp.amount), 0) from payroll_payments pp where pp.payroll_run_id = r.id) as paid,
   (select count(*) from journal_entries e where e.business_id = :biz and e.posted and e.sourceable_id = r.id and e.sourceable_type like '%PayrollRun') as posted_entries
-from payroll_runs r where r.business_id = :biz and r.period >= '2026-10-01' order by r.period, r.id;
+from payroll_runs r where r.business_id = :biz and r.period >= '2029-11-01' order by r.period, r.id;
 
 \echo
 \echo == 13. month: supplier invoices and purchases (by state, nature and settlement; with or without an entry)
@@ -194,7 +196,7 @@ select s.status, coalesce(s.approval_status, '-') as approval, coalesce(s.purcha
 from supplier_invoices s where s.business_id = :biz and s.issued_at >= :m0 and s.issued_at < :m1
 group by 1, 2, 3, 4, 5 order by 1, 2, 3;
 select m.month, m.sequence, m.status, m.approved_total, m.approved_count, m.approved_at
-from supplier_settlements m where m.business_id = :biz and m.month >= '2026-10' order by 1, 2;
+from supplier_settlements m where m.business_id = :biz and m.month >= '2029-11' order by 1, 2;
 select p.status, count(*) as purchase_orders, sum(p.total) as total
 from purchase_orders p where p.business_id = :biz and p.ordered_at >= :m0 and p.ordered_at < :m1 group by 1;
 
@@ -251,7 +253,7 @@ from journal_entries e
 join journal_lines l on l.journal_entry_id = e.id
 join accounts a on a.id = l.account_id and a.business_id = e.business_id
 left join journal_entries r on r.id = e.reverses_id
-where e.posted and e.entry_date >= '2026-11-01'
+where e.posted and e.entry_date >= '2029-12-01'
   and ((e.reverses_id is null and e.source in ('فاتورة عميل', 'إشعار دائن', 'إشعار مدين')) or r.source in ('فاتورة عميل', 'إشعار دائن', 'إشعار مدين'))
   and (a.system_key = 'tax_payable' or a.type = 'إيراد')
   and not exists (select 1 from customer_credit_note_orders cn join orders co on co.id = cn.order_id

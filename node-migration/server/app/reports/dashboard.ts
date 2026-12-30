@@ -3,7 +3,17 @@ import { C } from './constants.js'
 import * as P from '../t4/permissions.js'
 import { books } from './branches.js'
 import { one, q, type Ctx } from './context.js'
-import { bucketSql, cogsFor, netRevenue, operatingExpenses, SOLD } from './ledger.js'
+import {
+  cogsFor,
+  netRevenue,
+  operatingExpenses,
+  salesSides,
+  salesSidesByBucket,
+  SOLD,
+  uncostedSales,
+  undoneFromBefore,
+  unpostedExpenses,
+} from './ledger.js'
 import { displayMoney } from './money.js'
 import { addMonths, at, DAY, fl, fY, r3, round, stamp, startOfMonth } from './php.js'
 import { t, truthy, Y, ym, ymd, type T } from './php.js'
@@ -45,9 +55,6 @@ const invoiceLines = (c: Ctx, { from, to }: Range, branch: number | null): Frag 
     () => sql` and je.branch_id = ${branch}`
   )}`
 const NET_CREDIT = raw('sum(journal_lines.credit - journal_lines.debit)')
-export const invoiceSales = async (c: Ctx, range: Range, branch: number | null) =>
-  r3(fl(await pluck(one(c, sql`select ${NET_CREDIT} as v${invoiceLines(c, range, branch)}`), 'v')))
-
 // ما بِيع وما رُدَّ من السطور نفسِها: الفاتورةُ وإشعارُها المدين بيعٌ، وما سواهما — إشعارٌ دائن أو عكسُ قيدٍ بإلغاء — ردٌّ.
 // والعكسُ يؤرَّخ بيوم الإلغاء لا بيوم الفاتورة، فيومٌ أُلغيت فيه فواتيرُ قديمة كان يقرأ بيعَه سالبًا؛ والصافي هو هو.
 const SOLD_SOURCES = list([STR.INV_SOURCE, STR.INV_DEBIT])
@@ -82,13 +89,10 @@ async function salesYear(c: Ctx, branch: number | null) {
     group by bucket`
   )
   const sold = new Map(rows.map((r) => [r.bucket, r]))
-  const range = { from: start, to: addMonths(thisMonth, 1) }
-  const invoiced = new Map(
-    await q(
-      c,
-      sql`select ${bucketSql('je.entry_date', 'month')} as bucket, ${NET_CREDIT} as v${invoiceLines(c, range, branch)}
-    group by bucket`
-    ).then((found) => found.map((r) => [r.bucket, r3(fl(r.v))]))
+  const invoiced = await salesSidesByBucket(
+    c,
+    { start, end: addMonths(thisMonth, 1), branch },
+    'month'
   )
   const months = Array.from({ length: 12 }, (_, i) => addMonths(start, i))
   const upTo = <A>(value: (key: string) => A) =>
@@ -96,7 +100,7 @@ async function salesYear(c: Ctx, branch: number | null) {
   return {
     labels: months.map((_, i) => C.SHORT_MONTHS[c.locale][i]),
     full: months.map((m) => fY(c.locale, m)),
-    data: upTo((key) => r3(fl(sold.get(key)?.s) + (invoiced.get(key) ?? 0))),
+    data: upTo((key) => invoiced.get(key)?.gross ?? 0),
     counts: upTo((key) => (sold.get(key)?.c as number | undefined) ?? 0),
     range: 'year',
     unit: 'month',
@@ -106,7 +110,7 @@ async function salesYear(c: Ctx, branch: number | null) {
 /** DashboardMetrics::paymentDistribution — وفواتيرُ العملاء شريحةٌ معها */
 async function distribution(c: Ctx, p: Period, branch: number | null) {
   const { labels, series } = await paymentDistribution(c, p, null, branch)
-  const invoices = await invoiceSales(c, { from: p.start ?? EPOCH, to: p.end }, branch)
+  const { gross: invoices } = await invoiceSides(c, { from: p.start ?? EPOCH, to: p.end }, branch)
   const slices = labels.map((label, i) => ({ label, amount: series[i] }))
   if (invoices !== 0) {
     slices.push({ label: t(c.locale, 'فواتير العملاء'), amount: invoices })
@@ -468,11 +472,11 @@ async function cards(
     const window = { start, end: range.to, branch }
     const expenses = await operatingExpenses(c, window)
     const revenue = await netRevenue(c, window)
-    const invoices = await invoiceSides(c, range, branch)
+    const sides = await salesSides(c, window)
     return {
-      sales: r3(sold.sum + invoices.gross),
-      undone: invoices.undone,
-      netSales: r3(sold.sum + invoices.net),
+      sales: sides.gross,
+      undone: sides.undone,
+      netSales: sides.net,
       average: sold.count ? sold.sum / sold.count : 0,
       expenses,
       net: revenue - (await cogsFor(c, window)) - expenses,
@@ -486,6 +490,33 @@ async function cards(
     ...trend(current[what], last?.[what] ?? null),
     ...versus,
   })
+  // ما يُقال تحت الربح والمصروف حتّى لا يُظنَّ الرقمُ كاملًا: ردُّ بيعِ فتراتٍ سابقة، وبيعٌ بلا تكلفة، ومصروفٌ لم يُرحَّل. لا شيءَ يُخترع ولا يُرحَّل
+  const here = { start: p.start, end: p.end, branch }
+  const fromBefore = await undoneFromBefore(c, here)
+  const bare = await uncostedSales(c, here)
+  const waiting = branch === null ? await unpostedExpenses(c, here) : { count: 0, amount: 0 }
+  const unposted =
+    waiting.count > 0
+      ? t(l, 'غير مرحَّل للدفتر: :a (:n) — لا يدخل المصروفات ولا الربح', {
+          a: isolated(waiting.amount),
+          n: waiting.count,
+        })
+      : null
+  const notes = {
+    unposted,
+    profit: joined([
+      Math.abs(fromBefore) > 0.0005
+        ? t(l, 'يشمل ردَّ مبيعاتٍ من فترات سابقة: :a', { a: isolated(fromBefore) })
+        : null,
+      bare.count > 0
+        ? t(l, 'تنبيه: مبيعات بقيمة :a (:n بندًا) بلا تكلفة مسجَّلة — الربح لا يطرح تكلفتها', {
+            a: isolated(bare.amount),
+            n: bare.count,
+          })
+        : null,
+      waiting.count > 0 ? t(l, 'ومصروفات غير مرحَّلة: :a', { a: isolated(waiting.amount) }) : null,
+    ]),
+  }
   const spending = compared('expenses')
   if (spending.up !== undefined) spending.up = !spending.up // زيادةُ المصروف سيّئة
   return [
@@ -530,6 +561,7 @@ async function cards(
         icon: 'arrow-down-circle',
         color: 'danger',
         ...spending,
+        ...(notes.unposted === null ? {} : { hint: notes.unposted }),
       },
       'expenses'
     ),
@@ -540,6 +572,7 @@ async function cards(
         icon: 'piggy-bank',
         color: current.net < 0 ? 'danger' : 'success',
         ...compared('net'),
+        ...(notes.profit === '' ? {} : { hint: notes.profit }),
       },
       'net_profit'
     ),

@@ -40,12 +40,11 @@ import {
   boutiqueShares,
   channelScope,
   cogsFor,
-  creditByBucket,
   netRevenue,
   operatingExpenses,
-  OUTPUT_TAX,
   outputTax,
-  REVENUE,
+  salesSides,
+  salesSidesByBucket,
   SOLD,
   type Buckets,
   type Unit,
@@ -106,6 +105,8 @@ export async function reportSummary(
     tax = await outputTax(c, w)
     sales = r3(net + tax + (await boutiqueShares(c, w)))
   }
+  // ما رُدَّ وأُلغي في الفترة، وما بِيع قبل ردّه: `sales` هو الصافي كما كان
+  const undone = byChannel ? 0 : (await salesSides(c, w)).undone
   const whole = !byChannel && branch === null
   const expenses = whole ? await operatingExpenses(c, w) : 0
   const cogs = await cogsFor(c, w, channel)
@@ -113,6 +114,8 @@ export async function reportSummary(
     (await pluck(one(c, sql`select count(*) as n from ${f}`), 'n')) as number
   return {
     sales,
+    gross_sales: r3(sales + undone),
+    returns: undone,
     addons: await pluck(Addons.totals(c, base), 'revenue'),
     profit: r3(net - cogs - expenses),
     profit_kind: whole ? 'net' : 'gross',
@@ -246,14 +249,8 @@ export async function salesTrend(
   }
   if (boutique === null && all) {
     const w = { start, end: startOfDay(cutoff) + DAY, branch }
-    const rev = await creditByBucket(c, w, REVENUE, unit)
-    const tax = await creditByBucket(c, w, OUTPUT_TAX, unit)
-    sums = new Map(
-      [...new Set([...rev.keys(), ...tax.keys()])].map((k) => [
-        k,
-        (rev.get(k) ?? 0) + (tax.get(k) ?? 0),
-      ])
-    )
+    // ما بِيع في كلّ خانة، بتعريف البطاقات نفسِه: إلغاءُ بيعٍ قديمٍ لا يُنزل خانةَ يومِ الإلغاء تحت الصفر
+    sums = new Map([...(await salesSidesByBucket(c, w, unit))].map(([k, v]) => [k, v.gross]))
   }
   const out = {
     labels: [] as string[],

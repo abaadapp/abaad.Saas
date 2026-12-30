@@ -1,6 +1,6 @@
-import { usePage } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { WhatsappTabs } from '@/Components/ChannelTabs';
-import { Smartphone } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import StatusPill from '@/Components/StatusPill';
@@ -36,6 +36,37 @@ interface Props {
     business_app: BusinessApp;
 }
 
+/** ‏‏ما بعد الربط — ثلاثةُ أبوابٍ ليبدأ الرقمُ بالعمل، ولا يظهر منها إلّا ما فُتح للمتجر */
+export function NextSteps({ app }: { app: Pick<BusinessApp, 'campaigns' | 'automations'> }) {
+    const t = useTranslate();
+    const row = 'flex items-center gap-3 px-4 py-3.5 hover:bg-[#fafafa]';
+    const inside = (n: number, title: string, line: string) => (
+        <>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-[8px] border border-[var(--ui-border,#e8e8e8)] text-[12px] font-semibold tabular-nums">{n}</span>
+            <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-semibold text-[#111]">{t(title)}</span>
+                <span className="mt-0.5 block text-[12px] leading-relaxed text-[#6b7280]">{t(line)}</span>
+            </span>
+            <ArrowLeft className="size-4 shrink-0 text-[#6b7280] ltr:rotate-180" />
+        </>
+    );
+    const steps = [
+        ...(app.automations ? [{ key: 'automations', href: route('admin.integrations.whatsapp.automations'), title: 'جهّز ردودك التلقائية', line: 'ابدأ من قالب: السعر، ساعات العمل، حالة الطلب.' }] : []),
+        ...(app.campaigns ? [{ key: 'templates', href: route('admin.marketing.whatsapp.campaigns', { tab: 'templates', app: 'business' }), title: 'أرسل قوالب عروضك للمراجعة', line: 'تستعملها في حملاتك بعد موافقة واتساب عليها.' }] : []),
+    ];
+
+    return (
+        <SettingsSection title="الخطوات التالية" description="ليبدأ هذا الرقم بالعمل.">
+            <div className="divide-y divide-[#f0f0f0] overflow-hidden rounded-[14px] border border-[var(--ui-border,#e8e8e8)]" data-testid="business-next">
+                {steps.map((s, i) => <Link key={s.key} href={s.href} className={row}>{inside(i + 1, s.title, s.line)}</Link>)}
+                <a href="https://business.facebook.com/billing_hub" target="_blank" rel="noopener noreferrer" className={row}>
+                    {inside(steps.length + 1, 'أضف وسيلة دفع في Meta', 'بدونها تتوقف الردود من أبعاد بعد أن تنتهي المجانية لهذا الشهر، ولا تخرج الحملات.')}
+                </a>
+            </div>
+        </SettingsSection>
+    );
+}
+
 /**
  * «واتساب بزنس» — رقمُ تطبيق واتساب للأعمال: يبقى على هاتفك ويصل أبعاد معه.
  *
@@ -57,12 +88,6 @@ export default function IntegrationsWhatsappBusiness() {
             <SettingsPage>
                 {/* ‏‏الحملاتُ والقوالبُ والردودُ التلقائيّة مشتركةٌ بين الرقمين. وقبل ربط هذا الرقم لا تُرسم: ما تفتحه يخرج من رقم API */}
                 {linked && <WhatsappTabs active="settings" campaigns={app.campaigns} automations={app.automations} home="business" />}
-                <SettingsSection
-                    title="ما هذا؟"
-                    description="تبقى تردّ من تطبيق واتساب للأعمال على هاتفك كما اعتدت، ويصل أبعاد ما يصل الرقم فتظهر محادثاتُه في صندوق المحادثات."
-                    icon={Smartphone}
-                />
-
                 {! linked && ! app.available && (
                     <p className="rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[13px] text-[#b45309]" data-testid="business-app-closed">
                         {t('غير متاح بعد لحسابك.')}
@@ -81,6 +106,8 @@ export default function IntegrationsWhatsappBusiness() {
                         disconnectKind="business_app"
                     />
                 )}
+
+                {app.link.state === 'connected' && <NextSteps app={app} />}
 
                 {app.billing && <WhatsappBilling billing={app.billing} mayManage={app.may_manage} kind="business_app" />}
 

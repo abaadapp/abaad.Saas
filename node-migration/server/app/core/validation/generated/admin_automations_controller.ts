@@ -1,4 +1,4 @@
-/* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
+/* كُتب أوّلَ مرّةٍ بـ c1/generate.mjs، ثمّ عُدّل باليد (30 ديسمبر 2026: buttons.*.title_en) — فلا يُعاد توليدُه فوقه */
 import { automationButtonUrl, automationImage } from '../app_rules.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
@@ -37,6 +37,7 @@ export const validated = (p: {
           'buttons': ['nullable', 'array', 'max:3'],
           'buttons.*.type': ['required', 'in:"reply","link"'],
           'buttons.*.title': ['required', 'string', 'max:20'],
+          'buttons.*.title_en': ['nullable', 'string', 'max:20'],
           'buttons.*.url': ['nullable', 'string', 'max:500', automationButtonUrl],
           'attachment': ['prohibited'],
           'remove_attachment': ['nullable', 'boolean'],
@@ -63,6 +64,7 @@ export const validated = (p: {
             'buttons': 'الأزرار',
             'buttons.*.type': 'نوع الزر',
             'buttons.*.title': 'عنوان الزر',
+            'buttons.*.title_en': 'عنوان الزر بالإنجليزية',
             'buttons.*.url': 'رابط الزر',
             'attachment': 'المرفق',
             'remove_attachment': 'إزالة المرفق',
@@ -87,6 +89,7 @@ export const validated = (p: {
             'buttons': 'Buttons',
             'buttons.*.type': 'Button type',
             'buttons.*.title': 'Button title',
+            'buttons.*.title_en': 'Button title in English',
             'buttons.*.url': 'Button link',
             'attachment': 'Attachment',
             'remove_attachment': 'Remove attachment',
@@ -116,6 +119,7 @@ export const validated = (p: {
           'buttons': ['nullable', 'array', 'max:3'],
           'buttons.*.type': ['required', 'in:"reply","link"'],
           'buttons.*.title': ['required', 'string', 'max:20'],
+          'buttons.*.title_en': ['nullable', 'string', 'max:20'],
           'buttons.*.url': ['nullable', 'string', 'max:500', automationButtonUrl],
           'attachment': ['prohibited'],
           'remove_attachment': ['nullable', 'boolean'],
@@ -142,6 +146,7 @@ export const validated = (p: {
             'buttons': 'الأزرار',
             'buttons.*.type': 'نوع الزر',
             'buttons.*.title': 'عنوان الزر',
+            'buttons.*.title_en': 'عنوان الزر بالإنجليزية',
             'buttons.*.url': 'رابط الزر',
             'attachment': 'المرفق',
             'remove_attachment': 'إزالة المرفق',
@@ -166,6 +171,7 @@ export const validated = (p: {
             'buttons': 'Buttons',
             'buttons.*.type': 'Button type',
             'buttons.*.title': 'Button title',
+            'buttons.*.title_en': 'Button title in English',
             'buttons.*.url': 'Button link',
             'attachment': 'Attachment',
             'remove_attachment': 'Remove attachment',
@@ -195,6 +201,7 @@ export const validated = (p: {
           'buttons': ['nullable', 'array', 'max:10'],
           'buttons.*.type': ['required', 'in:"reply","link"'],
           'buttons.*.title': ['required', 'string', 'max:20'],
+          'buttons.*.title_en': ['nullable', 'string', 'max:20'],
           'buttons.*.url': ['nullable', 'string', 'max:500', automationButtonUrl],
           'attachment': [
             'nullable',
@@ -227,6 +234,7 @@ export const validated = (p: {
             'buttons': 'الأزرار',
             'buttons.*.type': 'نوع الزر',
             'buttons.*.title': 'عنوان الزر',
+            'buttons.*.title_en': 'عنوان الزر بالإنجليزية',
             'buttons.*.url': 'رابط الزر',
             'attachment': 'المرفق',
             'remove_attachment': 'إزالة المرفق',
@@ -251,6 +259,7 @@ export const validated = (p: {
             'buttons': 'Buttons',
             'buttons.*.type': 'Button type',
             'buttons.*.title': 'Button title',
+            'buttons.*.title_en': 'Button title in English',
             'buttons.*.url': 'Button link',
             'attachment': 'Attachment',
             'remove_attachment': 'Remove attachment',
@@ -280,6 +289,7 @@ export const validated = (p: {
           'buttons': ['nullable', 'array', 'max:10'],
           'buttons.*.type': ['required', 'in:"reply","link"'],
           'buttons.*.title': ['required', 'string', 'max:20'],
+          'buttons.*.title_en': ['nullable', 'string', 'max:20'],
           'buttons.*.url': ['nullable', 'string', 'max:500', automationButtonUrl],
           'attachment': [
             'nullable',
@@ -312,6 +322,7 @@ export const validated = (p: {
             'buttons': 'الأزرار',
             'buttons.*.type': 'نوع الزر',
             'buttons.*.title': 'عنوان الزر',
+            'buttons.*.title_en': 'عنوان الزر بالإنجليزية',
             'buttons.*.url': 'رابط الزر',
             'attachment': 'المرفق',
             'remove_attachment': 'إزالة المرفق',
@@ -336,6 +347,7 @@ export const validated = (p: {
             'buttons': 'Buttons',
             'buttons.*.type': 'Button type',
             'buttons.*.title': 'Button title',
+            'buttons.*.title_en': 'Button title in English',
             'buttons.*.url': 'Button link',
             'attachment': 'Attachment',
             'remove_attachment': 'Remove attachment',

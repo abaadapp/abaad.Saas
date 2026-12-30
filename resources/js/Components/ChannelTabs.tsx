@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { Bot, FileText, Megaphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -18,16 +19,16 @@ interface Tab {
     show: boolean;
 }
 
-function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
+function Tabs({ tabs, active, action }: { tabs: Tab[]; active: string; action?: ReactNode }) {
     const t = useTranslate();
     const visible = tabs.filter((tab) => tab.show);
 
     if (visible.length < 2) {
-        return null;
+        return action ? <div className="flex justify-end">{action}</div> : null;
     }
 
-    return (
-        <nav className="no-scrollbar flex gap-1 overflow-x-auto border-b border-[var(--ui-border,#e8e8e8)]" data-testid="channel-tabs">
+    const nav = (
+        <nav className={cn('no-scrollbar flex gap-1 overflow-x-auto', ! action && 'border-b border-[var(--ui-border,#e8e8e8)]')} data-testid="channel-tabs">
             {visible.map(({ key, label, routeName, params, icon: Icon }) => (
                 <Link
                     key={key}
@@ -44,6 +45,14 @@ function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
             ))}
         </nav>
     );
+
+    // ‏‏والإجراءُ على سطر التبويبات نفسِه — وعلى الجوّال تحتها
+    return action ? (
+        <div className="flex flex-col-reverse gap-2 border-b border-[var(--ui-border,#e8e8e8)] sm:flex-row sm:items-center sm:justify-between">
+            {nav}
+            <div className="flex shrink-0 items-center gap-2 pb-2">{action}</div>
+        </div>
+    ) : nav;
 }
 
 /** ‏‏أفُتحت الصفحةُ المشتركة من «التطبيقات التكاملية»؟ — علامتُها في العنوان (`?app=`)، وبلاها جاء من التسويق */
@@ -66,6 +75,7 @@ export function WhatsappTabs({
     automations,
     home = 'api',
     from = home === 'business',
+    action,
 }: {
     active: 'campaigns' | 'templates' | 'automations' | 'settings';
     campaigns: boolean;
@@ -73,6 +83,8 @@ export function WhatsappTabs({
     home?: 'api' | 'business';
     /** ‏‏أفُتحت من «التطبيقات التكاملية»؟ — فتبقى الروابطُ تحملها، والرجوعُ والقائمةُ الجانبيّة عندها لا في التسويق */
     from?: boolean;
+    /** ‏‏زرُّ الصفحة على سطر التبويبات — «أتمتة جديدة» و«حملة جديدة» */
+    action?: ReactNode;
 }) {
     // ‏‏والصفحاتُ المشتركة تحمل من أيّ تطبيقٍ فُتحت — فصاحبُ الرقمين يعود إلى «واتساب بزنس» لا إلى API
     const mark: Record<string, string> = from ? { app: home } : {};
@@ -81,6 +93,7 @@ export function WhatsappTabs({
     return (
         <Tabs
             active={active}
+            action={action}
             tabs={[
                 { key: 'campaigns', label: 'الحملات', routeName: 'admin.marketing.whatsapp.campaigns', params, icon: Megaphone, show: campaigns },
                 { key: 'templates', label: 'القوالب', routeName: 'admin.marketing.whatsapp.campaigns', params: { tab: 'templates', ...mark }, icon: FileText, show: campaigns },
@@ -91,10 +104,11 @@ export function WhatsappTabs({
     );
 }
 
-export function InstagramTabs({ active, automations }: { active: 'automations' | 'settings'; automations: boolean }) {
+export function InstagramTabs({ active, automations, action }: { active: 'automations' | 'settings'; automations: boolean; action?: ReactNode }) {
     return (
         <Tabs
             active={active}
+            action={action}
             tabs={[
                 { key: 'automations', label: 'الأتمتة', routeName: 'admin.integrations.instagram.automations', icon: Zap, show: automations },
                 { key: 'settings', label: 'الإعدادات', routeName: 'admin.integrations.instagram', icon: SlidersHorizontal, show: true },

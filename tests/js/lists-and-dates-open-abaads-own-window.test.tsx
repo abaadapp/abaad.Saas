@@ -148,6 +148,19 @@ describe('اللون', () => {
         await user.click(cover(screen.getByTestId('c')));
         await user.click(screen.getByRole('button', { name: '#dc2626' }));
         expect(said).toHaveBeenLastCalledWith('#dc2626');
+        // ‏‏وبلوحةٍ عربيّة: الرمزُ يصل بأرقامٍ يقرؤها الخادم
+        const code = screen.getByRole('textbox', { name: 'رمز اللون' });
+        await user.clear(code);
+        // ‏‏كما يفعل المتصفّح: حدثٌ قبل كلّ حرف، ولا يُكتب إن مُنع
+        for (const data of '#٧c٣aed') {
+            if (fireEvent(code, new InputEvent('beforeinput', { data, bubbles: true, cancelable: true }))) {
+                fireEvent.input(code, { target: { value: (code as HTMLInputElement).value + data } });
+            }
+        }
+        expect(said).toHaveBeenLastCalledWith('#7c3aed');
+        fireEvent.change(screen.getByRole('slider', { name: 'الإضاءة' }), { target: { value: '0' } });
+        expect(said).toHaveBeenLastCalledWith('#000000');
+        await user.click(screen.getByRole('button', { name: '#dc2626' }));
         await user.keyboard('{Escape}');
         await vi.waitFor(() => expect(left).toHaveBeenLastCalledWith('#dc2626'));
         for (const c of ['#ff0000', '#ffffff', '#000000', '#336699']) expect(toHex(...toHsl(c))).toBe(c);

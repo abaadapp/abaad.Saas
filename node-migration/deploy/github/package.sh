@@ -7,6 +7,10 @@ I="$(cd "$1" && pwd)"; mkdir -p "$2"; OUT="$(cd "$2" && pwd)"; H="$(cd "$(dirnam
 stop() { echo "STOP  $*" >&2; exit 1; }
 sum() { grep -F "  $1" "$L" | awk -v f="$1" 'substr($0,67)==f{print $1}'; }
 [ -s "$L" ] && [ -s "$I/SOURCE_COMMIT" ] || stop "no sums of the installed package"
+# ما ينتظر كلمةَ المالك، وكودٌ يحتاج أعمدةً لم تُركَّب: القاعدةُ يركّبها هو بحزمتها، ثمّ يكون المركَّبُ هو ما فيها
+held=$(cd "$R/node-migration/deploy" && ls -d */HOLD 2> /dev/null || true); [ -z "$held" ] || stop "held for the owner: $held"
+S=node-migration/tests/world/schema.sql; F=$(cat "$I/SOURCE_COMMIT"); git -C "$R" cat-file -e "$F^{commit}" 2> /dev/null || stop "the installed commit $F is not in this repository"
+git -C "$R" diff --quiet "$F" HEAD -- "$S" || stop "the shape of the database changed since the installed one ($S): by the owner's hand"
 # ما ليس للحزمة الآليّة، وتبدّل في المستودع
 [ "$(sum app/package-lock.json)" = "$(sha256sum < "$V/package-lock.json" | cut -c1-64)" ] || stop "the libraries changed (server/package-lock.json): by the owner's hand"
 P="$R/node-migration/deploy/production"; while read -r f; do case "$f" in build.sh) continue ;; esac; n=$f; [ "$(sum "$n")" = "$(sha256sum < "$P/$f" | cut -c1-64)" ] || stop "what runs the server changed ($f): by the owner's hand"; done < <(cd "$P" && find . -type f -printf '%P\n')

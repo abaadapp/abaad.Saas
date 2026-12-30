@@ -2,7 +2,7 @@ import { openedFromApp, whatsappAppName, whatsappSettingsRoute, WhatsappTabs } f
 import { router, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, ArrowLeft, BellOff, Megaphone, MessageSquareText, Pause, Play, Plus, RefreshCw, Send, Trash2, Users, Workflow, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Bubble, BuilderShell, Initial, NumberedSteps, Panel, PhoneFrame, SentencePicker } from '@/Components/ChannelKit';
+import { Bubble, BuilderShell, Initial, NumberedSteps, Panel, PreviewFrame, SentencePicker } from '@/Components/ChannelKit';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import BackLink from '@/Components/BackLink';
@@ -128,7 +128,7 @@ export function OfferPreview({ store, body, footer, optOut, button }: { store: s
     const t = useTranslate();
 
     return (
-        <PhoneFrame testId="offer-preview" label="معاينة الرسالة" title={<span className="flex items-center gap-2"><Initial name={store} />{store}</span>} note="معاينة تقريبية لما يراه زبونك في واتساب.">
+        <PreviewFrame testId="offer-preview" label="معاينة الرسالة" title={<span className="flex items-center gap-2"><Initial name={store} />{store}</span>} note="معاينة تقريبية لما يراه زبونك في واتساب.">
             <div className="space-y-1.5 p-4">
                 <Bubble from="store">
                     <span className="block" data-testid="offer-body">{body || t('اكتب نص الرسالة لترى كيف تصل.')}</span>
@@ -138,7 +138,53 @@ export function OfferPreview({ store, body, footer, optOut, button }: { store: s
                     <div key={b} className="ms-auto w-fit min-w-40 max-w-[88%] rounded-[10px] border border-[var(--ui-border,#e8e8e8)] bg-white px-3 py-1.5 text-center text-[13px] font-medium text-[#111]" data-testid="offer-button">{b}</div>
                 ))}
             </div>
-        </PhoneFrame>
+        </PreviewFrame>
+    );
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+const dayKey = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+
+/** ‏‏الأوقاتُ التي تخرج فيها رسالةٌ ذلك اليوم — نصفَ ساعةٍ نصفَ ساعة، وما مضى من اليوم لا يُعرض */
+export function sendTimes(day: string, limits: Pick<CampaignsView['limits'], 'quiet_from' | 'quiet_to'>, now = new Date()): string[] {
+    const out: string[] = [];
+
+    for (let m = limits.quiet_to * 60; m < limits.quiet_from * 60; m += 30) {
+        const at = `${two(Math.floor(m / 60))}:${two(m % 60)}`;
+
+        if (new Date(`${day}T${at}`) > now) {
+            out.push(at);
+        }
+    }
+
+    return out;
+}
+
+/** ‏‏«الآن» أو يومٌ وساعة — من قوائم النظام، لا من منتقي الجهاز. والقيمةُ كما كانت: `2026-12-30T18:00` بوقت الجهاز، وفارغةٌ للآن */
+function SendTime({ value, onChange, limits }: { value: string; onChange: (value: string) => void; limits: CampaignsView['limits'] }) {
+    const t = useTranslate();
+    const locale = `${document.documentElement.lang || 'ar'}-u-nu-latn-ca-gregory`;
+    const [day = '', time = ''] = value.split('T');
+    const days = Array.from({ length: limits.schedule_days }, (_, i) => {
+        const d = new Date();
+        d.setHours(12, 0, 0, 0);
+        d.setDate(d.getDate() + i);
+
+        return { value: dayKey(d), label: i === 0 ? t('هذا اليوم') : i === 1 ? t('غدًا') : d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }) };
+    }).filter((d) => sendTimes(d.value, limits).length > 0);
+    const pick = (next: string) => {
+        const times = next === '' ? [] : sendTimes(next, limits);
+        onChange(next === '' ? '' : `${next}T${times.includes(time) ? time : times[0]}`);
+    };
+
+    return (
+        <div className="grid gap-2 sm:grid-cols-2" data-testid="campaign-at">
+            <Select value={day} onChange={(e) => pick(e.target.value)} options={[{ value: '', label: 'تبدأ الآن' }, ...days]} aria-label={t('اليوم')} />
+            {day !== '' && (
+                <Select value={time} onChange={(e) => onChange(`${day}T${e.target.value}`)} aria-label={t('الساعة')}
+                    options={sendTimes(day, limits).map((at) => ({ value: at, label: new Date(`${day}T${at}`).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) }))} />
+            )}
+        </div>
     );
 }
 
@@ -387,8 +433,8 @@ function NewCampaign({ view, onClose }: { view: CampaignsView; onClose: () => vo
                         <Select value={d.template_id ?? ''} onChange={(e) => form.setData('template_id', Number(e.target.value))} options={usable.map((x) => ({ value: x.id, label: x.title }))} />
                     </Field>
 
-                    <Field label="متى؟" hint="اتركه فارغًا لتبدأ الآن. لا تخرج رسالة بين العاشرة مساءً والثامنة صباحًا." error={errors.scheduled_at}>
-                        <Input type="datetime-local" dir="ltr" value={d.scheduled_at} onChange={(e) => form.setData('scheduled_at', e.target.value)} data-testid="campaign-at" />
+                    <Field label="متى؟" hint="لا تخرج رسالة بين العاشرة مساءً والثامنة صباحًا." error={errors.scheduled_at}>
+                        <SendTime value={d.scheduled_at} onChange={(v) => form.setData('scheduled_at', v)} limits={view.limits} />
                     </Field>
 
                     <p className="rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[12px] leading-relaxed text-[#b45309]" data-testid="campaign-warning">

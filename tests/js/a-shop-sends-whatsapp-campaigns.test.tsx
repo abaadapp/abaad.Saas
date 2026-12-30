@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import { router as core } from '@inertiajs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CampaignsScreen, type CampaignRow, type CampaignTemplate, type CampaignsView } from '@/Pages/Admin/Marketing/WhatsappCampaigns';
+import { CampaignsScreen, sendTimes, type CampaignRow, type CampaignTemplate, type CampaignsView } from '@/Pages/Admin/Marketing/WhatsappCampaigns';
 import WhatsappCampaignsSwitch from '@/Pages/Platform/Settings/partials/WhatsappCampaignsSwitch';
 
 /**
@@ -97,6 +97,30 @@ describe('حملةٌ جديدة', () => {
 
         expect(sent[0].url).toContain('admin.marketing.whatsapp.campaigns.store');
         expect(sent[0].data).toMatchObject({ name: 'عرض الجمعة', template_id: 4, confirm_count: 42, consent: true, scheduled_at: null, audience: { segment: 'recent', days: 90, quiet_days: 3 } });
+    });
+
+    it('الموعدُ «الآن» أو يومٌ وساعةٌ من قوائم النظام، ويُرسل لحظةً، ولا يُعرض وقتٌ لا تخرج فيه رسالة', async () => {
+        const user = userEvent.setup();
+        render(<CampaignsScreen view={VIEW} />);
+        await user.click(screen.getByTestId('campaign-new'));
+        await waitFor(() => expect(screen.getByTestId('campaign-next')).toBeEnabled());
+        await user.click(screen.getByTestId('campaign-next'));
+        const at = within(screen.getByTestId('campaign-at'));
+        expect(at.getAllByRole('combobox')).toHaveLength(1);
+        expect(document.querySelector('input[type^="date"]')).toBeNull();
+
+        await user.selectOptions(at.getByRole('combobox'), 'غدًا');
+        const [day, time] = at.getAllByRole('combobox') as HTMLSelectElement[];
+        expect([time.options[0].value, time.options[time.options.length - 1].value]).toEqual(['08:00', '21:30']);
+        await user.selectOptions(time, '18:30');
+        await user.click(screen.getByTestId('campaign-consent'));
+        await user.type(screen.getByTestId('campaign-confirm'), '42');
+        await user.click(screen.getByTestId('campaign-launch'));
+        await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'أرسل' }));
+        expect(sent[0].data.scheduled_at).toBe(new Date(`${day.value}T18:30`).toISOString());
+
+        expect(sendTimes('2026-12-30', { quiet_from: 22, quiet_to: 8 }, new Date('2026-12-30T21:10'))).toEqual(['21:30']);
+        expect(sendTimes('2026-12-30', { quiet_from: 22, quiet_to: 8 }, new Date('2026-12-30T22:10'))).toEqual([]);
     });
 
     it('تغييرُ الاختيار يعيد حسابَ العدد ويمحو ما كُتب لتأكيده', async () => {

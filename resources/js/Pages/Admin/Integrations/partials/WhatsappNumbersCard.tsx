@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import { Smartphone, Unplug } from 'lucide-react';
+import { Select } from '@/Components/Field';
 import { SettingsSection } from '@/Components/Settings';
 import { Button } from '@/Components/ui/button';
 import { useConfirm } from '@/Components/ConfirmDialog';
@@ -107,20 +108,15 @@ export default function WhatsappNumbersCard({ numbers, mayManage, coexistenceOpe
             {both && mayManage && (
                 <div className="mt-3 grid gap-3 sm:grid-cols-2" data-testid="number-choice">
                     {(['notifications', 'campaigns'] as const).map((purpose) => (
-                        <label key={purpose} className="grid gap-1 text-[13px] text-[#374151]">
+                        <div key={purpose} data-testid={`choose-${purpose}`} className="grid gap-1 text-[13px] text-[#374151]">
                             <span className="font-bold">{purpose === 'notifications' ? t('رقم الإشعارات') : t('رقم الحملات')}</span>
-                            <select
-                                className="h-10 rounded-[10px] border border-[#e5e7eb] bg-white px-3 text-[13px]"
-                                data-testid={`choose-${purpose}`}
+                            <Select
                                 value={numbers[purpose] ?? ''}
                                 onChange={(e) => choose(purpose, e.target.value)}
-                            >
-                                <option value="">{t('تلقائي')}</option>
-                                {KINDS.map((k) => (
-                                    <option key={k} value={k}>{title(k)}</option>
-                                ))}
-                            </select>
-                        </label>
+                                aria-label={purpose === 'notifications' ? t('رقم الإشعارات') : t('رقم الحملات')}
+                                options={[{ value: '', label: 'تلقائي' }, ...KINDS.map((k) => ({ value: k, label: title(k) }))]}
+                            />
+                        </div>
                     ))}
                 </div>
             )}

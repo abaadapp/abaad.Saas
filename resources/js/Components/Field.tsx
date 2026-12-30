@@ -96,6 +96,8 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
         const current = value === null || value === undefined ? '' : String(value);
         // Radix يفرض dir="ltr" على المحتوى المنقول إلى body ما لم نُخبره،
         // فتنقلب المحاذاة وموضع علامة الصح داخل القائمة في الواجهة العربية
+        // ‏‏وخيارٌ بلا قيمة («كل الفروع») يُكتب في الخانة ما دام هو المختار — وكانت تظهر فارغة
+        const blank = placeholder ?? options.find((o) => String(o.value) === '')?.label;
         const { dir } = usePage<{ dir: 'rtl' | 'ltr' }>().props;
 
         return (
@@ -112,7 +114,7 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
                 required={required}
             >
                 <SelectTrigger ref={ref} id={id} className={className} aria-label={props['aria-label']}>
-                    <SelectValue placeholder={placeholder !== undefined ? t(placeholder) : undefined} />
+                    <SelectValue placeholder={blank !== undefined ? t(blank) : undefined} />
                 </SelectTrigger>
                 <SelectContent>
                     {placeholder !== undefined && <SelectItem value={EMPTY}>{t(placeholder)}</SelectItem>}

@@ -28,7 +28,7 @@ export default function InstagramPosts({ value, onChange, max, onImage, onUnpick
     value: AutomationPost[];
     onChange: (next: AutomationPost[]) => void;
     max: number;
-    /** صورةُ أوّل منشورٍ مختار — لمعاينة الهاتف */
+    /** صورةُ أوّل منشورٍ مختار — للمعاينة */
     onImage?: (image: string | null) => void;
     /** «منشورات أختارها» بلا منشورٍ بعد — فلا يمضي المعالج */
     onUnpicked?: (unpicked: boolean) => void;

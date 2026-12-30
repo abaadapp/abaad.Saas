@@ -4,8 +4,8 @@ import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 /**
- * قطعُ شاشات القناة — واتساب وإنستقرام بشكلٍ واحد: لوحٌ برأسٍ رماديّ، ومُنشئٌ بنصفين (الخطواتُ ثمّ هاتفٌ
- * يعرض ما يصل)، وجملةٌ يُضغط ما تحته خطٌّ فيها فتُفتح خياراتُها.
+ * قطعُ شاشات القناة — واتساب وإنستقرام بشكلٍ واحد: لوحٌ برأسٍ رماديّ، ومُنشئٌ بنصفين (الخطواتُ ثمّ نافذةٌ
+ * تعرض ما يصل)، وجملةٌ يُضغط ما تحته خطٌّ فيها فتُفتح خياراتُها.
  */
 
 export function Panel({ title, icon: Icon, action, className, children, testId }: {
@@ -51,8 +51,8 @@ export function NumberedSteps({ steps, testId }: { steps: [title: string, line?:
     );
 }
 
-/** هاتفٌ يعرض ما يصل — والتبويباتُ تحته إن كان لما يُعرض أكثرُ من موضع */
-export function PhoneFrame({ title, tabs, active, onTab, note, children, testId, label }: {
+/** نافذةٌ تعرض ما يصل، بشكل النظام لا بشكل هاتف — والتبويباتُ فوقها إن كان لما يُعرض أكثرُ من موضع */
+export function PreviewFrame({ title, tabs, active, onTab, note, children, testId, label }: {
     title: ReactNode;
     tabs?: { key: string; label: string; icon: LucideIcon }[];
     active?: string;
@@ -65,21 +65,9 @@ export function PhoneFrame({ title, tabs, active, onTab, note, children, testId,
     const t = useTranslate();
 
     return (
-        <aside className="mx-auto w-full max-w-[330px]" data-testid={testId} aria-label={t(label)}>
-            <div className="rounded-[44px] border border-[#e0e0e0] bg-white p-2 shadow-[0_1px_4px_rgba(0,0,0,0.06)]">
-                <div className="flex h-[560px] flex-col overflow-hidden rounded-[36px] bg-[#fafafa]">
-                    <div className="flex shrink-0 items-center justify-between bg-white px-6 pt-3" dir="ltr" aria-hidden>
-                        <span className="text-[13px] font-semibold tabular-nums text-[#111]">9:41</span>
-                        <span className="h-5 w-20 rounded-full bg-[#111]" />
-                        <span className="h-2.5 w-5 rounded-[3px] border border-[#111] p-px"><span className="block h-full w-3/4 rounded-[1px] bg-[#111]" /></span>
-                    </div>
-                    <div className="shrink-0 border-b border-[#eee] bg-white px-4 py-3 text-[13px] font-semibold text-[#111]">{title}</div>
-                    <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
-                    <span className="mx-auto my-2 h-1 w-28 shrink-0 rounded-full bg-[#111]" aria-hidden />
-                </div>
-            </div>
+        <aside className="mx-auto w-full max-w-[400px]" data-testid={testId} aria-label={t(label)}>
             {tabs && (
-                <div className="mt-4 flex rounded-[12px] border border-[var(--ui-border,#e8e8e8)] bg-[#f5f5f5] p-1" role="tablist">
+                <div className="mb-3 flex rounded-[12px] border border-[var(--ui-border,#e8e8e8)] bg-[#f5f5f5] p-1" role="tablist">
                     {tabs.map(({ key, label: name, icon: Icon }) => (
                         <button key={key} type="button" role="tab" aria-selected={active === key} onClick={() => onTab?.(key)} data-testid={`preview-tab-${key}`}
                             className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-[9px] px-2 py-1.5 text-[12px] font-medium touch:py-3', active === key ? 'bg-white text-[#111] shadow-sm' : 'text-[#6b7280] hover:text-[#111]')}>
@@ -89,6 +77,10 @@ export function PhoneFrame({ title, tabs, active, onTab, note, children, testId,
                     ))}
                 </div>
             )}
+            <div className="overflow-hidden rounded-[16px] border border-[var(--ui-border,#e8e8e8)] bg-white">
+                <div className="border-b border-[var(--ui-border,#e8e8e8)] px-4 py-3 text-[13px] font-semibold text-[#111]">{title}</div>
+                <div className="max-h-[520px] min-h-56 overflow-y-auto bg-[#fafafa]">{children}</div>
+            </div>
             {note && <p className="mt-3 text-center text-[12px] leading-relaxed text-[#6b7280]">{t(note)}</p>}
         </aside>
     );

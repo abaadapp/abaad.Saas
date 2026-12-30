@@ -24,8 +24,7 @@ create table paymob_refunds (
 -- عمليّةُ Paymob في السجلّ مرّةً واحدة: آخرُ الحرّاس على إشعارٍ مكرّر
 alter table paymob_refunds add constraint paymob_refunds_once unique (business_id, provider_refund_id);
 alter table paymob_refunds add constraint paymob_refunds_business_id_foreign foreign key (business_id) references businesses (id) on delete cascade;
-alter table paymob_refunds add constraint paymob_refunds_store_payment_intent_id_foreign foreign key (store_payment_intent_id) references store_payment_intents (id) on delete cascade;
-alter table paymob_refunds add constraint paymob_refunds_customer_payment_link_id_foreign foreign key (customer_payment_link_id) references customer_payment_links (id) on delete cascade;
+-- بلا مفتاحٍ أجنبيٍّ على الدفعة، عمدًا: الإصدارُ السابق وLaravel لا يعرفان هذا الجدول، واستعادةُ نسخةٍ بهما تمحو الدفعات ثمّ تعيدها بأرقامها. بمفتاحٍ متتالٍ يُمحى السجلّ معها ولا يعود
 create index paymob_refunds_store_payment_intent_id_index on paymob_refunds (store_payment_intent_id);
 create index paymob_refunds_customer_payment_link_id_index on paymob_refunds (customer_payment_link_id);
 commit;

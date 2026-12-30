@@ -13,6 +13,8 @@ cd "$(git rev-parse --show-toplevel)"; TARGET=migration/integration; DRY=${1:-};
 B=$(git branch --show-current); say() { echo "[merge] $*"; }; stop() { echo "[merge] STOPPED: $*" >&2; exit 1; }
 case "$B" in '' | main | "$TARGET") stop "stand on your own branch, not on '${B:-no branch}'" ;; esac
 [ -x /opt/abaad-harness/node/bin/node ] && export PATH="/opt/abaad-harness/node/bin:$PATH"
+# Work that waits for the owner: a HOLD file beside its package names him and the reason. Checked as often as wanted, never sent
+held=$(git ls-files "node-migration/deploy/*/HOLD"); [ -z "$held" ] || [ "$DRY" = --dry ] || stop "held for the owner: $held. $(head -1 $held)"
 git diff --quiet HEAD -- || stop "there are changes that are not committed"
 git fetch -q origin "+refs/heads/$B:refs/remotes/origin/$B" "+refs/heads/$TARGET:refs/remotes/origin/$TARGET" || stop "push the branch first: git push -u origin $B"
 [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$B")" ] || stop "origin/$B is not what stands here: push first"

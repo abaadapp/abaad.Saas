@@ -898,6 +898,10 @@ export const S = {
             ]
         },
         "UNDECLARED": {
+            "paymob_refunds": {
+                "store_payment_intent_id": "store_payment_intents",
+                "customer_payment_link_id": "customer_payment_links"
+            },
             "categories": {
                 "parent_id": "categories"
             },

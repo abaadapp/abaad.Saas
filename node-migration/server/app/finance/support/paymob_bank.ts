@@ -18,7 +18,7 @@ export async function matches(x: Ctx, bid: number, settlements: Row[]): Promise<
   const out = new Map<number, Line>(), all = await x.q('select * from bank_statement_lines where business_id = $1 order by date, id', [bid])
   if (!all.length) return out
   const primary = (await x.one('select id from bank_accounts where business_id = $1 and active = true and is_primary = true limit 1', [bid]))?.id ?? null
-  const mine = new Map(all.filter((l) => l.paymob_settlement_id !== null).map((l) => [Number(l.paymob_settlement_id), l]))
+  const mine = new Map(all.filter((l) => l.paymob_settlement_id !== null && l.transaction_id === null && l.match_status === 'مطابق').map((l) => [Number(l.paymob_settlement_id), l]))
   for (const s of settlements) {
     if (s.status !== 'posted' || num(s.net) === 0) continue
     const say = (state: Line['state'], r: Row | null) => out.set(Number(s.id), { state, date: r?.date ?? null, amount: r ? num(r.amount) : null, difference: r ? round3(num(r.amount) - num(s.net)) : 0 })

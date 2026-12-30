@@ -8667,7 +8667,7 @@ ALTER TABLE ONLY public.bank_statement_lines
     ADD CONSTRAINT bank_statement_lines_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.bank_statement_lines
-    ADD CONSTRAINT bank_statement_lines_paymob_settlement_id_foreign FOREIGN KEY (paymob_settlement_id) REFERENCES public.paymob_settlements(id) ON DELETE SET NULL;
+    ADD CONSTRAINT bank_statement_lines_paymob_settlement_id_foreign FOREIGN KEY (paymob_settlement_id) REFERENCES public.paymob_settlements(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY public.boutique_classifications
     ADD CONSTRAINT boutique_classifications_boutique_id_foreign FOREIGN KEY (boutique_id) REFERENCES public.boutiques(id) ON DELETE CASCADE;
@@ -9449,12 +9449,6 @@ ALTER TABLE ONLY public.paymob_refunds
 ALTER TABLE ONLY public.paymob_refunds
     ADD CONSTRAINT paymob_refunds_created_by_foreign FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
 
-ALTER TABLE ONLY public.paymob_refunds
-    ADD CONSTRAINT paymob_refunds_customer_payment_link_id_foreign FOREIGN KEY (customer_payment_link_id) REFERENCES public.customer_payment_links(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.paymob_refunds
-    ADD CONSTRAINT paymob_refunds_store_payment_intent_id_foreign FOREIGN KEY (store_payment_intent_id) REFERENCES public.store_payment_intents(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY public.paymob_settlement_items
     ADD CONSTRAINT paymob_settlement_items_account_id_foreign FOREIGN KEY (account_id) REFERENCES public.accounts(id) ON DELETE SET NULL;
 
@@ -9468,7 +9462,7 @@ ALTER TABLE ONLY public.paymob_settlement_items
     ADD CONSTRAINT paymob_settlement_items_decided_by_foreign FOREIGN KEY (decided_by) REFERENCES public.users(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.paymob_settlement_items
-    ADD CONSTRAINT paymob_settlement_items_paymob_refund_id_foreign FOREIGN KEY (paymob_refund_id) REFERENCES public.paymob_refunds(id) ON DELETE SET NULL;
+    ADD CONSTRAINT paymob_settlement_items_paymob_refund_id_foreign FOREIGN KEY (paymob_refund_id) REFERENCES public.paymob_refunds(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY public.paymob_settlement_items
     ADD CONSTRAINT paymob_settlement_items_paymob_settlement_id_foreign FOREIGN KEY (paymob_settlement_id) REFERENCES public.paymob_settlements(id) ON DELETE CASCADE;

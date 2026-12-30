@@ -10,7 +10,7 @@
 import { num, type Row } from '../../console/ctx.js'
 import { round3 } from '../../t3/money.js'
 import type { F } from '../core.js'
-import { behind, enabled, LEFT, PARTIAL, returned, SETTLE, widened, type Of } from './paymob_refunds.js'
+import { behind, enabled, OFFERED, PARTIAL, returned, SETTLE, widened, type Of } from './paymob_refunds.js'
 
 const SHOWN = 30
 const zero = (v: number) => Math.abs(v) < 0.0005
@@ -110,7 +110,7 @@ export async function position(f: F, balance: number) {
   const agreed = all.filter((p) => p.why === null), waiting = agreed.filter((p) => p.books > 0.0005), owed = agreed.filter((p) => p.books < -0.0005), old = await oldPayouts(f)
   const left = stray(balance, all, old)
   const apart = all.filter((p) => p.why !== null)
-  const log = await f.x.q(`select r.*${wide ? `, (select i.paymob_settlement_id from paymob_settlement_items i join paymob_settlements s on s.id = i.paymob_settlement_id where i.paymob_refund_id = r.id and s.status = 'posted') as deducted, ${LEFT} < 0.0005 as closed` : ''} from paymob_refunds r where r.business_id = $1 order by coalesce(r.refunded_at, r.created_at) desc, r.id desc limit 50`, [f.bid])
+  const log = await f.x.q(`select r.*${wide ? `, (select i.paymob_settlement_id from paymob_settlement_items i join paymob_settlements s on s.id = i.paymob_settlement_id where i.paymob_refund_id = r.id and s.status = 'posted') as deducted, not ${OFFERED} as closed` : ''} from paymob_refunds r where r.business_id = $1 order by coalesce(r.refunded_at, r.created_at) desc, r.id desc limit 50`, [f.bid])
   const cut = (rows: Paid[]) => rows.slice(0, SHOWN).map((p) => ({ key: p.key, label: p.label, invoice: p.invoice, paid_at: p.paid_at, amount: p.amount, returned: p.returned, books: p.books, paymob: p.paymob, why: p.why }))
   // الأسطرُ الخمسةُ تُجمع إلى الرصيد: ينتظر، ويُخصم لاحقًا، ومختلَفٌ فيه، وتحويلاتٌ قديمة، وغيرُ مفسَّر
   return {

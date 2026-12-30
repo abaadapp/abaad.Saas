@@ -54,10 +54,24 @@ describe('نافذة التسوية', () => {
 describe('سبب الرصيد', () => {
     it('سالبٌ مفسَّر داخليًّا، ولا يُقال «مطابق» قبل كشف Paymob', () => {
         page({ position: position() });
-        expect(screen.getByTestId('paymob-position-explained').textContent).toBe('مفسَّر داخليًا');
+        expect(screen.getByTestId('paymob-position-explained').textContent).toBe('مفسَّر من سجلاتك');
         expect(screen.getByTestId('paymob-position-statement').textContent).toBe('لم يُطابَق بكشف Paymob بعد');
+        expect(screen.getByTestId('paymob-position-not-matched').textContent).toContain('ولا يعني أن الرصيد مطابق');
         expect(screen.getByTestId('paymob-position-negative')).toBeTruthy();
         expect(within(screen.getByTestId('paymob-refund')).getByTestId('paymob-refund-handled').textContent).toBe('عولج');
+    });
+    it('«مطابق» لا تُقال ولا تخضرّ إلّا بعد كشف Paymob، وتزول إن تحرّك الحساب', () => {
+        const at = (state: 'matched' | 'moved' | 'differs' | 'review') => page({ position: position({ statement: { stated_on: '2027-02-12', stated: -10.5, difference: 0, state } }) });
+        for (const state of ['moved', 'differs', 'review'] as const) {
+            const { unmount } = at(state);
+            expect(screen.getByTestId('paymob-position-statement').className).not.toContain('#166534');
+            expect(screen.getByTestId('paymob-position-explained').className).not.toContain('#166534');
+            expect(screen.getByTestId('paymob-position-not-matched')).toBeTruthy();
+            unmount();
+        }
+        at('matched');
+        expect(screen.getByTestId('paymob-position-statement').textContent).toContain('مطابق لكشف Paymob');
+        expect(screen.queryByTestId('paymob-position-not-matched')).toBeNull();
     });
     it('فرقٌ غيرُ مفسَّر: لا يُقال إنّ السالبَ حقيقيّ', () => {
         page({ position: position({ explained: false, unexplained: -3 }) });

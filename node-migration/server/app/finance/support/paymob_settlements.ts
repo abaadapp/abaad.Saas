@@ -12,7 +12,7 @@ import { displayName } from './bank.js'
 import { carbon } from './dates.js'
 import { account, balance, cut, post as postEntry } from './ledger.js'
 
-import { BANK_MATCH, COUNTED, enabled, FEE_TAX, LEFT, SETTLE, widened } from './paymob_refunds.js'
+import { BANK_MATCH, COUNTED, enabled, FEE_TAX, LEFT, OFFERED, SETTLE, widened } from './paymob_refunds.js'
 import { payments, unexplained, type Paid } from './paymob_position.js'
 import { matches } from './paymob_bank.js'
 
@@ -41,7 +41,11 @@ const same = (a: number, b: number) => Math.round(round3(a) * 1000) === Math.rou
 const refunds = (f: F) => enabled(SETTLE, f.bid)
 const column = (type: string) => (type === 'refund' ? 'paymob_refund_id' : type === 'intent' ? 'store_payment_intent_id' : 'customer_payment_link_id')
 const filled = (v: unknown): v is string => v !== null && v !== undefined && trim(String(v)) !== ''
-const lockShop = (f: F) => f.x.q('select id from businesses where id = $1 for update', [f.bid])
+const lockShop = async (f: F) => {
+  await f.x.q('select id from businesses where id = $1 for update', [f.bid])
+  // تسويةٌ ألغاها الإصدارُ السابق (بعد رجوعٍ إليه) حرّر المدفوعةَ وبقي استرجاعُها محجوزًا: لا يعرفه. يُحرَّر هنا قبل أيّ كتابة
+  if (enabled(SETTLE, f.bid)) await f.x.q(`update paymob_settlement_items i set paymob_refund_id = null from paymob_settlements s where s.id = i.paymob_settlement_id and s.business_id = $1 and s.status = 'cancelled' and i.paymob_refund_id is not null`, [f.bid])
+}
 const accountOf = async (f: F, key: string): Promise<Row> => {
   const a = await account(f.x, f.bid, key)
   if (!a) throw refuse(f.t('حسابٌ غير موجود في الشجرة: :key', { key }))
@@ -61,7 +65,7 @@ const open = (table: string, type: string, live: string) =>
      and not exists (select 1 from paymob_settlement_items s where s.${column(type)} = p.id)`
 const PAID = `${open('store_payment_intents', 'intent', '')} union all ${open('customer_payment_links', 'link', ' and p.is_live = true')}`
 const BACK = `select 'refund' as type, r.id as id, coalesce(r.refunded_at, r.created_at) as at from paymob_refunds r left join store_payment_intents i on i.id = r.store_payment_intent_id left join customer_payment_links k on k.id = r.customer_payment_link_id
-     where r.business_id = $1 and ${COUNTED} and (i.status = 'paid' or (k.status = 'paid' and k.is_live = true)) and not exists (select 1 from paymob_settlement_items s where s.paymob_refund_id = r.id) and ${LEFT} >= r.amount - 0.0005`
+     where r.business_id = $1 and ${COUNTED} and (i.status = 'paid' or (k.status = 'paid' and k.is_live = true)) and not exists (select 1 from paymob_settlement_items s join paymob_settlements t on t.id = s.paymob_settlement_id where s.paymob_refund_id = r.id and t.status <> 'cancelled') and ${OFFERED}`
 const WAITING = (f: F) => `from (${PAID}${refunds(f) ? ' union all ' + BACK : ''}) c`
 const IN_ORDER = 'order by at asc, type asc, id asc'
 export const waiting = (f: F) => f.x.count(`select count(*) as n ${WAITING(f)}`, [f.bid])

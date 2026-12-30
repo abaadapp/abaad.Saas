@@ -32,6 +32,24 @@ describe('the six examples of the paper', () => {
   })
 })
 
+describe('what moves, and what does not', () => {
+  // Every table with a column of the shop is compared, whole. The names are the only ones that may differ
+  const moved = async (act) => { const had = await w.print(2), lines = await w.q('select * from journal_lines order by id'); await act(); const now = await w.print(2); assert.deepEqual((await w.q('select * from journal_lines order by id')).slice(0, lines.length), lines, 'an entry that stood was changed'); return Object.keys(had).filter((t) => had[t] !== now[t]).sort() }
+  const balances = async () => Object.fromEntries((await w.q("select a.code || ' ' || coalesce(a.system_key, '') k, (sum(l.debit - l.credit) * 1000)::int v from journal_lines l join accounts a on a.id = l.account_id where a.business_id = 2 group by 1")).map((x) => [x.k.split(' ')[1], x.v]))
+  const change = async (act) => { const a = await balances(); await act(); const b = await balances(); return Object.fromEntries(Object.keys(b).map((k) => [k, b[k] - (a[k] ?? 0)]).filter(([, v]) => v)) }
+  for (const of of ['bought', 'linked']) for (const part of [false, true]) test(`${of === 'linked' ? 'a link' : 'an order'}, ${part ? 'a part' : 'all'} of it, before and after the payout: the notice moves nothing, the owner's act moves the sale, the payout only the bank, the fee and the clearing`, async () => {
+    for (const late of [false, true]) {
+      const i = await s[of](), cents = part ? 5250 : 10500, back = cents; let r; if (late) await s.pay([i], 0.21, 10.29)
+      const told = await moved(async () => { r = await refund(i, cents) }); assert.deepEqual(told.filter((t) => !['activity_logs', 'paymob_refunds', of === 'linked' ? 'customer_payment_links' : 'store_payment_intents'].includes(t)), [])
+      const acted = await change(() => (of === 'linked' ? (part ? s.owner.post(`/admin/finance/payment-links/${i.id}/keep-rest`) : s.uncollect(i)) : part ? s.oneBack(i) : s.cancel(i)))
+      // An order: the sale, its tax and its cost go back with it. A link: the invoice owes again, and its sale and tax stay
+      assert.deepEqual(acted, of === 'linked' ? { paymob_clearing: -back, receivable: back } : { paymob_clearing: -back, sales_website: back / 1.05, tax_payable: back - back / 1.05, cogs: part ? -1100 : -2200, inventory: part ? 1100 : 2200 })
+      let paid; const settled = await moved(async () => { paid = await change(() => (late ? s.pay([r], 0, -back / 1000) : s.pay([i, r], 0.105, (10500 - back - 105) / 1000))) }); if (!late && !part) { assert.deepEqual(paid, { bank: -105, payment_gateway_fees: 105 }) } else assert.deepEqual(paid, late ? { bank: -back, paymob_clearing: back } : { bank: 10500 - back - 105, payment_gateway_fees: 105, paymob_clearing: -(10500 - back) })
+      assert.deepEqual(settled, ['activity_logs', 'journal_entries', 'paymob_settlement_items', 'paymob_settlements']); assert.equal((await s.last()).status, 'posted'); await empty(); await w.sound()
+    }
+  })
+})
+
 describe('what the bank really did', () => {
   test('a payout of zero: the sale and the refund close each other, with a fee and without', async () => {
     const [a, b, c] = [await s.bought(), await s.bought(), await s.bought()], r = await given(a); await nothing(() => s.pay([a, r], 0, 0)); assert.equal((await s.last()).status, 'posted')

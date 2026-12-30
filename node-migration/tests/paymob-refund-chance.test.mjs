@@ -1,0 +1,41 @@
+// Whatever the order of things: a hundred and more acts chosen by chance (the same ones for the same number), notices that
+// repeat and come late among them, and after each group the same truths hold. SEED=7 runs another chance.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { world } from './kit.mjs'
+import { DOOR, shop } from './paymob-shop.mjs'
+
+const w = await world({ connections: 5, env: { PAYMOB_REFUND_LOG: '2', PAYMOB_REFUND_SETTLE: '2', PAYMOB_PARTIAL_COLLECT: '2' } }), SEED = Number(process.env.SEED ?? 1)
+let x = SEED * 2654435761 % 4294967296; const chance = (n) => { x = (x * 1664525 + 1013904223) % 4294967296; return Math.floor((x / 4294967296) * n) }, pick = (a) => a[chance(a.length)]
+test(`by chance, number ${SEED}`, async () => {
+  const s = await shop(w, { round: true }), all = [], told = [], done = [], offered = async () => (await s.owner.get(DOOR + '/candidates')).json.payouts
+  const truths = async () => {
+    const at = `after ${done.slice(-6).join(' ')} (SEED=${SEED})`, p = (await s.page()).position; assert.equal(p.unexplained, 0, at); assert.equal((p.waiting.amount + p.owed.amount + p.apart.amount).toFixed(3), p.balance.toFixed(3), at)
+    // Of no payment more is taken than was given back, in its own line or within its net; and never more settled than was paid
+    assert.deepEqual(await w.q(`select p.key, p.amount, p.back, p.net from (select 'intent:' || i.id as key, i.amount, coalesce((select sum(amount) from paymob_refunds r where r.kind = 'refund' and r.store_payment_intent_id = i.id), 0) back, (select sum(t.amount) from paymob_settlement_items t join paymob_settlements z on z.id = t.paymob_settlement_id left join paymob_refunds r on r.id = t.paymob_refund_id where z.status = 'posted' and (t.store_payment_intent_id = i.id or r.store_payment_intent_id = i.id)) net, exists (select 1 from paymob_settlement_items t join paymob_settlements z on z.id = t.paymob_settlement_id where z.status = 'posted' and t.store_payment_intent_id = i.id) taken from store_payment_intents i
+      union all select 'link:' || i.id, i.amount, coalesce((select sum(amount) from paymob_refunds r where r.kind = 'refund' and r.customer_payment_link_id = i.id), 0), (select sum(t.amount) from paymob_settlement_items t join paymob_settlements z on z.id = t.paymob_settlement_id left join paymob_refunds r on r.id = t.paymob_refund_id where z.status = 'posted' and (t.customer_payment_link_id = i.id or r.customer_payment_link_id = i.id)), exists (select 1 from paymob_settlement_items t join paymob_settlements z on z.id = t.paymob_settlement_id where z.status = 'posted' and t.customer_payment_link_id = i.id) from customer_payment_links i) p where (p.taken and p.net < p.amount - p.back - 0.0005) or p.net > p.amount + 0.0005`), [], at)
+    // What is offered with what was settled is what Paymob owes for each payment that is handled: nothing twice, nothing forgotten
+    const of = new Map((await w.q("select 'refund:' || id k, coalesce('intent:' || store_payment_intent_id, 'link:' || customer_payment_link_id) o from paymob_refunds")).map((y) => [y.k, y.o])), sum = {}, held = new Set()
+    for (const y of await offered()) sum[of.get(y.key) ?? y.key] = (sum[of.get(y.key) ?? y.key] ?? 0) + Math.round(y.amount * 1000)
+    for (const y of await w.q("select i.source, (i.amount * 1000)::int a, z.status from paymob_settlement_items i join paymob_settlements z on z.id = i.paymob_settlement_id where z.status in ('posted', 'held')")) { const k = of.get(y.source) ?? y.source; if (y.status === 'held') held.add(k); else sum[k] = (sum[k] ?? 0) + y.a }
+    for (const i of all) if ((i.back ?? 0) === (i.did ?? 0) && !held.has(i.key)) assert.equal(sum[i.key] ?? 0, 10500 - (i.back ?? 0), `${i.key} ${at}`)
+    assert.deepEqual(await w.q('select provider_refund_id from paymob_refunds group by 1 having count(*) > 1'), [], at); await w.sound()
+  }
+  const acts = {
+    buy: async () => all.push(await s.bought()), link: async () => all.push(await s.linked()), late: async () => { const i = await s.awaited(); i.paid = s.next(); const id = s.next(); await s.back(i, 5250, { id }); await s.notice(i); const o = await w.one('select o.id order_id, o.number from store_payment_intents i join orders o on o.id = i.order_id where i.id = $1', [i.id]); const it = { ...i, ...o, back: 5250 }; all.push(it); told.push([it, id, 5250]) },
+    refund: async () => { const i = pick(all.filter((y) => (y.back ?? 0) < 10500)); if (!i) return; const cents = i.back ? 5250 : pick([5250, 10500]), id = s.next(); i.back = (i.back ?? 0) + cents; told.push([i, id, cents]); await Promise.all([1, 2].map(() => s.back(i, cents, { id }))) },
+    again: async () => { if (told.length) { const [i, id, cents] = pick(told); await s.back(i, cents, { id }) } },
+    handle: async () => { const i = pick(all.filter((y) => y.back && y.did !== y.back)); if (!i) return; if (i.back === 10500) { if (i.of === 'link') await s.uncollect({ payment: (await w.one('select customer_payment_id p from customer_payment_links where id = $1', [i.id])).p }); else { await w.q("update orders set status = 'قيد التجهيز' where id = $1", [i.order_id]); await s.cancel(i) } } else if (i.of === 'link') await s.owner.post(`/admin/finance/payment-links/${i.id}/keep-rest`); else await s.oneBack(i); i.did = i.back },
+    // One piece came back here and the payment was settled at what was left of it, before Paymob said a word
+    net: async () => { const i = await s.bought(); await s.oneBack(i); await w.q("insert into transactions (business_id, reference, type, kind, method, amount, order_id, occurred_at, created_at, updated_at) values (2, $2, 'مصروف', 'order_refund', 'بطاقة', 5.25, $1, now(), now(), now())", [i.order_id, 'N' + i.order_id]); await s.pay([i], 0, 5.25); const id = s.next(); await s.back(i, 5250, { id }); all.push(i); told.push([i, id, 5250]); i.back = i.did = 5250 },
+    settle: async () => { const c = await offered(), some = c.filter(() => chance(3) > 0); if (!some.length) return; const net = Math.round(some.reduce((t, y) => t + y.amount * 1000, 0)) / 1000, fee = net > 1 ? chance(200) / 1000 : 0, send = () => s.pay(some, fee, Math.round((net - fee) * 1000) / 1000); const had = (await w.one('select coalesce(max(id), 0) m from paymob_settlements')).m; await Promise.all(chance(2) ? [send(), send()] : [send()])
+      // What the shop has not handled is never posted, whatever the screen offered
+      const names = new Set(some.map((y) => y.key)), open = new Set((await w.q("select 'refund:' || r.id k, coalesce('intent:' || store_payment_intent_id, 'link:' || customer_payment_link_id) o from paymob_refunds r")).filter((y) => names.has(y.k)).map((y) => y.o)), waits = all.filter((i) => (i.back ?? 0) !== (i.did ?? 0) && (names.has(i.key) || open.has(i.key)))
+      if (waits.length) assert.equal((await w.one("select count(*) n from paymob_settlements where id > $1 and status = 'posted'", [had])).n, 0, `posted with ${waits.map((i) => i.key)} not handled`) },
+    retry: async () => { for (const h of await w.q("select id from paymob_settlements where status = 'held'")) await s.owner.post(`${DOOR}/${h.id}/retry`) }, drop: async () => { const h = await w.q("select id from paymob_settlements where status = 'held' limit 1"); if (h.length) await s.owner.post(`${DOOR}/${h[0].id}/cancel`) },
+  }
+  for (let i = 0; i < 110; i++) { const a = i < 4 ? 'buy' : pick(['buy', 'buy', 'link', 'late', 'refund', 'refund', 'refund', 'again', 'handle', 'handle', 'handle', 'settle', 'settle', 'net', 'retry', 'drop']); await acts[a](); done.push(a); if (i % 5 === 4) await truths() }
+  // The end: everything is handled and settled, and the account is empty
+  for (let i = 0; i < 60 && all.some((y) => y.back && y.did !== y.back); i++) await acts.handle(); await acts.retry(); for (let i = 0; i < 20; i++) await acts.drop(); const c = await offered(); assert.deepEqual(c.filter((y) => y.booked !== 'clearing'), []); const net = Math.round(c.reduce((t, y) => t + y.amount * 1000, 0)) / 1000; if (c.length) await s.pay(c, 0, net); await truths(); assert.equal(await s.clearing(), '0.000')
+  console.log(`${all.length} payments, ${told.length} refunds, ${(await w.one("select count(*) n from paymob_settlements where status = 'posted'")).n} payouts`)
+})

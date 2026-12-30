@@ -80,9 +80,12 @@ export const COUNTED = `(r.kind = 'refund' or (r.kind = 'void' and not exists (s
 const SAME = (o: string) => `(${o}.store_payment_intent_id = r.store_payment_intent_id or ${o}.customer_payment_link_id = r.customer_payment_link_id)`
 export const LEFT = `(
   coalesce((select sum(o.amount) from paymob_refunds o where o.kind = 'refund' and ${SAME('o')}), (select max(o.amount) from paymob_refunds o where o.kind = 'void' and ${SAME('o')}), 0)
-  + coalesce((select sum(i.amount) from paymob_settlement_items i join paymob_refunds o on o.id = i.paymob_refund_id where ${SAME('o')}), 0)
+  + coalesce((select sum(i.amount) from paymob_settlement_items i join paymob_refunds o on o.id = i.paymob_refund_id join paymob_settlements t on t.id = i.paymob_settlement_id where t.status <> 'cancelled' and ${SAME('o')}), 0)
   - coalesce((select sum(greatest(p.amount - i.amount, 0)) from paymob_settlement_items i join (select id as intent, null::bigint as link, amount from store_payment_intents union all select null, id, amount from customer_payment_links) p on p.intent = i.store_payment_intent_id or p.link = i.customer_payment_link_id
       where i.store_payment_intent_id = r.store_payment_intent_id or i.customer_payment_link_id = r.customer_payment_link_id), 0))`
+/** أيُعرض `r` ليُخصم؟ ما خُصم ضمن صافي الدفعة يُحسب من أقدم استرجاعاتها، فلا يُعرض إلّا ما بقي بعدها. SQL على `r` */
+export const OFFERED = `(${LEFT} >= coalesce((select sum(o.amount) from paymob_refunds o where o.kind = r.kind and o.id >= r.id and ${SAME('o')}
+  and not exists (select 1 from paymob_settlement_items i join paymob_settlements t on t.id = i.paymob_settlement_id where i.paymob_refund_id = o.id and t.status <> 'cancelled')), 0) - 0.0005)`
 /** ما رُدّ من الدفعة: مجموعُ عمليّات الردّ، أو كلُّها إن أُلغيت، أو null حين لا يُعرف: قالت Paymob «مستردّة» ولم تقل كم، أو لا يُعرف أيُّ دفعةٍ رُدّت */
 export function returned(rows: { kind: string; amount: unknown }[]): number | null {
   if (rows.some((r) => r.kind === 'unsure')) return null

@@ -12,6 +12,10 @@ import { displayName } from './bank.js'
 import { carbon } from './dates.js'
 import { account, balance, cut, post as postEntry } from './ledger.js'
 
+import { BANK_MATCH, COUNTED, enabled, FEE_TAX, SETTLE, widened } from './paymob_refunds.js'
+import { payments, unexplained, type Paid } from './paymob_position.js'
+import { matches } from './paymob_bank.js'
+
 export const SETTLEMENT = 'App\\Models\\PaymobSettlement'
 const ORDER = 'App\\Models\\Order'
 const TRANSACTION = 'App\\Models\\Transaction'
@@ -33,7 +37,9 @@ type Picked = { type: string; id: number }
 export type Payment = Picked & { key: string; amount: number; label: string; paid_at: string | null; paid_ts: string | null; booked: string; account_id: number | null; reason: string | null; legacy: number[] }
 const refuse = (message: string) => new LedgerRefused(message)
 const same = (a: number, b: number) => Math.round(round3(a) * 1000) === Math.round(round3(b) * 1000)
-const column = (type: string) => (type === 'intent' ? 'store_payment_intent_id' : 'customer_payment_link_id')
+/** الاسترجاعُ سطرٌ في التسوية: لمن فُتح له */
+const refunds = (f: F) => enabled(SETTLE, f.bid)
+const column = (type: string) => (type === 'refund' ? 'paymob_refund_id' : type === 'intent' ? 'store_payment_intent_id' : 'customer_payment_link_id')
 const filled = (v: unknown): v is string => v !== null && v !== undefined && trim(String(v)) !== ''
 const lockShop = (f: F) => f.x.q('select id from businesses where id = $1 for update', [f.bid])
 const accountOf = async (f: F, key: string): Promise<Row> => {
@@ -53,15 +59,18 @@ export const clearing = (f: F) => balance(f.x, f.bid, 'paymob_clearing')
 const open = (table: string, type: string, live: string) =>
   `select '${type}' as type, p.id as id, coalesce(p.paid_at, p.created_at) as at from ${table} p where p.business_id = $1 and p.status = 'paid'${live}
      and not exists (select 1 from paymob_settlement_items s where s.${column(type)} = p.id)`
-const WAITING = `from (${open('store_payment_intents', 'intent', '')} union all ${open('customer_payment_links', 'link', ' and p.is_live = true')}) c`
+const PAID = `${open('store_payment_intents', 'intent', '')} union all ${open('customer_payment_links', 'link', ' and p.is_live = true')}`
+const BACK = `select 'refund' as type, r.id as id, coalesce(r.refunded_at, r.created_at) as at from paymob_refunds r left join store_payment_intents i on i.id = r.store_payment_intent_id left join customer_payment_links k on k.id = r.customer_payment_link_id
+     where r.business_id = $1 and ${COUNTED} and (i.status = 'paid' or (k.status = 'paid' and k.is_live = true)) and not exists (select 1 from paymob_settlement_items s where s.paymob_refund_id = r.id)`
+const WAITING = (f: F) => `from (${PAID}${refunds(f) ? ' union all ' + BACK : ''}) c`
 const IN_ORDER = 'order by at asc, type asc, id asc'
-export const waiting = (f: F) => f.x.count(`select count(*) as n ${WAITING}`, [f.bid])
+export const waiting = (f: F) => f.x.count(`select count(*) as n ${WAITING(f)}`, [f.bid])
 
 /** صفحةٌ من المدفوعات المنتظرة، ومؤشّرُ ما بعدها */
 export async function candidatesPage(f: F, after: string | null = null, limit = BATCH) {
-  const m = after === null ? null : /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)?\|(intent|link)\|(\d+)\n?$/.exec(after)
+  const m = after === null ? null : /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)?\|(intent|link|refund)\|(\d+)\n?$/.exec(after)
   const rows = await f.x.q(
-    `select * ${WAITING}${m ? ' where (at > $2 or (at = $2 and type > $3) or (at = $2 and type = $3 and id > $4))' : ''} ${IN_ORDER} limit ${limit + 1}`,
+    `select * ${WAITING(f)}${m ? ' where (at > $2 or (at = $2 and type > $3) or (at = $2 and type = $3 and id > $4))' : ''} ${IN_ORDER} limit ${limit + 1}`,
     m ? [f.bid, m[1], m[2], Number(m[3])] : [f.bid]
   )
   const page = rows.slice(0, limit)
@@ -72,10 +81,43 @@ export async function candidatesPage(f: F, after: string | null = null, limit = 
 }
 
 // ── أين مالُ المدفوعة في الدفتر؟
-export function classify(f: F, type: string, id: number): Promise<Payment> {
+export async function classify(f: F, type: string, id: number): Promise<Payment> {
+  if (refunds(f)) {
+    if (type === 'refund') return classifyRefund(f, id)
+    // دفعةٌ رُدّ منها شيء تُقرأ بما رُدّ؛ وما لم يُردّ منه شيءٌ يمضي كما كان
+    const p = type === 'intent' || type === 'link' ? await known(f, `${type}:${id}`) : undefined
+    if (p && p.refunds > 0) return orOldPayout(f, await placed(f, p, { key: p.key, type, id, amount: p.amount, label: p.label, ...at(p.paid_ts) }))
+  }
   if (type === 'intent') return classifyIntent(f, id)
   if (type === 'link') return classifyLink(f, id)
   throw refuse(f.t('مدفوعةٌ ليست من مدفوعات Paymob المقبوضة في متجرك.'))
+}
+/** مدفوعاتُ المتجر بما في دفترها وما رُدّ منها: مرّةً لكلّ طلب، بعد قفل المتجر حيث يُكتب */
+const read = new WeakMap<F, Promise<Map<string, Paid>>>()
+const known = async (f: F, key: string) => {
+  if (!read.has(f)) read.set(f, payments(f).then((all) => new Map(all.map((p) => [p.key, p]))))
+  return (await read.get(f)!).get(key)
+}
+/**
+ * الدفترُ يقول ما تقوله Paymob: ما بقي للدفعة في 1360 (قبل التسويات) = المدفوعُ ناقصًا ما رُدّ. حينئذٍ تُسوّى الدفعةُ بكاملها والردُّ بمبلغه سالبًا،
+ * معًا أو في تحويلين. وإن اختلفا فالطلبُ لم يُعالَج، ولا تُصلحه التسوية: لا تكتب في مبيعاتٍ ولا ضريبة.
+ */
+async function placed(f: F, p: Paid, row: Base): Promise<Placed> {
+  const back = p.returned
+  // مالٌ دخل Paymob وخرج كلُّه قبل أن يصير طلبًا: لا أثرَ له في الدفتر، والدفعةُ وردُّها يتعادلان
+  const nothing = p.type === 'intent' && p.number === null && same(p.entered, 0) && back !== null && same(back, p.amount)
+  if (nothing || (back !== null && back <= p.amount + 0.0005 && p.came > 0.0005 && same(p.entered, p.amount - back))) return { ...row, booked: CLEARING, account_id: (await accountOf(f, 'paymob_clearing')).id, reason: null }
+  if (back === null) return unsure(row, f.t('أبلغت Paymob بردٍّ لا يُعرف مبلغه أو أصله — أضفه برقمه ومبلغه من لوحتها'))
+  if (back > p.amount + 0.0005) return unsure(row, f.t('ما أبلغت Paymob بردّه أكبر من الدفعة'))
+  if (p.number === null) return unsure(row, f.t('مالٌ قُبض في Paymob ولا طلبَ له في المتجر'))
+  if (p.came < 0.0005) return unsure(row, f.t('قُيّدت في البنك يوم البيع قبل حساب التسوية، ورُدّ منها — تُراجع مع المحاسب'))
+  return unsure(row, p.entered > p.amount - back ? f.t('ردّت Paymob :a ولم يُعالَج في الطلب أو الفاتورة بعد', { a: amount3(back) }) : f.t('أُرجع هنا أكثر مما ردّته Paymob (:a)', { a: amount3(back) }))
+}
+async function classifyRefund(f: F, id: number): Promise<Payment> {
+  const r = await f.x.one(`select r.* from paymob_refunds r where r.business_id = $1 and r.id = $2 and ${COUNTED} limit 1`, [f.bid, id])
+  const p = r && (await known(f, r.store_payment_intent_id === null ? `link:${r.customer_payment_link_id}` : `intent:${r.store_payment_intent_id}`))
+  if (!r || !p) throw refuse(f.t('استرجاعٌ ليس من استرجاعات Paymob في متجرك.'))
+  return orOldPayout(f, await placed(f, p, { key: `refund:${id}`, type: 'refund', id, amount: -round3(num(r.amount)), label: f.t('استرجاع: :n', { n: p.label }), ...at(r.refunded_at ?? r.created_at) }))
 }
 type Base = Omit<Payment, 'booked' | 'account_id' | 'reason' | 'legacy'>
 type Placed = Omit<Payment, 'legacy'>
@@ -195,8 +237,12 @@ export async function panel(f: F) {
   )
   const banks = new Map((await x.q('select * from bank_accounts where id = any($1)', [rows.map((s) => s.bank_account_id).filter(Boolean)])).map((b) => [b.id, displayName(x, b)]))
   const out = []
+  const split = refunds(f) ? new Map((await x.q('select paymob_settlement_id as id, coalesce(sum(amount) filter (where amount > 0), 0) as paid, coalesce(sum(amount) filter (where amount < 0), 0) as back from paymob_settlement_items where paymob_settlement_id = any($1) group by 1', [rows.map((s) => s.id)])).map((r) => [r.id, r])) : null
+  const found = enabled(BANK_MATCH, bid) ? await matches(x, bid, rows) : null
   for (const s of rows)
     out.push({
+      ...(split ? { paid: num(split.get(s.id)?.paid ?? s.gross), refunded: num(split.get(s.id)?.back ?? 0), fee_tax: s.fee_tax === null ? null : num(s.fee_tax) } : {}),
+      ...(found ? { bank_line: found.get(s.id) ?? null } : {}),
       id: s.id,
       settled_on: s.settled_on,
       gross: num(s.gross),
@@ -233,8 +279,30 @@ async function legacyPanel(f: F, s: Row) {
 function amounts(f: F, data: Row): [number, number] {
   const fee = round3(num(data.fee))
   const net = round3(num(data.net))
+  if (refunds(f)) return [fee, net] // الصفرُ والسالبُ يُحكم فيهما ببنود التسوية: sensible
   if (net <= 0 || fee < 0) throw refuse(f.t('الصافي أكبر من صفر، والرسوم لا تكون سالبة.'))
   return [fee, net]
+}
+/** صافٍ غيرُ موجب، أو رسومٌ أعادتها Paymob: لا معنى لهما بلا استرجاعٍ في البنود */
+const sensible = (net: number, fee: number, sources: string[]) => (net > 0 && fee >= 0) || sources.some((k) => k.startsWith('refund:'))
+const NOT_SENSIBLE = 'الصافي أكبر من صفر، والرسوم لا تكون سالبة.'
+/** ضريبةُ الرسوم كما في فاتورة Paymob: برقمها، ولا تُحسب بنسبة */
+function feeTax(f: F, data: Row, fee: number): Row {
+  if (!refunds(f)) return {}
+  const tax = filled(data.fee_tax) ? round3(num(data.fee_tax)) : null
+  if (tax !== null && tax > Math.max(fee, 0) + 0.0005) throw refuse(f.t('ضريبةُ الرسوم أكبر من الرسوم.'))
+  if (tax && !filled(data.fee_invoice)) throw refuse(f.t('اكتب رقم فاتورة Paymob الضريبية لتُسجَّل ضريبةُ رسومها.'))
+  return { fee_tax: tax, fee_invoice: filled(data.fee_invoice) ? cut(trim(data.fee_invoice), 80) : null }
+}
+/** فرقٌ يساوي استرجاعًا ينتظر ولم يُختر: يُسمّى، ولا يُضاف من تلقاء نفسه */
+async function hint(f: F, off: number, chosen: string[]): Promise<string> {
+  if (!refunds(f) || off < 0.0005) return ''
+  for (const r of await f.x.q(`${BACK} order by 3 desc limit 200`, [f.bid])) {
+    if (chosen.includes(`refund:${r.id}`)) continue
+    const row = await f.x.one('select amount from paymob_refunds where id = $1', [r.id])
+    if (row && same(num(row.amount), off)) return ' ' + f.t('الفرق يساوي «:n» ولم تختره — هل خصمته Paymob؟', { n: (await classify(f, 'refund', r.id)).label })
+  }
+  return ''
 }
 function picked(f: F, items: unknown): Picked[] {
   const seen = new Set<string>()
@@ -296,8 +364,9 @@ export async function record(f: F, data: Row): Promise<Row> {
       rows.push(row)
     }
     const gross = round3(rows.reduce((t, r) => t + r.amount, 0))
-    if (!same(gross, net + fee)) throw refuse(f.t('مجموعُ المدفوعات المختارة (:g) لا يساوي الصافيَ والرسوم (:s).', { g: amount3(gross), s: amount3(net + fee) }))
-    const s = await x.insert('paymob_settlements', header(f, data, { bank_account_id: bank, gross, fee, net, status: HELD }))
+    if (!same(gross, net + fee)) throw refuse(f.t('مجموعُ المدفوعات المختارة (:g) لا يساوي الصافيَ والرسوم (:s).', { g: amount3(gross), s: amount3(net + fee) }) + (await hint(f, round3(gross - net - fee), rows.map((r) => r.key))))
+    if (!sensible(net, fee, rows.map((r) => r.key))) throw refuse(f.t(NOT_SENSIBLE))
+    const s = await x.insert('paymob_settlements', header(f, data, { bank_account_id: bank, gross, fee, net, status: HELD, ...feeTax(f, data, fee) }))
     for (const r of rows) await once(f, () => x.insert('paymob_settlement_items', { business_id: bid, paymob_settlement_id: s.id, [column(r.type)]: r.id, source: r.key, ...itemFields(r) }))
     await settle(f, s, rows)
     await log(f, 'created', `سجّل تسوية Paymob: إجمالي ${amount3(gross)} — رسوم ${amount3(fee)} — صافي ${amount3(net)}${s.status === HELD ? ' — معلّقة للمراجعة' : ''}`, s.id)
@@ -322,6 +391,8 @@ async function settle(f: F, s: Row, rows: Placed[]): Promise<void> {
 }
 async function clearingShort(f: F, wanted: number): Promise<string[]> {
   const there = await clearing(f)
+  // رصيدٌ أقلُّ من المدفوعات لأنّ Paymob ردّت: مفسَّرٌ ولا يوقف. ويوقفها ما سحبته حركةٌ لا تملكها دفعة
+  if (refunds(f) && wanted > there + 0.0005 && (await unexplained(f, there)) > -0.0005) return []
   return wanted > there + 0.0005 ? [f.t('في التسوية :w وتقول المدفوعاتُ إنّ فيها :c', { w: amount3(there), c: amount3(wanted) })] : []
 }
 /** الصافي إلى البنك والرسومُ مصروفًا، ومقابلُهما ما في حساب التسوية وما سبق قيدُه في البنك — والحسابُ الواحد سطرٌ واحد بصافيه */
@@ -330,7 +401,9 @@ async function postSettlement(f: F, s: Row, fromClearing: number, inBank: Map<nu
   const move = new Map<number, number>()
   const add = (id: number, value: number) => move.set(id, round3((move.get(id) ?? 0) + value))
   add(((await bankLeaf(x, bid, s.bank_account_id)) ?? (await accountOf(f, 'bank'))).id, round3(num(s.net)))
-  add((await accountOf(f, 'payment_gateway_fees')).id, round3(num(s.fee)))
+  const tax = enabled(FEE_TAX, bid) ? round3(num(s.fee_tax ?? 0)) : 0
+  add((await accountOf(f, 'payment_gateway_fees')).id, round3(num(s.fee) - tax))
+  if (tax) add((await accountOf(f, 'tax_input')).id, tax)
   add((await accountOf(f, 'paymob_clearing')).id, -fromClearing)
   for (const [id, value] of inBank) add(id, -value)
   const lines = []
@@ -383,7 +456,7 @@ export async function cancel(f: F, id: number): Promise<void> {
     await lockShop(f)
     const s = await byId(f, id)
     if (![HELD, DRAFT].includes(s.status)) throw refuse(f.t('لا تُلغى إلّا تسويةٌ معلّقةٌ لم تُرحَّل.'))
-    await f.x.q('update paymob_settlement_items set store_payment_intent_id = null, customer_payment_link_id = null, updated_at = $2 where paymob_settlement_id = $1', [id, stamp()])
+    await f.x.q(`update paymob_settlement_items set ${(await widened(f.x)) ? 'paymob_refund_id = null, ' : ''}store_payment_intent_id = null, customer_payment_link_id = null, updated_at = $2 where paymob_settlement_id = $1`, [id, stamp()])
     await f.x.update('paymob_settlements', s, { status: CANCELLED }, CASTS)
     await log(f, 'updated', `ألغى تسوية Paymob معلّقة قبل ترحيلها: إجمالي ${amount3(num(s.gross))}`, id)
   })
@@ -397,7 +470,7 @@ export async function openDraft(f: F, data: Row): Promise<Row> {
   await assertOpen(f.x, f.bid, carbon(data.settled_on))
   return f.x.tx(async () => {
     await lockShop(f)
-    const s = await f.x.insert('paymob_settlements', header(f, data, { bank_account_id: bank, gross: 0, fee, net, status: DRAFT }))
+    const s = await f.x.insert('paymob_settlements', header(f, data, { bank_account_id: bank, gross: 0, fee, net, status: DRAFT, ...feeTax(f, data, fee) }))
     await log(f, 'created', `بدأ تسجيل تحويل Paymob على دفعات: رسوم ${amount3(fee)} — صافي ${amount3(net)}`, s.id)
     return s
   })
@@ -422,13 +495,13 @@ async function reserve(f: F, s: Row, chosen: Picked[]): Promise<void> {
       throw takenAlready(f, r.label)
     }
     const v = itemFields(r)
-    rows.push([f.bid, s.id, r.type === 'intent' ? r.id : null, r.type === 'link' ? r.id : null, r.key, stamp(), stamp(), v.amount, v.booked, v.account_id, v.reason])
+    rows.push([f.bid, s.id, r.type === 'intent' ? r.id : null, r.type === 'link' ? r.id : null, r.key, stamp(), stamp(), v.amount, v.booked, v.account_id, v.reason, ...(refunds(f) ? [r.type === 'refund' ? r.id : null] : [])])
   }
   for (let i = 0; i < rows.length; i += 250) {
     const part = rows.slice(i, i + 250)
     await once(f, () =>
       f.x.q(
-        `insert into paymob_settlement_items (business_id, paymob_settlement_id, store_payment_intent_id, customer_payment_link_id, source, created_at, updated_at, amount, booked, account_id, reason) values ${part
+        `insert into paymob_settlement_items (business_id, paymob_settlement_id, store_payment_intent_id, customer_payment_link_id, source, created_at, updated_at, amount, booked, account_id, reason${refunds(f) ? ', paymob_refund_id' : ''}) values ${part
           .map((r, n) => `(${r.map((_, k) => `$${n * r.length + k + 1}`).join(', ')})`)
           .join(', ')}`,
         part.flat()
@@ -450,9 +523,9 @@ export async function addWaitingToDraft(f: F, id: number, through: unknown): Pro
   const until = stamp(carbon(through).endOf('day'))
   return f.x.tx(async () => {
     const s = await draftOf(f, id)
-    const next = await f.x.q(`select * ${WAITING} where at <= $2 ${IN_ORDER} limit ${CHUNK}`, [f.bid, until])
+    const next = await f.x.q(`select * ${WAITING(f)} where at <= $2 ${IN_ORDER} limit ${CHUNK}`, [f.bid, until])
     await reserve(f, s, next.map((r) => ({ type: r.type, id: r.id })))
-    return { draft: await regross(f, s), added: next.length, remaining: await f.x.count(`select count(*) as n ${WAITING} where at <= $2`, [f.bid, until]) }
+    return { draft: await regross(f, s), added: next.length, remaining: await f.x.count(`select count(*) as n ${WAITING(f)} where at <= $2`, [f.bid, until]) }
   })
 }
 export async function removeFromDraft(f: F, id: number, items: unknown): Promise<Row> {
@@ -484,6 +557,7 @@ export async function postDraft(f: F, id: number): Promise<Row> {
     const inBank = new Map<number, number>()
     // بترتيب ما تعيده القاعدةُ لمجموعاتها: يُرتَّب السطرُ بقيمته في القيد
     for (const r of await x.q(`select account_id, sum(amount) as amount from paymob_settlement_items where paymob_settlement_id = $1 and booked = $2 group by account_id`, [id, BANK])) inBank.set(r.account_id, round3(num(r.amount)))
+    if (!sensible(num(s.net), num(s.fee), items.map((i) => i.source))) throw refuse(f.t(NOT_SENSIBLE))
     const doubtful = items.filter((i) => i.booked === UNSURE)
     const due = round3(num(s.net)) + round3(num(s.fee))
     const why: string[] = []
@@ -503,6 +577,14 @@ export async function postDraft(f: F, id: number): Promise<Row> {
 }
 /** ما قد يكون تبدّل منذ أُضيف: غيرُ المؤكّد، وما مسّ أصلَه طلبٌ أو حركةٌ أو تحصيلٌ أو قيد — وإن بقي تحويلٌ قديمٌ مفتوحٌ فكلُّها */
 async function staleItems(f: F, s: Row): Promise<Row[]> {
+  const old = await touchedItems(f, s)
+  if (!refunds(f)) return old
+  // ومعه ما رُدّ منه شيء، والاسترجاعاتُ نفسُها: حالُها من طلبها
+  const out = new Map(old.map((i) => [i.id, i]))
+  for (const i of await itemsOf(f, s.id)) if (String(i.source).startsWith('refund:') || ((await known(f, i.source))?.refunds ?? 0) > 0) out.set(i.id, i)
+  return [...out.values()]
+}
+async function touchedItems(f: F, s: Row): Promise<Row[]> {
   if ((await openLegacy(f, null)).length) return itemsOf(f, s.id)
   const since = stamp((parse(s.created_at) as DateTime).minus({ seconds: 5 }))
   const touched = (e: string) => `(${e}.created_at >= $3 or ${e}.reversed_at >= $3)`

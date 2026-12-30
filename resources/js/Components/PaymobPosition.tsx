@@ -1,6 +1,11 @@
+import { router, useForm } from '@inertiajs/react';
+
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
 import SmartLink from '@/Components/SmartLink';
 import { Card } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
+import { useConfirm } from '@/Components/ConfirmDialog';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -32,6 +37,11 @@ interface Refund {
     invoice: string | null;
     invoice_id: number | null;
     settled: boolean;
+    /** رقمُ التسوية التي خُصم فيها */
+    deducted?: number | null;
+    /** رابطٌ رُدّ جزءٌ منه ولم يُعالَج: رقمُه، وما رُدّ */
+    keep?: number;
+    back?: number;
     handled: 'none' | 'part' | 'done' | 'over' | 'unknown';
 }
 
@@ -43,7 +53,9 @@ export interface PaymobPositionData {
     old_payouts: number;
     unexplained: number;
     explained: boolean;
-    statement: null | { matched: boolean };
+    /** matched ساوى الكشفُ الدفترَ ولم يتغيّر بعدها شيء · moved ساواه ثمّ تحرّك الحساب · review الفرقُ هو الدفعاتُ التي تحتاج مراجعة · differs فرقٌ لا يُعرف سببُه */
+    statement: null | { stated_on: string; stated: number; difference: number; state: 'matched' | 'moved' | 'review' | 'differs' };
+    may_check?: boolean;
     behind: number;
     refunds: Refund[];
 }
@@ -63,6 +75,67 @@ const Badge = ({ className, children, ...rest }: { className: string; children: 
     </span>
 );
 
+/** الرصيدُ كما يقوله كشفُ Paymob: يُقارن ويُحفظ، ولا يُكتب به قيد */
+function StatementCheck() {
+    const t = useTranslate();
+    const form = useForm({ stated_on: new Date().toISOString().slice(0, 10), stated: '' });
+    return (
+        <form
+            className="mt-3 flex flex-wrap items-end gap-2 border-t border-[#f3f4f6] pt-3 text-[12px]"
+            data-testid="paymob-statement-check"
+            onSubmit={(e) => {
+                e.preventDefault();
+                form.post(route('admin.finance.paymobStatementChecks.store'), { preserveScroll: true, onSuccess: () => form.reset('stated') });
+            }}
+        >
+            <label className="grid gap-1">
+                {t('الرصيد في كشف Paymob')}
+                <Input dir="ltr" inputMode="decimal" className="w-32" value={form.data.stated} onChange={(e) => form.setData('stated', e.target.value)} />
+            </label>
+            <label className="grid gap-1">
+                {t('تاريخ الكشف')}
+                <Input dir="ltr" type="date" className="w-40" value={form.data.stated_on} onChange={(e) => form.setData('stated_on', e.target.value)} />
+            </label>
+            <Button type="submit" size="sm" variant="outline" loading={form.processing} disabled={form.data.stated === ''}>
+                {t('قارن')}
+            </Button>
+            {(form.errors.stated || form.errors.stated_on) && <span className="text-[#b91c1c]">{form.errors.stated || form.errors.stated_on}</span>}
+        </form>
+    );
+}
+
+/** استرجاعٌ في كشف Paymob لا يظهر هنا: برقم عمليّته، فلا يتكرّر إن وصل إشعارُه بعدها */
+function AddRefund() {
+    const t = useTranslate();
+    const form = useForm({ payment: '', number: '', amount: '' });
+    const field = (name: 'payment' | 'number' | 'amount', label: string, width: string) => (
+        <label className="grid gap-1">
+            {t(label)}
+            <Input dir="ltr" inputMode={name === 'payment' ? 'text' : 'decimal'} className={width} value={form.data[name]} onChange={(e) => form.setData(name, e.target.value)} />
+            {form.errors[name] && <span className="text-[#b91c1c]">{form.errors[name]}</span>}
+        </label>
+    );
+    return (
+        <details className="mt-3 border-t border-[#f3f4f6] pt-3 text-[12px]" data-testid="paymob-add-refund">
+            <summary className="cursor-pointer font-medium">{t('استرجاع في كشف Paymob لا يظهر هنا؟')}</summary>
+            <form
+                className="mt-2 flex flex-wrap items-start gap-2"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    form.post(route('admin.finance.paymobRefunds.store'), { preserveScroll: true, onSuccess: () => form.reset() });
+                }}
+            >
+                {field('payment', 'رقم الطلب أو الفاتورة', 'w-40')}
+                {field('number', 'رقم عملية الاسترجاع في Paymob', 'w-48')}
+                {field('amount', 'المبلغ', 'w-28')}
+                <Button type="submit" size="sm" variant="outline" className="mt-5" loading={form.processing} disabled={!form.data.payment || !form.data.number || !form.data.amount}>
+                    {t('إضافة')}
+                </Button>
+            </form>
+        </details>
+    );
+}
+
 /**
  * لماذا رصيدُ «Paymob تحت التسوية» بهذا الرقم، وما الذي ردّته Paymob.
  *
@@ -71,6 +144,7 @@ const Badge = ({ className, children, ...rest }: { className: string; children: 
  */
 export default function PaymobPosition({ data, money }: { data: PaymobPositionData; money: (v: number) => string }) {
     const t = useTranslate();
+    const [ask, confirmDialog] = useConfirm();
     const why = (r: Row): string =>
         ({
             refund_not_handled: t('ردّت Paymob :r ولم يُعالَج هنا بعد', { r: money(r.returned ?? 0) }),
@@ -96,13 +170,20 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
             <Card className="p-4">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                     <h3 className="me-auto text-[14px] font-bold text-[#111]">{t('من أين جاء هذا الرصيد؟')}</h3>
-                    <Badge className={data.explained ? 'bg-[#dcfce7] text-[#166534]' : 'bg-[#fee2e2] text-[#991b1b]'} data-testid="paymob-position-explained">
-                        {data.explained ? t('مفسَّر داخليًا') : t('فيه فرق غير مفسَّر')}
+                    <Badge className={!data.explained ? 'bg-[#fee2e2] text-[#991b1b]' : data.apart.count > 0 ? 'bg-[#fef3c7] text-[#92400e]' : 'bg-[#dcfce7] text-[#166534]'} data-testid="paymob-position-explained">
+                        {!data.explained ? t('فيه فرق غير مفسَّر') : data.apart.count > 0 ? t('مفسَّر داخليًا، وفيه ما يُراجع') : t('مفسَّر داخليًا')}
                     </Badge>
-                    <Badge className="bg-[#f3f4f6] text-[#4b5563]" data-testid="paymob-position-statement">
-                        {t('لم يُطابَق بكشف Paymob بعد')}
+                    <Badge className={data.statement?.state === 'matched' ? 'bg-[#dcfce7] text-[#166534]' : data.statement && data.statement.state !== 'moved' ? 'bg-[#fef3c7] text-[#92400e]' : 'bg-[#f3f4f6] text-[#4b5563]'} data-testid="paymob-position-statement">
+                        {!data.statement
+                            ? t('لم يُطابَق بكشف Paymob بعد')
+                            : data.statement.state === 'matched'
+                              ? t('مطابق لكشف Paymob في :d', { d: data.statement.stated_on })
+                              : data.statement.state === 'moved'
+                                ? t('كان مطابقًا لكشف Paymob في :d، وتحرّك الحساب بعده', { d: data.statement.stated_on })
+                                : t('يختلف عن كشف Paymob في :d بـ:a', { d: data.statement.stated_on, a: money(data.statement.difference) })}
                     </Badge>
                 </div>
+                {data.statement?.state === 'review' && <p className="mb-2 text-[12px] text-[#92400e]">{t('الفرق هو الدفعات التي تحتاج مراجعة أدناه.')}</p>}
                 {data.balance < 0 && data.explained && data.owed.count > 0 && (
                     <p className="mb-2 rounded-md bg-[#eff6ff] p-2 text-[13px] text-[#1e40af]" data-testid="paymob-position-negative">
                         {t('الرصيد السالب حقيقي بحسب سجلاتك: ردّت Paymob لعملائك مالًا بعد أن حوّلته إليك، فتخصمه من تحويل قادم.')}
@@ -114,7 +195,7 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
                         <div key={l.id} className="py-2" data-testid={`paymob-position-${l.id}`}>
                             <div className="flex items-baseline justify-between gap-3 text-[13px]">
                                 <dt className={cn('font-medium', l.id === 'unexplained' && 'text-[#b91c1c]')}>{l.label}</dt>
-                                <dd dir="ltr" className="font-bold tabular-nums">
+                                <dd className="font-bold tabular-nums">
                                     {money(l.amount)}
                                 </dd>
                             </div>
@@ -133,6 +214,8 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
                         </div>
                     ))}
                 </dl>
+                {data.may_check && <StatementCheck />}
+                {data.may_check && <AddRefund />}
             </Card>
 
             {data.refunds.length > 0 && (
@@ -182,12 +265,26 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
                                     </TableCell>
                                     <TableCell>
                                         {t(KIND[r.kind])}
-                                        {r.kind !== 'other' && <span className="block text-[12px] text-[#6b7280]">{r.settled ? t('بعد التسوية') : t('قبل التسوية')}</span>}
+                                        {r.kind !== 'other' && <span className="block text-[12px] text-[#6b7280]">{r.deducted ? t('خُصم في التسوية #:n', { n: String(r.deducted) }) : r.settled ? t('بعد التسوية') : t('قبل التسوية')}</span>}
                                     </TableCell>
                                     <TableCell>
                                         <Badge className={HANDLED[r.handled].className} data-testid="paymob-refund-handled">
                                             {t(HANDLED[r.handled].label)}
                                         </Badge>
+                                        {r.keep && (
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                className="ms-2"
+                                                data-testid="paymob-keep-rest"
+                                                onClick={async () => {
+                                                    if (!(await ask({ message: t('يعود :a دينًا على العميل في فاتورته، ويبقى ما دفعه من الباقي. إن كان جزءٌ من الفاتورة قد أُلغي فأصدر إشعارًا دائنًا بدل هذا.', { a: money(r.back ?? 0) }), action: 'إعادته على الفاتورة' }))) return;
+                                                    router.post(route('admin.finance.paymentLinks.keepRest', r.keep), {}, { preserveScroll: true });
+                                                }}
+                                            >
+                                                {t('أعد :a على الفاتورة', { a: money(r.back ?? 0) })}
+                                            </Button>
+                                        )}
                                     </TableCell>
                                 </TableRow>
                             ))}
@@ -195,6 +292,7 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
                     </Table>
                 </Card>
             )}
+            {confirmDialog}
         </div>
     );
 }

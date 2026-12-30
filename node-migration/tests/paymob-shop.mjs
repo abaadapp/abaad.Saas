@@ -4,19 +4,21 @@ import assert from 'node:assert/strict'
 import { today } from './kit.mjs'
 
 export const DOOR = '/admin/finance/paymob-settlements', KEY = 'the-shops-own-key'
-export async function shop(w) {
+/** `round`: two roses of 5.000, no delivery: 10.500, the numbers of the paper that the accountant read */
+export async function shop(w, { round = false } = {}) {
   let transaction = 1000, phones = 91110000; const tomorrow = new Date(Date.now() + 28 * 3600e3).toISOString().slice(0, 10), s = {}
   await w.q("update businesses set site_slug = 'flowers', storefront_theme = 'ribbon', tier = 'gold' where id = 2"); await w.vat(2, 5); await w.wholePlan()
-  for (const [k, v] of Object.entries({ store_on: '1', store_delivery_fee: '1.500', store_delivery_slots: '9 ص – 12 م' })) await w.q('insert into settings (business_id, key, value) values (2, $1, $2)', [k, v])
+  for (const [k, v] of Object.entries({ store_on: '1', store_delivery_fee: round ? '0' : '1.500', store_delivery_slots: '9 ص – 12 م' })) await w.q('insert into settings (business_id, key, value) values (2, $1, $2)', [k, v])
   await w.q("insert into payment_gateways (business_id, provider, public_key, secret_key, hmac_secret, api_key, card_integration_id, mode, active, created_at, updated_at) values (2, 'paymob', 'pk', $1, $2, $3, '4569876', 'live', true, now(), now())", ['sk', KEY, 'ak'].map(w.sealed))
   s.rose = (await w.one("select id from products where business_id = 2 and sku = 'T3-ROSE'")).id; await w.q('update products set quantity = 5000 where id = $1', [s.rose]); await w.q('update branch_stocks set quantity = 5000 where product_id = $1 and branch_id = 3', [s.rose])
   s.customer = (await w.one("insert into customers (business_id, name, phone, created_at, updated_at) values (2, 'زبون', '96890000001', now(), now()) returning id")).id; s.owner = await w.as('admin_b')
+  if (round) await w.q('update products set price = 5 where id = $1', [s.rose])
   s.next = () => ++transaction
   /** Two roses put in the cart and sent to Paymob, not paid yet */
   s.awaited = async () => {
     w.outside.rules = [{ url: '/v1/intention', answer: { status: 201, json: { client_secret: 'cs', intention_order_id: 7 } } }]; await w.calm(); const go = w.visitor(); await go('/s/flowers')
     const r = await go('/s/flowers/checkout', { items: [{ id: s.rose, qty: 2 }], name: 'Mona Said', phone: String(++phones), fulfil: 'delivery', area: 'الخوير', address: 'Street 5, house 9', date: tomorrow, pay: 'card' })
-    assert.equal(r.json?.ok, true, r.text); const i = await w.one('select id, reference from store_payment_intents order by id desc limit 1'); return { ...i, key: 'intent:' + i.id, of: 'intent', cents: 6750 }
+    assert.equal(r.json?.ok, true, r.text); const i = await w.one('select id, reference from store_payment_intents order by id desc limit 1'); return { ...i, key: 'intent:' + i.id, of: 'intent', cents: round ? 10500 : 6750 }
   }
   /** A notice about it. Without more, the card was charged at ten o'clock of 23 December. Signed by the shop's own key */
   s.notice = (i, more = {}, key = KEY) => { i.paid ??= s.next(); return w.paymob(key, { id: i.paid, amount_cents: i.cents, order: { id: i.order ?? 7, merchant_order_id: i.reference }, ...more }) }

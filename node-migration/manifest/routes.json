@@ -1,6 +1,6 @@
 {
     "generated_from": "laravel-ref (git archive HEAD + laravel-patches)",
-    "count": 1029,
+    "count": 1032,
     "routes": [
         {
             "key": "GET /",
@@ -9428,6 +9428,152 @@
             ],
             "action": "App\\Http\\Controllers\\Admin\\Finance\\PaymentLinkController@retrySettlement",
             "source": "app/Http/Controllers/Admin/Finance/PaymentLinkController.php:253",
+            "parameters": [
+                {
+                    "name": "id",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/finance/paymob-refunds",
+            "method": "POST",
+            "uri": "/admin/finance/paymob-refunds",
+            "name": "admin.finance.paymobRefunds.store",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "may:paymob.settle"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "may:paymob.settle"
+            ],
+            "action": "Node only",
+            "source": "node-migration/server/start",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/finance/paymob-statement-checks",
+            "method": "POST",
+            "uri": "/admin/finance/paymob-statement-checks",
+            "name": "admin.finance.paymobStatementChecks.store",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "may:paymob.settle"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "may:paymob.settle"
+            ],
+            "action": "Node only",
+            "source": "node-migration/server/start",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/finance/payment-links/{id}/keep-rest",
+            "method": "POST",
+            "uri": "/admin/finance/payment-links/{id}/keep-rest",
+            "name": "admin.finance.paymentLinks.keepRest",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "may:paymob.settle"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "may:paymob.settle"
+            ],
+            "action": "Node only",
+            "source": "node-migration/server/start",
             "parameters": [
                 {
                     "name": "id",

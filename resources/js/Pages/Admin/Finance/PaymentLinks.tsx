@@ -45,6 +45,11 @@ interface Settlement {
     status: 'posted' | 'held' | 'cancelled' | 'legacy' | 'draft';
     hold_reason: string | null;
     items: number;
+    /** ما حملته: مدفوعاتُها، وما خُصم منها ردًّا (سالبًا) — يغيبان ما لم يُفتح الاسترجاعُ في التسوية */
+    paid?: number;
+    refunded?: number;
+    /** سطرُها في كشف البنك — يغيب ما لم تُفتح المطابقة أو لم يُستورد كشف */
+    bank_line?: { state: 'matched' | 'differs' | 'absent'; date: string | null; amount: number | null; difference: number } | null;
     /** للقديمة وحدها: ما بقي من إجماليّها غيرَ محدَّد، وما حُدّد أنّها حملته */
     open?: number;
     attributed?: Array<{ id: number; label: string; amount: number; reason: string | null; by: string | null; at: string | null }>;
@@ -56,7 +61,8 @@ interface Settlement {
  */
 export interface Payout {
     key: string;
-    type: 'intent' | 'link';
+    /** refund: استرجاعٌ، ومبلغُه سالب */
+    type: 'intent' | 'link' | 'refund';
     id: number;
     amount: number;
     label: string;
@@ -86,6 +92,8 @@ interface Props extends PaymentLinksPanel {
     settlements: Settlement[];
     /** سجلُّ الاسترجاعات وسببُ الرصيد — يغيب ما لم يُفتح للمتجر */
     position?: PaymobPositionData;
+    /** ضريبةُ رسوم Paymob بفاتورتها — يغيب حتى يقرّره المحاسب */
+    may_fee_tax?: boolean;
     bankAccounts: Option[];
 }
 
@@ -142,6 +150,9 @@ export default function PaymentLinksPage() {
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
     const m = (v: number) => money(v, context!.currency);
+    // عمودا الاسترجاعات وكشف البنك لمن عنده منهما شيء
+    const split = settlements.some((s) => (s.refunded ?? 0) < 0);
+    const matching = settlements.some((s) => !!s.bank_line);
 
     const [creating, setCreating] = useState(false);
     const [settling, setSettling] = useState(false);
@@ -290,7 +301,7 @@ export default function PaymentLinksPage() {
 
                 <div className="mb-4 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2">
                     <StatCard
-                        stat={{ label: t('Paymob تحت التسوية'), value: m(clearing), icon: 'wallet', color: 'warning', hint: `${t('رصيد حالي')} — ${t('قبضه عملاؤك ولم يصل بنكك بعد')}` }}
+                        stat={{ label: t('Paymob تحت التسوية'), value: m(clearing), icon: 'wallet', color: 'warning', hint: `${t('رصيد حالي')} — ${t(props.position && clearing < 0 ? 'ردّته Paymob لعملائك وتخصمه من تحويل قادم' : 'قبضه عملاؤك ولم يصل بنكك بعد')}` }}
                         index={0}
                     />
                 </div>
@@ -302,18 +313,20 @@ export default function PaymentLinksPage() {
                         <TableHeader>
                             <TableRow>
                                 <TableHead>{t('التاريخ')}</TableHead>
-                                <TableHead>{t('الإجمالي')}</TableHead>
+                                <TableHead>{t(split ? 'المدفوعات' : 'الإجمالي')}</TableHead>
+                                {split && <TableHead>{t('الاسترجاعات')}</TableHead>}
                                 <TableHead>{t('الرسوم')}</TableHead>
                                 <TableHead>{t('الصافي')}</TableHead>
                                 <TableHead>{t('الحساب البنكي')}</TableHead>
                                 <TableHead>{t('المرجع')}</TableHead>
+                                {matching && <TableHead>{t('كشف البنك')}</TableHead>}
                                 <TableHead>{t('الحال')}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {settlements.length === 0 && (
                                 <TableRow>
-                                    <TableCell colSpan={7} className="py-8 text-center text-[13px] text-[#9ca3af]">
+                                    <TableCell colSpan={7 + Number(split) + Number(matching)} className="py-8 text-center text-[13px] text-[#9ca3af]">
                                         {t('لا تسويات بعد.')}
                                     </TableCell>
                                 </TableRow>
@@ -321,11 +334,13 @@ export default function PaymentLinksPage() {
                             {settlements.map((s) => (
                                 <TableRow key={s.id}>
                                     <TableCell dir="ltr" className="text-start text-[12px]">{s.settled_on}</TableCell>
-                                    <TableCell className="tabular-nums">{m(s.gross)}</TableCell>
+                                    <TableCell className="tabular-nums">{m(split ? (s.paid ?? s.gross) : s.gross)}</TableCell>
+                                    {split && <TableCell className="tabular-nums" data-testid="paymob-settlement-refunded">{s.refunded ? m(s.refunded) : '—'}</TableCell>}
                                     <TableCell className="tabular-nums text-[#b91c1c]">{m(s.fee)}</TableCell>
                                     <TableCell className="font-bold tabular-nums">{m(s.net)}</TableCell>
                                     <TableCell>{s.bank ?? '—'}</TableCell>
                                     <TableCell dir="ltr" className="text-start text-[12px]">{s.reference ?? '—'}</TableCell>
+                                    {matching && <TableCell data-testid="paymob-settlement-bank"><BankLine line={s.bank_line ?? null} money={m} /></TableCell>}
                                     <TableCell data-testid="paymob-settlement-status">
                                         {s.status === 'held' ? (
                                             <div className="grid gap-1.5">
@@ -427,10 +442,23 @@ export default function PaymentLinksPage() {
             </section>
 
             <CreateDialog open={creating} onClose={() => setCreating(false)} customers={customers} />
-            <SettleDialog open={settling} onClose={() => setSettling(false)} payouts={payouts} more={more} chunk={props.payouts_chunk ?? 500} bankAccounts={bankAccounts} />
-            {naming && <LegacyDialog settlement={naming} payouts={payouts} more={more} paused={!!props.payouts_paused} onClose={() => setNaming(null)} ask={ask} />}
+            <SettleDialog feeTax={props.may_fee_tax === true} open={settling} onClose={() => setSettling(false)} payouts={payouts} more={more} chunk={props.payouts_chunk ?? 500} bankAccounts={bankAccounts} />
+            {naming && <LegacyDialog settlement={naming} payouts={payouts.filter((p) => p.type !== 'refund')} more={more} paused={!!props.payouts_paused} onClose={() => setNaming(null)} ask={ask} />}
             {confirmDialog}
         </AdminLayout>
+    );
+}
+
+/** صافي التسوية في كشف البنك: وصل، أو وصل بمبلغٍ آخر، أو لم يظهر */
+function BankLine({ line, money }: { line: NonNullable<Settlement['bank_line']> | null; money: (v: number) => string }) {
+    const t = useTranslate();
+    if (!line) return <span className="text-[#9ca3af]">—</span>;
+    if (line.state === 'matched') return <span className="font-bold text-[#166534]">{t('مطابق')}</span>;
+    if (line.state === 'absent') return <span className="text-[#6b7280]">{t('لم يظهر في الكشف')}</span>;
+    return (
+        <span className="text-[#b45309]">
+            {t('فرق')} <span dir="ltr" className="font-bold tabular-nums">{money(line.difference)}</span>
+        </span>
     );
 }
 
@@ -689,6 +717,7 @@ function MorePayoutsButton({ more }: { more: MorePayouts }) {
 }
 
 function SettleDialog({
+    feeTax,
     open,
     onClose,
     payouts,
@@ -696,6 +725,7 @@ function SettleDialog({
     chunk,
     bankAccounts,
 }: {
+    feeTax: boolean;
     open: boolean;
     onClose: () => void;
     payouts: Payout[];
@@ -704,9 +734,11 @@ function SettleDialog({
     bankAccounts: Option[];
 }) {
     const t = useTranslate();
-    const form = useForm<{ items: string[]; fee: string; net: string; settled_on: string; bank_account_id: string; reference: string; notes: string }>({
+    const form = useForm<{ items: string[]; fee: string; net: string; settled_on: string; bank_account_id: string; reference: string; notes: string; fee_tax: string; fee_invoice: string }>({
         items: [],
         fee: '0',
+        fee_tax: '',
+        fee_invoice: '',
         net: '',
         settled_on: new Date().toISOString().slice(0, 10),
         bank_account_id: bankAccounts[0]?.value ?? '',
@@ -718,15 +750,18 @@ function SettleDialog({
     const total = (keys: string[]) => payouts.filter((p) => keys.includes(p.key)).reduce((sum, p) => sum + Math.round(p.amount * 1000), 0) / 1000;
     const gross = total(form.data.items);
     const picked = payouts.filter((p) => form.data.items.includes(p.key));
+    // ما خصمته Paymob ردًّا لعملائك: مربّعٌ وحدَه، ولا يظهر بلا استرجاعٍ ينتظر
+    const back = payouts.filter((p) => p.type === 'refund');
+    const takenBack = -total(back.filter((p) => form.data.items.includes(p.key)).map((p) => p.key));
 
     // الصافي يُقترح من المختار والرسوم — ويبقى قابلًا للكتابة، والخادمُ يتحقّق
-    const suggest = (g: number, fee: string) => (Number.isFinite(Number(fee)) && g > 0 ? (g - Number(fee)).toFixed(3) : '');
+    const suggest = (g: number, fee: string, withRefund = form.data.items.some((k) => k.startsWith('refund:'))) => (Number.isFinite(Number(fee)) && (g > 0 || withRefund) ? (g - Number(fee)).toFixed(3) : '');
 
     const toggle = (key: string) =>
         form.setData((d) => {
             const items = d.items.includes(key) ? d.items.filter((k) => k !== key) : [...d.items, key];
 
-            return { ...d, items, net: suggest(total(items), d.fee) };
+            return { ...d, items, net: suggest(total(items), d.fee, items.some((k) => k.startsWith('refund:'))) };
         });
 
     /*
@@ -812,7 +847,7 @@ function SettleDialog({
                     <div className="grid gap-3 sm:col-span-2" data-testid="paymob-settle-payouts">
                         <p className="text-[13px] text-[#374151]">{t('اختر المدفوعات التي حملها هذا التحويل كما في كشف Paymob.')}</p>
                         {BOOKED.map((group) => {
-                            const rows = payouts.filter((p) => p.booked === group.key);
+                            const rows = payouts.filter((p) => p.booked === group.key && p.type !== 'refund');
                             if (rows.length === 0) return null;
 
                             return (
@@ -846,6 +881,29 @@ function SettleDialog({
                                 </fieldset>
                             );
                         })}
+                        {back.length > 0 && (
+                            <fieldset className="rounded-lg border border-[#e5e7eb] p-3" data-testid="paymob-settle-refunds">
+                                <legend className="px-1 text-[13px] font-bold">{t('استرجاعات خصمتها Paymob')}</legend>
+                                <p className="mb-2 text-[12px] text-[#6b7280]">{t('اختر ما يظهر منها في كشف هذا التحويل وحده.')}</p>
+                                <div className="grid gap-1.5">
+                                    {back.map((p) => (
+                                        <label key={p.key} className="flex items-start gap-2 text-[13px]">
+                                            <input type="checkbox" className="mt-1" checked={form.data.items.includes(p.key)} onChange={() => toggle(p.key)} aria-label={p.label} data-testid="paymob-settle-pick-refund" />
+                                            <span className="flex-1">
+                                                {p.label}
+                                                {p.paid_at && (
+                                                    <span dir="ltr" className="ms-2 text-[12px] text-[#9ca3af]">
+                                                        {p.paid_at}
+                                                    </span>
+                                                )}
+                                                {p.reason && <span className="block text-[12px] text-[#b45309]">{p.reason}</span>}
+                                            </span>
+                                            <span dir="ltr" className="tabular-nums">{p.amount.toFixed(3)}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </fieldset>
+                        )}
                         <MorePayoutsButton more={more} />
                         <label className="flex items-start gap-2 text-[13px]">
                             <input
@@ -889,9 +947,14 @@ function SettleDialog({
                             </p>
                         )}
                     </div>
-                    <Field label="الإجمالي" hint="مجموع المدفوعات المختارة">
-                        <Input dir="ltr" value={gross.toFixed(3)} readOnly aria-label={t('الإجمالي')} data-testid="paymob-settle-gross" />
+                    <Field label={back.length > 0 ? 'المدفوعات' : 'الإجمالي'} hint="مجموع المدفوعات المختارة">
+                        <Input dir="ltr" value={(gross + takenBack).toFixed(3)} readOnly aria-label={t('الإجمالي')} data-testid="paymob-settle-gross" />
                     </Field>
+                    {back.length > 0 && (
+                        <Field label="الاسترجاعات" hint="ما خصمته Paymob من هذا التحويل">
+                            <Input dir="ltr" value={takenBack ? (-takenBack).toFixed(3) : '0.000'} readOnly aria-label={t('الاسترجاعات')} data-testid="paymob-settle-back" />
+                        </Field>
+                    )}
                     <Field label="الرسوم" error={form.errors.fee}>
                         <Input
                             dir="ltr"
@@ -901,9 +964,19 @@ function SettleDialog({
                             aria-label={t('الرسوم')}
                         />
                     </Field>
-                    <Field label="الصافي" hint="ما وصل البنك فعلًا" error={form.errors.net}>
+                    <Field label="الصافي" hint={back.length > 0 ? 'ما وصل البنك فعلًا — وبالسالب إن خصمته Paymob من البنك' : 'ما وصل البنك فعلًا'} error={form.errors.net}>
                         <Input dir="ltr" inputMode="decimal" value={form.data.net} onChange={(e) => form.setData('net', e.target.value)} aria-label={t('الصافي')} />
                     </Field>
+                    {feeTax && (
+                        <>
+                            <Field label="منها ضريبة" hint="كما في فاتورة Paymob الضريبية — لا تُحسب بنسبة" error={form.errors.fee_tax}>
+                                <Input dir="ltr" inputMode="decimal" value={form.data.fee_tax} onChange={(e) => form.setData('fee_tax', e.target.value)} aria-label={t('منها ضريبة')} />
+                            </Field>
+                            <Field label="رقم فاتورة Paymob" error={form.errors.fee_invoice}>
+                                <Input dir="ltr" value={form.data.fee_invoice} onChange={(e) => form.setData('fee_invoice', e.target.value)} aria-label={t('رقم فاتورة Paymob')} />
+                            </Field>
+                        </>
+                    )}
                     <Field label="تاريخ التسوية" error={form.errors.settled_on}>
                         <Input dir="ltr" type="date" value={form.data.settled_on} onChange={(e) => form.setData('settled_on', e.target.value)} aria-label={t('تاريخ التسوية')} />
                     </Field>

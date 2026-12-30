@@ -1,4 +1,6 @@
 /** C7 — App\Support\Bank وقراءاتُ الكشف في Demo (bankAccount / bankStatement / bankLines / reconciliationSummary) */
+import { NOT_PAYMOB } from './paymob_bank.js'
+import { BANK_MATCH, enabled } from './paymob_refunds.js'
 import { num, type Row } from '../../console/ctx.js'
 import { now, parse } from '../../console/clock.js'
 import { account, bankLeaf, booksClosedThrough, post, postable, filedThrough } from '../../console/support/ledger.js'
@@ -114,6 +116,7 @@ export async function transactionsWhere(x: X, bid: number, accountId: number | n
   const opening = (named ?? (await current(x, bid)))?.opening_date ?? null
   const values: unknown[] = [bid, METHODS]
   let where = 'business_id = $1 and deleted_at is null and method = any($2)'
+  if (enabled(BANK_MATCH, bid)) where += ` and ${NOT_PAYMOB}`
   if (accountId) where += ` and (bank_account_id = $${values.push(accountId)} or bank_account_id is null)`
   if (opening) where += ` and occurred_at >= $${values.push(opening + ' 00:00:00')}`
   return { where, values }

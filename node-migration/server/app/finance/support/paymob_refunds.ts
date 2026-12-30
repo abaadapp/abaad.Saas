@@ -15,7 +15,17 @@ import { round3 } from '../../t3/money.js'
  * و«1» رقمُ متجرٍ لا «نعم»: لا يُفتح للجميع إلّا بالكلمة.
  */
 export const LOG = 'PAYMOB_REFUND_LOG'
+/** الاسترجاعُ سطرًا في التسوية، والصافي صفرًا أو سالبًا، ومقارنةُ كشف Paymob */
+export const SETTLE = 'PAYMOB_REFUND_SETTLE'
+/** صافي التسوية يُطابَق بسطر كشف البنك */
+export const BANK_MATCH = 'PAYMOB_BANK_MATCH'
+/** ردُّ جزءٍ من تحصيل رابط الدفع */
+export const PARTIAL = 'PAYMOB_PARTIAL_COLLECT'
+/** ضريبةُ رسوم Paymob في «ضريبة المدخلات» بفاتورتها. لا يُفتح قبل قرار المحاسب: إقرارُ الضريبة لا يقرأ هذا القيدَ بعد */
+export const FEE_TAX = 'PAYMOB_FEE_TAX'
 export function enabled(key: string, bid: number): boolean {
+  // كلُّ مرحلةٍ تقف على السجلّ: لا تُفتح بلا فتحه
+  if (key !== LOG && !enabled(LOG, bid)) return false
   const said = (env(key) ?? '').toLowerCase().split(',').map((v) => v.trim())
   return said.includes('all') || said.includes(String(bid))
 }
@@ -52,6 +62,14 @@ export function told(of: Of, p: Row): Refund[] {
   for (const [id, kind] of Object.entries(json(meta.refunded_before_payment ?? null))) if (id !== own) out.push(mark(id, String(kind)))
   return out
 }
+/** أوُضعت أعمدةُ المرحلة الثانية (up2.sql)؟ يُسأل للقراءة لا للسلوك: من أطفأ المفتاحَ بعد أن سوّى به يبقى حسابُه صحيحًا */
+let second = false
+export async function widened(x: Query): Promise<boolean> {
+  second ||= (await x.q("select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'paymob_settlement_items' and column_name = 'paymob_refund_id'")).length > 0
+  return second
+}
+/** ما يُخصم من التسوية: عمليّاتُ الردّ، أو الإلغاءُ كلُّه حين لا عمليّةَ ردّ. SQL على `r` */
+export const COUNTED = `(r.kind = 'refund' or (r.kind = 'void' and not exists (select 1 from paymob_refunds o where o.kind = 'refund' and (o.store_payment_intent_id = r.store_payment_intent_id or o.customer_payment_link_id = r.customer_payment_link_id))))`
 /** ما رُدّ من الدفعة: مجموعُ عمليّات الردّ، أو كلُّها إن أُلغيت، أو null حين لا يُعرف: قالت Paymob «مستردّة» ولم تقل كم، أو لا يُعرف أيُّ دفعةٍ رُدّت */
 export function returned(rows: { kind: string; amount: unknown }[]): number | null {
   if (rows.some((r) => r.kind === 'unsure')) return null

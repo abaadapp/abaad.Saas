@@ -6,6 +6,8 @@ import { diffDays, parse, stamp } from '../console/clock.js'
 import type { Reply } from '../settings/http.js'
 import { toast, type F } from './core.js'
 import * as Bank from './support/bank.js'
+import { expected } from './support/paymob_bank.js'
+import { BANK_MATCH, enabled } from './support/paymob_refunds.js'
 import { readSheet, TooLarge, type Cells } from './support/sheet.js'
 import { detectColumns, fingerprint, parseDate, rowAmount } from './support/statement_file.js'
 
@@ -83,12 +85,14 @@ async function reconcile(f: F, account: Row | null): Promise<number> {
   const { x, bid } = f
   const id: number | null = account?.id ?? null
   const [mine, own]: [string, any[]] = id === null ? ['business_id = $1', [bid]] : [MINE, [bid, id]]
-  await x.q(`update bank_statement_lines set transaction_id = null, match_status = $${own.length + 1}, updated_at = $${own.length + 2} where ${mine}`, [...own, Bank.UNMATCHED, stamp()])
+  const payouts = enabled(BANK_MATCH, bid)
+  await x.q(`update bank_statement_lines set ${payouts ? 'paymob_settlement_id = null, ' : ''}transaction_id = null, match_status = $${own.length + 1}, updated_at = $${own.length + 2} where ${mine}`, [...own, Bank.UNMATCHED, stamp()])
   const held = (await x.q('select transaction_id as t from bank_statement_lines where business_id = $1 and transaction_id is not null', [bid])).map((r) => r.t)
   const { where, values } = await Bank.transactionsWhere(x, bid, id)
   const transactions = await x.q(`select * from transactions where ${where} and not (id = any($${values.push(held)})) order by id asc`, values as any[])
   const lines = await x.q(`select * from bank_statement_lines where ${mine} order by date asc, id asc`, own)
-  const pairs: { line: Row; trx: Row; days: number }[] = []
+  const settlements = payouts ? await expected(x, bid, id, (await Bank.current(x, bid))?.id === id) : []
+  const pairs: { line: Row; trx: Row; days: number; payout?: true }[] = []
   for (const line of lines) {
     const amount = num(line.amount)
     for (const trx of transactions) {
@@ -98,16 +102,24 @@ async function reconcile(f: F, account: Row | null): Promise<number> {
       const days = Math.abs(diffDays(parse(trx.occurred_at), parse(line.date)))
       if (days <= DAYS_TOLERANCE) pairs.push({ line, trx, days })
     }
+    // صافي Paymob بالبيسة لا بالتقريب: فرقٌ صغيرٌ فيه فرقٌ يُعرض
+    for (const s of settlements) {
+      const days = Math.abs(diffDays(parse(s.date), parse(line.date)))
+      // والمرجعُ نفسُه يسبق كلَّ شيء: تحويلان بصافٍ واحدٍ في يومٍ واحد
+      const named = (s.reference ?? '').trim() !== '' && String(s.reference).trim() === String(line.reference ?? '').trim()
+      if (Math.abs(num(s.amount) - amount) < 0.0005 && days <= DAYS_TOLERANCE) pairs.push({ line, trx: s, days: named ? -1 : days, payout: true })
+    }
   }
   // الأقربُ ثمّ الأسبقُ سطرًا ثمّ حركةً: الأزواجُ مولَّدةٌ بهذا الترتيب أصلًا، والفرزُ مستقرّ
   pairs.sort((a, b) => a.days - b.days)
   const usedLines = new Set<number>()
   const usedTransactions = new Set<number>()
-  for (const { line, trx } of pairs) {
-    if (usedLines.has(line.id) || usedTransactions.has(trx.id)) continue
+  const usedPayouts = new Set<number>()
+  for (const { line, trx, payout } of pairs) {
+    if (usedLines.has(line.id) || (payout ? usedPayouts : usedTransactions).has(trx.id)) continue
     usedLines.add(line.id)
-    usedTransactions.add(trx.id)
-    await x.update('bank_statement_lines', line, { transaction_id: trx.id, match_status: Bank.MATCHED })
+    ;(payout ? usedPayouts : usedTransactions).add(trx.id)
+    await x.update('bank_statement_lines', line, { ...(payout ? { paymob_settlement_id: trx.id } : { transaction_id: trx.id }), match_status: Bank.MATCHED })
   }
   return usedLines.size
 }

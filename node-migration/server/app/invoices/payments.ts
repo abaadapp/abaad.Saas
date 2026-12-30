@@ -10,6 +10,7 @@ import { action, blank, dateOf, empty, filled, guarded, key, Missing, num, Refus
 import { bankLeaf, post, reverse } from './ledger.js'
 import { clearingEntry } from '../finance/cheques.js'
 import { reversePayment } from './loyalty.js'
+import { enabled, PARTIAL, register, returned } from '../finance/support/paymob_refunds.js'
 import { afterPayment, assertPortable } from './preparation.js'
 import { syncDues } from './render/dues.js'
 
@@ -225,6 +226,21 @@ export const pay = action(async (a) => {
   }
 })
 
+/** إلغاءُ تحصيلٍ داخل معاملة المنادي: قيدٌ عاكسٌ ونقاطُه وذممُه؛ والتحصيلُ نفسُه يبقى ملغًى لا محذوفًا */
+async function undo(a: Api, id: number, reason: string): Promise<void> {
+  const { x, bid, c, t } = a
+  const payment = (await x.one('select * from customer_payments where id = $1 for update', [id]))!
+  if (payment.cancelled_at !== null) return
+  // شيكٌ دخل البنكَ لا يُلغى قبل أن يخرج منه: عكسُ القبض وحده يعيد الذمّةَ ويُبقي المالَ في البنك
+  if (payment.method.trim() === 'شيك' && (await clearingEntry(x, bid, payment.id)))
+    throw new Refused(t('هذا الشيك سُجّل صرفُه في البنك — أعِده إلى التحصيل من شاشة «الشيكات» أوّلًا، ثم ألغِه أو سجّل ارتداده.'))
+  const entry = await x.one('select id from journal_entries where business_id = $1 and sourceable_type = $2 and sourceable_id = $3 and source = $4 order by id desc limit 1', [bid, MODEL, payment.id, SOURCE])
+  if (entry) await reverse(x, entry.id, { userId: c.user.id, reason: x.__('إلغاء تحصيل ') + payment.number })
+  await x.update('customer_payments', payment, { cancelled_at: stamp(), cancelled_by: c.user.id, cancellation_reason: reason }, { cancelled_at: 'datetime' })
+  await reversePayment(x, payment)
+  await syncDues(a, payment.id, (await x.q('select customer_invoice_id as id from customer_payment_allocations where customer_payment_id = $1', [payment.id])).map((r) => r.id))
+  await a.log('deleted', `ألغى تحصيل ${payment.number} — ${reason}`, payment.id, 'customer_payment')
+}
 export const cancelPayment = action(async (a) => {
   const { x, bid, c, t } = a
   if (!may(c.user, 'customerPayment.cancel')) throw new Abort(403)
@@ -233,18 +249,40 @@ export const cancelPayment = action(async (a) => {
   if (!found) throw new Missing('CustomerPayment')
   return guarded('reason', async () => {
   await x.tx(async () => {
-    const payment = (await x.one('select * from customer_payments where id = $1 for update', [found.id]))!
-    if (payment.cancelled_at !== null) return
-    // شيكٌ دخل البنكَ لا يُلغى قبل أن يخرج منه: عكسُ القبض وحده يعيد الذمّةَ ويُبقي المالَ في البنك
-    if (payment.method.trim() === 'شيك' && (await clearingEntry(x, bid, payment.id)))
-      throw new Refused(t('هذا الشيك سُجّل صرفُه في البنك — أعِده إلى التحصيل من شاشة «الشيكات» أوّلًا، ثم ألغِه أو سجّل ارتداده.'))
-    const entry = await x.one('select id from journal_entries where business_id = $1 and sourceable_type = $2 and sourceable_id = $3 and source = $4 order by id desc limit 1', [bid, MODEL, payment.id, SOURCE])
-    if (entry) await reverse(x, entry.id, { userId: c.user.id, reason: x.__('إلغاء تحصيل ') + payment.number })
-    await x.update('customer_payments', payment, { cancelled_at: stamp(), cancelled_by: c.user.id, cancellation_reason: reason }, { cancelled_at: 'datetime' })
-    await reversePayment(x, payment)
-    await syncDues(a, payment.id, (await x.q('select customer_invoice_id as id from customer_payment_allocations where customer_payment_id = $1', [payment.id])).map((r) => r.id))
-    await a.log('deleted', `ألغى تحصيل ${payment.number} — ${reason}`, payment.id, 'customer_payment')
+    await undo(a, found.id, reason)
   })
   return { back: true, toast: { msg: t('أُلغي التحصيل'), type: 'success' } }
+  })
+})
+
+/**
+ * رُدّ جزءٌ من دفعة رابطٍ والعميلُ ما زال مدينًا به: يُلغى التحصيلُ بقيده العاكس ويُكتب ما بقي تحصيلًا جديدًا على الرابط نفسه، معًا أو لا شيء.
+ * فتعود الفاتورةُ مدينةً بما رُدّ، ولا يُعدَّل قيدٌ قديم. (ولمن أُلغي جزءٌ من فاتورته: إشعارٌ دائن، لا هذا)
+ */
+export const keepRest = action(async (a) => {
+  const { x, bid, c, t } = a
+  if (!enabled(PARTIAL, bid)) throw new Abort(404)
+  if (!may(c.user, 'customerPayment.cancel') || !may(c.user, 'customerPayment.create')) throw new Abort(403)
+  const id = key(c.http.params.id)
+  if (!(await x.one('select id from customer_payment_links where business_id = $1 and id = $2', [bid, id]))) throw new Missing('CustomerPaymentLink')
+  return guarded('payment', async () => {
+    const kept = await x.tx(async () => {
+      await x.q('select id from businesses where id = $1 for update', [bid])
+      const l = (await x.one('select * from customer_payment_links where id = $1 for update', [id]))!
+      await register(x, 'link', id, 'backfill')
+      const back = returned((await x.q('select kind, amount from paymob_refunds where customer_payment_link_id = $1', [id])) as any), old = l.customer_payment_id === null ? null : await x.one('select * from customer_payments where id = $1 for update', [l.customer_payment_id])
+      if (l.status !== 'paid' || !l.is_live || !old || old.cancelled_at !== null || back === null || back <= 0) throw new Refused(t('لا استرجاعَ معروفَ المبلغ على تحصيلٍ قائم لهذا الرابط.'))
+      const rest = round3(num(l.amount) - back)
+      if (rest <= 0) throw new Refused(t('رُدّت الدفعة كلُّها — ألغِ التحصيل.'))
+      if (Math.abs(num(old.amount) - rest) < NEAR) return null
+      if (Math.abs(num(old.amount) - num(l.amount)) > NEAR && num(old.amount) < rest) throw new Refused(t('التحصيل القائم أقلُّ ممّا بقي من الدفعة — راجعه.'))
+      await undo(a, old.id, t('ردّت Paymob :a من الدفعة', { a: amount3(back) }))
+      const customer = (await x.one('select * from customers where id = $1 and business_id = $2', [l.customer_id, bid]))!
+      const payment = await collect(a, { customer, amount: rest, method: PAYMOB, reference: l.provider_transaction_id, notes: `${t('ما بقي من رابط دفع')} ${l.reference}`, shares: l.customer_invoice_id === null ? [] : [[l.customer_invoice_id, rest]], userId: c.user.id })
+      await x.update('customer_payment_links', l, { customer_payment_id: payment.id })
+      await a.log('updated', `أبقى ${amount3(rest)} من تحصيل ${old.number} بعد أن ردّت Paymob ${amount3(back)} — التحصيل ${payment.number}`, payment.id, 'customer_payment')
+      return payment
+    })
+    return { back: true, toast: kept ? { msg: t('بقي التحصيل :n، وعاد ما رُدّ على الفاتورة', { n: kept.number }), type: 'success' } : { msg: t('عولج هذا الاسترجاع من قبل'), type: 'info' } }
   })
 })

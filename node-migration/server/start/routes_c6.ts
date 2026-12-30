@@ -54,6 +54,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.customerInvoices.sales.csv': [C, 'salesCsv'],
   'admin.customerInvoices.sales.xlsx': [C, 'salesXlsx'],
 
+  'admin.finance.paymentLinks.keepRest': [C, 'paymentsKeepRest'],
   'admin.customerInvoices.show': [C, 'invoicesShow'],
   'admin.customerInvoices.create': [C, 'invoicesCreate'],
   'admin.customerInvoices.creditNotes.show': [C, 'creditNotesShow'],

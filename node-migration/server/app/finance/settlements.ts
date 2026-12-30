@@ -3,13 +3,16 @@ import * as rules from '../core/validation/generated/admin_finance_payment_link_
 import { ValidationException } from '../core/validation/index.js'
 import { trim } from '../core/validation/php.js'
 import { num, type Row } from '../console/ctx.js'
-import type { Reply } from '../settings/http.js'
+import { Abort, type Reply } from '../settings/http.js'
+import { amount3, round3 } from '../t3/money.js'
+import { stamp } from '../console/clock.js'
+import { carbon } from './support/dates.js'
 import { PAYMOB_SETTLE } from './constants.js'
 import { findOrFail, given, id, query, runtimeMessage, toast, type F } from './core.js'
 import { displayName } from './support/bank.js'
 import * as Links from './support/payment_links.js'
-import { enabled, LOG } from './support/paymob_refunds.js'
-import { position } from './support/paymob_position.js'
+import { column, enabled, FEE_TAX, LOG, register, SETTLE } from './support/paymob_refunds.js'
+import { check, payments, position } from './support/paymob_position.js'
 import * as S from './support/paymob_settlements.js'
 import { openInvoices } from './support/receivables.js'
 
@@ -28,6 +31,14 @@ async function orToast(f: F, step: () => Promise<Reply>): Promise<Reply> {
   } catch (e) {
     return toast(runtimeMessage(e, f.t), 'danger')
   }
+}
+/** قواعدُ التسوية وفيها استرجاع: سطرٌ اسمه refund، وصافٍ يكون صفرًا أو سالبًا، وضريبةُ رسومٍ بفاتورتها */
+function wider(f: F, set: ReturnType<typeof rules.settle>): ReturnType<typeof rules.settle> {
+  if (!enabled(SETTLE, f.bid)) return set
+  const has = (k: string) => k in (set.rules as Record<string, unknown>)
+  const items = has('items.*') ? { 'items.*': ['required', 'string', 'regex:/^(intent|link|refund):[0-9]+$/'] } : {}
+  const money = has('net') ? { fee: ['required', 'numeric'], net: ['required', 'numeric'], fee_tax: ['nullable', 'numeric', 'min:0'], fee_invoice: ['nullable', 'string', 'max:80'] } : {}
+  return { ...set, rules: { ...(set.rules as Record<string, unknown>), ...items, ...money } as typeof set.rules }
 }
 const own = (f: F) => findOrFail(f, 'PaymobSettlement', id(f))
 
@@ -48,7 +59,7 @@ export async function links(f: F): Promise<Reply> {
       customers: (await x.q('select id, name, phone from customers where business_id = $1 and deleted_at is null order by name asc limit 1000', [bid])).map((c) => ({ value: String(c.id), label: trim(c.name + (given(c.phone) ? ' — ' + c.phone : '')) })),
       clearing,
       // سجلُّ الاسترجاعات وسببُ الرصيد: لمن فُتح له وحدَه، وإلّا فالصفحةُ كما كانت
-      ...(enabled(LOG, bid) ? { position: await position(f, clearing) } : {}),
+      ...(enabled(LOG, bid) ? { position: await position(f, clearing), may_fee_tax: enabled(FEE_TAX, bid) } : {}),
       payouts: page.rows,
       payouts_next: page.next,
       payouts_waiting: await S.waiting(f),
@@ -70,7 +81,7 @@ export async function invoices(f: F): Promise<Reply> {
   return { json: (await openInvoices(f.x, f.bid, customer.id)).map((i) => ({ value: String(i.id), label: i.number, outstanding: i.outstanding })) }
 }
 export async function store(f: F): Promise<Reply> {
-  const data = await f.r.validateSet(rules.settle())
+  const data = await f.r.validateSet(wider(f, rules.settle()))
   const s = await onItems(f, () => S.record(f, data))
   return s.status === S.HELD ? toast(f.t('حُفظت التسوية ولم تُرحَّل — في مدفوعاتها ما يحتاج مراجعة'), 'warning') : toast(f.t('سُجّلت تسوية Paymob'))
 }
@@ -92,12 +103,12 @@ const draftJson = async (f: F, s: Row) => ({
   gross: num(s.gross),
 })
 export async function openDraft(f: F): Promise<Reply> {
-  const data = await f.r.validateSet(rules.openSettlementDraft())
+  const data = await f.r.validateSet(wider(f, rules.openSettlementDraft()))
   return { json: await draftJson(f, await onItems(f, () => S.openDraft(f, data))), status: 201 }
 }
 export async function addToDraft(f: F): Promise<Reply> {
   const { id: key } = await own(f)
-  const data = await f.r.validateSet(rules.draftItems())
+  const data = await f.r.validateSet(wider(f, rules.draftItems()))
   return { json: await draftJson(f, await onItems(f, () => S.addToDraft(f, key, data.items))) }
 }
 export async function addWaiting(f: F): Promise<Reply> {
@@ -108,7 +119,7 @@ export async function addWaiting(f: F): Promise<Reply> {
 }
 export async function removeFromDraft(f: F): Promise<Reply> {
   const { id: key } = await own(f)
-  const data = await f.r.validateSet(rules.draftItems())
+  const data = await f.r.validateSet(wider(f, rules.draftItems()))
   return { json: await draftJson(f, await onItems(f, () => S.removeFromDraft(f, key, data.items))) }
 }
 export async function dropUnsure(f: F): Promise<Reply> {
@@ -134,4 +145,35 @@ export async function unattribute(f: F): Promise<Reply> {
     await S.unattribute(f, key)
     return toast(f.t('تُرك التحديد — عادت المدفوعة إلى المراجعة'))
   })
+}
+
+const only = (f: F) => {
+  if (!enabled(SETTLE, f.bid)) throw new Abort(404)
+}
+/** استرجاعٌ في كشف Paymob لم يصل إشعارُه، أو وصل بلا مبلغ: يُكتب برقم عمليّته، فإن وصل الإشعارُ بعدها عُرف به ولم يتكرّر */
+export async function addRefund(f: F): Promise<Reply> {
+  only(f)
+  const data = await f.r.validateSet({ rules: { payment: ['required', 'string', 'max:64'], number: ['required', 'string', 'regex:/^[0-9]{1,64}$/'], amount: ['required', 'numeric', 'gt:0'], refunded_at: ['nullable', 'date'], note: ['nullable', 'string', 'max:255'] } })
+  const amount = round3(num(data.amount)), refuse = (field: string, message: string) => ValidationException.withMessages({ [field]: message }, f.c.locale)
+  await f.x.tx(async () => {
+    await f.x.q('select id from businesses where id = $1 for update', [f.bid])
+    const p = (await payments(f)).find((q) => [q.key, q.number, q.invoice].includes(String(data.payment).trim()))
+    if (!p) throw refuse('payment', f.t('مدفوعةٌ ليست من مدفوعات Paymob المقبوضة في متجرك.'))
+    await register(f.x, p.type, p.id, 'backfill')
+    if (await f.x.has('select 1 from paymob_refunds where business_id = $1 and provider_refund_id = $2', [f.bid, data.number]) || String(data.number) === p.transaction) throw refuse('number', f.t('هذا الرقم مسجّلٌ من قبل — لا يُكتب استرجاعٌ مرّتين.'))
+    if (round3((p.returned ?? 0) + amount) > p.amount + 0.0005) throw refuse('amount', f.t('مجموع ما رُدّ يزيد على الدفعة (:a).', { a: amount3(p.amount) }))
+    const r = await f.x.insert('paymob_refunds', { business_id: f.bid, [column(p.type)]: p.id, provider_refund_id: data.number, provider_transaction_id: p.transaction, kind: 'refund', amount, currency: 'OMR',
+      refunded_at: data.refunded_at ? stamp(carbon(data.refunded_at)) : null, source: 'manual', created_by: f.uid, note: data.note || null })
+    await f.x.log('created', `أضاف استرجاع Paymob بيده: ${data.number} بمبلغ ${amount3(amount)} من ${p.label}`, { subjectId: Number(r.id), subjectType: 'paymob_refund' })
+  })
+  return toast(f.t('أُضيف الاسترجاع — عالج طلبه أو فاتورته ثم اختره في التسوية'))
+}
+/** رصيدُ المتجر كما يقوله كشفُ Paymob: يُقارن ويُحفظ، ولا يُكتب به قيد */
+export async function checkStatement(f: F): Promise<Reply> {
+  only(f)
+  const data = await f.r.validateSet({ rules: { stated_on: ['required', 'date', 'before_or_equal:today'], stated: ['required', 'numeric'], reference: ['nullable', 'string', 'max:80'] } })
+  const balance = await S.clearing(f), stated = round3(num(data.stated))
+  await check(f, balance, data)
+  await f.x.log('created', `قارن كشف Paymob: في الكشف ${amount3(stated)} وفي الدفتر ${amount3(balance)}`, { subjectType: 'paymob_settlement' })
+  return Math.abs(stated - balance) < 0.0005 ? toast(f.t('الرصيد مطابق لكشف Paymob')) : toast(f.t('الفرق بين الدفتر وكشف Paymob: :a', { a: amount3(balance - stated) }), 'warning')
 }

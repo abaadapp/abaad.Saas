@@ -44,6 +44,7 @@ export default class InvoicesController {
 
   paymentsStore = behind(payments.pay)
   paymentsCancel = behind(payments.cancelPayment)
+  paymentsKeepRest = behind(payments.keepRest)
 
   invoicesIndex = behind(list.index)
   invoicesStoreCustomer = behind(storeCustomer)

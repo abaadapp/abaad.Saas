@@ -163,7 +163,8 @@ CREATE TABLE public.bank_statement_lines (
     match_status character varying(255) DEFAULT 'غير مطابق'::character varying NOT NULL,
     created_at timestamp(0) without time zone,
     updated_at timestamp(0) without time zone,
-    bank_account_id bigint
+    bank_account_id bigint,
+    paymob_settlement_id bigint
 );
 
 CREATE SEQUENCE public.bank_statement_lines_id_seq
@@ -3147,8 +3148,10 @@ CREATE TABLE public.paymob_refunds (
     source character varying(12) NOT NULL,
     created_at timestamp(0) without time zone,
     updated_at timestamp(0) without time zone,
+    created_by bigint,
+    note character varying(255),
     CONSTRAINT paymob_refunds_amount CHECK (((amount IS NULL) OR (amount > (0)::numeric))),
-    CONSTRAINT paymob_refunds_kind CHECK (((kind)::text = ANY ((ARRAY['refund'::character varying, 'void'::character varying, 'marked'::character varying, 'other'::character varying, 'unsure'::character varying])::text[]))),
+    CONSTRAINT paymob_refunds_kind CHECK (((kind)::text = ANY (ARRAY[('refund'::character varying)::text, ('void'::character varying)::text, ('marked'::character varying)::text, ('other'::character varying)::text, ('unsure'::character varying)::text]))),
     CONSTRAINT paymob_refunds_of_one_payment CHECK (((store_payment_intent_id IS NULL) <> (customer_payment_link_id IS NULL)))
 );
 
@@ -3174,7 +3177,8 @@ CREATE TABLE public.paymob_settlement_items (
     reason character varying(255),
     decided_by bigint,
     created_at timestamp(0) without time zone,
-    updated_at timestamp(0) without time zone
+    updated_at timestamp(0) without time zone,
+    paymob_refund_id bigint
 );
 
 CREATE SEQUENCE public.paymob_settlement_items_id_seq
@@ -3201,7 +3205,9 @@ CREATE TABLE public.paymob_settlements (
     created_at timestamp(0) without time zone,
     updated_at timestamp(0) without time zone,
     status character varying(16) DEFAULT 'legacy'::character varying NOT NULL,
-    hold_reason character varying(500)
+    hold_reason character varying(500),
+    fee_tax numeric(12,3),
+    fee_invoice character varying(80)
 );
 
 CREATE SEQUENCE public.paymob_settlements_id_seq
@@ -3212,6 +3218,28 @@ CREATE SEQUENCE public.paymob_settlements_id_seq
     CACHE 1;
 
 ALTER SEQUENCE public.paymob_settlements_id_seq OWNED BY public.paymob_settlements.id;
+
+CREATE TABLE public.paymob_statement_checks (
+    id bigint NOT NULL,
+    business_id bigint NOT NULL,
+    stated_on date NOT NULL,
+    stated numeric(14,3) NOT NULL,
+    books numeric(14,3) NOT NULL,
+    expected numeric(14,3),
+    reference character varying(80),
+    created_by bigint,
+    created_at timestamp(0) without time zone,
+    updated_at timestamp(0) without time zone
+);
+
+CREATE SEQUENCE public.paymob_statement_checks_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.paymob_statement_checks_id_seq OWNED BY public.paymob_statement_checks.id;
 
 CREATE TABLE public.payroll_deductions (
     id bigint NOT NULL,
@@ -6037,6 +6065,8 @@ ALTER TABLE ONLY public.paymob_settlement_items ALTER COLUMN id SET DEFAULT next
 
 ALTER TABLE ONLY public.paymob_settlements ALTER COLUMN id SET DEFAULT nextval('public.paymob_settlements_id_seq'::regclass);
 
+ALTER TABLE ONLY public.paymob_statement_checks ALTER COLUMN id SET DEFAULT nextval('public.paymob_statement_checks_id_seq'::regclass);
+
 ALTER TABLE ONLY public.payroll_deductions ALTER COLUMN id SET DEFAULT nextval('public.payroll_deductions_id_seq'::regclass);
 
 ALTER TABLE ONLY public.payroll_lines ALTER COLUMN id SET DEFAULT nextval('public.payroll_lines_id_seq'::regclass);
@@ -6244,6 +6274,9 @@ ALTER TABLE ONLY public.addons
 
 ALTER TABLE ONLY public.bank_accounts
     ADD CONSTRAINT bank_accounts_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.bank_statement_lines
+    ADD CONSTRAINT bank_statement_lines_one_settlement UNIQUE (paymob_settlement_id);
 
 ALTER TABLE ONLY public.bank_statement_lines
     ADD CONSTRAINT bank_statement_lines_pkey PRIMARY KEY (id);
@@ -6828,10 +6861,16 @@ ALTER TABLE ONLY public.paymob_settlement_items
     ADD CONSTRAINT paymob_settlement_items_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.paymob_settlement_items
+    ADD CONSTRAINT paymob_settlement_items_refund_once UNIQUE (paymob_refund_id);
+
+ALTER TABLE ONLY public.paymob_settlement_items
     ADD CONSTRAINT paymob_settlement_items_store_payment_intent_id_unique UNIQUE (store_payment_intent_id);
 
 ALTER TABLE ONLY public.paymob_settlements
     ADD CONSTRAINT paymob_settlements_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.paymob_statement_checks
+    ADD CONSTRAINT paymob_statement_checks_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.payroll_deductions
     ADD CONSTRAINT payroll_deductions_payroll_line_id_employee_advance_id_unique UNIQUE (payroll_line_id, employee_advance_id);
@@ -8037,6 +8076,8 @@ CREATE INDEX paymob_settlements_created_by_index ON public.paymob_settlements US
 
 CREATE INDEX paymob_settlements_journal_entry_id_index ON public.paymob_settlements USING btree (journal_entry_id);
 
+CREATE INDEX paymob_statement_checks_business_id_id_index ON public.paymob_statement_checks USING btree (business_id, id);
+
 CREATE INDEX payroll_deductions_business_id_index ON public.payroll_deductions USING btree (business_id);
 
 CREATE INDEX payroll_deductions_employee_advance_id_index ON public.payroll_deductions USING btree (employee_advance_id);
@@ -8624,6 +8665,9 @@ ALTER TABLE ONLY public.bank_statement_lines
 
 ALTER TABLE ONLY public.bank_statement_lines
     ADD CONSTRAINT bank_statement_lines_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.bank_statement_lines
+    ADD CONSTRAINT bank_statement_lines_paymob_settlement_id_foreign FOREIGN KEY (paymob_settlement_id) REFERENCES public.paymob_settlements(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.boutique_classifications
     ADD CONSTRAINT boutique_classifications_boutique_id_foreign FOREIGN KEY (boutique_id) REFERENCES public.boutiques(id) ON DELETE CASCADE;
@@ -9403,6 +9447,9 @@ ALTER TABLE ONLY public.paymob_refunds
     ADD CONSTRAINT paymob_refunds_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.paymob_refunds
+    ADD CONSTRAINT paymob_refunds_created_by_foreign FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.paymob_refunds
     ADD CONSTRAINT paymob_refunds_customer_payment_link_id_foreign FOREIGN KEY (customer_payment_link_id) REFERENCES public.customer_payment_links(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.paymob_refunds
@@ -9421,6 +9468,9 @@ ALTER TABLE ONLY public.paymob_settlement_items
     ADD CONSTRAINT paymob_settlement_items_decided_by_foreign FOREIGN KEY (decided_by) REFERENCES public.users(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.paymob_settlement_items
+    ADD CONSTRAINT paymob_settlement_items_paymob_refund_id_foreign FOREIGN KEY (paymob_refund_id) REFERENCES public.paymob_refunds(id);
+
+ALTER TABLE ONLY public.paymob_settlement_items
     ADD CONSTRAINT paymob_settlement_items_paymob_settlement_id_foreign FOREIGN KEY (paymob_settlement_id) REFERENCES public.paymob_settlements(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.paymob_settlement_items
@@ -9437,6 +9487,12 @@ ALTER TABLE ONLY public.paymob_settlements
 
 ALTER TABLE ONLY public.paymob_settlements
     ADD CONSTRAINT paymob_settlements_journal_entry_id_foreign FOREIGN KEY (journal_entry_id) REFERENCES public.journal_entries(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.paymob_statement_checks
+    ADD CONSTRAINT paymob_statement_checks_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.paymob_statement_checks
+    ADD CONSTRAINT paymob_statement_checks_created_by_foreign FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.payroll_deductions
     ADD CONSTRAINT payroll_deductions_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;

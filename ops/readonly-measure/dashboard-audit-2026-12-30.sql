@@ -22,6 +22,13 @@ select current_setting('TimeZone') as tz, now() as server_now,
   (select max(created_at) from journal_entries where business_id = :biz) as newest_entry;
 
 \echo
+\echo == 0b. is this backup as new as the screen? the screen said: 2 orders, 30.400 of orders, 129.800 received
+select count(*) as sold_orders_of_the_day, coalesce(sum(total), 0) as their_total,
+  (select max(created_at) from orders where business_id = :biz and ordered_at >= :d0 and ordered_at < :d1) as last_order_written,
+  (select max(created_at) from journal_entries where business_id = :biz and entry_date >= :d0 and entry_date < :d1) as last_entry_written
+from orders where business_id = :biz and not is_held and status <> 'ملغي' and ordered_at >= :d0 and ordered_at < :d1;
+
+\echo
 \echo == 1. orders of the day (sold = not held, not cancelled)
 select o.id, o.number, o.status, o.is_held, o.channel, o.payment_method, o.payment_status, o.total, o.balance_due,
   o.ordered_at, o.created_at, (o.customer_id is not null) as has_customer,
@@ -52,14 +59,17 @@ select e.id, e.number, e.source, e.reverses_id, r.source as reverses_source, r.e
   coalesce(r.sourceable_id, e.sourceable_id) as of_id,
   sum(l.credit - l.debit) filter (where a.type = 'إيراد') as revenue,
   sum(l.credit - l.debit) filter (where a.system_key = 'tax_payable') as tax,
-  sum(l.credit - l.debit) as counted_in_sales
+  (exists (select 1 from customer_credit_note_orders cn join orders co on co.id = cn.order_id
+       where cn.customer_credit_note_id = e.sourceable_id and e.sourceable_type like '%CustomerCreditNote' and co.status = 'ملغي')) as left_out_note_of_cancelled_order,
+  case when (exists (select 1 from customer_credit_note_orders cn join orders co on co.id = cn.order_id
+       where cn.customer_credit_note_id = e.sourceable_id and e.sourceable_type like '%CustomerCreditNote' and co.status = 'ملغي')) then 0 else sum(l.credit - l.debit) end as counted_in_sales
 from journal_entries e
 join journal_lines l on l.journal_entry_id = e.id
 join accounts a on a.id = l.account_id
 left join journal_entries r on r.id = e.reverses_id
 where e.business_id = :biz and e.posted and e.entry_date >= :d0 and e.entry_date < :d1
   and ((e.reverses_id is null and e.source in ('فاتورة عميل', 'إشعار دائن', 'إشعار مدين')) or r.source in ('فاتورة عميل', 'إشعار دائن', 'إشعار مدين'))
-  and (a.system_key = 'tax_payable' or a.type = 'إيراد')
+  and (a.system_key = 'tax_payable' or a.type = 'إيراد') and a.business_id = :biz
 group by e.id, r.id
 order by e.id;
 
@@ -81,17 +91,21 @@ order by i.id;
 \echo == 5. the cards of the day and of the month, each part apart
 with w(name, a, b) as (values ('day', :d0::date, :d1::date), ('month', :m0::date, :m1::date)),
 lines as (
-  select w.name, e.id, e.source, e.reverses_id, r.source as rsource, a.type, a.system_key, l.debit, l.credit
+  select w.name, e.id, e.source, e.reverses_id, r.source as rsource, a.type, a.system_key, l.debit, l.credit,
+    (exists (select 1 from customer_credit_note_orders cn join orders co on co.id = cn.order_id
+       where cn.customer_credit_note_id = e.sourceable_id and e.sourceable_type like '%CustomerCreditNote' and co.status = 'ملغي')) as left_out
   from w join journal_entries e on e.business_id = :biz and e.posted and e.entry_date >= w.a and e.entry_date < w.b
   join journal_lines l on l.journal_entry_id = e.id
-  join accounts a on a.id = l.account_id
+  join accounts a on a.id = l.account_id and a.business_id = :biz
   left join journal_entries r on r.id = e.reverses_id)
 select w.name,
   (select count(*) from orders o where o.business_id = :biz and not o.is_held and o.status <> 'ملغي' and o.ordered_at >= w.a and o.ordered_at < w.b) as sold_orders,
   (select coalesce(sum(o.total), 0) from orders o where o.business_id = :biz and not o.is_held and o.status <> 'ملغي' and o.ordered_at >= w.a and o.ordered_at < w.b) as orders_total,
   (select coalesce(sum(o.tax), 0) from orders o where o.business_id = :biz and not o.is_held and o.status <> 'ملغي' and o.ordered_at >= w.a and o.ordered_at < w.b) as orders_tax,
   (select coalesce(sum(credit - debit), 0) from lines x where x.name = w.name and (x.system_key = 'tax_payable' or x.type = 'إيراد')
+     and not x.left_out
      and ((x.reverses_id is null and x.source in ('فاتورة عميل', 'إشعار دائن', 'إشعار مدين')) or x.rsource in ('فاتورة عميل', 'إشعار دائن', 'إشعار مدين'))) as invoice_side_of_sales,
+  (select coalesce(sum(credit - debit), 0) from lines x where x.name = w.name and (x.system_key = 'tax_payable' or x.type = 'إيراد') and x.left_out) as notes_of_cancelled_orders_left_out,
   (select coalesce(sum(credit - debit), 0) from lines x where x.name = w.name and x.type = 'إيراد') as ledger_revenue,
   (select coalesce(sum(debit - credit), 0) from lines x where x.name = w.name and x.type = 'مصروف' and (x.system_key is null or x.system_key not in ('cogs', 'consigned_cogs'))) as ledger_operating_expenses,
   (select coalesce(sum(debit - credit), 0) from lines x where x.name = w.name and x.system_key in ('cogs', 'consigned_cogs')) as ledger_cogs
@@ -198,6 +212,24 @@ where o.business_id = :biz and not o.is_held and o.status <> 'ملغي' and o.or
 select count(*) as products, count(*) filter (where coalesce(cost, 0) = 0) as with_no_cost from products where business_id = :biz and deleted_at is null;
 
 \echo
+\echo == 14b. cost of goods exactly as the profit card takes it, day and month
+with w(name, a, b) as (values ('day', :d0::date, :d1::date), ('month', :m0::date, :m1::date)),
+sold as (select w.name, o.id from w join orders o on o.business_id = :biz and not o.is_held and o.status <> 'ملغي' and o.ordered_at >= w.a and o.ordered_at < w.b)
+select w.name,
+  (select coalesce(sum(oi.cost * oi.quantity + case when oi.cost > 0 or oi.boutique_id is not null then 0 else coalesce(p.cost, 0) * oi.quantity end), 0)
+     from order_items oi join sold s on s.id = oi.order_id and s.name = w.name left join products p on p.id = oi.product_id and p.business_id = :biz) as items,
+  (select coalesce(sum(coalesce(ad.cost, 0) * ad.quantity), 0) from order_item_addons ad join order_items oi on oi.id = ad.order_item_id join sold s on s.id = oi.order_id and s.name = w.name) as addons,
+  (select coalesce(sum(l.debit - l.credit), 0) from journal_entries e join journal_lines l on l.journal_entry_id = e.id join accounts a on a.id = l.account_id and a.business_id = :biz
+     where e.business_id = :biz and e.posted and e.entry_date >= w.a and e.entry_date < w.b and a.system_key = 'consigned_cogs') as consigned,
+  (select coalesce(sum(l.debit - l.credit), 0) from journal_entries e join journal_lines l on l.journal_entry_id = e.id join accounts a on a.id = l.account_id
+     where e.business_id = :biz and e.posted and e.entry_date >= w.a and e.entry_date < w.b and a.system_key = 'cogs' and e.source in ('تكلفة قطع فاتورة بوتيك', 'مرتجع بوتيك')) as boutique_pieces,
+  (select coalesce(sum(l.debit - l.credit), 0) from journal_entries e join journal_lines l on l.journal_entry_id = e.id join accounts a on a.id = l.account_id
+     left join journal_entries r on r.id = e.reverses_id
+     where e.business_id = :biz and e.posted and e.entry_date >= w.a and e.entry_date < w.b and a.system_key = 'cogs'
+       and ((e.reverses_id is null and e.source = 'customer_invoice_cost') or r.source = 'customer_invoice_cost')) as invoice_goods
+from w;
+
+\echo
 \echo == 15. the day: money that came in, by source of entry (the receipts card)
 select coalesce(r.source, e.source) as source, (e.reverses_id is not null) as is_reversal, count(distinct e.id) as entries,
   sum(l.debit - l.credit) as net_in
@@ -222,6 +254,8 @@ left join journal_entries r on r.id = e.reverses_id
 where e.posted and e.entry_date >= '2026-11-01'
   and ((e.reverses_id is null and e.source in ('فاتورة عميل', 'إشعار دائن', 'إشعار مدين')) or r.source in ('فاتورة عميل', 'إشعار دائن', 'إشعار مدين'))
   and (a.system_key = 'tax_payable' or a.type = 'إيراد')
+  and not exists (select 1 from customer_credit_note_orders cn join orders co on co.id = cn.order_id
+       where cn.customer_credit_note_id = e.sourceable_id and e.sourceable_type like '%CustomerCreditNote' and co.status = 'ملغي')
 group by 1, 2 having sum(l.credit - l.debit) < 0 order by 1, 2;
 
 \echo

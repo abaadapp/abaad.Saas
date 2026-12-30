@@ -16,6 +16,7 @@ use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * استلامُ البضاعة — كتابةً ثمّ اعتمادًا.
@@ -61,6 +62,9 @@ final class GoodsReceipts
 
     /** مصدرُ القيد في الدفتر — يُقرأ في السجلّ وفي الاستدراك */
     public const SOURCE = 'إذن استلام';
+
+    /** مصدرُ قيد فرق التقريب بجانب قيد الاستلام — انظر `roundingOf`؛ ولا يُقرأ في `ledgerSums` */
+    public const ROUNDING_SOURCE = 'فرق تقريب استلام';
 
     /** مصدرُ قيدٍ يعيد ما عُكس مع السند الملغى وبضاعتُه على الرفّ — انظر `rebookAfterCancel` */
     public const REBOOK_SOURCE = 'إعادة قيد استلام';
@@ -258,6 +262,9 @@ final class GoodsReceipts
             $taxShares = $po ? self::taxShares($locked, $po, $orderItems, $lines) : [];
             $prebooked = $po ? self::prebooked((int) $locked->business_id, $po, $orderItems) : 0.0;
             $lineNo = 0;
+            // فرقُ التقريب الحسابيّ بين ما سيخرج بالبيع وما دُفع — انظر `roundingOf`؛ وما تجاوز سقفَه يُذكر ولا يُحمَّل
+            $rounding = 0.0;
+            $beyondCap = [];
 
             foreach ($lines as $line) {
                 $qty = (int) $line->quantity;
@@ -302,20 +309,31 @@ final class GoodsReceipts
                     $per = $per > 0 ? $per : 1.0;
 
                     /*
-                     * وتكلفةُ الوحدة تحمل حصّتَها من الضريبة غير المستردّة (متجرٌ غيرُ مسجَّل) — وبلا حصّةٍ هي `cost` كما كانت حرفًا.
-                     * ومجموعُ الحصص يساوي الضريبةَ المحتسبةَ على الأمر بالبيسة (انظر `taxShares`)، ويُقرَّب للبطاقة وحدَها.
+                     * ما دُفع فعلًا في هذا السطر — وهو نفسُه ما يقيّده الدفترُ في `$value` أدناه: قيمتُه الصافية بعد خصم البند
+                     * تراكميًّا (`lineValue`) وحصّتُه من الضريبة غير المستردّة (متجرٌ غيرُ مسجَّل؛ مجموعُ الحصص = ضريبةُ الأمر بالبيسة،
+                     * انظر `taxShares`).
+                     *
+                     * وتكلفةُ وحدة التخزين الواردة = المدفوعُ ÷ وحداتِها مقرَّبًا **مرّةً واحدة** (لا تكلفةُ وحدة الشراء المقرَّبة ثمّ
+                     * قسمتُها ثانيةً): فخطأُ تقريبها لا يتجاوز نصفَ بيسةٍ لكلّ وحدةٍ واردة — انظر `roundingBound`. وبلا خصمٍ ولا حصّةٍ
+                     * ولا تحويلٍ هي `cost` كما كانت حرفًا.
                      */
                     $share = (float) ($taxShares[$line->id] ?? 0.0);
-                    $unit = $share > 0 ? (self::lineValue($line, $orderItems) + $share) / $qty : (float) $line->cost;
+                    $paid = round(self::lineValue($line, $orderItems) + $share, 3);
 
-                    self::shelve(
+                    $carrying = self::shelve(
                         $locked->business_id,
                         $locked->branch_id,
                         (int) $line->product_id,
                         (int) round($qty * $per),
-                        round($unit / $per, 3),
+                        round($paid / $qty / $per, 3),
                         $by,
                     );
+
+                    [$diff, $rest] = self::roundingOf($carrying, $paid);
+                    if ($rest != 0.0) {
+                        $beyondCap[] = $line->name.' ('.number_format($rest, 3, '.', '').')';
+                    }
+                    $rounding += $diff;
                 }
 
                 /*
@@ -378,6 +396,43 @@ final class GoodsReceipts
                     $by?->id,
                     $locked,
                 );
+            }
+
+            /*
+             * ═══ وفرقُ التقريب قيدٌ مستقلٌّ بجانب قيد الاستلام ═══
+             *
+             * المخزونُ يُقيَّد بالقيمة التي ستخرج منه بالبيع (الكمّيّة × البطاقة المقرَّبة)، والخصمُ الوسيط وما غطّاه السندُ
+             * بما دُفع فعلًا — والفرقُ بالبيسة على «فروق تقريب المشتريات». فلا يبقى في المخزون فتاتٌ بعد آخر وحدة.
+             *
+             * وقيدٌ مستقلٌّ بمصدره (`ROUNDING_SOURCE`) لا سطرٌ في قيد الاستلام: `ledgerSums` تقرأ ما اعترف به الدفترُ من هذا
+             * الأمر بقيمته الفعليّة (`prebooked`، `rebookAfterCancel`، المطابقة) — والتقريبُ ليس من قيمة البضاعة فيُستثنى بمصدره.
+             */
+            $rounding = round($rounding, 3);
+
+            if ($rounding != 0.0) {
+                // يُبنى عند أوّل حاجة وحدَها، تحت قفل المتجر المأخوذ في رأس المعاملة — انظر `Ledger::onDemand`
+                $roundingAccount = Ledger::onDemand((int) $locked->business_id, 'purchase_rounding');
+                Ledger::post(
+                    $locked->business_id,
+                    __('فرق تقريب استلام — ').$locked->number,
+                    $rounding > 0
+                        ? [['account' => 'inventory', 'debit' => $rounding], ['account' => $roundingAccount, 'credit' => $rounding]]
+                        : [['account' => $roundingAccount, 'debit' => -$rounding], ['account' => 'inventory', 'credit' => -$rounding]],
+                    Carbon::parse($locked->received_at ?? now()),
+                    self::ROUNDING_SOURCE,
+                    $locked->branch_id,
+                    $by?->id,
+                    $locked,
+                );
+            }
+
+            if ($beyondCap) {
+                Log::warning('goods-receipt carrying-value difference beyond rounding cap', [
+                    'business_id' => $locked->business_id, 'note' => $locked->number, 'lines' => $beyondCap,
+                ]);
+                Activity::log('updated', 'تنبيه الاستلام '.$locked->number.' — فرقٌ يتجاوز التقريب لم يُحمَّل على فروق التقريب: '.implode('، ', $beyondCap), [
+                    'business_id' => $locked->business_id, 'subject_id' => $locked->id, 'subject_type' => 'goods_receipt_note',
+                ]);
             }
 
             $locked->update([
@@ -703,6 +758,8 @@ final class GoodsReceipts
             ->join('journal_entries as j', 'j.id', '=', 'l.journal_entry_id')
             ->where('l.account_id', $account->id)
             ->where('j.business_id', $businessId)
+            // فرقُ التقريب ليس من قيمة البضاعة: ما يُقرأ هنا ما دُفع وما غُطّي بقيمته الفعليّة
+            ->where(fn ($x) => $x->whereNull('j.source')->orWhere('j.source', '<>', self::ROUNDING_SOURCE))
             ->where(function ($w) use ($notes, $invoices, $purchaseOrderId) {
                 $w->where(fn ($x) => $x->where('j.sourceable_type', GoodsReceiptNote::class)
                     ->whereIn('j.sourceable_id', $notes))
@@ -715,6 +772,76 @@ final class GoodsReceipts
             ->first();
 
         return [(float) ($row->d ?? 0), (float) ($row->c ?? 0)];
+    }
+
+    /**
+     * فرقُ التقريب الحسابيّ لسطرٍ واحد، وما وراءه — `[التقريب، الباقي]`.
+     *
+     * ما سيخرج من المخزون ببيع الرصيد (الكمّيّة × البطاقة) ناقصًا ما دُفع يتكوّن من:
+     *
+     *   ١) تقريبُ تكلفة الوحدة الواردة: `Q·u − P` حيث `u = round3(P ÷ Q)` — |…| ≤ 0.0005·Q، وصفرٌ إن انقسم المدفوعُ على
+     *      وحداته بالبيسة تمامًا.
+     *   ٢) تقريبُ المتوسّط المرجَّح (رصيدٌ موجبٌ فقط): `(q0+Q)·(c1 − المتوسّط الدقيق)` — |…| ≤ 0.0005·(q0+Q).
+     *   ٣) ومع رصيدٍ صفرٍ أو سالب (`q0 ≤ 0`): لا متوسّط، والبطاقةُ تصير `u`؛ فيبقى `q0·(u − c0)`: ما بيع بالسالب ببطاقةٍ
+     *      قديمة ثمّ أُعيد تسعيرُه — **فرقٌ حقيقيٌّ لا تقريب**، يُحسب بعينه ويبقى في المخزون ظاهرًا مع تنبيه.
+     *
+     * فالتقريبُ = (١)+(٢) مع رصيدٍ موجب، و(١) وحدَه مع غيره، ولا يتجاوز `roundingBound` (البرهان في
+     * `AI_COMMAND_CENTER/specs/purchase-rounding-differences.md`). وما تجاوز الحدَّ — ولا يكون إلا بقيمةٍ لا يعرفها هذا الحساب
+     * (كمّيّةُ تخزينٍ كسريّة قُرّبت…) — لا يُحمَّل منه شيءٌ على «فروق التقريب» ويُذكر كلُّه تنبيهًا.
+     *
+     * والفرقُ لا يمسّ ما قبل هذا الاستلام: يُقاس بالبطاقة القديمة كما هي، فبطاقةٌ عُدّلت بيدٍ أو رصيدٌ افتتاحيٌّ بغير
+     * قيمته يبقى فرقُه في المخزون ظاهرًا لا يُخفى هنا.
+     *
+     * @param  array{on_hand: int, qty: int, unit: float, delta: float}|null  $carrying
+     * @return array{0: float, 1: float}
+     */
+    private static function roundingOf(?array $carrying, float $paid): array
+    {
+        if ($carrying === null) {
+            return [0.0, 0.0];
+        }
+
+        $diff = round($carrying['delta'] - $paid, 3);
+        $intake = round($carrying['qty'] * $carrying['unit'] - $paid, 3);
+        $rounding = $carrying['on_hand'] > 0 ? $diff : $intake;
+        $bound = self::roundingBound($carrying['on_hand'], $carrying['qty'], abs($intake) < 0.0005);
+
+        if (abs($rounding) > $bound + 1e-9) {
+            return [0.0, $diff];
+        }
+
+        return [$rounding, round($diff - $rounding, 3)];
+    }
+
+    /**
+     * الحدُّ الأعلى المبرهَن لتقريب سطرٍ واحد: 0.0005 لكلّ وحدةٍ على الرفّ بعد الاستلام حين يُعاد حسابُ متوسّطٍ (رصيدٌ موجب)،
+     * و0.0005 لكلّ وحدةٍ واردة حين لا ينقسم المدفوعُ على وحداته بالبيسة (تحويلُ وحدة، حصّةُ ضريبة، خصمُ بند). لا هامشَ غيرُهما.
+     */
+    public static function roundingBound(int $onHand, int $qty, bool $exactIntake): float
+    {
+        return 0.0005 * ($onHand > 0 ? $onHand + $qty : 0) + ($exactIntake ? 0.0 : 0.0005 * $qty);
+    }
+
+    /**
+     * البطاقةُ الجديدة والقيمةُ الحاملة لاستلام `qty` وحدةً بتكلفة `unit` فوق `onHand` بالبطاقة `oldCost` — حسابٌ خالصٌ
+     * تستعمله `shelve` ويُمسح به الحدُّ في الاختبارات.
+     *
+     * @return array{on_hand: int, qty: int, unit: float, new_cost: float, delta: float}
+     */
+    public static function carryingOf(int $onHand, float $oldCost, int $qty, float $unit): array
+    {
+        $oldCost = round($oldCost, 3);
+        $unit = round($unit, 3);
+        // ورصيدٌ صفرٌ أو سالب بدايةٌ جديدة: لا معنى لمتوسّطٍ على لا شيء
+        $newCost = round($onHand > 0 ? (($onHand * $oldCost) + ($qty * $unit)) / ($onHand + $qty) : $unit, 3);
+
+        return [
+            'on_hand' => $onHand,
+            'qty' => $qty,
+            'unit' => $unit,
+            'new_cost' => $newCost,
+            'delta' => round(($onHand + $qty) * $newCost - $onHand * $oldCost, 3),
+        ];
     }
 
     /**
@@ -767,12 +894,12 @@ final class GoodsReceipts
      * التكلفةُ فوق القديمة — فتقفز قيمة المخزون بمئتين لم تُدفع، وينقص
      * الربح المحسوب على كلّ بيعةٍ قادمة.
      */
-    private static function shelve(int $bid, ?int $branchId, int $productId, int $qty, float $cost, ?User $by): void
+    private static function shelve(int $bid, ?int $branchId, int $productId, int $qty, float $cost, ?User $by): ?array
     {
         $product = Product::where('business_id', $bid)->find($productId);
 
         if (! $product) {
-            return;
+            return null;
         }
 
         /*
@@ -785,19 +912,26 @@ final class GoodsReceipts
         if (! $product->tracksStock()) {
             $product->update(['cost' => round($cost, 3)]);
 
-            return;
+            /*
+             * وما لا يُعدّ على رفٍّ لا رصيدَ له يُعاد تسعيرُه: قيمتُه الحاملة ما سيخرج لو بيع ما استُلم بهذه البطاقة
+             * (الكمّيّة × البطاقة)، فتقريبُ البطاقة وحدَه يُقاس (`roundingOf`، رصيدٌ صفر). ولا ضمانَ لتصفير مخزونه الدفتريّ
+             * عمومًا: قد يُباع منه أكثرُ أو أقلُّ ممّا استُلم — وذلك ليس تقريبًا ولا يدخل «فروق التقريب».
+             */
+            return self::carryingOf(0, 0.0, $qty, $cost);
         }
 
         BranchStock::ensureAllocated($bid, $product->id, (int) $product->quantity);
         $onHand = (int) $product->quantity;
+        $oldCost = round((float) $product->cost, 3);
         $product->increment('quantity', $qty);
         BranchStock::adjust($bid, $branchId, $product->id, $qty);
 
-        // ورصيدٌ صفرٌ أو سالب بدايةٌ جديدة: لا معنى لمتوسّطٍ على لا شيء
-        $newCost = $onHand > 0
-            ? (($onHand * (float) $product->cost) + ($qty * $cost)) / ($onHand + $qty)
-            : $cost;
-        $product->update(['cost' => round($newCost, 3)]);
+        /*
+         * والقيمةُ الحاملة للرفّ قبل الاستلام وبعده: الكمّيّةُ × البطاقة. وهي ما سيخرج من المخزون فعلًا ببيع الرصيد كلِّه
+         * (`Books::costOf`: لقطةُ البطاقة × الكمّيّة) — انظر `carryingOf` و`roundingOf`.
+         */
+        $carrying = self::carryingOf($onHand, $oldCost, $qty, $cost);
+        $product->update(['cost' => $carrying['new_cost']]);
 
         InventoryMovement::create([
             'business_id' => $bid,
@@ -809,5 +943,7 @@ final class GoodsReceipts
             'quantity' => '+'.$qty,
             'employee_name' => $by?->name ?? auth()->user()?->name,
         ]);
+
+        return $carrying;
     }
 }

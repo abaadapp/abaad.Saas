@@ -185,8 +185,9 @@ class ReceiptCostOpenCasesAreMeasuredNotJudgedTest extends TestCase
             'sold' => ['inv' => 2, 'tax_in' => 0, 'payable' => -105, 'grni' => 0, 'cogs' => 103, 'card' => 10.3, 'qty' => 0, 'dash' => 97, 'ledger' => 97],
         ],
         '6' => [
-            'bill' => ['inv' => 75.948, 'tax_in' => 0, 'payable' => -75.948, 'grni' => 0, 'cogs' => 0, 'card' => 10.85, 'qty' => 7],
-            'sold' => ['inv' => -0.002, 'tax_in' => 0, 'payable' => -75.948, 'grni' => 0, 'cogs' => 75.95, 'card' => 10.85, 'qty' => 0, 'dash' => 64.05, 'ledger' => 64.05],
+            // فروقُ التقريب (5910): المخزونُ بالقيمة الحاملة 10.850 × 7 والفرقُ 0.002 دائنٌ على حسابه ⇒ لا بقايا بعد البيع، والربحُ +0.002
+            'bill' => ['inv' => 75.95, 'tax_in' => 0, 'payable' => -75.948, 'grni' => 0, 'cogs' => 0, 'card' => 10.85, 'qty' => 7],
+            'sold' => ['inv' => 0, 'tax_in' => 0, 'payable' => -75.948, 'grni' => 0, 'cogs' => 75.95, 'card' => 10.85, 'qty' => 0, 'dash' => 64.052, 'ledger' => 64.052],
         ],
         '7' => [
             'cancelled' => ['inv' => 100, 'tax_in' => 0, 'payable' => 0, 'grni' => -100, 'cogs' => 0, 'card' => 10, 'qty' => 10],

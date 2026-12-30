@@ -404,24 +404,27 @@ class AReceiptReachesTheBooksOnceAndAtItsRealCostTest extends TestCase
 
         $this->receiveOrder($po, [4]);
         // 4 × 10.333 = 41.332 ؛ حصّة الضريبة التراكميّة round(3.617 × 41.332 / 72.331) = 2.067
-        $this->assertSame(43.399, $this->bal('inventory'));
+        // المخزونُ بالقيمة الحاملة 4 × 10.850 = 43.400، والمدفوعُ 43.399 كما كان بفرق تقريبٍ على 5910
+        $this->assertSame(43.4, $this->bal('inventory'));
+        $this->assertSame(43.399, round($this->bal('inventory') + $this->bal('purchase_rounding'), 3));
         $this->assertSame(10.85, (float) $p->fresh()->cost);   // 43.399 / 4 = 10.84975
 
         $this->receiveOrder($po, [3]);
         // والباقي من حصّة الضريبة 3.617 − 2.067 = 1.550 بلا انجراف
-        $this->assertSame(75.948, $this->bal('inventory'), 'مجموعُ القيود = إجماليُّ الأمر بالبيسة');
+        $this->assertSame(75.948, round($this->bal('inventory') + $this->bal('purchase_rounding'), 3), 'مجموعُ القيود = إجماليُّ الأمر بالبيسة');
+        $this->assertSame(75.95, $this->bal('inventory'), 'والمخزونُ بالقيمة الحاملة 7 × 10.850');
         $this->assertSame(-75.948, $this->bal('goods_received_not_invoiced'));
         $this->assertSame(10.85, (float) $p->fresh()->cost);
 
         $this->approveBill($this->writeBill($po));
-        $this->assertSame(75.948, $this->bal('inventory'));
+        $this->assertSame(75.95, $this->bal('inventory'));
         $this->assertSame(0.0, $this->bal('goods_received_not_invoiced'), 'السندُ يُفرغ الخصمَ تمامًا');
         $this->assertSame(-75.948, $this->bal('payable'));
 
-        // البطاقةُ بثلاث منازل: 10.850 × 7 = 75.950 ⇒ يبقى بعد بيع الكلّ −0.002 (تقريبُ وحدةِ البطاقة لا انجراف)
+        // البطاقةُ بثلاث منازل: 10.850 × 7 = 75.950 — وكان يبقى بعد بيع الكلّ −0.002؛ صار فرقُه على 5910 يومَ الاستلام
         $this->sellOnTill($p, 7);
         $this->assertSame(75.95, $this->bal('cogs'));
-        $this->assertSame(-0.002, $this->bal('inventory'));
+        $this->assertSame(0.0, $this->bal('inventory'));
     }
 
     /** ثلاثُ ورقاتٍ بوحدةٍ واحدة: 3 × 1.111 = 3.333 ؛ ضريبة 5% = 0.167 — وتقريبُ كلّ ورقةٍ وحدَها يعطي 0.168 */
@@ -436,11 +439,12 @@ class AReceiptReachesTheBooksOnceAndAtItsRealCostTest extends TestCase
         $this->receiveOrder($po, [1]);
         $this->receiveOrder($po, [1]);
 
-        $this->assertSame(3.5, $this->bal('inventory'), '3.333 + 0.167 بالبيسة (الحصصُ 0.056 + 0.055 + 0.056)');
+        $this->assertSame(3.5, round($this->bal('inventory') + $this->bal('purchase_rounding'), 3), '3.333 + 0.167 بالبيسة (الحصصُ 0.056 + 0.055 + 0.056)');
+        $this->assertSame(3.501, $this->bal('inventory'), 'والمخزونُ بالقيمة الحاملة 3 × 1.167');
         $this->assertSame(0.167, round(array_sum(DB::table('goods_receipt_notes')->where('business_id', $this->shop->id)->pluck('capitalised_tax')->map(fn ($v) => (float) $v)->all()), 3));
         $this->approveBill($this->writeBill($po));
         $this->assertSame(0.0, $this->bal('goods_received_not_invoiced'));
-        $this->assertSame(3.5, $this->bal('inventory'));
+        $this->assertSame(3.501, $this->bal('inventory'));
     }
 
     /** سطران في ورقةٍ واحدة: كلٌّ 3 × 2.223 ؛ الضريبةُ 0.667 وتقريبُ كلّ سطرٍ وحدَه يعطي 0.334 + 0.334 — الباقي يقع على آخر سطر */
@@ -454,7 +458,8 @@ class AReceiptReachesTheBooksOnceAndAtItsRealCostTest extends TestCase
 
         $this->receiveOrder($po);
 
-        $this->assertSame(14.005, $this->bal('inventory'), '13.338 + 0.667');
+        $this->assertSame(14.005, round($this->bal('inventory') + $this->bal('purchase_rounding'), 3), '13.338 + 0.667');
+        $this->assertSame(14.004, $this->bal('inventory'), 'والمخزونُ بالقيمة الحاملة 3 × 2.334 + 3 × 2.334');
         $this->assertSame(2.334, (float) $a->fresh()->cost, '(6.669 + 0.334) ÷ 3 = 2.3343');
         $this->assertSame(2.334, (float) $b->fresh()->cost, '(6.669 + 0.333) ÷ 3 = 2.334 — الباقي على الأخير');
         $this->approveBill($this->writeBill($po));
@@ -499,11 +504,19 @@ class AReceiptReachesTheBooksOnceAndAtItsRealCostTest extends TestCase
         $this->assertSame(0, BranchStock::where('product_id', $b->id)->count());
         $this->assertSame(4, (int) $c->fresh()->quantity);
         $held = round((float) $po1->total + (float) $po2->total, 3);
-        $this->assertSame($held, $this->bal('inventory'), 'المخزونُ = مجموعُ إجماليّات الأمرين بضرائبها');
+        /*
+         * #465 (قرار المالك: غيرُ المتتبَّع يُقاس بالقيمة الحاملة لما استُلم): الأمر ١ — 12.233 وضريبة round3(0.61165) = 0.612؛
+         * حصّةُ أ round3(0.612 × 10.011 ÷ 12.233) = 0.501 ⇒ 10.512 ÷ 3 = 3.504 تامّة؛ وب (غير متتبَّع) 0.111 ⇒ 2.333 ÷ 2 ⇒ 1.167،
+         * و2 × 1.167 = 2.334 ⇒ +0.001. الأمر ٢ — حصّةُ ج 0.500 ⇒ 10.500 ÷ 4 = 2.625 تامّة؛ وأ 0.334 ⇒ 7.008 ÷ 2 = 3.504 فوق 3 بـ3.504 ⇒ 0.
+         */
+        $this->assertSame(round($held + 0.001, 3), $this->bal('inventory'), 'المخزونُ = إجماليّات الأمرين بضرائبها + بيسةُ بطاقة غير المتتبَّع');
+        $this->assertSame(-0.001, $this->bal('purchase_rounding'));
+        $this->assertSame($held, round($this->bal('inventory') + $this->bal('purchase_rounding'), 3), 'المخزون + التقريب = إجماليّات الأمرين');
 
         $this->approveBill($this->writeBill($po1));
         $this->approveBill($this->writeBill($po2));
-        $this->assertSame($held, $this->bal('inventory'));
+        $this->assertSame(round($held + 0.001, 3), $this->bal('inventory'));
+        $this->assertSame($held, round($this->bal('inventory') + $this->bal('purchase_rounding'), 3));
         $this->assertSame(0.0, $this->bal('goods_received_not_invoiced'));
         $this->assertSame(-$held, $this->bal('payable'));
         $this->assertTrue($this->trialBalanced());

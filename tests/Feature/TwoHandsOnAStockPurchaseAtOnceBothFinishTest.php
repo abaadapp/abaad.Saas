@@ -115,7 +115,11 @@ PHP;
 
         $this->assertSame(['approved', 'refused'], $outs);
         $this->assertShelvesMatchTheLedger(15);
-        $this->assertSame(30.0, $this->bal('inventory'));
+        // #465: ١٠ بـ٤ ثمّ ٥ بـ٦ ⇒ round3(70 ÷ 15) = 4.667، الحاملة 15×4.667 − 40 = 30.005 والمدفوع 30.000 ⇒ +0.005 على 5910 مرّةً واحدة
+        $this->assertSame(30.005, $this->bal('inventory'));
+        $this->assertSame(-0.005, $this->bal('purchase_rounding'));
+        $this->assertSame(30.0, round($this->bal('inventory') + $this->bal('purchase_rounding'), 3), 'المخزون + التقريب = المدفوع');
+        $this->assertSame(1, JournalEntry::where('business_id', $this->shop->id)->where('source', GoodsReceipts::ROUNDING_SOURCE)->count());
         $this->assertSame(30.0, $this->bal('goods_received_not_invoiced'), 'رصيدُ الخصم الوسيط دائنٌ ٣٠ (موجبٌ بحسب طبيعته)');
         $this->assertSame(1, InventoryMovement::where('business_id', $this->shop->id)->count());
         $this->assertSame(1, JournalEntry::where('business_id', $this->shop->id)->where('source', GoodsReceipts::SOURCE)->count());
@@ -163,8 +167,10 @@ PHP;
 
         $this->assertSame('approved', $outs[0]);
         $this->assertSame('approved', $outs[1]);
-        // أيًّا كان الترتيب: المخزونُ ٣٠ مرّةً واحدة، ولا خصمَ وسيطًا معلَّقًا، والدائنون ٣٠
-        $this->assertSame(30.0, $this->bal('inventory'));
+        // أيًّا كان الترتيب: المخزونُ مرّةً واحدة بقيمته الحاملة 30.005 (= المدفوع ٣٠ + فرق التقريب 0.005 على 5910)، ولا خصمَ وسيطًا معلَّقًا، والدائنون ٣٠
+        $this->assertSame(30.005, $this->bal('inventory'));
+        $this->assertSame(-0.005, $this->bal('purchase_rounding'));
+        $this->assertSame(30.0, round($this->bal('inventory') + $this->bal('purchase_rounding'), 3), 'المخزون + التقريب = المدفوع');
         $this->assertSame(0.0, $this->bal('goods_received_not_invoiced'));
         $this->assertSame(30.0, $this->bal('payable'));
         $this->assertShelvesMatchTheLedger(15);

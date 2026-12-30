@@ -66,6 +66,14 @@ fresh; make; forge "echo 'touch $T/pwned' > install.sh"; door "deploy $B $(sha)"
 git init -q --bare "$T/origin"; g remote add origin "$T/origin"; g tag v6.9; g tag v6.10 "$A"; g tag v6.junk; g push -q origin --tags node-production; g tag -d v6.10 > /dev/null; g tag -d v6.9 > /dev/null; g push -q origin :refs/tags/v6.9
 OUT=$(cd "$T/repo" && bash "$H/tag.sh" "$B" 2>&1); [ "$(git -C "$T/origin" rev-parse 'v6.11^{commit}' 2>/dev/null)" = "$B" ]; ok $? "the next number, 11 after 10, on what was installed"
 OUT=$(cd "$T/repo" && bash "$H/tag.sh" "$B" 2>&1); [ "$(git -C "$T/origin" tag | wc -l)" = 3 ]; ok $? "a second run writes no second tag"
+# الحزمةُ لا تُبنى لكودٍ ينتظر المالك ولا لكودٍ يحتاج أعمدةً لم تُركَّب
+q="$T/pk"; mkdir -p "$q/node-migration/deploy/github" "$q/node-migration/deploy/x" "$q/node-migration/tests/world" "$q/node-migration/server" "$T/in"; cp "$H/package.sh" "$q/node-migration/deploy/github/"; k() { git -C "$q" -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
+git init -q "$q"; echo {} > "$q/node-migration/server/package-lock.json"; echo one > "$q/node-migration/tests/world/schema.sql"; k add -A; k commit -q -m 1; k rev-parse HEAD > "$T/in/SOURCE_COMMIT"; printf '%064d  app/package-lock.json\n' 0 > "$T/in/SHA256SUMS"
+pack() { OUT=$(bash "$q/node-migration/deploy/github/package.sh" "$T/in" "$T/pkout" 2>&1); RC=$?; }
+pack; grep -q 'the libraries changed' <<< "$OUT"; ok $? "the same database: on to the next question"
+touch "$q/node-migration/deploy/x/HOLD"; pack; [ $RC != 0 ] && grep -q 'held for the owner: x/HOLD' <<< "$OUT"; ok $? "work that is held is not packed"; rm "$q/node-migration/deploy/x/HOLD"
+echo two > "$q/node-migration/tests/world/schema.sql"; k commit -qam 2; pack; [ $RC != 0 ] && grep -q 'the shape of the database changed' <<< "$OUT"; ok $? "code that waits for new columns is not packed"
+k rev-parse HEAD > "$T/in/SOURCE_COMMIT"; pack; grep -q 'the libraries changed' <<< "$OUT"; ok $? "and is, once the owner has installed them"
 # السؤالُ من GitHub: العنوانُ من السرّ، ولا يخرج في السجلّ إلّا سطرَ إخفائه
 mkdir "$T/bin"; printf '#!/bin/bash\nprintf "%%s\\n" "$@" > "$SAID"\necho 9ae44d95b\n' > "$T/bin/ssh"; chmod +x "$T/bin/ssh"
 ask() { OUT=$(env PATH="$T/bin:$PATH" SAID="$T/said" GITHUB_ACTIONS=true KEY=k KNOWN="$1" bash "$H/ask.sh" state 2> "$T/err"); RC=$?; }

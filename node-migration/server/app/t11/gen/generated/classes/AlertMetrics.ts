@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// كان مولَّدًا من Laravel (c15/gen)، وصار يُحرَّر بيد منذ 30 ديسمبر 2026: لا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { Order } from './Order.js'
 import { Customer } from './Customer.js'
@@ -7,7 +7,9 @@ import { Expense } from './Expense.js'
 import { StandaloneInvoiceSales } from './StandaloneInvoiceSales.js'
 import { Product } from './Product.js'
 import { PurchaseOrder } from './PurchaseOrder.js'
-import { R, F, DB } from '../../runtime/index.js'
+import { Demo } from './Demo.js'
+import { Ledger } from '../../native/ledger.js'
+import { R, F } from '../../runtime/index.js'
 
 export class AlertMetrics {
   static fqcn = "App\\Support\\AlertMetrics"
@@ -26,12 +28,12 @@ $value = (await R.call(R.call(Setting.query().where("business_id", $businessId),
 return F.max(1, R.int((R.t(_t1 = $value) ? _t1 : 60)));
   }
 
+  // حُرّرت بيد (Node وحده): صافي اليوم كما في Demo.dailySummaryFor، بلا الضريبة ومعه فواتيرُ العملاء
   static async todayProfit($businessId: any): Promise<any> {
-let $revenue: any, $cost: any, $expenses: any; $businessId = R.int($businessId); 
-$revenue = R.num((await R.call(R.call(R.call(Order.query().where("business_id", $businessId), "sold", []), "whereDate", ["ordered_at", F.today()]), "sum", ["total"])));
-$cost = R.num((await R.call(R.call(R.call(R.call(R.call(R.call(R.call(DB.table("order_items"), "join", ["orders", "orders.id", "=", "order_items.order_id"]), "leftJoin", ["products", "products.id", "=", "order_items.product_id"]), "where", ["orders.business_id", $businessId]), "where", ["orders.is_held", false]), "where", ["orders.status", "!=", Order.CANCELLED]), "whereDate", ["orders.ordered_at", F.today()]), "sum", [DB.raw(("case when coalesce(order_items.cost, 0) > 0 then order_items.cost" + " else coalesce(products.cost, 0) end * order_items.quantity"))])));
-$expenses = R.num((await R.call(R.call(R.call(Expense.query().where("business_id", $businessId), "notPayroll", []), "whereDate", ["spent_at", F.today()]), "sum", ["amount"])));
-return F.round(((R.num($revenue) - R.num($cost)) - R.num($expenses)), 3);
+let $start: any, $end: any; $businessId = R.int($businessId);
+$start = R.call(F.now(), "startOfDay", []);
+$end = R.call(R.call($start, "copy", []), "addDay", []);
+return F.round(((R.num((await Ledger.netRevenue($businessId, $start, $end))) - R.num((await Demo.cogsFor($businessId, $start, $end)))) - R.num((await Ledger.operatingExpenses($businessId, $start, $end)))), 3);
   }
 
   static async triggered($alert: any, $businessId: any): Promise<any> {

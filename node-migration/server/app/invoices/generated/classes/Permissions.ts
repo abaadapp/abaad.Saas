@@ -402,7 +402,8 @@ export class Permissions {
           Permissions.BOUTIQUE_PAY,
           R.m(['since', '2027-01'], ['sections', R.l()], ['actions', R.l(Permissions.INVOICE_PAY)]),
         ],
-        [Permissions.BOUTIQUE_RETURNS, R.m(['since', '2027-01'], ['sections', R.l('expenses')])]
+        [Permissions.BOUTIQUE_RETURNS, R.m(['since', '2027-01'], ['sections', R.l('expenses')])],
+        [Permissions.BIO_CONFIGURE, R.m(['since', '2027-02'], ['sections', R.l()], ['actions', R.l(Permissions.WEBSITE_CONFIGURE)])]
       )
     )
   }

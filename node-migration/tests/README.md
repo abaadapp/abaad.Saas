@@ -21,6 +21,7 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `refunds-and-payouts.test.mjs` | what Paymob says it gave back, whole, in parts, before the payment, or falsely; and its payouts to the bank: once each, held with a reason when the money is in doubt |
 | `links-page.test.mjs` | the links page: its document and what it refuses, its name and the old ones, who may touch it, the closed switch, two saves at once, backup, restore and the way back of its tables |
 | `links-page-public.test.mjs` | the links page as a customer opens it: what is served and what is 404, the old name, prices and stock of this moment, the eleven blocks, hours after midnight, readable colours, our own fonts |
+| `links-page-managers.test.mjs` | a manager with a list saved before the links page: what he inherits, what he does not, and how the owner takes it back |
 | `links-page-closed.test.mjs` | the switch closed and the tables absent: 404, and the panel works |
 | `isolation.test.mjs` | every route that carries a number, asked with the number of another shop: read, written, and inside forms |
 

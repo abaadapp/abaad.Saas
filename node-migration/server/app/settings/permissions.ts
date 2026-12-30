@@ -22,7 +22,14 @@ const ROUTES = P.ROUTES as Table<string>
 const ACTIONS = P.ACTIONS as Table<string>
 export const SECTIONS: string[] = P.SECTIONS
 export const ACTION_KEYS: string[] = Object.keys(ACTIONS)
-export const ACTIONS_VERSION: string = P.ACTIONS_VERSION
+/**
+ * رقمُ القوائم الذي تُختم به قائمةٌ تُحفظ الآن. ومتجرٌ لم تُطلق له صفحةُ الروابط بعدُ يُختم بما قبلها: قائمتُه حُفظت ولم يُعرض فيها
+ * القسمُ على أحد، فهي من «قبل الإطلاق» وإن ركّب كودُه، ويرثه صاحبُها حين يُفتح
+ */
+const BEFORE_BIO = '2027-01'
+export const actionsVersion = (closed: string[]): string => (closed.includes('bio') ? BEFORE_BIO : P.ACTIONS_VERSION)
+/** أقسامٌ أُضيفت بعد أن حُفظت القوائم، يرثها من كان له فعلٌ بعينه */
+const INHERITED_SECTIONS = P.INHERITED_SECTIONS as Table<{ since: string; actions: string[] }>
 
 /** ما يُحسب من القاعدة لمتجر المستخدم */
 export type Flags = {
@@ -88,13 +95,18 @@ export const productsOnly = (u: User): boolean =>
 export function allows(u: User, section: string): boolean {
   if (isSuperAdmin(u)) return true
   const manual = manualList(u)
-  const allowed = manual ? manual.includes(section) : roleAllows(u.role, section)
+  const allowed = manual ? manual.includes(section) || inheritsSection(u, section) : roleAllows(u.role, section)
   // BoutiqueAccess::hidesSales
   return (
     allowed &&
     !u.flags.closed.includes(section) &&
     !(section === 'dashboard' && u.flags.boutiquesHold && productsOnly(u))
   )
+}
+/** قائمةٌ يدويّةٌ حُفظت قبل أن يوجد هذا القسم */
+const inheritsSection = (u: User, section: string): boolean => {
+  const rule = INHERITED_SECTIONS[section]
+  return rule !== undefined && savedBefore(u.permissions_known, rule.since) && rule.actions.some((a) => may(u, a))
 }
 export function may(u: User, action: string): boolean {
   if (isSuperAdmin(u)) return true
@@ -183,7 +195,8 @@ export function mayAssignRole(actor: User | null, role: string): boolean {
 // ───── ما يُعرض ويُحفظ من القائمة اليدويّة ─────
 export function shownList(u: User): string[] | null {
   const list = manualList(u) as string[] | null
-  return list === null ? null : unique([...list, ...inheritedActions(u)])
+  if (list === null) return null
+  return unique([...list, ...Object.keys(INHERITED_SECTIONS).filter((s) => allows(u, s)), ...inheritedActions(u)])
 }
 export const shownRoleGrants = (u: User): string[] =>
   unique([...roleGrants(u.role ?? '', u.flags.closed), ...(manualList(u) ? [] : inheritedActions(u))])
@@ -213,11 +226,12 @@ export function permissionsPlan(
   const before = shownList(employee) ?? shownRoleGrants(employee)
   let permissions: unknown = stored(employee.permissions)
   let known = employee.permissions_known
+  const version = actionsVersion(employee.flags.closed)
   let writes = false
   if (submittedPresent && permissionsChange(employee, submitted)) {
-    ;[permissions, known, writes] = [submitted, ACTIONS_VERSION, true]
-  } else if (role !== employee.role && savedBefore(known, ACTIONS_VERSION)) {
-    ;[permissions, known, writes] = [shownList(employee), ACTIONS_VERSION, true]
+    ;[permissions, known, writes] = [submitted, version, true]
+  } else if (role !== employee.role && savedBefore(known, version)) {
+    ;[permissions, known, writes] = [shownList(employee), version, true]
   }
   const next: User = { ...employee, role, permissions, permissions_known: known }
   const after = shownList(next) ?? shownRoleGrants(next)

@@ -381,7 +381,22 @@
         "whatsapp.inbox.view",
         "whatsapp.inbox.reply"
     ],
+    "INHERITED_SECTIONS": {
+        "bio": {
+            "since": "2027-02",
+            "actions": [
+                "website.configure"
+            ]
+        }
+    },
     "INHERITED_FROM_SECTIONS": {
+        "bio.configure": {
+            "since": "2027-02",
+            "sections": [],
+            "actions": [
+                "website.configure"
+            ]
+        },
         "journal.reverse": {
             "since": "2026-12",
             "sections": [

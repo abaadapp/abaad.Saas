@@ -126,8 +126,23 @@ export const C = {
             "boutique.returns"
         ],
         "RECEIVABLES_UNCOLLECTED_VIEW": "receivables.uncollected.view",
-        "ACTIONS_VERSION": "2027-01",
+        "ACTIONS_VERSION": "2027-02",
+        "INHERITED_SECTIONS": {
+            "bio": {
+                "since": "2027-02",
+                "actions": [
+                    "website.configure"
+                ]
+            }
+        },
         "INHERITED_FROM_SECTIONS": {
+            "bio.configure": {
+                "since": "2027-02",
+                "sections": [],
+                "actions": [
+                    "website.configure"
+                ]
+            },
             "journal.reverse": {
                 "since": "2026-12",
                 "sections": [

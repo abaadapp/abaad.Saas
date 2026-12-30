@@ -525,7 +525,7 @@ export async function store(c: Ctx, request: LaravelRequest): Promise<Reply> {
     covered_by_art61: truthy(data.covered_by_art61),
     social_protection_covered: truthy(data.social_protection_covered),
     permissions: manual,
-    permissions_known: P.ACTIONS_VERSION,
+    permissions_known: P.actionsVersion(c.user.flags.closed),
     whatsapp_inbox: inbox,
     dashboard_money: money,
   }

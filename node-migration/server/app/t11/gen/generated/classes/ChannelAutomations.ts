@@ -72,10 +72,22 @@ const $en: any = F.mb_substr(F.trim(R.s((R.at($b, "title_en") ?? ""))), 0, Chann
 return (($en === "") ? R.l() : R.m(["title_en", $en]));
   }
 
+  /** ‏‏نصُّ لغةٍ كُتب فعلًا: ما بقي فيه قوسان من القالب لم يُكتب بعد، فلا يخرج ولا يمنع التشغيل (قرارُ المالك 2026-12-30: تكفي لغةٌ واحدة) */
+  static written($automation: any, $lang: any): any {
+const $text: any = F.trim(R.s(R.prop($automation, (($lang === "en") ? "reply_en" : "reply_ar"))));
+return (R.t(F.preg_match(ChannelAutomations.PLACEHOLDER, $text)) ? "" : $text);
+  }
+
+  /** ‏‏كُتب بالإنجليزيّة؟ — حرفٌ لاتينيٌّ ولا حرفَ عربيًّا */
+  static isEnglish($text: any): any {
+
+return (!R.t(F.preg_match("/\\p{Arabic}/u", R.s($text))) && R.t(F.preg_match("/\\p{Latin}/u", R.s($text))));
+  }
+
   /** ‏‏لغةُ النصّ الذي يخرج فعلًا (`render`): من لغتُه الإنجليزيّةُ ولا نصَّ إنجليزيًّا يصله العربيّ — وأزرارُه معه */
   static spoken($automation: any, $lang: any): any {
-const $ar = F.filled(R.prop($automation, "reply_ar")), $en = F.filled(R.prop($automation, "reply_en"));
-return (($lang === "en") ? (R.t($en) ? "en" : "ar") : ((R.t($ar) || !R.t($en)) ? "ar" : "en"));
+const $ar = (ChannelAutomations.written($automation, "ar") !== ""), $en = (ChannelAutomations.written($automation, "en") !== "");
+return (($lang === "en") ? ($en ? "en" : "ar") : (($ar || !$en) ? "ar" : "en"));
   }
 
   static titleIn($b: any, $lang: any): any {
@@ -287,8 +299,9 @@ return false;
   }
 
   static async render($automation: any, $business: any, $lang: any, $phone: any = null, $chat: any = null, $known: any = R.l()): Promise<any> {
-let _t1: any, _t2: any, $text: any, $product: any, $values: any, $key: any, $tokens: any, _t3: any, _t4: any; $lang = R.s($lang); if ($phone != null) $phone = R.s($phone); 
-$text = F.trim((($lang === "en") ? (R.t(_t1 = R.s(R.prop($automation, "reply_en"))) ? _t1 : R.s(R.prop($automation, "reply_ar"))) : (R.t(_t2 = R.s(R.prop($automation, "reply_ar"))) ? _t2 : R.s(R.prop($automation, "reply_en")))));
+let $text: any, $product: any, $values: any, $key: any, $tokens: any, _t3: any, _t4: any; $lang = R.s($lang); if ($phone != null) $phone = R.s($phone); 
+$lang = ChannelAutomations.spoken($automation, $lang);
+$text = ChannelAutomations.written($automation, $lang);
 if (($text === "")) {
 return "";
 }
@@ -428,7 +441,9 @@ return false;
 }
 $from = R.s(R.prop($row, "from_phone"));
 $chat = (await R.call(R.call(R.call(WhatsAppChat.query().where("business_id", R.prop($business, "id")), "where", ["phone_number_id", R.s(R.prop($connection, "phone_number_id"))]), "where", ["customer_phone", $from]), "first", []));
-$lang = (((await WhatsAppAutoReply.languageOf(R.int(R.prop($business, "id")), $from)) === "en") ? "en" : "ar");
+// ‏‏لغةُ ملفّه أوّلًا، ومن لا نعرف لغتَه فلغةُ ما كتب
+$lang = (await WhatsAppAutoReply.languageOf(R.int(R.prop($business, "id")), $from));
+$lang = ((F.filled($lang) ? ($lang === "en") : ChannelAutomations.isEnglish(R.at($input, "text"))) ? "en" : "ar");
 $body = (await ChannelAutomations.render($automation, $business, $lang, $from, $chat));
 $reason = ((await WhatsAppAutoReply.blocked($connection, $row)) ?? (((F.trim($body) === "") ? ChannelAutomations.SKIP_EMPTY : null) ?? (await ChannelAutomations.quiet(R.int(R.prop($business, "id")), $from, $automation))));
 $run = (($reason == null) ? (await ChannelAutomations.claim($business, $automation, $row)) : null);
@@ -446,8 +461,8 @@ return true;
   static async unpublishable($a: any): Promise<any> {
 let $instagram: any, $ar: any, $en: any, $texts: any, $link: any, $text: any; 
 $instagram = R.same(R.prop($a, "channel"), ChannelAutomations.INSTAGRAM);
-$ar = F.trim(R.s(R.prop($a, "reply_ar")));
-$en = F.trim(R.s(R.prop($a, "reply_en")));
+$ar = ChannelAutomations.written($a, "ar");
+$en = ChannelAutomations.written($a, "en");
 $texts = R.m([R.NEXT, $ar], [R.NEXT, $en], R.spread(F.array_map("strval", R.arr((R.prop($a, "public_replies") ?? R.l())))));
 if (R.same(R.prop($a, "match"), KeywordMatch.ANY)) {
 if (R.same((await ChannelAutomations.postIds($a)), R.l())) {
@@ -457,6 +472,9 @@ return F.__("«أي تعليق» يعمل على منشورات تختارها �
 return F.__("اكتب كلمة واحدة على الأقل يكتبها الزبون.");
 }
 if ((($ar === "") && ($en === ""))) {
+if ((F.filled(R.prop($a, "reply_ar")) || F.filled(R.prop($a, "reply_en")))) {
+return F.__("أكمل ما بين القوسين [ ] في نص الرد قبل النشر.");
+}
 return F.__("اكتب نص الرد قبل النشر.");
 }
 if (R.t(F.preg_match(ChannelAutomations.PLACEHOLDER, F.implode(" ", $texts)))) {

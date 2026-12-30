@@ -17,6 +17,7 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `whatsapp-and-papers.test.mjs` | a conversation with a customer through a stand-in of Meta; the PDFs of an order (skipped, and said so, where there is no Chromium) |
 | `schedule-and-notices.test.mjs` | the commands of the night at an hour of your choice, the schedule and the worker of the server, and what an order or an invoice sends to the customer and the owner |
 | `automations.test.mjs` | automatic replies of WhatsApp and Instagram in two languages, from the signed notice to what leaves for Meta: text, buttons, the public answer, the ready templates |
+| `refunds-and-payouts.test.mjs` | what Paymob says it gave back, whole, in parts, before the payment, or falsely; and its payouts to the bank: once each, held with a reason when the money is in doubt |
 | `isolation.test.mjs` | every route that carries a number, asked with the number of another shop: read, written, and inside forms |
 
 ## Rules
@@ -36,6 +37,6 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 
 ## Not covered yet
 
-Printing on a real printer (the owner). Campaigns of WhatsApp. Of the scheduled commands at least twenty of a first day of the month are run and none may end in an error, but only seven have their result checked: subscriptions, payment links, sales missing from the books, salaries, low stock, the letter of the day, reminders of invoices. Paymob's refunds and settlements. Instagram and Google. Of the website: its editor, gift cards and delivery times. Of payroll: advances, deductions, end of service. The platform's own screens (subscriptions, its invoices). For these a change is still tried by hand.
+Printing on a real printer (the owner). Campaigns of WhatsApp. Of the scheduled commands at least twenty of a first day of the month are run and none may end in an error, but only seven have their result checked: subscriptions, payment links, sales missing from the books, salaries, low stock, the letter of the day, reminders of invoices. Of Paymob: refunds sent by the machine (switched off), and payouts from before the update. Instagram and Google. Of the website: its editor, gift cards and delivery times. Of payroll: advances, deductions, end of service. The platform's own screens (subscriptions, its invoices). For these a change is still tried by hand.
 
 The numbers of selling, stock, money and permissions were also asked of Laravel once, on 2026-12-29 (v6.785): the same.

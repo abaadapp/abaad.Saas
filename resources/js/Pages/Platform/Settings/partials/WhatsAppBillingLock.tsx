@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { router, useForm } from '@inertiajs/react';
 import { Lock, LockOpen } from 'lucide-react';
 import { useConfirm } from '@/Components/ConfirmDialog';
@@ -172,9 +173,9 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
                             <div className="flex flex-wrap items-end gap-2">
                                 <label className="flex flex-col gap-1 text-[12px] text-[#6b7280]">
                                     {t('المتجر')}
-                                    <select className="rounded-[8px] border border-[#e5e7eb] p-2 text-[12px]" value={open.data.business_id} onChange={(e) => open.setData('business_id', e.target.value)} data-testid="wa-trial-shop">
+                                    <SelectBox className="rounded-[8px] border border-[#e5e7eb] p-2 text-[12px]" value={open.data.business_id} onChange={(e) => open.setData('business_id', e.target.value)} data-testid="wa-trial-shop">
                                         {pilot.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                                    </select>
+                                    </SelectBox>
                                 </label>
                                 <label className="flex flex-col gap-1 text-[12px] text-[#6b7280]">
                                     {t('أكثر عدد من الرسائل')}
@@ -244,14 +245,14 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
                         >
                             <p className="font-medium text-[#111]">{t('سجّل نتيجة التجربة')}</p>
                             <p className="text-[12px] leading-relaxed text-[#6b7280]">{t('بعد أن ترى رسم الرسالة على حساب التاجر، وتراجع حساب أبعاد في اليوم نفسه. التقدير لا يُقبل، ولا يُكتب رقم بطاقة.')}</p>
-                            <select className="w-full rounded-[8px] border border-[#e5e7eb] p-2 text-[12px]" value={pass.data.price_id} onChange={(e) => pass.setData('price_id', e.target.value)} aria-label={t('الرسالة المحتسبة')} data-testid="wa-pass-message">
+                            <SelectBox className="w-full rounded-[8px] border border-[#e5e7eb] p-2 text-[12px]" value={pass.data.price_id} onChange={(e) => pass.setData('price_id', e.target.value)} aria-label={t('الرسالة المحتسبة')} data-testid="wa-pass-message">
                                 <option value="">{t('الرسالة المحتسبة')}</option>
                                 {chargeable.map((m) => <option key={m.id} value={m.id}>{`${m.at ?? ''} · ${m.category} · …${m.tail}`}</option>)}
-                            </select>
-                            <select className="w-full rounded-[8px] border border-[#e5e7eb] p-2 text-[12px]" value={pass.data.kind} onChange={(e) => pass.setData('kind', e.target.value)} aria-label={t('ما الدليل؟')} data-testid="wa-pass-kind">
+                            </SelectBox>
+                            <SelectBox className="w-full rounded-[8px] border border-[#e5e7eb] p-2 text-[12px]" value={pass.data.kind} onChange={(e) => pass.setData('kind', e.target.value)} aria-label={t('ما الدليل؟')} data-testid="wa-pass-kind">
                                 <option value="">{t('ما الدليل؟')}</option>
                                 {state.kinds.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
-                            </select>
+                            </SelectBox>
                             <Input value={pass.data.waba_id} onChange={(e) => pass.setData('waba_id', e.target.value)} placeholder={t('معرّف الحساب كما في صفحة ميتا (WABA ID)')} dir="ltr" inputMode="numeric" data-testid="wa-pass-waba" />
                             <Input value={pass.data.reference} onChange={(e) => pass.setData('reference', e.target.value)} placeholder={t('مرجع الرسم على حساب التاجر: رقم الفاتورة أو التاريخ')} data-testid="wa-pass-reference" />
                             <Input value={pass.data.abaad_reference} onChange={(e) => pass.setData('abaad_reference', e.target.value)} placeholder={t('متى راجعت حساب أبعاد وأين')} data-testid="wa-pass-abaad" />

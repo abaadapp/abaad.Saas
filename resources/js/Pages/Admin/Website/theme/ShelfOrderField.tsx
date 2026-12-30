@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { ArrowDown, ArrowUp, CircleAlert, EyeOff, ImageOff, Save } from 'lucide-react';
 
 import { Button } from '@/Components/ui/button';
@@ -161,7 +162,7 @@ export default function ShelfOrderPanel({
 
             <label className="block">
                 <span className="mb-1 block text-[12px] font-medium text-[#374151]">{t('القائمة')}</span>
-                <select
+                <SelectBox
                     value={list}
                     onChange={(e) => setList(e.target.value)}
                     data-testid="shelf-order-list"
@@ -173,7 +174,7 @@ export default function ShelfOrderPanel({
                             {c.name}
                         </option>
                     ))}
-                </select>
+                </SelectBox>
             </label>
 
             <fieldset data-testid="shelf-order-mode" className="grid gap-2 sm:grid-cols-2">

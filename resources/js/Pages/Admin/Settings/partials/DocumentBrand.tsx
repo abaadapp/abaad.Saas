@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { ColorBox } from '@/Components/ui/device-free';
 import { router } from '@inertiajs/react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import Field from '@/Components/Field';
@@ -217,8 +218,7 @@ function ColorField({
 
     return (
         <div className="flex items-center gap-2">
-            <input
-                type="color"
+            <ColorBox
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 onBlur={(e) => onCommit(e.target.value)}

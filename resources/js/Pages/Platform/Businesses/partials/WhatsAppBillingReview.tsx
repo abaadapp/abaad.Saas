@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { router, useForm } from '@inertiajs/react';
 import { Check, RefreshCw } from 'lucide-react';
 import StatusPill from '@/Components/StatusPill';
@@ -210,7 +211,7 @@ export default function WhatsAppBillingReview({ businessId, review, kind }: { bu
                     <p className="text-[12px] leading-relaxed text-[#6b7280]">
                         {t('Meta لا تسمّي جهة الدفع، وملكية الحساب لا تكفي. أثبت بعد أن ترى دليلًا من Meta نفسها، ولا تكتب رقم بطاقة.')}
                     </p>
-                    <select
+                    <SelectBox
                         className="w-full rounded-[8px] border border-[#e5e7eb] p-2 text-[12px]"
                         value={form.data.evidence_kind}
                         onChange={(e) => form.setData('evidence_kind', e.target.value)}
@@ -219,7 +220,7 @@ export default function WhatsAppBillingReview({ businessId, review, kind }: { bu
                     >
                         <option value="">{t('ما الدليل؟')}</option>
                         {review.kinds.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
-                    </select>
+                    </SelectBox>
                     <Input value={form.data.evidence_reference} onChange={(e) => form.setData('evidence_reference', e.target.value)} placeholder={t('مرجعه: رقم الفاتورة أو تاريخ الصورة')} data-testid="wa-billing-reference" />
                     <Input value={form.data.evidence_waba_id} onChange={(e) => form.setData('evidence_waba_id', e.target.value)} placeholder={t('معرّف الحساب كما في صفحة ميتا (WABA ID)')} dir="ltr" inputMode="numeric" data-testid="wa-billing-waba" />
                     {boxes.map((b) => (

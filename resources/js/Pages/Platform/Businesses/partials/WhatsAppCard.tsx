@@ -1,4 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { Check, MessageCircle, RefreshCw, Save, X } from 'lucide-react';
 import Field from '@/Components/Field';
 import Toggle from '@/Components/Toggle';
@@ -222,7 +223,7 @@ export function BillingReviewBlock({ businessId, review }: { businessId: number;
                     <p className="text-[11px] leading-relaxed text-[#6b7280]">
                         {t('ميتا لا تُطلعنا على وسيلة الدفع، وإقرار التاجر لا يكفي. أكّد بعد أن ترى دليلًا من ميتا نفسها:')}
                     </p>
-                    <select
+                    <SelectBox
                         className="w-full rounded-[8px] border border-[#e5e7eb] p-2 text-[12px]"
                         value={confirm.data.evidence_kind}
                         onChange={(e) => confirm.setData('evidence_kind', e.target.value)}
@@ -234,7 +235,7 @@ export function BillingReviewBlock({ businessId, review }: { businessId: number;
                                 {k.label}
                             </option>
                         ))}
-                    </select>
+                    </SelectBox>
                     <Input
                         value={confirm.data.evidence_reference}
                         onChange={(e) => confirm.setData('evidence_reference', e.target.value)}

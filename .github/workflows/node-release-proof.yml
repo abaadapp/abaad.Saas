@@ -1,0 +1,24 @@
+name: Node release proof
+# فرعٌ مؤقّت: أيبني جهازُ GitHub الحزمةَ المركَّبة نفسَها؟ بلا سرٍّ ولا خادم
+on: { push: { branches: [tmp/node-release-proof] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: mkdir installed && cp proof/SOURCE_COMMIT installed/ && xz -dc proof/sums.xz > installed/SHA256SUMS && bash node-migration/deploy/github/package.sh installed out && ls -la out && mkdir x && tar xJf out/*.txz -C x && cut -c67- x/*/new.sums | head -20
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: bash node-migration/deploy/github/test.sh 2>&1 | tail -3
+      - run: bash node-migration/deploy/github/checks.sh

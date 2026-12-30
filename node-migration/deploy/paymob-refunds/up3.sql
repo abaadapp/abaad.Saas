@@ -19,6 +19,9 @@ create table paymob_refund_treatments (
   reason varchar(255) not null,
   treated_on date not null,
   journal_entry_id bigint,
+  -- قطعٌ عادت بالإشعار: ما سُمّي منها، وما دخل الرفّ به ليخرج إن أُلغي
+  items jsonb,
+  stock jsonb,
   customer_credit_note_id bigint,
   undone_at timestamp(0),
   undone_by bigint,

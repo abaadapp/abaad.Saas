@@ -154,6 +154,8 @@ export async function cogsByBucket(
     add(String(r.bucket ?? ''), fl(r.cost))
   const entry = unit === null ? raw("'all'") : bucketSql('journal_entries.entry_date', unit)
   const byBranch = when(w.branch, () => sql` and journal_entries.branch_id = ${w.branch}`)
+  // وتكلفةُ قطعٍ عادت بإشعارٍ دائنٍ على طلب موقع (invoices/refund_treatment.ts)
+  const costSources = list([STR.INVOICE_COST, STR.INV_CREDIT, 'خصم بلا تعديل ضريبة'])
   const sources: Frag[] = [
     posted(c, w, raw(" and accounts.system_key = 'consigned_cogs'")),
     sql`${JOINS}
@@ -166,7 +168,7 @@ export async function cogsByBucket(
       where journal_entries.business_id = ${c.bid}
       and journal_entries.posted = true
       and accounts.system_key = 'cogs'
-      and ((journal_entries.reverses_id is null and journal_entries.source = ${STR.INVOICE_COST}) or cost_original.source = ${STR.INVOICE_COST})${onEntry(w)}${byBranch}`,
+      and ((journal_entries.reverses_id is null and journal_entries.source in (${costSources})) or cost_original.source in (${costSources}))${onEntry(w)}${byBranch}`,
   ]
   for (const from of sources)
     for (const r of await q(

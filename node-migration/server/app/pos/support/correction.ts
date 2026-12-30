@@ -7,6 +7,7 @@ import { flt } from '../../console/ctx.js'
 import { liveEntries, ORDER, recordSale, SALE } from '../../console/support/books.js'
 import { bankLeaf, post, type Line as Entry } from '../../console/support/ledger.js'
 import { policyOn } from '../../console/support/policies.js'
+import { TREATED_FIRST, treatedRefund } from '../../finance/support/paymob_entries.js'
 import { reverse } from '../../invoices/ledger.js'
 import { filled, fl, numberFormat, r3 } from '../../reports/php.js'
 import { baisa, documentTax } from '../../t3/money.js'
@@ -36,7 +37,7 @@ const UNPAID = 'غير مدفوع'
 type Settle = { kind: string; amount: number; method: string } | null
 type Units = Map<number, number>
 /** أمرُ التصحيح: ما يتشاركه بابُه كلُّه */
-export type Fix = { x: Work; c: Ctx; order: Row; reason: string; settle?: string | null; method?: string | null; pieces?: Boutique.Pieces | null }
+export type Fix = { x: Work; c: Ctx; order: Row; reason: string; settle?: string | null; method?: string | null; pieces?: Boutique.Pieces | null; /** مستندٌ تُنسب إليه حركةُ المخزون بدل رقم الطلب */ note?: string }
 
 // ── الحرّاس ──
 export const itemsOf = (x: Work, orderId: number) => x.q('select * from order_items where order_id = $1 order by id', [orderId])
@@ -119,6 +120,7 @@ async function basisOf(x: Work, o: Row, items: Row[]): Promise<Basis | null> {
 }
 /** ما اشترته نقاطُ البيعة يُثبَّت عليها قبل أوّل تصحيحٍ لبنودها */
 async function pin({ x, c }: Fix, o: Row) {
+  if (await treatedRefund((q, v) => x.q(q, v), Number(o.business_id), Number(o.id))) throw new Refused(c.t(TREATED_FIRST))
   if (o.redeemed_points <= 0 || (o.loyalty_basis !== null && typeof parsed(o.loyalty_basis) === 'object')) return
   const basis = await basisOf(x, o, await itemsOf(x, o.id))
   if (!basis) throw new Refused(c.t('عُدّلت بنود هذه البيعة قبل أن يحفظ النظام ما اشترته نقاطها، فلا يُعرف كم يعود منها بإرجاع بعض البنود. لا تُعدَّل بنودها — ويبقى إلغاؤها كاملةً، فتعود نقاطها كلّها.'))
@@ -183,7 +185,7 @@ async function recompute(x: Work, o: Row) {
 // ── الرفوف ──
 const bump = (m: Units, id: number, q: number) => m.set(id, (m.get(id) ?? 0) + q)
 /** StockLedger::move — تصحيحُ فاتورة */
-async function shift({ x, c }: Fix, o: Row, deltas: Units, employee: string, note: string = o.number) {
+async function shift({ x, c, note: paper }: Fix, o: Row, deltas: Units, employee: string, note: string = paper ?? o.number) {
   const rows = [...deltas].filter(([, d]) => d !== 0).sort((a, b) => a[0] - b[0])
   if (!rows.length) return
   const products = new Map((await x.q('select * from products where business_id = $1 and id = any($2) and deleted_at is null', [c.bid, rows.map(([id]) => id)])).map((p) => [p.id as number, p]))
@@ -236,7 +238,22 @@ async function moveStock(f: Fix, o: Row, item: Row, delta: number) {
     const have = (await availability(c.bid, o.branch_id, [product.id], true))(product.id, product.quantity)
     if (have < n) throw short(c, product, have, n)
   }
-  await move(x.pg, { bid: c.bid, branchId: o.branch_id, product, delta, type: C.CORRECTION_STOCK, employee, correction: true })
+  await move(x.pg, { bid: c.bid, branchId: o.branch_id, product, delta, type: C.CORRECTION_STOCK, employee, note: f.note, correction: true })
+}
+/** أيُصحَّح الطلبُ من صفحته اليوم؟ وإلّا فإرجاعُ قطعةٍ منه إشعارٌ دائن (invoices/refund_treatment.ts) */
+export async function mayCorrect(f: Fix): Promise<boolean> {
+  try { assertNotCancelled(f); assertSameDay(f); await assertNotFiled(f); await assertNotBilled(f); return true } catch (e) { if (e instanceof Refused) return false; throw e }
+}
+/** كلُّ رفٍّ قد تمسّه بنودُ الطلب: الصنفُ ومكوّناتُه، وموادُّ المخصّص، والإضافات */
+export const shelvesOf = async (x: Work, orderId: number): Promise<number[]> => (await x.q(`with i as (select * from order_items where order_id = $1), a as (select a.* from order_item_addons a join i on i.id = a.order_item_id)
+  select product_id as id from i union select r.component_product_id from recipe_items r join i on i.product_id = r.product_id union select k.product_id from order_item_components k join i on i.id = k.order_item_id
+  union select inventory_product_id from a union select d.inventory_product_id from addons d where d.id in (select addon_id from a union select standalone_addon_id from i)`, [orderId])).map((r) => r.id).filter(Boolean)
+/** يكفي الرفُّ لأخذ ما أُعيد إليه؟ */
+export const assertShelf = (f: Fix, need: [number, number][]) => assertAvailable(f, f.order, new Map(need))
+/** قطعٌ عادت سليمةً بإشعارٍ دائن: إلى الرفّ كما تعود بالتصحيح، والإضافاتُ معها حين يعود بندُها كلُّه */
+export async function shelve(f: Fix, item: Row, n: number, whole: boolean): Promise<void> {
+  await moveStock(f, f.order, item, n)
+  if (whole) await releaseAddons(f, f.order, item)
 }
 /** موادُّ الطلب المخصّص: ما لا يُعاد إلى الرفّ يبقى مستهلكًا عند الردّ */
 async function arrangement(x: Work, item: Row, n: number, back: boolean): Promise<Units> {
@@ -595,9 +612,10 @@ export async function setNote(f: Fix, item: Row, raw: string | null): Promise<vo
     await x.log('updated', `عدّل ملاحظة «${displayName(locked)}» في الفاتورة ${order.number} — ${reason}`, about(order))
   })
 }
-export async function collectBalance(f: Fix, method: string): Promise<void> {
+/** ‎`owed`‎: دينٌ عاد باسترجاع Paymob، يُحصَّل ولو لم يُفتح للمتجر تعديلُ فواتيره */
+export async function collectBalance(f: Fix, method: string, owed = false): Promise<void> {
   const { x, c } = f
-  await assertFeatureOn(f)
+  if (!owed) await assertFeatureOn(f)
   assertNotCancelled(f)
   await assertMethodAllowed(f, method)
   await x.tx(async () => {

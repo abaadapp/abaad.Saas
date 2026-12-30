@@ -48,6 +48,7 @@ export default class InvoicesController {
   paymentsKeepRest = behind(payments.keepRest)
   refundTreat = behind(treatment.treat)
   refundUndo = behind(treatment.undo)
+  refundCollect = behind(treatment.collect)
   refundRecognise = behind(treatment.recognise)
 
   invoicesIndex = behind(list.index)

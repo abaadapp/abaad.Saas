@@ -175,7 +175,7 @@ interface OrderDetail {
  * صلاحيةُ `order.edit` ويومُ البيع، يقيسهما الخادم قبل الرسم وعند الكتابة.
  */
 export default function OrderShow() {
-    const { order, context, taxInvoice, googleReview, storeReview, statusNotice, paper, invoiceEdit, otherBranch, lineEdit, deliveryNote, boutiquePieces = [], boutiqueReturns, collectOnDelivery } =
+    const { order, context, taxInvoice, googleReview, storeReview, statusNotice, paper, invoiceEdit, otherBranch, lineEdit, refundDebt, deliveryNote, boutiquePieces = [], boutiqueReturns, collectOnDelivery } =
         usePage<
         PageProps<{
             order: OrderDetail;
@@ -188,6 +188,8 @@ export default function OrderShow() {
             boutiqueReturns?: { lines: SheetLine[]; unsettled?: UnsettledLine[]; maybe_left?: UnsettledLine[]; awaiting: SheetLine[]; unchecked?: UnsettledLine[] };
             /** إضافةُ صنفٍ واستبدالُه وملاحظتُه — `null` لنشاطٍ لم تُفتح له (`NotesAndEdits::screen`) */
             lineEdit?: LineEdit | null;
+            /** دينٌ عاد باسترجاع Paymob: يُحصَّل من هنا ولو لم يُفتح للمتجر تعديلُ فواتيره */
+            refundDebt?: number;
             /** أيُصحَّح متنُ الفاتورة الآن — وإن لم يُصحَّح فلمَ. يُقاس في الخادم */
             invoiceEdit: { can: boolean; reason: string | null };
             /** فرعُ الطلب حين لا يكون الفرعَ المختار — و`null` حين يكون */
@@ -1009,8 +1011,8 @@ export default function OrderShow() {
                                     <span className="text-sm text-[#b45309]">{t('المتبقّي على العميل')}</span>
                                     <span className="flex items-center gap-2">
                                         <span className="font-semibold tabular-nums text-[#b45309]">{m(order.balance_due ?? 0)}</span>
-                                        {lineEdit?.notes && (
-                                            <Button variant="outline" size="sm" onClick={() => setCollecting(true)}>
+                                        {(lineEdit?.notes || refundDebt) && (
+                                            <Button variant="outline" size="sm" onClick={() => setCollecting(true)} data-testid="collect-balance">
                                                 {t('تحصيل المتبقّي')}
                                             </Button>
                                         )}
@@ -1521,7 +1523,7 @@ export default function OrderShow() {
             )}
             {collecting && (
                 <CollectDialog
-                    url={route('admin.orders.balance.collect', order.id)}
+                    url={refundDebt && !lineEdit?.notes ? route('admin.finance.paymobTreatments.collect', refundDebt) : route('admin.orders.balance.collect', order.id)}
                     amount={m(order.balance_due ?? 0)}
                     methods={order.payment_methods}
                     onClose={() => setCollecting(false)}

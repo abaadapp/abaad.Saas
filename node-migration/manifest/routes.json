@@ -9668,6 +9668,62 @@
             "ref_patch": false
         },
         {
+            "key": "POST /admin/finance/paymob-treatments/{id}/collect",
+            "method": "POST",
+            "uri": "/admin/finance/paymob-treatments/{id}/collect",
+            "name": "admin.finance.paymobTreatments.collect",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "may:order.edit"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "may:order.edit"
+            ],
+            "action": "Node only",
+            "source": "node-migration/server/start",
+            "parameters": [
+                {
+                    "name": "id",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
             "key": "POST /admin/finance/paymob-treatments/{id}/undo",
             "method": "POST",
             "uri": "/admin/finance/paymob-treatments/{id}/undo",

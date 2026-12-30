@@ -49,7 +49,7 @@ interface Refund {
     removable?: boolean;
     /** رابطٌ رُدّ جزءٌ منه ولم يُعالَج: رقمُه، وما رُدّ */
     dates?: { refunded: string | null; entered: string | null; settled: string | null };
-    treatments?: Array<{ id: number; kind: 'debt' | 'credit' | 'reduction' | 'compensation'; amount: number; tax: number; number: string | null; on: string; reason: string; by: string | null; undone: boolean; undo: boolean }>;
+    treatments?: Array<{ id: number; kind: 'debt' | 'credit' | 'reduction' | 'compensation'; amount: number; tax: number; number: string | null; on: string; reason: string; by: string | null; undone: boolean; undo: boolean; owes?: number; goods?: boolean }>;
     /** ينتظر قرارَ التاجر */
     decide?: Decide;
     /** من قبل فتح الإثبات: يُكتب في الدفتر بطلب صاحبه */
@@ -77,7 +77,7 @@ export interface PaymobPositionData {
 
 const KIND: Record<Refund['kind'], string> = { refund: 'استُرجع', void: 'أُلغيت العملية', marked: 'مستردّة بلا مبلغ', other: 'محاولة دفع أخرى', unsure: 'استُرجع — الأصل غير مؤكد' };
 const HANDLED: Record<Refund['handled'], { label: string; className: string }> = {
-    none: { label: 'لم يُعالَج بعد', className: 'bg-[#fef3c7] text-[#92400e]' },
+    none: { label: 'بانتظار المعالجة', className: 'bg-[#fef3c7] text-[#92400e]' },
     part: { label: 'عولج جزء منه', className: 'bg-[#fef3c7] text-[#92400e]' },
     done: { label: 'عولج', className: 'bg-[#dcfce7] text-[#166534]' },
     over: { label: 'أُرجع هنا أكثر مما ردّته Paymob', className: 'bg-[#fee2e2] text-[#991b1b]' },
@@ -243,14 +243,14 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
 
             {(data.undecided?.count ?? 0) > 0 && (
                 <p className="rounded-md bg-[#fffbeb] p-3 text-[13px] text-[#92400e]" data-testid="paymob-undecided">
-                    {t('استرجاعات تنتظر أن تقول سببها: :n بمبلغ :a. سُجّل خروج المال، وبقي السبب.', { n: String(data.undecided!.count), a: money(data.undecided!.amount) })}
+                    {t('بانتظار المعالجة: :n بمبلغ :a. المبلغ في حساب مؤقت، وليس دينًا على العميل. اختر السبب قبل أن تقفل الشهر.', { n: String(data.undecided!.count), a: money(data.undecided!.amount) })}
                 </p>
             )}
             {data.refunds.length > 0 && (
                 <Card className="overflow-x-auto no-scrollbar p-0">
                     <div className="px-4 pt-3">
                         <h3 className="text-[14px] font-bold text-[#111]">{t('استرجاعات Paymob')}</h3>
-                        <p className="text-[12px] text-[#6b7280]">{t('وصول الاسترجاع لا يغيّر مبيعاتك ولا ضريبتك ولا مخزونك. عالجه من الطلب أو الفاتورة.')}</p>
+                        <p className="text-[12px] text-[#6b7280]">{t('تأكيد Paymob لا يغيّر مبيعاتك ولا ضريبتك ولا مخزونك، ولا يجعل على العميل دينًا. أنت تختار المعالجة.')}</p>
                         {data.undecided && (
                             <SmartLink routeName="admin.finance.salesReturns" href={route('admin.finance.salesReturns')} className="text-[12px] underline">
                                 {t('مردودات المبيعات')}
@@ -265,7 +265,7 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
                                 <TableHead>{t('العملية الأصلية')}</TableHead>
                                 <TableHead>{t('رقم الاسترجاع')}</TableHead>
                                 <TableHead>{t('عند Paymob')}</TableHead>
-                                <TableHead>{t('في متجرك')}</TableHead>
+                                <TableHead>{t('المعالجة في أبعاد')}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -323,7 +323,12 @@ export default function PaymobPosition({ data, money }: { data: PaymobPositionDa
                                             ?.filter((d) => !d.undone)
                                             .map((d) => (
                                                 <span key={d.id} className="mt-1 block text-[12px] text-[#6b7280]" data-testid="paymob-treatment">
-                                                    {t(TREATED[d.kind])} {money(d.amount)} {d.number && (d.kind === 'reduction' ? <a href={route('admin.finance.paymobTreatments.note', d.id)} target="_blank" rel="noreferrer" dir="ltr" className="underline">{d.number}</a> : <span dir="ltr">{d.number}</span>)} · <span dir="ltr">{d.on}</span>
+                                                    {t(d.goods ? 'رجعت بضاعة' : TREATED[d.kind])} {money(d.amount)} {d.number && (d.kind === 'reduction' ? <a href={route('admin.finance.paymobTreatments.note', d.id)} target="_blank" rel="noreferrer" dir="ltr" className="underline">{d.number}</a> : <span dir="ltr">{d.number}</span>)} · <span dir="ltr">{d.on}</span>
+                                                    {d.owes !== undefined && r.order && (
+                                                        <SmartLink routeName="admin.orders.show" href={route('admin.orders.show', { number: r.order })} className="ms-2 font-bold text-[#92400e] underline" data-testid="paymob-owes">
+                                                            {t('بقي عليه :a — حصّله', { a: money(d.owes) })}
+                                                        </SmartLink>
+                                                    )}
                                                     {d.undo && data.may_check && (
                                                         <button
                                                             type="button"

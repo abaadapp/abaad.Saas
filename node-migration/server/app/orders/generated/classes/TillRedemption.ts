@@ -7,6 +7,9 @@ import { Customer } from '../../../invoices/generated/classes/Customer.js'
 import { PointTransaction } from './PointTransaction.js'
 import { R, F, BigInteger, RuntimeException } from '../../render/runtime.js'
 
+import { TREATED_FIRST, treatedRefund } from '../../../finance/support/paymob_entries.js'
+import { ctx } from '../../../pdf/runtime/ctx.js'
+
 export class TillRedemption {
   static fqcn = 'App\\Support\\TillRedemption'
   static get LINE_EDITS(): any {
@@ -196,6 +199,8 @@ export class TillRedemption {
 
   static async pin($order: any): Promise<any> {
     let $basis: any
+    // Node وحدَه (استرجاعات Paymob): كما في pos/support/correction.ts
+    if (await treatedRefund(async (sql, v = []) => (await ctx().db.query(sql, v)).rows, Number(R.int(R.prop($order, 'business_id'))), Number(R.int(R.prop($order, 'id'))))) R.raise(new RuntimeException(F.__(TREATED_FIRST)))
     if (
       R.int(R.prop($order, 'redeemed_points')) <= 0 ||
       F.is_array(R.prop($order, 'loyalty_basis'))

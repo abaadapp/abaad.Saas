@@ -58,6 +58,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.finance.paymobRefunds.treat': [C, 'refundTreat'],
   'admin.finance.paymobRefunds.recognise': [C, 'refundRecognise'],
   'admin.finance.paymobTreatments.undo': [C, 'refundUndo'],
+  'admin.finance.paymobTreatments.collect': [C, 'refundCollect'],
   'admin.customerInvoices.show': [C, 'invoicesShow'],
   'admin.customerInvoices.create': [C, 'invoicesCreate'],
   'admin.customerInvoices.creditNotes.show': [C, 'creditNotesShow'],

@@ -4,7 +4,10 @@
  */
 import { ctx } from '../pdf/runtime/ctx.js'
 import { register } from '../pdf/runtime/eloquent.js'
+import { refundDebt } from '../finance/support/paymob_entries.js'
 import { amendSession } from '../settings/session.js'
+import { may } from '../settings/permissions.js'
+import { db } from '../t4/env.js'
 import { does as run } from '../invoices/render/bridge.js'
 import { CollectOnDeliveryController } from './generated/classes/CollectOnDeliveryController.js'
 import { OrderController } from './generated/classes/OrderController.js'
@@ -41,4 +44,11 @@ const edits = (method: string, ...ids: string[]) =>
   does((request, c) => (new OrderEditController() as any)[method](request, c.http.params.number, ...ids.map((k) => c.http.params[k])))
 export const editItem = edits('update', 'item'), editAddon = edits('addon', 'item', 'addon'), editReplace = edits('replace', 'item'), editNote = edits('note', 'item')
 export const editStore = edits('store'), editPayment = edits('payment'), editCollect = edits('collect')
-export const show = by(PageController, 'ordersShow')
+const page = by(PageController, 'ordersShow')
+/** ومعها بابُ تحصيل دينٍ عاد باسترجاع Paymob، حيث لا يُفتح للمتجر بابُ «تحصيل المتبقّي» */
+export const show: typeof page = async (c, request) => {
+  const reply = (await page(c, request)) as any
+  if (!reply?.props?.order?.balance_due || !may(c.user, 'order.edit')) return reply
+  const owed = await refundDebt({ one: async (sql: string, v?: any[]) => (await db.query(sql, v)).rows[0] ?? null } as any, c.bid, { order: String(c.http.params.number) })
+  return owed ? { ...reply, props: { ...reply.props, refundDebt: Number(owed.id) } } : reply
+}

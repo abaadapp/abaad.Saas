@@ -3148,6 +3148,8 @@ CREATE TABLE public.paymob_refund_treatments (
     reason character varying(255) NOT NULL,
     treated_on date NOT NULL,
     journal_entry_id bigint,
+    items jsonb,
+    stock jsonb,
     customer_credit_note_id bigint,
     undone_at timestamp(0) without time zone,
     undone_by bigint,

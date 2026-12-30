@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// Written from Laravel once, changed by hand since: no generator is run over it again.
 /* eslint-disable */
 import { WhatsAppCampaignsSwitch } from './WhatsAppCampaignsSwitch.js'
 import { WhatsAppCampaign } from './WhatsAppCampaign.js'
@@ -84,8 +84,12 @@ $at = (F.filled((R.at($data, "scheduled_at") ?? null)) ? R.call(Carbon.parse(R.s
 if ((($at != null) && (R.t(R.call($at, "lt", [R.call(F.now(), "addMinutes", [5])])) || R.t(R.call($at, "gt", [R.call(F.now(), "addDays", [WhatsAppCampaigns.SCHEDULE_DAYS])]))))) {
 return $refused("scheduled_at", F.__("اختر وقتًا بعد خمس دقائق على الأقل وخلال :n يومًا.", R.m(["n", WhatsAppCampaigns.SCHEDULE_DAYS])));
 }
+const seen = R.at($data, "last_campaign") ?? null;
 $filter = (await WhatsAppCampaignAudience.clean($business, R.arr((R.at($data, "audience") ?? R.l()))));
-$people = R.at((await WhatsAppCampaignAudience.resolve($business, $filter)), "people");
+if ((R.at($filter, "limit") ?? null) === 0) {
+return $refused("audience", F.__("اكتب عدد الأشخاص: رقمًا من 1 فأكثر."));
+}
+$people = R.at((await WhatsAppCampaignAudience.resolve($business, $filter, R.prop($template, "id"))), "people");
 $count = F.count($people);
 if (($count === 0)) {
 return $refused("audience", F.__("لا عميل تصله هذه الحملة — وسّع الاختيار."));
@@ -101,12 +105,19 @@ $twin = (await R.call(R.call(R.call(R.call(WhatsAppCampaign.query().where("busin
 if (R.t($twin)) {
 return null;
 }
+// Pressed again after a lost answer, or from another tab: a set number would go to the next people and be charged again
+if (seen === null ? (R.at($filter, "limit") ?? null) !== null : (await WhatsAppCampaignAudience.last($business, R.prop($template, "id"))) !== R.int(seen)) {
+return false;
+}
 $campaign = (await WhatsAppCampaign.query().create(R.m(["business_id", R.prop($business, "id")], ["template_id", R.prop($template, "id")], ["whatsapp_connection_id", R.prop($connection, "id")], ["name", F.mb_substr(F.trim(R.s(R.at($data, "name"))), 0, 80)], ["message", R.m(["meta_name", R.prop($template, "meta_name")], ["language", R.prop($template, "language")], ["body", R.prop($template, "body")], ["variables", R.arr(R.prop($template, "variables"))], ["button", R.prop($template, "button")])], ["audience", $filter], ["status", (($at != null) ? WhatsAppCampaign.SCHEDULED : WhatsAppCampaign.SENDING)], ["total", $count], ["scheduled_at", $at], ["started_at", (($at == null) ? F.now() : null)], ["created_by", R.prop($user, "id")], ["consent_at", F.now()])));
 L1: for (const [, v1] of R.each(F.array_chunk($people, 500))) {
 $chunk = v1;
 (await WhatsAppCampaignRecipient.query().insert(F.array_map((($campaign: any): any => (($p: any): any => R.m(["business_id", R.prop($business, "id")], ["campaign_id", R.prop($campaign, "id")], ["customer_id", R.at($p, "customer_id")], ["phone", R.at($p, "phone")], ["name", R.at($p, "name")], ["status", WhatsAppCampaignRecipient.PENDING], ["created_at", F.now()], ["updated_at", F.now()])))($campaign), $chunk)));
 }
 return $campaign; })));
+if ($campaign === false) {
+return $refused("audience", F.__("خرجت حملة بهذا القالب بعد أن حسبنا العدد — انظر القائمة قبل أن ترسل ثانية."));
+}
 if (($campaign == null)) {
 return $refused("name", F.__("بدأت حملة بهذا القالب قبل لحظات — انظر القائمة."));
 }

@@ -1,4 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { useState } from 'react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
@@ -132,13 +133,13 @@ export default function StockCount() {
                 <Card className="mb-4 p-4">
                     <p className="mb-2 text-sm">{t('ابدأ جردًا لفرع. لا يتحرّك شيءٌ في المخزون أو الدفتر حتى الاعتماد.')}</p>
                     <div className="flex gap-2">
-                        <select className="h-9 rounded border px-2" value={branch} onChange={(e) => setBranch(e.target.value)}>
+                        <SelectBox className="h-9 rounded border px-2" value={branch} onChange={(e) => setBranch(e.target.value)}>
                             {branches.map((b) => (
                                 <option key={b.id} value={b.id}>
                                     {b.name}
                                 </option>
                             ))}
-                        </select>
+                        </SelectBox>
                         <Button onClick={() => router.post(route('admin.inventory.stockCount.start'), { branch_id: branch || null })}>{t('بدء جرد')}</Button>
                     </div>
                     {mayApprove && (
@@ -193,7 +194,7 @@ export default function StockCount() {
                                         <td className="tabular-nums">{saved ? delta : '—'}</td>
                                         <td>
                                             {options.length > 0 && (
-                                                <select
+                                                <SelectBox
                                                     className="h-8 rounded border px-1"
                                                     value={row?.reason ?? saved?.reason ?? ''}
                                                     onChange={(e) => setRow(p.id, { reason: e.target.value, counted: row?.counted ?? String(saved?.counted_qty ?? '') })}
@@ -204,12 +205,12 @@ export default function StockCount() {
                                                             {reasonLabel[o]}
                                                         </option>
                                                     ))}
-                                                </select>
+                                                </SelectBox>
                                             )}
                                             {delta > 0 && !consigned && (row?.reason ?? saved?.reason) && (
                                                 <div className="mt-1 flex flex-col gap-1">
                                                     {(row?.reason ?? saved?.reason) === 'opening' && (
-                                                        <select
+                                                        <SelectBox
                                                             className="h-8 rounded border px-1"
                                                             value={row?.source_kind ?? saved?.source_kind ?? ''}
                                                             onChange={(e) => setRow(p.id, { source_kind: e.target.value, counted: row?.counted ?? String(saved?.counted_qty ?? '') })}
@@ -220,10 +221,10 @@ export default function StockCount() {
                                                                     {v}
                                                                 </option>
                                                             ))}
-                                                        </select>
+                                                        </SelectBox>
                                                     )}
                                                     {(row?.reason ?? saved?.reason) === 'surplus' && (
-                                                        <select
+                                                        <SelectBox
                                                             className="h-8 rounded border px-1"
                                                             value={row?.recounted ?? (saved?.recounted === null || saved?.recounted === undefined ? '' : saved.recounted ? '1' : '0')}
                                                             onChange={(e) => setRow(p.id, { recounted: e.target.value, counted: row?.counted ?? String(saved?.counted_qty ?? '') })}
@@ -231,7 +232,7 @@ export default function StockCount() {
                                                             <option value="">{t('أأُعيد العدّ؟')}</option>
                                                             <option value="1">{t('نعم')}</option>
                                                             <option value="0">{t('لا')}</option>
-                                                        </select>
+                                                        </SelectBox>
                                                     )}
                                                     <Input
                                                         className="h-8 w-64"

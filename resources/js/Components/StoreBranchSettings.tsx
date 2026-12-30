@@ -1,4 +1,5 @@
 import Field from '@/Components/Field';
+import { SelectBox } from '@/Components/ui/device-free';
 import Toggle from '@/Components/Toggle';
 import { useTranslate } from '@/lib/i18n';
 
@@ -41,7 +42,7 @@ export default function StoreBranchSettings({
                 hint="منه يُنفَّذ طلب الموقع ويُخصم مخزونه. فارغًا: أول فروع المتجر كما كان"
                 error={error}
             >
-                <select
+                <SelectBox
                     value={branchId}
                     onChange={(e) => onBranch(e.target.value)}
                     className="h-10 w-full rounded-[10px] border border-[var(--ui-border,#e8e8e8)] bg-white px-3 text-sm"
@@ -54,7 +55,7 @@ export default function StoreBranchSettings({
                             {b.name}
                         </option>
                     ))}
-                </select>
+                </SelectBox>
             </Field>
             <Toggle
                 on={choice}

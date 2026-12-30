@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
@@ -230,7 +231,7 @@ export default function CrmConversations() {
                                     label={t('العرض')}
                                 />
                                 {/* والمرحلةُ مرشِّحٌ قائمٌ في الخادم — كان بلا مقبضٍ في الشاشة */}
-                                <select
+                                <SelectBox
                                     value={filters.stage ?? 'all'}
                                     onChange={(e) => go({ stage: e.target.value, page: 1 })}
                                     aria-label={t('المرحلة')}
@@ -242,7 +243,7 @@ export default function CrmConversations() {
                                             {s.label}
                                         </option>
                                     ))}
-                                </select>
+                                </SelectBox>
                             </div>
                         }
                         footer={

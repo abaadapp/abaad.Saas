@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { SelectBox } from '@/Components/ui/device-free';
 import { Archive as ArchiveIcon, Download, FileStack, MessageCircle, Send } from 'lucide-react';
 import CopyButton from '@/Components/CopyButton';
 import { Badge } from '@/Components/ui/badge';
@@ -313,7 +314,7 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
             {file.invoices.length > 0 && (
                 <label className="block text-sm">
                     <span className="mb-1 block text-[12px] text-[#6b7280]">{t('الفاتورة')}</span>
-                    <select
+                    <SelectBox
                         className="w-full max-w-full rounded-lg border border-[#d1d5db] bg-white px-3 py-2 text-[13px] sm:max-w-xl"
                         value={invoiceId ?? inv?.id ?? ''}
                         onChange={(e) => choose(Number(e.target.value))}
@@ -324,7 +325,7 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
                                 {`${i.number} — ${t(INVOICE_KIND[i.kind] ?? i.kind)}${i.amount != null ? ` — ${i.amount}` : ''} — ${t(i.paid ? 'مدفوعة' : 'غير مدفوعة')}`}
                             </option>
                         ))}
-                    </select>
+                    </SelectBox>
                 </label>
             )}
 

@@ -1,4 +1,5 @@
 import { router, usePage } from "@inertiajs/react";
+import { SelectBox } from "@/Components/ui/device-free";
 import { Plus } from "lucide-react";
 import PlatformLayout from "@/Layouts/PlatformLayout";
 import PageHeader from "@/Components/PageHeader";
@@ -231,7 +232,7 @@ export default function SignupRequestsIndex() {
                         })
                     }
                 />
-                <select
+                <SelectBox
                     className="h-10 rounded-lg border border-[var(--border-strong,#dcdcdc)] bg-white px-3 text-sm"
                     value={filters.payment_status ?? ""}
                     onChange={(e) =>
@@ -243,8 +244,8 @@ export default function SignupRequestsIndex() {
                     <option value="unpaid">{t("غير مسدّد")}</option>
                     <option value="paid">{t("مسدّد")}</option>
                     <option value="waived">{t("بلا مقابل")}</option>
-                </select>
-                <select
+                </SelectBox>
+                <SelectBox
                     className="h-10 rounded-lg border border-[var(--border-strong,#dcdcdc)] bg-white px-3 text-sm"
                     value={`${filters.sort ?? "updated_at"}:${filters.dir ?? "desc"}`}
                     onChange={(e) => {
@@ -258,7 +259,7 @@ export default function SignupRequestsIndex() {
                     </option>
                     <option value="company_name:asc">{t("الاسم")}</option>
                     <option value="total:desc">{t("الإجمالي الأعلى")}</option>
-                </select>
+                </SelectBox>
             </div>
 
             <div className="no-scrollbar overflow-x-auto rounded-xl border border-[var(--ui-border,#e8e8e8)] bg-white">

@@ -7,6 +7,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import BackLink from '@/Components/BackLink';
 import Field, { Select } from '@/Components/Field';
+import Toggle from '@/Components/Toggle';
 import { SettingsPage } from '@/Components/Settings';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import { Badge } from '@/Components/ui/badge';
@@ -14,6 +15,7 @@ import { Button } from '@/Components/ui/button';
 import { Input, Textarea } from '@/Components/ui/input';
 import { csrfHeaders } from '@/lib/csrf';
 import { useTranslate } from '@/lib/i18n';
+import { toAsciiDigits } from '@/lib/numerals';
 import { More } from '@/Pages/Admin/Integrations/partials/AutomationWizard';
 import type { PageProps } from '@/types';
 
@@ -88,6 +90,9 @@ interface Audience {
     branch_id: number | null;
     language: Lang | '';
     quiet_days: number;
+    /** ‏‏كم شخصًا على الأكثر — `null` لا حدّ، والنصُّ ما كتبه التاجر */
+    limit: string | null;
+    skip_sent: boolean;
 }
 
 interface CampaignDraft {
@@ -101,7 +106,9 @@ interface CampaignDraft {
 
 interface AudienceCount {
     count: number;
-    skipped: { no_phone: number; opted_out: number; recent: number; duplicate: number };
+    /** ‏‏كم يطابقون الاختيار قبل الحدّ */
+    matched?: number;
+    skipped: { no_phone: number; opted_out: number; recent: number; duplicate: number; sent?: number };
 }
 
 const STATUS: Record<CampaignRow['status'], { label: string; variant: 'success' | 'neutral' | 'warning' }> = {
@@ -271,7 +278,7 @@ function NewCampaign({ view, onClose }: { view: CampaignsView; onClose: () => vo
     const usable = view.templates.filter((x) => x.usable);
     const form = useForm<CampaignDraft>({
         name: '', template_id: usable[0]?.id ?? null, confirm_count: '', consent: false, scheduled_at: '',
-        audience: { segment: 'recent', days: 90, min_spent: '', branch_id: null, language: '', quiet_days: 3 },
+        audience: { segment: 'recent', days: 90, min_spent: '', branch_id: null, language: '', quiet_days: 3, limit: null, skip_sent: false },
     });
     const d = form.data;
     const a = d.audience;
@@ -284,26 +291,34 @@ function NewCampaign({ view, onClose }: { view: CampaignsView; onClose: () => vo
 
     const set = (patch: Partial<Audience>) => form.setData({ ...d, audience: { ...a, ...patch }, confirm_count: '' });
 
+    const limited = a.limit !== null;
+    const limit = Number(toAsciiDigits(a.limit ?? '').trim());
+    const badLimit = limited && ! (Number.isInteger(limit) && limit > 0);
+
     // ‏‏العددُ يُسأل عنه بعد أن يهدأ الاختيار — وجوابٌ متأخّرٌ لاختيارٍ سابق لا يُعرض
     useEffect(() => {
         const mine = ++seq.current;
         setFound(null);
         setFailed(false);
 
+        if (badLimit) {
+            return;
+        }
+
         const timer = window.setTimeout(() => {
             fetch(route('admin.marketing.whatsapp.campaigns.preview'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...csrfHeaders() },
-                body: JSON.stringify({ audience: a }),
+                body: JSON.stringify({ audience: a, template_id: d.template_id }),
             })
                 .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-                .then((r: AudienceCount) => { if (mine === seq.current) { setFound({ count: r.count, skipped: r.skipped }); } })
+                .then((r: AudienceCount) => { if (mine === seq.current) { setFound({ count: r.count, matched: r.matched, skipped: r.skipped }); } })
                 .catch(() => { if (mine === seq.current) { setFailed(true); } });
         }, 300);
 
         return () => window.clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [JSON.stringify(a)]);
+    }, [JSON.stringify(a), d.template_id]);
 
     const count = found?.count ?? 0;
     const tooMany = count > view.limits.recipients;
@@ -371,6 +386,9 @@ function NewCampaign({ view, onClose }: { view: CampaignsView; onClose: () => vo
                     <Field label="الاسم" hint="يراه فريقك وحده." error={errors.name}>
                         <Input value={d.name} maxLength={80} placeholder={auto} onChange={(e) => form.setData('name', e.target.value)} data-testid="campaign-name" />
                     </Field>
+                    <Field label="القالب" error={errors.template_id}>
+                        <Select value={d.template_id ?? ''} onChange={(e) => form.setData({ ...d, template_id: Number(e.target.value), confirm_count: '' })} options={usable.map((x) => ({ value: x.id, label: x.title }))} />
+                    </Field>
                     <div className="space-y-4" data-testid="campaign-audience">
                         <SentencePicker lead="أرسلها إلى" value={a.segment} options={SEGMENT} onChange={(segment) => set({ segment })} testId="campaign-segment" optionTestId={(v) => `segment-${v}`} />
                         {(a.segment === 'recent' || a.segment === 'away') && (
@@ -380,14 +398,35 @@ function NewCampaign({ view, onClose }: { view: CampaignsView; onClose: () => vo
                         )}
                         {errors.audience && <p className="text-[12px] text-[#b91c1c]">{errors.audience}</p>}
                     </div>
+                    <div className="rounded-[14px] border border-[var(--ui-border,#e8e8e8)] px-4 py-2" data-testid="campaign-limit">
+                        <Toggle on={limited} onChange={(on) => set({ limit: on ? '' : null, skip_sent: on })} label="أرسل إلى عدد محدد فقط" hint="حدّد كم شخصًا تصلهم هذه المرة، والباقي في حملة أخرى." />
+                        {limited && (
+                            <div className="space-y-2 border-t border-[#f0f0f0] py-3">
+                                <Field label="كم شخصًا؟" className="max-w-56" error={badLimit && a.limit !== '' ? t('اكتب عدد الأشخاص: رقمًا من 1 فأكثر.') : undefined}>
+                                    <Input value={a.limit ?? ''} inputMode="numeric" dir="ltr" placeholder="100" onChange={(e) => set({ limit: e.target.value })} data-testid="limit-number" />
+                                </Field>
+                                <Toggle on={a.skip_sent} onChange={(on) => set({ skip_sent: on })} label="تخطَّ من أُرسلت إليه من قبل" hint="من خرج إليه هذا القالب في حملة سابقة لا يُعاد إليه، فتصل الحملة من يليهم." />
+                            </div>
+                        )}
+                    </div>
                     <div className="rounded-[14px] border border-[var(--ui-border,#e8e8e8)] p-4" data-testid="campaign-count" aria-live="polite">
-                        {failed ? (
+                        {badLimit ? (
+                            <p className="text-[13px] text-[#6b7280]">{t('اكتب كم شخصًا لنحسب العدد.')}</p>
+                        ) : failed ? (
                             <p className="text-[13px] text-[#b45309]">{t('تعذّر حساب العدد — غيّر الاختيار أو حدّث الصفحة.')}</p>
                         ) : found === null ? (
                             <p className="text-[13px] text-[#9ca3af]">{t('نحسب العدد…')}</p>
                         ) : (
                             <>
                                 <p className="flex items-center gap-2 text-[18px] font-bold text-[#111] tabular-nums"><Users className="size-4 text-[#6b7280]" />{t(':n رسالة', { n: count })}</p>
+                                {limited && (
+                                    <p className="mt-1 text-[12px] text-[#4b4b4b] tabular-nums" data-testid="campaign-left">
+                                        {(found.matched ?? count) > count
+                                            ? t('من :all يطابقون اختيارك، ويبقى :left لحملة أخرى.', { all: found.matched ?? count, left: (found.matched ?? count) - count })
+                                            : count > 0 && t('هؤلاء كل من بقي في اختيارك.')}
+                                        {(found.skipped.sent ?? 0) > 0 && <> {t('تخطّينا :n أُرسل إليهم هذا القالب من قبل.', { n: found.skipped.sent ?? 0 })}</>}
+                                    </p>
+                                )}
                                 <p className="mt-1 text-[12px] text-[#6b7280] tabular-nums">
                                     {t('خارجها: :phone بلا رقم، و:out طلبوا الإيقاف، و:recent وصلتهم حملة قريبًا، و:dup رقم مكرر.', {
                                         phone: found.skipped.no_phone, out: found.skipped.opted_out, recent: found.skipped.recent, dup: found.skipped.duplicate,
@@ -428,11 +467,7 @@ function NewCampaign({ view, onClose }: { view: CampaignsView; onClose: () => vo
 
             {step === 2 && (
                 <>
-                    {(errors.name || errors.audience) && <p className="text-[12px] text-[#b91c1c]">{errors.name ?? errors.audience}</p>}
-                    <Field label="القالب" error={errors.template_id}>
-                        <Select value={d.template_id ?? ''} onChange={(e) => form.setData('template_id', Number(e.target.value))} options={usable.map((x) => ({ value: x.id, label: x.title }))} />
-                    </Field>
-
+                    {(errors.name || errors.template_id || errors.audience) && <p className="text-[12px] text-[#b91c1c]">{errors.name ?? errors.template_id ?? errors.audience}</p>}
                     <Field label="متى؟" hint="لا تخرج رسالة بين العاشرة مساءً والثامنة صباحًا." error={errors.scheduled_at}>
                         <SendTime value={d.scheduled_at} onChange={(v) => form.setData('scheduled_at', v)} limits={view.limits} />
                     </Field>

@@ -14476,5 +14476,15 @@
     "التشبّع": "Saturation",
     "الإضاءة": "Lightness",
     "رمز اللون": "Colour code",
-    "متجرك بلا موقع منشور، فيصل الرد بلا الرابط. اكتب رابطًا آخر، أو انشر موقعك.": "Your shop has no published website, so the reply arrives without the link. Write another link, or publish your website."
+    "متجرك بلا موقع منشور، فيصل الرد بلا الرابط. اكتب رابطًا آخر، أو انشر موقعك.": "Your shop has no published website, so the reply arrives without the link. Write another link, or publish your website.",
+    "أرسل إلى عدد محدد فقط": "Send to a set number only",
+    "حدّد كم شخصًا تصلهم هذه المرة، والباقي في حملة أخرى.": "Choose how many people get it this time. The rest can wait for another campaign.",
+    "كم شخصًا؟": "How many people?",
+    "اكتب عدد الأشخاص: رقمًا من 1 فأكثر.": "Write the number of people: 1 or more.",
+    "تخطَّ من أُرسلت إليه من قبل": "Skip people it was already sent to",
+    "من خرج إليه هذا القالب في حملة سابقة لا يُعاد إليه، فتصل الحملة من يليهم.": "Anyone this template went to in an earlier campaign is left out, so the campaign reaches the next people.",
+    "اكتب كم شخصًا لنحسب العدد.": "Write how many people and we will count them.",
+    "من :all يطابقون اختيارك، ويبقى :left لحملة أخرى.": "Out of :all who match your choice; :left are left for another campaign.",
+    "هؤلاء كل من بقي في اختيارك.": "That is everyone left in your choice.",
+    "تخطّينا :n أُرسل إليهم هذا القالب من قبل.": "We skipped :n this template was already sent to."
 }

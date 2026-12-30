@@ -23,6 +23,8 @@ if [ -n "$SITE" ]; then
   for d in "${D[@]}"; do [ -d "$d" ] || continue; echo "== $d"; du -sh "$d" | cut -f1; find "$d" \( -name node_modules -o -name vendor -o -name .git \) -prune -o -type f -printf '%s %TY-%Tm-%Td %P\n' | head -400
     echo "-- names in .env (no value)"; [ -f "$d/.env" ] && grep -oE '^[A-Z_0-9]+=' "$d/.env"; [ -f "$d/composer.json" ] && { echo "-- composer.json"; cat "$d/composer.json"; }
     find "$d" -name '*.sqlite*' -o -name '*.db' | while IFS= read -r q; do echo "-- shape of $q"; command -v sqlite3 > /dev/null && sqlite3 -readonly "$q" .schema || echo "(no sqlite3 here)"; done; done >> "$T/out/site.txt"
+  # مخطّطُ قاعدته في PostgreSQL إن كانت باسمه: جداولُ وأعمدةٌ بلا صفٍّ واحد
+  db=$(echo "${SITE#/}" | tr 'A-Z' 'a-z'); runuser -u postgres -- pg_dump --schema-only --no-owner --no-privileges -d "$db" > "$T/out/site-schema.sql" 2> /dev/null || rm -f "$T/out/site-schema.sql"
   # الكودُ وحده: لا إعداد ولا قاعدة ولا ما رفعه الناس
   for d in "${D[@]}"; do [ -d "$d" ] && echo "${d#/}"; done > "$T/dirs"; [ ! -s "$T/dirs" ] || tar -C / --exclude=node_modules --exclude=vendor --exclude=.git --exclude='.env*' --exclude='*.sqlite*' --exclude='*.db' --exclude='*.log' --exclude='*.sql' --exclude='*.dump' --exclude=storage --exclude=uploads --exclude='*.zip' --exclude='*.tar*' -czf "$T/out/site-code.tar.gz" -T "$T/dirs" 2> /dev/null; [ "$(stat -c %s "$T/out/site-code.tar.gz" 2> /dev/null || echo 0)" -le 31457280 ] || { rm -f "$T/out/site-code.tar.gz"; echo "the code is over 30 MB: not taken" >> "$T/out/site.txt"; }
 fi

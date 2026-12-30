@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { ArrowLeft, Hash, Image as ImageIcon, Link2, MessageCircle, MessageSquareText, Pencil, Plus, Send, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Hash, Image as ImageIcon, Link2, MessageCircle, MessageSquareText, Pencil, Plus, Send, X } from 'lucide-react';
 import { useCallback, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Bubble, BuilderShell, CHOICE_BOX, ChoiceRow, Initial, PhoneFrame, SentencePicker } from '@/Components/ChannelKit';
 import Field, { Select } from '@/Components/Field';
@@ -206,6 +206,17 @@ export const BUTTON_TEXT = 640;
 /** ‏‏نصُّ لغةٍ كُتب فعلًا — ما بقي فيه قوسان لا يُرسل ولا يمنع التشغيل: تكفي لغةٌ واحدة (`ChannelAutomations.written`) */
 export const written = (text: string): string => (PLACEHOLDER.test(text) ? '' : text.trim());
 
+/** ‏‏غيّر التاجرُ نصَّ لغةٍ وبقيت الأخرى كما فُتحت — فيُنبَّه أنّها تُرسل بنصّها القديم، ولا يُمنع */
+export function untouchedLang(d: Pick<AutomationDraft, 'reply_ar' | 'reply_en'>, from: Pick<AutomationDraft, 'reply_ar' | 'reply_en'>): 'ar' | 'en' | null {
+    const [ar, en] = [d.reply_ar.trim() !== from.reply_ar.trim(), d.reply_en.trim() !== from.reply_en.trim()];
+
+    if (ar === en || written(ar ? d.reply_ar : d.reply_en) === '') {
+        return null;
+    }
+
+    return written(ar ? d.reply_en : d.reply_ar) === '' ? null : ar ? 'en' : 'ar';
+}
+
 /** ‏‏أيمنع شيءٌ النشر؟ — كما يرفضه الخادم (`ChannelAutomations::unpublishable`) */
 export function publishProblem(
     d: Pick<AutomationDraft, 'keywords' | 'reply_ar' | 'reply_en'> & Partial<Pick<AutomationDraft, 'match' | 'posts' | 'public_replies' | 'buttons'>>,
@@ -391,6 +402,7 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
     const problem = publishProblem(onComment ? { ...d, buttons: [] } : d, limits.bytes ?? null);
 
     const waiting = waitingLang(d);
+    const old = untouchedLang(d, initial);
 
     const auto = autoName(d, t, limits.name);
 
@@ -565,6 +577,7 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
                 error={lang === 'ar' ? form.errors.reply_ar : form.errors.reply_en}
             >
                 <Textarea
+                    id="automation-reply"
                     value={lang === 'ar' ? d.reply_ar : d.reply_en}
                     onChange={(e) => form.setData(lang === 'ar' ? 'reply_ar' : 'reply_en', e.target.value)}
                     maxLength={limits.text}
@@ -729,6 +742,21 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
             )}
             footer={(
                 <>
+                    {step === 3 && old && (
+                        <div className="mb-3 flex items-start gap-2.5 rounded-[12px] bg-[#fffbeb] px-3.5 py-3 text-[12px] leading-relaxed text-[#92400e]" role="status" data-testid="wizard-old-language">
+                            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                            <div className="min-w-0">
+                                <p className="font-bold">{t(old === 'en' ? 'النص الإنجليزي لم يتغير، ويصل لمن يكتب بالإنجليزية:' : 'النص العربي لم يتغير، ويصل لمن يكتب بالعربية:')}</p>
+                                <p className="mt-0.5 line-clamp-2 whitespace-pre-line" dir="auto">{old === 'en' ? d.reply_en : d.reply_ar}</p>
+                                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 font-semibold">
+                                    <button type="button" className="underline underline-offset-2 touch:py-2" onClick={() => { setLang(old); document.getElementById('automation-reply')?.focus(); }} data-testid="wizard-old-open">{t('عدّله')}</button>
+                                    <button type="button" className="underline underline-offset-2 touch:py-2" onClick={() => form.setData(old === 'en' ? 'reply_en' : 'reply_ar', '')} data-testid="wizard-old-clear">
+                                        {t(old === 'en' ? 'امسحه ليصل الجميع النص العربي' : 'امسحه ليصل الجميع النص الإنجليزي')}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                     {errors.status && <p className="mb-3 rounded-[10px] bg-[#fef2f2] px-3 py-2 text-[12px] text-[#b91c1c]" data-testid="wizard-error">{errors.status}</p>}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-[12px] text-[#6b7280]">

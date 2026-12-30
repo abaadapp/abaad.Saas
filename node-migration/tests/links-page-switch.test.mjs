@@ -8,10 +8,12 @@ import { test } from 'node:test'
 
 const plan = readFileSync(join(import.meta.dirname, '../deploy/bio/README.md'), 'utf8'), block = (n) => new RegExp('<!-- bio:' + n + ' -->\\n```bash\\n([^]*?)```').exec(plan)[1]
 /** A server of files: the env file behind a link, as the real one is reached */
-const server = (text) => {
+const server = (text, live = false) => {
   const d = mkdtempSync(join(tmpdir(), 'abaad-switch-')), env = join(d, 'shared.env'); mkdirSync(join(d, 'config')); mkdirSync(join(d, 'root'))
   writeFileSync(env, text); chmodSync(env, 0o640); symlinkSync(env, join(d, '.env')); writeFileSync(join(d, 'config/node.env'), `PORT=3333\nABAAD_LARAVEL_ENV=${d}/.env\n`)
-  const run = (name, sets = '') => { const r = spawnSync('bash', ['-c', block(name).replace(/^(V=0; )?K=BIO_BUSINESSES;/, (m) => sets || m).replaceAll('/opt/abaad-node/config', d + '/config').replaceAll('/root/', d + '/root/')], { encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr } }
+  // After the move to Node alone the old folder is stale or gone: the release that serves leads to the file
+  if (live) { mkdirSync(join(d, 'opt/releases/abc/data/laravel-ref'), { recursive: true }); symlinkSync(env, join(d, 'opt/releases/abc/data/laravel-ref/.env')); symlinkSync('releases/abc', join(d, 'opt/current')); writeFileSync(join(d, 'config/node.env'), `ABAAD_LARAVEL_ENV=${d}/gone\n`) }
+  const run = (name, sets = '') => { const r = spawnSync('bash', ['-c', block(name).replace(/^(V=0; )?K=BIO_BUSINESSES;/, (m) => sets || m).replaceAll('/opt/abaad-node/config', d + '/config').replaceAll('/opt/abaad/', d + '/opt/').replaceAll('/root/', d + '/root/')], { encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr } }
   return { env, d, run, text: () => readFileSync(env, 'utf8') }
 }
 const ON = 'V=12; K=BIO_BUSINESSES;', SECRET = 'APP_KEY=base64:do-not-show\nDB_PASSWORD="p#1 x"'
@@ -30,4 +32,7 @@ test('as it stands in the plan, or with something that is not a number, nothing 
 })
 test('for everyone, and back to the one shop', () => {
   const s = server(SECRET); assert.equal(s.run('on', ON).code, 0); assert.equal(s.run('on', 'V=true; K=BIO_OPEN;').code, 0); assert.match(s.text(), /\nBIO_BUSINESSES=12\nBIO_OPEN=true\n$/); const r = s.run('off', 'K=BIO_OPEN;'); assert.equal(r.code, 0, r.out); assert.match(r.out, /\nBIO_BUSINESSES\n$/); assert.equal(s.text(), SECRET + '\nBIO_BUSINESSES=12\n')
+})
+test('after the move to Node alone: the file of the release that serves', () => {
+  const s = server(SECRET + '\n', true), on = s.run('on', ON); assert.equal(on.code, 0, on.out); assert.equal(s.text(), SECRET + '\nBIO_BUSINESSES=12\n'); const off = s.run('off'); assert.equal(off.code, 0, off.out); assert.equal(s.text(), SECRET + '\n')
 })

@@ -189,3 +189,8 @@ test('the way back takes the tables away, and stops while a shop has a page', as
   await assert.rejects(run('no'), /STOP/); await w.q('rollback'); assert.ok((await w.q('select 1 from bio_pages')).length)
   await run('yes'); assert.deepEqual(await w.q("select table_name from information_schema.tables where table_name like 'bio\\_%'"), [])
 })
+
+test('the question of done.sql says whether the tables are there, and they can be added again after an older backup', async () => {
+  const file = (n) => readFileSync(resolve(import.meta.dirname, '../deploy/bio', n), 'utf8'), there = async () => Object.values(await w.one(file('done.sql')))[0]
+  assert.equal(await there(), false); await w.q(file('up.sql')); assert.equal(await there(), true); await assert.rejects(w.q(file('up.sql')), /ALREADY/); await w.q('rollback'); assert.equal(await there(), true)
+})

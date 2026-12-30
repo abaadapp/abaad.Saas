@@ -4,7 +4,15 @@
 
 ## الدفعةُ الخامسة: من الفرع إلى متجر التجربة
 
-**تمّت الخطوات 0 إلى 3 (2026-12-30)، والباقي ينتظر كلمةَ المالك.** كلُّ خطوةٍ لها كلمةُ المالك وحدها، ولا تبدأ خطوةٌ قبل أن يُقرأ جوابُ التي قبلها. ما يُكتب في الخادم يكتبه المالك، بأمرٍ واحدٍ تعطيه الجلسةُ في وقته.
+**تمّت الخطوات 0 إلى 3 (2026-12-30). والخطوة 4 موقوفةٌ بكلمة المالك (2026-12-30):** لا دمجَ ولا تركيبَ قبل حلّ الذاكرة والنسخ الاحتياطيّ، والميزةُ مغلقةٌ على التجّار حتى يعتمد تفعيلَها.
+
+**ما يُفتح به البابُ إلى الخطوة 4، كلُّه معًا:**
+1. **الذاكرة:** إصلاحُها في الفرع (`install.sh room`، الإيداع `a3af36bc1`) رُكّب على الخادم بيد المالك، وتركيبٌ حقيقيٌّ واحدٌ مضى به.
+2. **النسخ:** نسخةٌ كاملةٌ على جهاز المالك أكّد وجودَها، وصباحٌ بعد رقعة الخطوة 3 ونسخُ الليل فيه كلُّها صُنعت.
+3. **الطلب 533 (خروجُ Laravel) ليس في وسط مرحلة:** إمّا قبل تحويله وإمّا بعد أن ثبت، لا بينهما. والطلب 532 (المالية) لا يُمسّ هنا.
+4. الفرعُ حُدّث، وفحوصُه جرت، والحزمةُ بُنيت فوق المركَّب يومَها. ما بُني قبل ذلك يُرمى.
+
+والباقي ينتظر كلمةَ المالك. كلُّ خطوةٍ لها كلمةُ المالك وحدها، ولا تبدأ خطوةٌ قبل أن يُقرأ جوابُ التي قبلها. ما يُكتب في الخادم يكتبه المالك، بأمرٍ واحدٍ تعطيه الجلسةُ في وقته.
 
 | | الخطوة | يراه التجّار؟ | الرجوع |
 |---|---|---|---|
@@ -65,22 +73,26 @@ cd /var/www/abaad && patch -R -p1 --fuzz=0 --dry-run < /root/abaad-bio/laravel-b
 **يُقبل:** «صفحة الروابط» لا تظهر لأحد، و`/l/anything` تردّ 404، ونسخةٌ احتياطيّةٌ من شاشة متجر العرض تُصنع وتُستعاد، وبيعةٌ تجري، والسجلُّ بلا 5xx.
 - **الرجوع:** `bash install.sh back`. الجداولُ تبقى بلا ضرر. ثمّ يُرجَع الدمجُ في الفرع بـ`git revert` إن طال، ليعود النشرُ الآليّ.
 
+**إن سبق التحويلُ إلى Node وحده (533):** لا `install.sh`، بل `live.sh check <الحزمة>` ثمّ `live.sh go <الحزمة>`، والرجوعُ `live.sh back`: بلا دقيقةٍ على Laravel. ورقعةُ الخطوة 3 لم يعد يقرؤها أحد: النسخُ الليليُّ لـNode، وقائمتُه فيها الجداول.
+
+**والجداولُ تُسجَّل عند أداته قبل هذه الخطوة،** سبق التحويلُ أو لحق: `resume` بعد استعادة نسخةٍ أقدمَ من الجداول يعيد إلى القاعدة ما سُجّل وحدَه، وبلا هذا يعمل الكودُ على قاعدةٍ بلا جداوله. هما `up.sql` و`done.sql` في مجلّد `20261230000000-bio`، تحت `/usr/local/lib/abaad-node/db/` قبل التحويل، و`/opt/abaad/db/` بعده.
+
 ### 5. عنوانُ الزبون في nginx
 الحدُّ (1500 فتحةٍ في الدقيقة) لكلّ عنوان. فلو رأى Node عنوانًا واحدًا للجميع لأُغلقت الصفحةُ على الكلّ في يوم زحام. يُتحقّق والمفتاحُ مغلق:
 ```bash
-grep -rhn "X-Forwarded-For\|proxy_pass" /etc/nginx/abaad/abaad-node-proxy.conf; nginx -T 2>/dev/null | grep -n "real_ip\|set_real_ip_from"; tail -n 2000 /var/log/nginx/access.log | awk '{print $1}' | sort | uniq -c | sort -rn | head
+grep -Hn "X-Forwarded-For\|proxy_pass" /etc/nginx/abaad/abaad-*-proxy.conf; nginx -T 2>/dev/null | grep -n "real_ip\|set_real_ip_from"; tail -n 2000 /var/log/nginx/access.log | awk '{print $1}' | sort | uniq -c | sort -rn | head
 ```
 **يُقبل:** السطرُ `proxy_set_header X-Forwarded-For $remote_addr;`، وعناوينُ السجلّ كثيرةٌ مختلفة. ويفتح المالكُ الموقعَ من جواله على بيانات الجوال ويجد في السجلّ عنوانَ جواله (كما يعرضه أيُّ موقعٍ لمعرفة العنوان)، لا عنوانًا واحدًا يتكرّر للجميع.
 - عنوانٌ واحدٌ للجميع يعني وسيطًا أمام nginx (CDN): **لا يُفتح المفتاح** حتى يُضبط `set_real_ip_from`، وهو تعديلُ nginx بكلمته وحدَها.
 
 ### 6. متجرُ التجربة
-السطرُ في ملفّ البيئة الذي يقرؤه Node (`ABAAD_LARAVEL_ENV` في `/opt/abaad-node/config/node.env`). يُقرأ مع كلّ طلب، فلا إعادةَ تشغيل. يُكتب رقمُ المتجر مكان الصفر في السطر الأوّل. لا يُطبع من الملفّ إلّا أسماءُ إعدادات الصفحة، بلا قيمها:
+السطرُ في ملفّ البيئة الذي يقرؤه Node (`ABAAD_LARAVEL_ENV` في `/opt/abaad-node/config/node.env`، وبعد التحويل إلى Node وحده `data/laravel-ref/.env` في الحزمة الحيّة). والأمرُ يعرف الحالين. يُقرأ مع كلّ طلب، فلا إعادةَ تشغيل. يُكتب رقمُ المتجر مكان الصفر في السطر الأوّل. لا يُطبع من الملفّ إلّا أسماءُ إعدادات الصفحة، بلا قيمها:
 <!-- bio:on -->
 ```bash
 V=0; K=BIO_BUSINESSES; (
 set -euo pipefail; umask 077
 [ "$K=$V" = BIO_OPEN=true ] || [[ "$K=$V" =~ ^BIO_BUSINESSES=[1-9][0-9]*$ ]] || { echo "STOP: write the number of the shop in V"; exit 1; }
-F=$(readlink -f "$(sed -n 's/^ABAAD_LARAVEL_ENV=//p' /opt/abaad-node/config/node.env)"); [ -s "$F" ] || { echo "STOP: the env file was not found"; exit 1; }
+E=/opt/abaad/current/data/laravel-ref/.env; [ -L /opt/abaad/current ] || E=$(sed -n 's/^ABAAD_LARAVEL_ENV=//p' /opt/abaad-node/config/node.env); F=$(readlink -f "$E"); [ -s "$F" ] || { echo "STOP: the env file was not found"; exit 1; }
 if grep -qE "^[[:space:]]*(export[[:space:]]+)?$K[[:space:]]*=" "$F"; then echo "STOP: $K is there already, nothing was written"; exit 1; fi
 S=/root/env.before-$K; [ ! -e "$S" ] || { echo "STOP: $S is there from before: read it or move it first"; exit 1; }
 cp -p "$F" "$S"; chmod 600 "$S"
@@ -101,7 +113,7 @@ echo "WRITTEN. The settings of the page, names only:"; grep -oE '^BIO_[A-Z_]+' "
 ```bash
 K=BIO_BUSINESSES; (
 set -euo pipefail; umask 077
-F=$(readlink -f "$(sed -n 's/^ABAAD_LARAVEL_ENV=//p' /opt/abaad-node/config/node.env)"); [ -s "$F" ] || { echo "STOP: the env file was not found"; exit 1; }
+E=/opt/abaad/current/data/laravel-ref/.env; [ -L /opt/abaad/current ] || E=$(sed -n 's/^ABAAD_LARAVEL_ENV=//p' /opt/abaad-node/config/node.env); F=$(readlink -f "$E"); [ -s "$F" ] || { echo "STOP: the env file was not found"; exit 1; }
 grep -q "^$K=" "$F" || { echo "STOP: $K is not there, nothing was changed"; exit 1; }
 T=$(mktemp); trap 'rm -f "$T"' EXIT; grep -v "^$K=" "$F" > "$T"
 sed -i "/^$K=/d" "$F"; cmp -s "$T" "$F" || { echo "STOP: not as expected. The file from before is /root/env.before-$K"; exit 1; }

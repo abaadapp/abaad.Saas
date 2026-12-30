@@ -14458,5 +14458,10 @@
     "يُكتب بعد أن تصل الرسالة الخاصة. تكفي لغة واحدة. وإن كتبت باللغتين يصل كل معلّق ما كُتب بلغته.": "Posted after the private message arrives. One language is enough. Write in both and each commenter gets the one in their language.",
     "النص الإنجليزي لم يكتمل، فلا يُرسل — يصل الجميع النص العربي.": "The English text is not finished, so it is not sent — everyone gets the Arabic text.",
     "النص العربي لم يكتمل، فلا يُرسل — يصل الجميع النص الإنجليزي.": "The Arabic text is not finished, so it is not sent — everyone gets the English text.",
-    "تكفي لغة واحدة — العربية أو الإنجليزية.": "One language is enough — Arabic or English."
+    "تكفي لغة واحدة — العربية أو الإنجليزية.": "One language is enough — Arabic or English.",
+    "النص الإنجليزي لم يتغير، ويصل لمن يكتب بالإنجليزية:": "The English text has not changed, and goes to those who write in English:",
+    "النص العربي لم يتغير، ويصل لمن يكتب بالعربية:": "The Arabic text has not changed, and goes to those who write in Arabic:",
+    "عدّله": "Edit it",
+    "امسحه ليصل الجميع النص العربي": "Clear it so everyone gets the Arabic text",
+    "امسحه ليصل الجميع النص الإنجليزي": "Clear it so everyone gets the English text"
 }

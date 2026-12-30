@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { router as core } from '@inertiajs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutomationsScreen, type AutomationsView } from '@/Pages/Admin/Integrations/partials/AutomationsScreen';
-import { autoName, buttonIn, publicIn } from '@/Pages/Admin/Integrations/partials/AutomationWizard';
+import { autoName, buttonIn, publicIn, untouchedLang } from '@/Pages/Admin/Integrations/partials/AutomationWizard';
 import { NextSteps } from '@/Pages/Admin/Integrations/WhatsappBusiness';
 import WhatsappLinkCard, { type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
 
@@ -203,5 +203,41 @@ describe('الأزرارُ والردُّ العلنيُّ بلغتين', () => 
         expect(publicIn(['على الخاص', '{الاسم} check DM', ' '], 'en')).toEqual(['{الاسم} check DM']);
         expect(publicIn(['على الخاص', '{name} check DM'], 'ar')).toEqual(['على الخاص']);
         expect(publicIn(['على الخاص'], 'en')).toEqual(['على الخاص']);
+    });
+});
+
+describe('غيّر لغةً وبقيت الأخرى على نصّ القالب', () => {
+    afterEach(() => { document.documentElement.lang = ''; });
+
+    it('يُنبَّه بنصّها ولا يُمنع، ويمسحها بضغطة', async () => {
+        document.documentElement.lang = 'ar';
+        const user = userEvent.setup();
+        render(<AutomationsScreen view={{ ...VIEW, templates: [{ ...VIEW.templates[0], reply_en: 'We open at 9' }] }} channel="instagram" />);
+        await user.click(screen.getByTestId('template-ig_dm'));
+        await user.click(screen.getByTestId('wizard-next'));
+        await user.click(screen.getByTestId('wizard-next'));
+        expect(screen.queryByTestId('wizard-old-language')).toBeNull();
+
+        await user.type(screen.getByTestId('wizard-reply'), ' صباحًا');
+        expect(screen.getByTestId('wizard-old-language')).toHaveTextContent('We open at 9');
+        expect(screen.getByTestId('wizard-publish')).toBeEnabled();
+
+        await user.click(screen.getByTestId('wizard-old-open'));
+        expect(screen.getByTestId('wizard-reply')).toHaveValue('We open at 9');
+        expect(screen.getByTestId('wizard-reply')).toHaveFocus();
+        await user.click(screen.getByTestId('wizard-old-clear'));
+        expect(screen.queryByTestId('wizard-old-language')).toBeNull();
+        await user.click(screen.getByTestId('wizard-publish'));
+        expect(sent[0]).toMatchObject({ reply_ar: 'نفتح 9 صباحًا', reply_en: '', status: 'published' });
+    });
+
+    it('لا تنبيهَ إن تغيّرتا أو لم يتغيّر شيء، ولا على نصٍّ فارغٍ أو ناقصٍ لا يُرسل أصلًا', () => {
+        const from = { reply_ar: 'أ', reply_en: 'a' };
+        expect(untouchedLang({ reply_ar: 'أ', reply_en: 'b' }, from)).toBe('ar');
+        expect(untouchedLang({ reply_ar: 'ب', reply_en: 'b' }, from)).toBeNull();
+        expect(untouchedLang(from, from)).toBeNull();
+        expect(untouchedLang({ reply_ar: 'ب', reply_en: '' }, { reply_ar: 'أ', reply_en: '' })).toBeNull();
+        expect(untouchedLang({ reply_ar: 'ب', reply_en: 'at [hours]' }, { reply_ar: 'أ', reply_en: 'at [hours]' })).toBeNull();
+        expect(untouchedLang({ reply_ar: '', reply_en: 'a' }, from)).toBeNull();
     });
 });

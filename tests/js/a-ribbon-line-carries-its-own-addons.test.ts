@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { library, markup } from './served-by-node';
 
 /**
  * «إضافات اختيارية» في RIBBON — تُحمل على بند الصنف نفسِه، وهي من هويّته.
@@ -40,7 +41,6 @@ type Addons = {
 };
 
 const JS = (f: string) => resolve(__dirname, '../../resources/js/store', f);
-const VIEW = (f: string) => resolve(__dirname, '../../resources/views/store/ribbon', f);
 const w = () => window as unknown as { RBLines: Lines; RBAddons: Addons };
 
 beforeAll(() => {
@@ -202,26 +202,26 @@ describe('عدّاداتُ «إضافات اختيارية»', () => {
 
 describe('موصولةٌ في الصفحة والسلّة', () => {
     it('الصفحةُ تُحمّل الإضافاتِ على بند الصنف، وتُدخلها مجموعَ «أضف مع طلبك»', () => {
-        const product = readFileSync(VIEW('product.blade.php'), 'utf8');
-        expect(product).toContain("@include('store.ribbon._addons'");
+        const product = markup('store__ribbon__product');
+        expect(product).toContain('env.render("store.ribbon._addons"');
         expect(product).toContain('if (picked.length) line.addons = picked;');
         expect(product).toContain('extra: function () { return addons ? addons.total() : 0; },');
         expect(product).toContain('RB.add(id, variant, qty, text || null, chosenAddons())');
 
-        const partial = readFileSync(VIEW('_addons.blade.php'), 'utf8');
-        expect(partial).toContain("resource_path('js/store/ribbon-addons.js')");
-        expect(partial).toContain("$t['addonsHint']");
+        const partial = markup('store__ribbon___addons');
+        expect(partial).toContain(library('ribbon-addons.js'));
+        expect(partial).toContain('R.at(v.t, "addonsHint")');
     });
 
     it('السلّةُ والإتمامُ يرسمان الإضافاتِ تحت بندها', () => {
-        const cart = readFileSync(VIEW('cart.blade.php'), 'utf8');
+        const cart = markup('store__ribbon__cart');
         expect(cart).toContain('data-testid="rb-cart-addons"');
         expect(cart).toContain('RBLines.same(it, id, v, note, addons)');
 
-        const checkout = readFileSync(VIEW('checkout.blade.php'), 'utf8');
+        const checkout = markup('store__ribbon__checkout');
         expect(checkout).toContain('data-testid="rb-summary-addons"');
 
-        const layout = readFileSync(VIEW('layout.blade.php'), 'utf8');
+        const layout = markup('store__ribbon__layout');
         expect(layout).toContain('if (addons && addons.length) line.addons = addons;');
     });
 });

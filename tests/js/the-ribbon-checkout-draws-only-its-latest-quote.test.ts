@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { library, markup } from './served-by-node';
 
 /**
  * إتمامُ RIBBON — آخرُ تسعيرةٍ وحدها تُرسم، ولا صفَّ توصيلٍ لمن يستلم.
@@ -23,7 +24,6 @@ type QuoteApi = {
 
 const ROOT = resolve(__dirname, '../..');
 const QUOTE = resolve(ROOT, 'resources/js/store/ribbon-quote.js');
-const CHECKOUT = resolve(ROOT, 'resources/views/store/ribbon/checkout.blade.php');
 
 const quoteApi = () => (window as unknown as { RBQuote: QuoteApi }).RBQuote;
 
@@ -117,10 +117,10 @@ describe('آخرُ تسعيرةٍ وحدها تُرسم', () => {
 });
 
 describe('القالبُ يقرأ من المكتبة', () => {
-    const checkout = readFileSync(CHECKOUT, 'utf8');
+    const checkout = markup('store__ribbon__checkout');
 
     it('الإتمامُ يضمّن `ribbon-quote.js` ويرسم صفَّ التوصيل منه', () => {
-        expect(checkout).toContain("resource_path('js/store/ribbon-quote.js')");
+        expect(checkout).toContain(library('ribbon-quote.js'));
         expect(checkout).toContain('RBQuote.latest(');
         expect(checkout).toContain('RBQuote.shipping(q, T)');
         expect(checkout).toContain('data-rb-ship-row');

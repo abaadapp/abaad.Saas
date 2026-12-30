@@ -7,6 +7,7 @@ import EmployeeForm from '@/Pages/Admin/Employees/partials/EmployeeForm';
 import { Button } from '@/Components/ui/button';
 import type { Branch } from '@/types/models';
 import { pageProps } from './setup';
+import { served } from './served-by-node';
 
 /**
  * شاشةُ الموظّف الجديد تُفتح على وظيفته — لا على تخصيصٍ فارغ.
@@ -117,10 +118,7 @@ describe('الموظّفُ الجديد يُفتح على وظيفته', () => {
 });
 
 describe('والشاشةُ تقرأ ما يقرؤه الخادم', () => {
-    const CONTROLLER = readFileSync(
-        resolve(process.cwd(), 'app/Http/Controllers/Admin/EmployeeController.php'),
-        'utf8',
-    );
+    const CONTROLLER = served('app/core/validation/generated/admin_employee_controller.ts');
 
     /**
      * العلمُ يصل منطقيًّا لا نصًّا.
@@ -130,13 +128,15 @@ describe('والشاشةُ تقرأ ما يقرؤه الخادم', () => {
      * تمرّ معها القائمةُ الفارغة ويُحفظ موظّفٌ لا يفتح شيئًا.
      */
     it('يشترط قاعدةً تقرأ العلمَ المنطقيّ', () => {
-        expect(CONTROLLER).toContain("'required_if_accepted:manual_permissions'");
+        // في كلّ موضعٍ من الأربعة لا في أحدها
+        expect(CONTROLLER.match(/'required_if_accepted:manual_permissions'/g)).toHaveLength(4);
         expect(CONTROLLER).not.toContain("'required_if:manual_permissions,1'");
     });
 
     /** والرسالةُ معلّقةٌ على مفتاح القاعدة نفسِه — وإلّا ظهرت رسالةُ Laravel الإنجليزية */
     it('يعلّق الرسالةَ على مفتاح القاعدة', () => {
-        expect(CONTROLLER).toContain("'permissions.required_if_accepted' =>");
+        // بالعربيّة والإنجليزيّة في المواضع الأربعة
+        expect(CONTROLLER.match(/'permissions\.required_if_accepted':/g)).toHaveLength(8);
     });
 });
 

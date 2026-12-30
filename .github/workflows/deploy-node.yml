@@ -42,13 +42,20 @@ jobs:
     needs: installed
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      changed: ${{ steps.pack.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
       - uses: actions/download-artifact@v4
         with: { name: installed, path: installed }
-      - run: |
+      # دمجٌ لا يبدّل ما يعمل (وثيقةٌ أو اختبار) لا يُركَّب: لا يُنقل التجارُ إلى Laravel دقيقةً بلا سبب
+      - id: pack
+        run: |
           bash node-migration/deploy/github/package.sh installed out
+          [ -e out/nothing-changed ] && echo "changed=no" >> "$GITHUB_OUTPUT" || echo "changed=yes" >> "$GITHUB_OUTPUT"
           [ "$(ls out/*.txz | wc -l)" = 1 ] || { echo "::error::one package was expected"; exit 1; }
           mv out/*.txz package.txz; sha256sum package.txz
       - uses: actions/upload-artifact@v4
@@ -61,11 +68,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
       - run: bash node-migration/deploy/github/test.sh
       - run: bash node-migration/deploy/github/checks.sh
 
   deploy:
     needs: [build, checks]
+    if: needs.build.outputs.changed == 'yes'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: node-production

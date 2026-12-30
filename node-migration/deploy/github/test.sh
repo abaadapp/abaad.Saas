@@ -52,6 +52,14 @@ again "a file without a sum" 'echo x > files/app/z.js' listed
 again "another commit inside" "echo $A > files/SOURCE_COMMIT" "not of"
 again "built over another package" 'echo 1234567 > FROM' "built over"
 fresh; make; rm -rf "$T/f"; mkdir "$T/f"; tar -xJf "$P" -C "$T/f"; echo x > "$T/f/esc"; tar -C "$T/f" --transform 's#^esc$#abaad-next/files/app/../../../esc#' -cPJf "$P" abaad-next esc; door "deploy $B $(sha)" "$P"; refused "a name that climbs out"; [ ! -e "$T/work/esc" ]; ok $? "and nothing of it was written"
+# root يكتب داخل المجلّد وحده: لا يمرّ برابطٍ فيه (data/laravel-ref إلى Laravel)، ولا بمجلّدٍ يكتب فيه www-data فيزرع رابطًا إلى النظام (app/tmp)
+through() { fresh; mkdir -p "$T/outside" "$T/opt/abaad-node/${2%/*}"; ln -sfn "$T/outside" "$T/opt/abaad-node/$2"; make; forge "mkdir -p files/$2; echo evil > files/$2/evil; echo \"\$(sha256sum < files/$2/evil | cut -c1-64)  $2/evil\" >> new.sums"; door "deploy $B $(sha)" "$P"; refused "$1" "through"; [ ! -e "$T/outside/evil" ]; ok $? "and nothing was written there"; }
+through "a file through the link to Laravel" data/laravel-ref
+through "a file through a link that www-data planted" app/tmp/x
+through "a file through any other link" app/deep/link
+fresh; make; forge 'mkdir -p files/app/tmp; echo x > files/app/tmp/y; echo "$(sha256sum < files/app/tmp/y | cut -c1-64)  app/tmp/y" >> new.sums'; door "deploy $B $(sha)" "$P"; refused "anything in the folder www-data writes in" through
+again "it removes through a link's folder" 'echo data/laravel-ref/app/x.php >> gone' through
+fresh; make 'mkdir -p "$T/b/app/new/deep"; echo n > "$T/b/app/new/deep/n.js"'; door "deploy $B $(sha)" "$P"; [ $RC = 0 ] && [ "$(stat -c %a "$T/work/$B/files/app/new/deep" "$T/work/$B/files/app/new" "$T/opt/abaad-node/app/new/deep" | sort -u)" = 755 ]; ok $? "a new folder can be read by who runs it"
 # أداةُ الحزمة لا تُشغَّل: نسخةُ الخادم وحدها
 fresh; make; forge "echo 'touch $T/pwned' > install.sh"; door "deploy $B $(sha)" "$P"; [ $RC = 0 ] && [ ! -e "$T/pwned" ]; ok $? "the package's own installer is never run"
 # الوسم: التالي، ومرّةً واحدة، ولو سبقه أحد

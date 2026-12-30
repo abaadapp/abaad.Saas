@@ -6,15 +6,15 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { ValidationException } from '../core/validation/index.js'
 import { Abort, merchant, type Ctx, type Handler } from '../settings/http.js'
 import { may } from '../settings/permissions.js'
-import { laravelBase } from '../t4/env.js'
 import { log, type Row } from '../website/base.js'
 import { Invalid } from './document.js'
 import { HandleRefused } from './handles.js'
 import { CONFIGURE } from './launch.js'
 import * as pages from './pages.js'
+import { urlOf } from './public.js'
 
 const shown = (p: Row | null) => p && {
-  handle: p.handle, url: `${laravelBase}/l/${p.handle}`, draft: p.draft, revision: Number(p.draft_revision),
+  handle: p.handle, url: urlOf(p.handle), draft: p.draft, revision: Number(p.draft_revision),
   published_revision: p.published_revision === null ? null : Number(p.published_revision), published_at: p.published_at, paused: p.paused,
 }
 /** الجسمُ كما أُرسل: مدخلاتُ النظام العامّةُ تقلب النصَّ الفارغَ ‎null‎ والكائنَ الفارغَ قائمةً، والوثيقةُ تفرّق بينها */

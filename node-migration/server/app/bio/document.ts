@@ -20,6 +20,8 @@ const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typ
 
 /** ما يكتبه لوحُ المفاتيح العربيّ في الأرقام */
 const latin = (v: unknown) => (typeof v === 'string' ? v.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/٫/g, '.').trim() : v)
+/** نصفُ رمزٍ تعبيريٍّ (قُصّ في وسطه) لا يُرمَّز في رابط: يُسقط صفحةً كاملة عند كلّ فتح */
+const whole = (v: string) => v.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
 
 const text = (max: number, first = ''): Field => ({
   first: () => first,
@@ -27,7 +29,7 @@ const text = (max: number, first = ''): Field => ({
     if (typeof v !== 'string') return bad(path)
     // محارفُ التحكّم تسقط إلّا السطرَ الجديد؛ والوسمُ يُرفض: لا HTML من التاجر، وما قُبل يُهرَّب عند العرض أيضًا
     // eslint-disable-next-line no-control-regex
-    const clean = v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '').trim()
+    const clean = whole(v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '').trim()
     if (/<[a-z/!?]/i.test(clean)) return bad(path, 'اكتب نصًّا عاديًّا بلا وسوم HTML.')
     return [...clean].length > max ? bad(path, 'النص أطول من المسموح.') : clean
   },
@@ -169,4 +171,14 @@ export function read(value: unknown): Document {
   if (!isObject(value)) bad('draft')
   const doc = DOCUMENT.read(value, '') as Document
   return Buffer.byteLength(JSON.stringify(doc)) > LIMITS.bytes ? bad('draft', 'الصفحة أكبر من المسموح. احذف بعض العناصر.') as never : doc
+}
+/**
+ * وثيقةٌ محفوظةٌ تُقرأ للعرض: لا تُرفض كلُّها لعيبٍ في جزءٍ منها. نسخةٌ نُشرت قبل أن تتبدّل القائمة، أو عادت من نسخةٍ احتياطيّة: الجزءُ المعيبُ
+ * يأخذ قيمَه الأولى، والعنصرُ المعيبُ يسقط وحدَه
+ */
+export function salvage(value: unknown): Document {
+  const v = isObject(value) ? value : {}, part = (f: Field, x: unknown): any => { try { return f.read(x ?? {}, '') } catch { return f.first() } }
+  const kept: unknown[] = []
+  for (const b of (Array.isArray(v.blocks) ? v.blocks : []).slice(0, LIMITS.blocks)) { try { blocks.read([...kept, b], ''); kept.push(b) } catch { /* يسقط وحدَه */ } }
+  return { header: part(header, v.header), look: part(look, v.look), page: part(page, v.page), blocks: blocks.read(kept, '') as Block[] }
 }

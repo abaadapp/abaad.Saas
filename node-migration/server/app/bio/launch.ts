@@ -14,5 +14,7 @@ export function bioOpen(businessId: unknown): boolean {
   const id = Number(businessId ?? 0)
   return id > 0 && (env('BIO_BUSINESSES') ?? '').split(',').some((v) => /^\s*\d+\s*$/.test(v) && Number(v) === id)
 }
+/** ألمتجرٍ ما؟ وبلا أحدٍ لا تُسأل جداولُها أصلًا: قد لا تكون رُكّبت */
+export const bioOpenToAny = (): boolean => bioOpenToAll() || (env('BIO_BUSINESSES') ?? '').split(',').some((v) => /^\s*[1-9]\d*\s*$/.test(v))
 /** أمُغلقٌ هذا المفتاحُ (قسمًا أو فعلًا) لأنّ الصفحة لم تُطلق لهذا المتجر؟ */
 export const shutByLaunch = (closed: string[], key: string): boolean => (key === BIO || key === CONFIGURE) && closed.includes(BIO)

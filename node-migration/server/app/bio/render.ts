@@ -1,0 +1,145 @@
+/**
+ * صفحة الروابط — الرسم: من ‎View‎ إلى HTML كامل بلا JavaScript. رسمٌ واحدٌ للصفحة العامّة ولمعاينة المسودة في المحرّر (‎preview‎): الفرقُ
+ * رقمُ العنصر على وسمه، و‎noindex‎. كلُّ نصٍّ يمرّ من ‎e()‎، والأنماطُ من theme.ts وحدها.
+ */
+import { createHash } from 'node:crypto'
+import { e } from '../website/html.js'
+import { fontFaces, variables } from './theme.js'
+import type { Item, Shown, View } from './view.js'
+
+export type Options = { url: string; preview: boolean }
+const ICON: Record<string, string> = {
+  whatsapp: 'M4 20l1.2-4A8 8 0 1 1 8 18.8L4 20ZM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8c-.8-.4-1.4-1-1.8-1.8l.8-1-1-2L9 9.5Z',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  bag: 'M5 8h14l-1 12H6L5 8ZM9 8a3 3 0 0 1 6 0',
+  map: 'M12 21s7-6 7-11.5a7 7 0 1 0-14 0C5 15 12 21 12 21ZM12 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
+  instagram: 'M4 9a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM16.5 7.5h.01',
+  call: 'M6 4h3l1.5 4-2 1.5a12 12 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A16 16 0 0 1 4 6a2 2 0 0 1 2-2Z',
+  out: 'M17 17L7 7M7 15V7h8',
+}
+const icon = (name: string, size: number, more = '') => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"${more}><path d="${ICON[name]}"/></svg>`
+const MARK = 'M152.16,67.8h-53.97c-3.17,0-6.06,1.8-7.47,4.64L12.16,231.65c-1.49,3.01-1.02,6.62,1.19,9.15l37.9,43.56c2.33,2.68,6.11,3.58,9.41,2.25,15.99-6.43,66.03-22.25,128.68.44,3.25,1.18,6.88.2,9.13-2.42l39.1-45.67c2.18-2.55,2.62-6.16,1.12-9.15l-79.08-157.42c-1.41-2.81-4.29-4.59-7.44-4.59ZM49.91,242.96L121.96,93.4c1.11-2.31,4.4-2.32,5.53-.02l73.39,149.77c1.26,2.58-1.37,5.32-4,4.18-64.55-28.09-122.64-8.85-143.01-.2-2.61,1.11-5.2-1.61-3.97-4.17Z'
+
+/** الدوامُ والتوصيلُ والموقعُ والسجلُّ في العمود الجانبيّ على الشاشة العريضة. وعلى الجوال في موضعها الذي رتّبه التاجر */
+const ASIDE = ['hours', 'delivery', 'map', 'registration']
+const CSS = `
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;background:var(--ground);color:var(--ink);font:400 15px/1.6 bio-en,bio-ar,system-ui,sans-serif}
+a{color:inherit;text-decoration:none}
+a:focus-visible{outline:3px solid var(--accent-on-ground);outline-offset:3px}
+h1,h2,h3,p,dl,dd,dt,ul{margin:0;padding:0}
+ul{list-style:none}
+h1,h2,h3,p,dt,dd,li,strong,.text{overflow-wrap:anywhere}
+.wrap{display:flex;flex-direction:column;gap:12px;max-width:600px;margin:0 auto;padding:16px 14px 28px}
+.side,.main{display:contents}
+.head{order:0;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;gap:14px;padding:28px 20px 24px;border-radius:var(--r2);background:var(--card);border:1px solid var(--line);text-align:center}
+.cover{align-self:stretch;height:96px;margin:-28px -20px -56px;background:var(--accent)}
+.logo{position:relative;flex:none;display:grid;place-items:center;width:84px;height:84px;border-radius:var(--avatar);background:var(--tile);box-shadow:0 0 0 4px var(--card);object-fit:cover;font-size:34px;font-weight:700}
+.who{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:0;max-width:100%}
+h1{font-size:24px;line-height:1.35;font-weight:700}
+.address{margin-top:2px;font-size:13px;color:var(--soft)}
+.bio{max-width:38ch;white-space:pre-line;text-wrap:balance;color:var(--soft)}
+.pills{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;font-size:13px;font-weight:600}
+.pills span{display:inline-flex;align-items:center;gap:7px;padding:4px 12px;border-radius:999px;background:var(--tile)}
+.pills i{width:7px;height:7px;border-radius:50%;background:var(--shut)}
+.pills i.on{background:var(--open)}
+.icons{display:flex;gap:8px}
+.icons a{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 10px;border-radius:var(--r1);background:var(--card);border:1px solid var(--line);font-weight:600}
+.row b{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:var(--r0);background:var(--tile)}
+.row .text{flex:1;min-width:0}
+.row>svg{flex:none;margin-inline-end:6px;opacity:.7}
+.ltr .row>svg{transform:scaleX(-1)}
+.fill{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.fill b{background:color-mix(in srgb,currentColor 14%,transparent)}
+.outline{background:transparent;color:var(--accent-on-ground);border-color:currentColor}
+.outline b{background:transparent}
+.card{padding:16px 18px;border-radius:var(--r2);background:var(--card);border:1px solid var(--line)}
+.shop{display:flex;flex-direction:column;gap:10px;padding:18px 14px 14px}
+.shop h2{padding:0 4px;font-size:17px;font-weight:700}
+.shelf{display:grid;gap:14px 10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.shelf li{display:flex;flex-direction:column;gap:8px;min-width:0}
+.photo{display:grid;place-items:center;overflow:hidden;aspect-ratio:5/4;border-radius:var(--r1);background:var(--tile);color:var(--soft)}
+.photo img{width:100%;height:100%;object-fit:cover}
+.gone .photo>*{opacity:.35}
+.what{flex:1;display:flex;flex-direction:column;min-width:0;padding:0 4px}
+.what h3{font-size:14px;line-height:1.5;font-weight:600}
+.buy{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 8px;min-height:44px;margin-top:auto;font-size:14px;color:var(--soft)}
+.num{font-variant-numeric:tabular-nums}
+.buy a{display:grid;place-items:center;min-height:36px;padding:0 15px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:600}
+.list{grid-template-columns:minmax(0,1fr)}
+.list li{flex-direction:row;align-items:center;gap:12px}
+.list .photo{flex:none;width:76px;aspect-ratio:1}
+.strip{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:148px;overflow-x:auto;padding-bottom:4px}
+.table header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:4px}
+.table h2{font-size:15px;font-weight:700}
+.table header span{flex:none;font-size:13px;font-weight:600;color:var(--shut)}
+.table header .on{color:var(--open)}
+.table li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:14px}
+.table li>:first-child{min-width:0}
+.table li>:last-child{flex:none;max-width:62%;color:var(--soft);text-align:end}
+.table small{display:block;font-size:13px;color:var(--soft)}
+.note{margin-top:6px;font-size:13px;color:var(--soft)}
+.offer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 12px;min-height:48px;padding:11px 18px;border-radius:var(--r1);background:var(--accent);color:var(--on-accent)}
+.offer strong{font-weight:600}
+.offer span{font-size:13px}
+.nets{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:4px 0}
+.nets a{display:grid;place-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:14px;font-weight:600}
+.map{overflow:hidden;padding:0}
+.map>svg{display:block;width:100%;height:116px;background:var(--tile)}
+.map div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 18px;font-size:14px}
+.map a{display:grid;place-items:center;flex:none;min-height:44px;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.reg{text-align:center;font-size:13px;color:var(--on-ground)}
+hr{width:100%;height:0;margin:8px auto;border:0;border-top:1px solid var(--rule);opacity:.45}
+.short{width:64px;border-top-width:2px}
+.dots{width:60px;border-top:5px dotted var(--rule)}
+.space{height:26px;border:0;margin:0}
+.badge{order:99;align-self:center;display:inline-flex;align-items:center;gap:7px;margin-top:10px;padding:5px 14px;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);font-size:13px;color:var(--on-ground)}
+@media(min-width:600px){.wrap{max-width:768px;padding:32px 24px}.shelf:not(.list,.strip){grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1023px){.sideways{flex-direction:row;align-items:flex-start;text-align:start}.sideways .who{align-items:flex-start}.sideways .pills{justify-content:flex-start}}
+@media(min-width:1024px){.wrap{display:grid;grid-template-columns:320px minmax(0,1fr);gap:24px;align-items:start;max-width:1120px;padding:48px 32px}.side,.main{display:flex;flex-direction:column;gap:12px;min-width:0}}
+@media(min-width:1440px){.wrap{grid-template-columns:340px minmax(0,1fr);max-width:1200px}.shelf:not(.list,.strip){grid-template-columns:repeat(4,minmax(0,1fr))}}
+`.replace(/\n/g, '')
+
+const price = (p: Item) => `<span class="num">${e(p.price)}</span>`
+function product(v: View, p: Item, order: boolean): string {
+  const end = !p.available ? `<span>${e(v.t('نفد'))}</span>` : order && p.order !== null ? `<a href="${e(p.order)}" aria-label="${e(`${v.t('اطلب')} ${p.name}`)}">${e(v.t('اطلب'))}</a>` : ''
+  const photo = p.image === null ? icon('bag', 34) : `<img src="${e(p.image)}" alt="" loading="lazy" decoding="async">`
+  return `<li${p.available ? '' : ' class="gone"'}><div class="photo">${photo}</div><div class="what"><h3>${e(p.name)}</h3><div class="buy">${price(p)}${end}</div></div></li>`
+}
+const row = (cls: string, name: string, d: Record<string, any>, at: string) => `<a class="row${cls}" href="${e(d.url)}"${at}><b>${icon(name, 21)}</b><span class="text">${e(d.text)}</span>${icon('out', 18)}</a>`
+const table = (at: string, title: string, side: string, lines: string[], note = '') => `<section class="card table"${at}>${title === '' && side === '' ? '' : `<header><h2>${e(title)}</h2>${side}</header>`}<ul>${lines.join('')}</ul>${note === '' ? '' : `<p class="note">${e(note)}</p>`}</section>`
+function block(v: View, b: Shown, at: string): string {
+  const d = b.data
+  switch (b.type) {
+    case 'whatsapp': return row(v.look.button === 'line' ? ' outline' : ' fill', 'whatsapp', d, at)
+    case 'link': return row('', 'link', d, at)
+    case 'products': return `<section class="card shop"${at}>${d.title === '' ? '' : `<h2>${e(d.title)}</h2>`}<ul class="shelf ${d.view}"${d.view === 'strip' ? ` tabindex="0" aria-label="${e(d.title || v.t('المنتجات'))}"` : ''}>${d.items.map((p: Item) => product(v, p, d.order)).join('')}</ul></section>`
+    case 'menu': return table(at, d.title, '', d.items.map((p: Item) => `<li><span>${e(p.name)}</span>${p.available ? price(p) : `<span>${e(v.t('نفد'))}</span>`}</li>`))
+    case 'offer': { const inside = `<strong>${e(d.text)}</strong>${d.note === '' ? '' : `<span>${e(d.note)}</span>`}`; return d.url === null ? `<p class="offer"${at}>${inside}</p>` : `<a class="offer" href="${e(d.url)}"${at}>${inside}</a>` }
+    case 'social': return `<nav class="nets" aria-label="${e(v.t('حسابات التواصل'))}"${at}>${d.accounts.map((a: any) => `<a href="${e(a.url)}" title="${e(a.handle)}">${e(a.name)}</a>`).join('')}</nav>`
+    case 'map': return `<section class="card map"${at}><svg aria-hidden="true" viewBox="0 0 360 116" preserveAspectRatio="xMidYMid slice"><path d="M-10 82C70 60 120 92 190 66S310 20 380 34M70-10l36 140M236-10l-22 140M-10 26l380 74" fill="none" stroke="var(--card)" stroke-width="9"/><circle cx="182" cy="58" r="13" fill="var(--accent)"/><circle cx="182" cy="58" r="4.5" fill="var(--on-accent)"/></svg><div><span class="text">${e(d.title)}</span><a href="${e(d.url)}">${e(v.t('الاتجاهات'))}</a></div></section>`
+    case 'hours': return table(at, d.title, `<span${d.state.open ? ' class="on"' : ''}>${e(d.state.short)}</span>`, d.rows.map((r: any) => `<li><span>${e(r.days)}</span><span class="num">${r.periods.length ? r.periods.map((p: string) => e(p)).join('<br>') : e(v.t('مغلق'))}</span></li>`), d.note)
+    case 'delivery': return table(at, d.title, '', d.areas.map((a: any) => `<li><span>${e(a.name)}${a.duration === '' ? '' : `<small>${e(a.duration)}</small>`}</span><span class="num">${e(a.fee)}</span></li>`))
+    case 'registration': return `<p class="reg"${at}>${e(d.text)}</p>`
+    default: return `<hr${d.shape === 'line' ? '' : ` class="${d.shape}"`}${at}>`
+  }
+}
+function head(v: View, o: Options): string {
+  const h = v.header, logo = h.logo === null ? `<span class="logo" aria-hidden="true">${e([...h.name][0] ?? '')}</span>` : `<img class="logo" src="${e(h.logo)}" width="84" height="84" alt="">`
+  const pills = [h.state && `<span><i${h.state.open ? ' class="on"' : ''}></i>${e(h.state.text)}</span>`, h.place !== '' && `<span>${e(h.place)}</span>`].filter(Boolean).join('')
+  return `<header class="head${h.shape === 'side' ? ' sideways' : ''}"${o.preview ? ' data-block="head"' : ''}>${h.shape === 'cover' ? '<div class="cover"></div>' : ''}${logo}<div class="who"><div><h1>${e(h.name)}</h1><p class="address"><bdi dir="ltr">${e(o.url.replace(/^https?:\/\//, ''))}</bdi></p></div>${h.bio === '' ? '' : `<p class="bio">${e(h.bio)}</p>`}${pills === '' ? '' : `<div class="pills">${pills}</div>`}${h.links.length ? `<nav class="icons" aria-label="${e(v.t('تواصل'))}">${h.links.map((l) => `<a href="${e(l.url)}" aria-label="${e(l.label)}">${icon(l.icon, 20)}</a>`).join('')}</nav>` : ''}</div></header>`
+}
+/** الصفحةُ وسياسةُ محتواها: لا نصَّ برمجيًّا فيها أصلًا، والأنماطُ ببصمتها، ولا يؤطّرها إلّا موقعُنا (معاينةُ المحرّر) */
+export function render(v: View, o: Options): { html: string; policy: string } {
+  const vars = Object.entries(variables(v.look, v.header)).map(([k, x]) => `--${k}:${x}`).join(';')
+  // الترتيبُ على الجوال ترتيبُ التاجر، والعمودان في الوسم: فلكلّ عنصرٍ رقمُه
+  const order = v.blocks.map((_, i) => `.o${i}{order:${i + 1}}`).join('')
+  const css = `${fontFaces(v.look)}:root{${vars};color-scheme:${v.look.key === 'layl' ? 'dark' : 'light'}}${CSS}${order}`
+  const drawn = v.blocks.map((b, i) => ({ aside: ASIDE.includes(b.type), html: `${block(v, b, `${o.preview ? ` data-block="${e(b.id)}"` : ''}`).replace(/^<(\w+)(?: class="([^"]*)")?/, (_, tag, cls) => `<${tag} class="${cls ? `${cls} ` : ''}o${i}"`)}` }))
+  const s = v.share, meta = (k: string, name: string, x: string | null) => (x ? `<meta ${k}="${name}" content="${e(x)}">` : '')
+  const html = `<!DOCTYPE html><html lang="${v.locale}" dir="${v.locale === 'en' ? 'ltr' : 'rtl'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(s.title)}</title>${meta('name', 'description', s.description)}${o.preview ? '<meta name="robots" content="noindex,nofollow">' : `<link rel="canonical" href="${e(o.url)}">`}${meta('property', 'og:type', 'website')}${meta('property', 'og:title', s.title)}${meta('property', 'og:description', s.description)}${meta('property', 'og:url', o.url)}${meta('property', 'og:image', s.image)}${meta('property', 'og:locale', v.locale === 'en' ? 'en_US' : 'ar_OM')}${meta('name', 'twitter:card', 'summary')}<meta name="theme-color" content="${variables(v.look, v.header).ground}">${s.image ? `<link rel="icon" href="${e(s.image)}">` : ''}<style>${css}</style></head><body class="${v.locale === 'en' ? 'ltr' : 'rtl'}"><div class="wrap"><div class="side">${head(v, o)}${drawn.filter((b) => b.aside).map((b) => b.html).join('')}</div><main class="main">${drawn.filter((b) => !b.aside).map((b) => b.html).join('')}${v.badge ? `<p class="badge"><svg aria-hidden="true" width="14" height="14" viewBox="11 67 230 220" fill="currentColor"><path d="${MARK}"/></svg>${e(v.t('صُنعت بأبعاد'))}</p>` : ''}</main></div></body></html>`
+  const hash = createHash('sha256').update(css).digest('base64')
+  return { html, policy: `default-src 'none'; style-src 'sha256-${hash}'; img-src 'self' https: data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'` }
+}

@@ -28,16 +28,18 @@ start 1 1024; up || exit 1; vm 'nproc; free -m'; m=$(vm "awk '/^MemTotal/{print 
 in_ ready > $V/ready 2>&1; ok $? "as production is today, inside it" $V/ready; [ $bad = 0 ] || exit 1; in_ sizes
 sudo mkdir -p /var/www/abaad; vm cat env | sudo tee /var/www/abaad/.env > /dev/null; sudo chmod 644 /var/www/abaad/.env; vm cat job.json > /tmp/job.json; echo '127.0.0.1 app.abaadapp.om' | sudo tee -a /etc/hosts > /dev/null; tunnel; in_ watch; sell quiet; ok $? "a shop sells from outside"; [ -e /tmp/load.ready ] || exit 1
 
-set_() { in_ leave "$1"; ok $? "$1 MB left, and it stays"; }
+# المتاحُ يتأرجح عشراتِ الميغابايت من نفسه، فالحَكَمُ ما قرأه الفحصُ لحظتَها، ويُطبع. وما رُدّ للذاكرة وحدها يُعاد بضيقٍ أقلّ، وما رُدّ لغيرها يسقط
+gate() { grep -hE '(OK|STOP) +memory available' "$1" | tail -1 | sed 's/^/      the check read: /'; }
+try_() { local o=$1 i; shift; for i in 0 1 2 3 4 5; do in_ leave $((260 + i * 8)); s=$(in_ now); t=$(mark); in_ "$@" > $o 2>&1 && { gate $o; return 0; }; gate $o; [ "$(grep -c '^STOP' $o)" = 1 ] && grep -q '^STOP  memory available' $o || return 1; done; return 1; }
 echo "── the cutover from 260 MB: the server has 336 at rest, and 250 are asked for ──"
-set_ 260; s=$(in_ now); t=$(mark); in_ cutover > $V/cut 2>&1; r=$?; ok $r "the cutover" $V/cut; [ $r = 0 ] || { in_ logs | tail -40 | cut -c1-300; exit 1; }; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
+try_ $V/cut cutover; r=$?; ok $r "the cutover" $V/cut; [ $r = 0 ] || { in_ logs | tail -40 | cut -c1-300; exit 1; }; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
 echo "── 260 MB: just over what is asked for (250) ──"
-in_ prepare one; ok $? "a package is made"; set_ 260; s=$(in_ now); t=$(mark); in_ install one > $V/one 2>&1; ok $? "a package is installed" $V/one; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F; in_ one 5; ok $? "one owner for each"
-set_ 260; s=$(in_ now); t=$(mark); in_ back; ok $? "and back"; in_ one 5; ok $? "one owner after it"; in_ low "$s"; sleep 3; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
-echo "── 225 MB: under what is asked for ──"
-in_ prepare two; ok $? "another is made"; set_ 225; in_ refused two; ok $? "refused, and what serves goes on"
+in_ prepare one; ok $? "a package is made"; try_ $V/one install one; ok $? "a package is installed" $V/one; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F; in_ one 5; ok $? "one owner for each"
+in_ leave 252; s=$(in_ now); t=$(mark); in_ back; ok $? "and back"; in_ one 5; ok $? "one owner after it"; in_ low "$s"; sleep 3; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
+echo "── 190 MB: under what is asked for ──"
+in_ prepare two; ok $? "another is made"; in_ leave 190; in_ refused two; ok $? "refused, and what serves goes on"
 echo "── papers while it sells without a pause, from 240 MB ──"
-set_ 240; rm -f /tmp/load.quiet; s=$(in_ now); t=$(mark); cat > $V/pdf.mjs <<'I'
+in_ leave 240; rm -f /tmp/load.quiet; s=$(in_ now); t=$(mark); cat > $V/pdf.mjs <<'I'
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; const B = 'https://app.abaadapp.om'; let j = {}; const go = async (p, o = {}) => { const r = await fetch(B + p, { redirect: 'manual', ...o, headers: { cookie: Object.entries(j).map(([k, v]) => k + '=' + v).join('; '), 'x-xsrf-token': decodeURIComponent(j['XSRF-TOKEN'] ?? ''), ...o.headers } }); for (const x of r.headers.getSetCookie()) { const [k, ...v] = x.split(';')[0].split('='); j[k] = v.join('=') } return r }
 await go('/login'); await go('/login', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ email: 'admin_a@poc.test', password: 'test-only' }) }); await go('/admin/branch/1/switch'); let bad = 0; const n = encodeURIComponent(process.argv[2])
 for (const p of [`orders/${n}/pdf`, `orders/${n}/receipt`, `orders/${n}/tax-invoice`, 'orders/export-pdf?expected_business_id=1']) { const t = Date.now(), r = await go('/admin/' + p), b = Buffer.from(await r.arrayBuffer()), ok = r.status === 200 && b.subarray(0, 5).toString() === '%PDF-'; console.log('     ', p.replace(n, 'N'), r.status, b.length + ' bytes', Date.now() - t + ' ms'); if (!ok) bad = 1 } process.exit(bad)

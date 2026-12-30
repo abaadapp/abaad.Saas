@@ -40,6 +40,19 @@ describe('WhatsApp: the language of the customer’s own record', () => {
     await saved('whatsapp', { reply_en: '', buttons: [{ type: 'link', title: 'اطلب', title_en: 'Order', url: 'https://x.test/a' }] }); await writes(EN, 'price')
     const [b] = calls('/messages').filter((x) => x.type === 'interactive'); assert.deepEqual([b.interactive.body.text, b.interactive.action.parameters.display_text], ['السعر 12', 'اطلب'])
   })
+  test('a customer we do not know is answered in the language of what they wrote; the record comes first for those we know', async () => {
+    await saved('whatsapp', {}); await writes('96891110008', 'price?'); await writes('96891110009', 'بكم'); await writes(AR, 'price')
+    assert.deepEqual(calls('/messages').filter((b) => b.type === 'text').map((b) => [b.to, b.text.body]), [['96891110008', 'It costs 12'], ['96891110009', 'السعر 12'], [AR, 'السعر 12']])
+  })
+  test('one language is enough: the other, still waiting for the shop’s words, neither stops it nor is ever sent', async () => {
+    const texts = () => calls('/messages').filter((b) => b.type === 'text').map((b) => b.text.body)
+    for (const [ar, en, all] of [['من 9 إلى 5', 'Our hours: [write your hours]', 'من 9 إلى 5'], ['دوامنا: [اكتب ساعاتك]', 'From 9 to 5', 'From 9 to 5'], ['', 'From 9 to 5', 'From 9 to 5']]) {
+      await w.q('delete from channel_automation_runs'); await w.q('delete from channel_automations'); w.outside.calls.length = 0
+      const { row } = await saved('whatsapp', { reply_ar: ar, reply_en: en }); assert.equal(row?.status, 'published', ar + en)
+      await writes(EN, 'price'); await writes(AR, 'بكم'); assert.deepEqual(texts(), [all, all])
+    }
+    await w.q('delete from channel_automations'); await saved('whatsapp', { reply_ar: 'دوامنا: [اكتب ساعاتك]', reply_en: '' }); assert.deepEqual(await w.q('select id from channel_automations'), [])
+  })
   test('a title longer than Meta takes is refused, and another shop’s automation is not reached', async () => {
     await saved('whatsapp', { buttons: [{ type: 'reply', title: 'x', title_en: 'y'.repeat(21) }] }); assert.deepEqual(await w.q('select id from channel_automations'), [])
     const { row } = await saved('whatsapp', { buttons: [{ type: 'reply', title: 'x', title_en: 'y' }] })

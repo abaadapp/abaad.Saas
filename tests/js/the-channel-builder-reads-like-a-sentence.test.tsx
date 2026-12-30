@@ -158,21 +158,19 @@ describe('القالبُ بلغة الواجهة', () => {
         expect(screen.getByTestId('preview-reply')).toHaveTextContent(reply);
     });
 
-    it('أُكمل العربيُّ وبقي الإنجليزيّ: يُقال أيُّهما ويُفتح بضغطة', async () => {
-        document.documentElement.lang = 'ar';
+    it.each([['ar', 'من 9 إلى 5', 'النص الإنجليزي لم يكتمل'], ['en', 'From 9 to 5', 'النص العربي لم يكتمل']])('%s: تكفي لغةٌ واحدة — والأخرى الناقصةُ يُقال إنها لا تُرسل ولا تمنع', async (lang, text, note) => {
+        document.documentElement.lang = lang;
         const user = userEvent.setup();
         render(<AutomationsScreen view={HOURS} channel="instagram" />);
         await user.click(screen.getByTestId('template-ig_dm'));
         await user.click(screen.getByTestId('wizard-next'));
         await user.click(screen.getByTestId('wizard-next'));
-        expect(screen.queryByTestId('wizard-other-language')).toBeNull();
+        expect(screen.getByTestId('wizard-one-language')).toHaveTextContent('تكفي لغة واحدة');
+        expect(screen.getByTestId('wizard-publish')).toBeDisabled();
 
         await user.clear(screen.getByTestId('wizard-reply'));
-        await user.type(screen.getByTestId('wizard-reply'), 'من 9 إلى 5');
-        expect(screen.getByTestId('wizard-publish')).toBeDisabled();
-        await user.click(screen.getByTestId('wizard-other-language'));
-        expect((screen.getByTestId('wizard-reply') as HTMLTextAreaElement).value).toContain('Our hours');
-        await user.clear(screen.getByTestId('wizard-reply'));
+        await user.type(screen.getByTestId('wizard-reply'), text);
+        expect(screen.getByTestId('wizard-one-language')).toHaveTextContent(note);
         expect(screen.getByTestId('wizard-publish')).toBeEnabled();
     });
 });

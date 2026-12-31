@@ -4,7 +4,7 @@
 
 - The session that takes a task coordinates it to the end: scope, work, verification, report. The owner speaks to one session.
 - State lives on GitHub, not in a conversation: a pushed branch, a draft pull request when there is one, and its text saying what is done, proven, left. Push at every step worth keeping.
-- **Before starting:** `git ls-remote --heads origin`, open pull requests, and other sessions if the tool is there. Someone on the same files: stop or agree, do not duplicate.
+- **Before starting:** `python3 scripts/flow/flow.py tasks` shows the open requests and living branches and the files you share with them. Someone on the same work: stop or agree, do not duplicate.
 - **Handing over:** branch and commit, done and its evidence, what failed and why, next step, open questions. A new session starts from these without the old conversation.
 
 ## Agents
@@ -20,9 +20,9 @@ Everything except the server, real devices and real accounts can be done in a cl
 | | Held by |
 |---|---|
 | Tests, reading, local demo: no question | `allow` in `.claude/settings.json` |
-| Merge, starting a workflow, tag, ssh: the owner is asked | `ask`, in every mode |
+| Merge (`flow.py go` too), starting a workflow, tag, ssh: the owner is asked | `ask`, in every mode |
 | Push to `main`: refused | `deny` |
-| What gets deployed was tested | Main Gate |
+| What gets deployed was tested | `ABAAD Verify` before the merge, the checks of `deploy-node.yml` after it |
 
 The patterns catch ordinary commands, not every spelling: they are a reminder, and the rule in `CLAUDE.md` is what binds. Automatic mode is chosen by the owner when starting a session; a repository cannot turn it on, by design of Claude Code. A refused command is not tried another way.
 

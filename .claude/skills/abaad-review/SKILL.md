@@ -5,7 +5,7 @@ argument-hint: "[PR number | branch | nothing = current change]"
 ---
 # Review a change
 
-Target: `$ARGUMENTS`, or the current branch against `origin/main`. Green CI is a condition to start, not a verdict.
+Target: `$ARGUMENTS`, or the current branch against `origin/node-production`. Green CI is a condition to start, not a verdict.
 
 1. `python3 .claude/skills/verify/scripts/verify.py plan` (on the target's branch): domains, and whether it is SENSITIVE.
 2. Run Claude Code's own `/code-review` on the target: `medium`; `high` if SENSITIVE. It covers general bugs; the list below is what it cannot know.

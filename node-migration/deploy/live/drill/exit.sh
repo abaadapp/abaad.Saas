@@ -1,0 +1,37 @@
+# يقرؤه vm.sh بعد التحويل: خروجُ PHP وكودِ Laravel بالسكربت الذي يشغّله المالك نفسِه (php-exit.sh)، والبيعُ جارٍ. ثمّ عودتُهما، حتى يخدم Laravel وحده.
+step() { local t="$1"; shift; in_ "$@" > $V/step 2>&1; local r=$?; ok $r "$t" $V/step; [ $r != 0 ] || cut -c1-220 $V/step | tail -${LINES_:-14} | sed 's/^/      /'; return $r; }
+quiet_shop() { sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request of the shop failed" $F; }
+papers() { "$B/runtime/node" --no-warnings $V/pdf.mjs "$(in_ orders)"; ok $? "an invoice, a receipt, a tax invoice and the list of all orders"; }
+# نسخةُ الماك بأداتها، من خارج الآلة: تنسخ وتشفّر وتستعيد هنا
+printf '#!/bin/bash\nfor a; do l=$a; done; case " $* " in *" -fN "* | *" -O exit "*) exit 0 ;; esac\nexec ssh -n %s drill@127.0.0.1 "sudo bash -c $(printf %%q "$l")"\n' "${O[*]}" > $V/mac-ssh; chmod 755 $V/mac-ssh
+mac() { printf 'yes\ndrill-password-only\ndrill-password-only\n' | SSH_BIN=$V/mac-ssh PGBIN=/usr/lib/postgresql/16/bin ABAAD_BACKUP_DEST=$V/mac ABAAD_MIN_MB=100 bash "$R/node-migration/deploy/mac-backup/abaad-mac-backup.sh" run > $V/step 2>&1; ok $? "the copy on the owner's machine: $1" $V/step; grep -E '^(OK|BAD|LOOK|      Node|BACKUP-OK)' $V/step | cut -c1-200 | sed 's/^/      /'; grep -q '^BACKUP-OK' $V/step && ! grep -q '^BAD' $V/step && [ -n "$(grep 'حزمُ PHP المحفوظة للرجوع' $V/step)" ]; ok $? "it holds what runs now, and the way back"; rm -rf "${V:?}/mac"; }
+in_ free; echo "── as the server is now: PHP 8.3 and 8.4 are installed, and at rest ──"
+step "PHP is at rest, both of them" aswas; step "the real tools of backup" tools; step "a real backup" tool create; step "an image of a product" image
+echo "── what is to go: read, not touched ──"
+LINES_=90 step "the plan is read" exit plan; cp $V/step $V/plan; grep -qE '^OK    only these [0-9]+ are taken out' $V/plan; ok $? "nothing but PHP would be taken out"; grep -q '^php8.3-cli ' $V/plan && grep -q '^php8.4-cli ' $V/plan; ok $? "both are in it"
+step "the packages are not taken before the code is away" refuse packages 'the code is away'
+t=$(mark); s=$(in_ now); step "the packages are kept, whole" exit keep; step "all that may change is written down" snap before
+mac "with PHP and the code in their places"
+echo "── the code of Laravel ──"
+step "the site does not answer after it: the code goes back alone" broken code /var/www/abaad/artisan; step "as it was" snap a; step "nothing differs" samesnap before a
+step "the code goes to the kept folder" exit code; step "an image of a product" image; step "one owner for each" one 5; quiet_shop
+echo "── the packages ──"
+step "not before there is a package to go back to" refuse packages 'there is a package before'
+in_ prepare one; ok $? "a package is made"; step "it is installed" install one; step "and back" back
+step "a package of others that needs PHP" other; step "so nothing is taken out" refuse packages 'only the packages of PHP'; step "it goes" otherout
+step "the site does not answer after it: PHP comes back alone" broken packages /usr/bin/php8.4
+step "the packages are taken out" exit packages; LINES_=4 step "nothing of PHP or Laravel is left; .env, storage and public are" gone; in_ low "$s"; quiet_shop
+echo "── Abaad without them ──"
+papers; step "an image of a product" image; step "a backup" tool create; step "it opens, and matches its manifest" tool verify latest --decrypt; step "it restores into a database apart" tool restore-test latest
+mac "without PHP, and the code in the kept folder"
+in_ prepare two; ok $? "another package is made"; step "it is installed" install two; step "and back" back; step "one owner for each" one 5; w=$(in_ epoch); sleep 75; in_ ran "$w" > $V/ran; grep -qP '\tran\t0' $V/ran && ! awk -F'\t' '$3=="error"||($4!=""&&$4!="0")' $V/ran | grep .; ok $? "the schedule works" $V/ran; quiet_shop
+count "until here: nothing lost and nothing twice"
+echo "── the machine starts again, truly ──"
+pkill -f 'ssh .*2525:127.0.0.1:2525'; a=$(date +%s); vm sudo systemctl reboot 2> /dev/null; sleep 5; for _ in $(seq 300); do [ "$(site /health)" = 200 ] && break; sleep 0.5; done; [ "$(site /health)" = 200 ]; ok $? "the site answers $(($(date +%s) - a))s after the order to restart"
+up; step "one owner for each, and nobody touched it" one 60; LINES_=4 step "nothing of PHP is there" gone; in_ watch; tunnel; MIN_SALES=10 sell quiet; ok $? "the shop sells again" $V/load; papers; in_ sizes
+echo "── PHP and the code come back ──"
+t=$(mark); step "the way back" exit undo; step "all that was written down is read again" snap after; step "nothing differs: packages, versions, settings, code" samesnap before after; [ "$(vm systemctl is-active php8.4-fpm)" != active ]; ok $? "PHP is at rest, as it was"; step "one owner for each" one 5; quiet_shop
+echo "── and the oldest ways back work again ──"
+t=$(mark); step "PHP starts, and Laravel answers its command" phpon; step "the old way, with Laravel's schedule" uncut; quiet_shop; count "nothing lost and nothing twice"
+step "Laravel alone serves" laravel
+echo "$([ $bad = 0 ] && echo PASS || echo FAIL)  $n checks, $bad failed, $((SECONDS - T0))s"

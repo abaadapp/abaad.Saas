@@ -21,7 +21,7 @@ T=$(mktemp -d /tmp/abk.XXXXXX) || die "no temporary folder"
 # يصل وسيطًا لا على stdin، فلا يبتلعه أمرٌ فيه. وكلُّ مجرىً ينتهي ببصمته ثمّ END، فما انقطع يُعرف
 read -r -d '' REMOTE <<'SERVER'
 set -uo pipefail; export LC_ALL=C; cd "${ROOT:=/}" || exit 9
-W="${WWW:-var/www}"; O="${OPT:-opt/abaad-node}"; low="nice -n 19"; command -v ionice > /dev/null && low="$low ionice -c3"
+W="${WWW:-var/www}"; O="${OPT:-opt/abaad-node}"; H="${LIVE:-opt/abaad}"; X=root/abaad-php-exit; [ -L "$H/current" ] && O="$H/current"; low="nice -n 19"; command -v ionice > /dev/null && low="$low ionice -c3"
 pq() { if [ -n "${PG_AS-postgres}" ]; then runuser -u "${PG_AS-postgres}" -- "$@"; else "$@"; fi; }
 through() { python3 -c 'import sys,hashlib
 h=hashlib.sha256();n=0
@@ -32,8 +32,9 @@ while True:
 sys.stdout.buffer.flush();sys.stderr.write("SHA %s %d\n"%(h.hexdigest(),n))'; }
 have() { local p; for p in "$@"; do [ -e "$p" ] || [ -L "$p" ] && printf '%s\n' "$p"; done; }
 # كلُّ /etc وفيه إعدادُ nginx وPHP وPostgreSQL والخدماتُ والمواعيدُ والشهادات. ومن /root مفاتيحُ النسخ وما حُفظ قبل كلّ تبديل، لا النسخُ القديمة
-paths() { have etc usr/local "$W" "$O" var/spool/cron root/.abaad-backup srv; ls -d root/abaad-bridge-* root/abaad-nginx-* root/abaad-env-before-node-* root/abaad-php-pool.before 2> /dev/null; true; }
-skip=(--exclude="$W/abaad/node_modules" --exclude="$W/abaad/.git" --exclude="$W/abaad/storage/framework/cache/data" --exclude="$W/abaad/storage/framework/testing" --exclude='*.sql.gz' --exclude='root/*.dump')
+# و/opt كلُّه: ما يعمل منه أبعادُ الآن، وما كان قبله، وغيرُهما. ومن /root ما أخذه php-exit.sh: كودُ Laravel وحزمُ PHP كما كانت
+paths() { have etc usr/local "$W" "${OPTS:-opt}" var/spool/cron root/.abaad-backup srv "$X" root/abaad-tools; ls -d root/abaad-bridge-* root/abaad-nginx-* root/abaad-env-before-node-* root/abaad-php-pool.before 2> /dev/null; true; }
+skip=(--exclude="$W/abaad/node_modules" --exclude="$W/abaad/.git" --exclude="$W/abaad/storage/framework/cache/data" --exclude="$W/abaad/storage/framework/testing" --exclude="$X/code/$W/abaad/node_modules" --exclude="$X/code/$W/abaad/.git" --exclude='opt/abaad-node.*' --exclude='*.sql.gz' --exclude='root/*.dump')
 dbs() { pq psql -X -AtqU "${PG_USER:-postgres}" -d postgres -c "select datname from pg_database where not datistemplate and datname <> 'postgres' order by 1" < /dev/null; }
 case "$1" in
   size)
@@ -43,8 +44,8 @@ case "$1" in
     for d in $W/*; do [ -d "$d" ] && echo "SITE $d $([ -f "$d/artisan" ] && echo laravel) $(ls "$d" 2> /dev/null | wc -l | tr -d ' ')"; done
     echo "END 0" ;;
   facts)   # أسماءٌ وأحوالٌ وإصدارات. لا قيمةَ سرّ
-    { echo "== $(date -u '+%F %T') UTC"; . /etc/os-release 2> /dev/null; echo "${PRETTY_NAME:-}"; uname -r; echo "== node package: $(cat "$O/SOURCE_COMMIT" 2> /dev/null)"; echo "== laravel commit: $(git -c safe.directory='*' -C "$W/abaad" rev-parse HEAD 2> /dev/null)"
-      echo "== who serves"; bash "$O/full.sh" show 2> /dev/null < /dev/null
+    { echo "== $(date -u '+%F %T') UTC"; . /etc/os-release 2> /dev/null; echo "${PRETTY_NAME:-}"; uname -r; echo "== node package: $(cat "$O/SOURCE_COMMIT" 2> /dev/null)"; echo "== laravel commit: $(git -c safe.directory='*' -C "$([ -d "$W/abaad/.git" ] && echo "$W/abaad" || echo "$X/code/$W/abaad")" rev-parse HEAD 2> /dev/null)"
+      echo "== who serves"; if [ -L "$H/current" ]; then bash usr/local/lib/abaad-node/live.sh show; else bash "$O/full.sh" show; fi 2> /dev/null < /dev/null
       echo "== fastcgi and roots in nginx"; grep -rnE 'fastcgi_pass|^[^#]*\b(root|server_name|proxy_pass)\b' etc/nginx 2> /dev/null | sed -E 's/[[:space:]]+/ /g; s#try-[0-9a-f]{32}#try-…#g'
       echo "== php pools"; grep -rnE '^\[|^(user|listen|pm|pm.max_children) *=' etc/php/*/fpm/pool.d 2> /dev/null
       echo "== units that name php or artisan"; grep -rlE 'php|artisan' etc/systemd/system 2> /dev/null; echo "== scheduled lines that name php or artisan"; grep -rnE 'php|artisan' etc/cron* var/spool/cron 2> /dev/null | grep -v ':[[:space:]]*#' | cut -c1-200
@@ -132,9 +133,12 @@ prove() {
     awk -v d="$d" '$1=="COUNTS"{on=($2==d);next} /^MANIFEST-END/{on=0} on' "$T/m" | sort > "$T/then"
     cmp -s "$T/now" "$T/then" || { say "BAD   $d: عددُ الصفوف يختلف"; diff "$T/then" "$T/now" | head -5; return 1; }; say "OK    القاعدة $d استُعيدت: $(wc -l < "$T/now" | tr -d ' ') جدولًا، $(awk '{s+=$2} END{print s+0}' "$T/now") صفًّا، مطابقةً للخادم لحظةَ النسخ"; done
   mkdir "$T/f"; dec "$F/files.tar.gz.enc" | tar -xzf - -C "$T/f" 2> "$T/tar.err" || { say "BAD   أرشيفُ الملفّات"; tail -3 "$T/tar.err"; return 1; }
-  local W="$T/f/${WWW:-var/www}/abaad" O="$T/f/${OPT:-opt/abaad-node}"
-  for x in "$W/.env" "$W/artisan" "$W/vendor/autoload.php" "$W/storage/app" "$O/SOURCE_COMMIT" "$O/config/node.env" "$O/runtime/node" "$T/f/etc/nginx" "$T/f/etc/systemd/system"; do [ -e "$x" ] || { say "BAD   ناقص: ${x#$T/f}"; bad=1; }; done; [ $bad = 0 ] || return 1; say "OK    الأساسيّاتُ حاضرة: Laravel وإعدادُه ومكتباتُه، وملفّاتُ المتاجر، وNode، وnginx، والخدمات"
+  local W="$T/f/${WWW:-var/www}/abaad" O="$T/f/${OPT:-opt/abaad-node}" H="$T/f/${LIVE:-opt/abaad}" X="$T/f/root/abaad-php-exit" C cf; C="$W"; [ -e "$W/artisan" ] || C="$X/code/${WWW:-var/www}/abaad"; cf="$O/config/node.env"
+  if [ -L "$H/current" ]; then O="$H/current"; cf="$H/config/node.env"; for x in "$H/config/worker.env" "$H/web/assets" "$H/slots" "$H/keep" "$T/f/usr/local/lib/abaad-node/live.sh" "$T/f/etc/systemd/system/abaad-worker.service"; do [ -e "$x" ] || { say "BAD   ناقص: ${x#$T/f}"; bad=1; }; done; fi
+  for x in "$W/.env" "$C/artisan" "$C/vendor/autoload.php" "$W/storage/app" "$O/SOURCE_COMMIT" "$cf" "$O/runtime/node" "$T/f/etc/nginx" "$T/f/etc/systemd/system"; do [ -e "$x" ] || { say "BAD   ناقص: ${x#$T/f}"; bad=1; }; done; [ $bad = 0 ] || return 1; say "OK    الأساسيّاتُ حاضرة: Laravel وإعدادُه ومكتباتُه، وملفّاتُ المتاجر، وNode، وnginx، والخدمات"
   (cd "$O" && shasum -a 256 -c SHA256SUMS > /dev/null 2> "$T/sums.err") || { say "BAD   ملفٌّ في حزمة Node لا يطابق بصمتَه"; return 1; }; say "OK    حزمةُ Node كاملة: $(wc -l < "$O/SHA256SUMS" | tr -d ' ') ملفًّا ببصماتها"
+  say "      Node من: ${O#$T/f} ($(cut -c1-12 "$O/SOURCE_COMMIT"))، وكودُ Laravel من: ${C#$T/f}"
+  if [ -s "$X/SUMS" ]; then (cd "$X" && shasum -a 256 -c SUMS > /dev/null 2>&1) || { say "BAD   حزمُ PHP المحفوظة لا تطابق بصماتِها"; return 1; }; say "OK    حزمُ PHP المحفوظة للرجوع: $(wc -l < "$X/list" | tr -d ' ') حزمة، ببصماتها"; else say "LOOK  لا حزمَ PHP محفوظةً على الخادم بعد (php-exit.sh keep)"; fi
   d=$(grep '^DB_DATABASE=' "$W/.env" | tail -1 | cut -d= -f2 | tr -d '"'); if [ -f "$F/db-$d.dump.enc" ]; then
     q -Atqd "$d" -c "select image from products where image is not null and image <> '' and image not like 'http%'" 2> /dev/null > "$T/img"; total=$(wc -l < "$T/img" | tr -d ' '); miss=0; while IFS= read -r x; do [ -e "$W/storage/app/public/$x" ] || miss=$((miss + 1)); done < "$T/img"; say "$([ "$miss" = 0 ] && echo 'OK  ' || echo LOOK)  صورُ المنتجات: $total في القاعدة، غائبٌ ملفُّه: $miss"
     # مفتاحُ التطبيق في .env هو الذي عُمّيت به مفاتيحُ الدفع: يُفحص الختمُ وحده ولا يُفكّ سرّ

@@ -157,15 +157,17 @@ export function Screens({ revision, onClose }: { revision: number; onClose: () =
     };
 
     return (
-        <div ref={box} className="flex min-h-full flex-wrap items-end justify-center gap-x-6 gap-y-8 p-6">
-            {SCREENS.map(([name, w, zoom, tall]) => [name, w, zoom * fit, tall * fit] as const).map(([name, w, z, h]) => (
-                <figure key={w} className="m-0 max-w-full text-center">
-                    <div className="max-w-full overflow-hidden rounded-[22px] border-[8px] border-[#111] bg-white" style={{ width: Math.floor(w * z) + 16, height: h + 16, direction: 'ltr' }}>
-                        <iframe title={`${t(name)} ${w}`} src={`${route('admin.bio.preview')}?r=${revision}`} onLoad={(e) => loaded(e.currentTarget.contentDocument)} style={{ width: w, height: h / z, transform: `scale(${z})`, transformOrigin: 'top left', border: 0 }} />
-                    </div>
-                    <figcaption className="mt-2 text-[14px] font-semibold text-[#111]" dir={dir}>{t(name)}<span className="block text-[13px] font-normal text-[#62666d]">{t(':w بكسل', { w })}</span></figcaption>
-                </figure>
-            ))}
+        <div className="min-h-0 flex-1 overflow-auto">
+            <div ref={box} className="flex min-h-full flex-wrap items-end justify-center gap-x-6 gap-y-8 p-6">
+                {SCREENS.map(([name, w, zoom, tall]) => [name, w, zoom * fit, tall * fit] as const).map(([name, w, z, h]) => (
+                    <figure key={w} className="m-0 max-w-full text-center">
+                        <div className="max-w-full overflow-hidden rounded-[22px] border-[8px] border-[#111] bg-white" style={{ width: Math.floor(w * z) + 16, height: h + 16, direction: 'ltr' }}>
+                            <iframe title={`${t(name)} ${w}`} src={`${route('admin.bio.preview')}?r=${revision}`} onLoad={(e) => loaded(e.currentTarget.contentDocument)} style={{ width: w, height: h / z, transform: `scale(${z})`, transformOrigin: 'top left', border: 0 }} />
+                        </div>
+                        <figcaption className="mt-2 text-[14px] font-semibold text-[#111]" dir={dir}>{t(name)}<span className="block text-[13px] font-normal text-[#62666d]">{t(':w بكسل', { w })}</span></figcaption>
+                    </figure>
+                ))}
+            </div>
         </div>
     );
 }

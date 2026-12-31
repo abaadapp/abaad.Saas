@@ -181,7 +181,8 @@ export function read(value: unknown): Document {
  */
 export function salvage(value: unknown): Document {
   const v = isObject(value) ? value : {}, part = (f: Field, x: unknown): any => { try { return f.read(x ?? {}, '') } catch { return f.first() } }
-  const kept: unknown[] = []
-  for (const b of (Array.isArray(v.blocks) ? v.blocks : []).slice(0, LIMITS.blocks)) { try { blocks.read([...kept, b], ''); kept.push(b) } catch { /* يسقط وحدَه */ } }
-  return { header: part(header, v.header), look: part(look, v.look), page: part(page, v.page), blocks: blocks.read(kept, '') as Block[] }
+  // كلُّ عنصرٍ يُقرأ مرّةً وحدَه، والمكرّرُ يسقط بمعرّفه: لا تُعاد قراءةُ ما قبله معه، وهي تُطلب مع كلّ فتح
+  const kept: Block[] = [], seen = new Set<string>()
+  for (const b of (Array.isArray(v.blocks) ? v.blocks : []).slice(0, LIMITS.blocks)) { try { const [one] = blocks.read([b], '') as Block[]; if (!seen.has(one.id)) { seen.add(one.id); kept.push(one) } } catch { /* يسقط وحدَه */ } }
+  return { header: part(header, v.header), look: part(look, v.look), page: part(page, v.page), blocks: kept }
 }

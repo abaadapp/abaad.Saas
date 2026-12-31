@@ -52,7 +52,8 @@ export async function view(bid: number, doc: Document, at = new Date()): Promise
 
   const picked = [...new Set(of('products').flatMap((b) => b.data.ids as number[]))], menus = [...new Set(of('menu').flatMap((b) => b.data.category_id ?? []) as number[])]
   const found = picked.length ? await goods(bid, 'p.id = any($2::bigint[])', picked, picked.length) : [], listed: Row[] = []
-  for (const c of menus) listed.push(...(await goods(bid, 'p.category_id = $2', c, MENU_MAX)))
+  // ما بعد السقف لا يُرسم، فلا يُقرأ ولا يُسأل عن توفّره: أربعون قائمةً كبيرةً كانت تشغل الخادمَ كلَّه عن البيع
+  for (const c of menus) { if (listed.length >= MENUS_MAX) break; listed.push(...(await goods(bid, 'p.category_id = $2', c, MENU_MAX))) }
   const have = await availability(bid, [...found, ...listed].map((p) => Number(p.id)))
   const soldOut = (K.storefront as Row).website_sold_out_businesses.includes(bid) // WebsiteSoldOut::of
   const made = new Map<number, Item>()

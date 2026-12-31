@@ -17,15 +17,15 @@ envf() { local f; f=$(readlink -f "$H/current/data/laravel-ref/.env"); [ -s "$f"
 opened() { grep -qx 'BIO_OPEN=true' "$1"; }
 has() { [ -f "$H/current/app/app/bio/public.js" ]; }
 close_() {
-  local f t; f=$(envf) || exit 1; grep -q '^BIO_OPEN=' "$f" || { echo "CLOSED (it was)"; return 0; }; t=$(mktemp); grep -v '^BIO_OPEN=' "$f" > "$t"
-  # في الملفّ نفسِه: صاحبُه وصلاحيّتُه كما هما. سطرٌ واحدٌ يُنقص، ولا غيرُه
-  [ "$(wc -l < "$t")" = "$(($(wc -l < "$f") - $(grep -c '^BIO_OPEN=' "$f")))" ] && cat "$t" > "$f" && cmp -s "$t" "$f"; local r=$?; rm -f "$t"; [ $r = 0 ] || stop "the settings file could not be written as meant. The copy from before: $W/env.before-bio"; echo "CLOSED for every shop. What they wrote is kept"; }
+  local f t r; f=$(envf) || exit 1; grep -q '^BIO_OPEN=' "$f" || { echo "CLOSED (it was)"; return 0; }
+  # يُكتب بجانبه بصاحبه وصلاحيّته ثمّ يحلّ محلَّه في لحظة: يُقرأ مع كلّ طلب، فلا يُرى فارغًا أبدًا. سطرٌ واحدٌ يُنقص، ولا غيرُه
+  t="$f.bio-new"; cp -p "$f" "$t" && grep -v '^BIO_OPEN=' "$f" > "$t" && [ "$(stat -c '%U:%G %a' "$t")" = "$(stat -c '%U:%G %a' "$f")" ] && [ "$(wc -l < "$t")" = "$(($(wc -l < "$f") - $(grep -c '^BIO_OPEN=' "$f")))" ] && sync "$t" && mv -T "$t" "$f"; r=$?; rm -f "$t"; [ $r = 0 ] || stop "the settings file could not be written as meant. The copy from before: $W/env.before-bio"; echo "CLOSED for every shop. What they wrote is kept"; }
 case "${1:-}" in
   install)
     P="${2:?which package?}"; [[ "${3:-}" =~ ^[0-9a-f]{64}$ ]] || stop "its sum?"; [ "$(sha256sum < "$P" | cut -c1-64)" = "$3" ] || stop "the package is not the one that was tested. Nothing was changed"
     well || [ "$(site /login)" = 200 ] || stop "the site does not answer as it should before we begin. Nothing was changed"; [ ! -s /var/lib/abaad-backup/restore.state ] || stop "a restore is not finished. Nothing was changed"
     ! opened "$(envf)" || stop "BIO_OPEN is there already. Nothing was changed"
-    X=$(mktemp -d "$W/bio.XXXXXX") && tar --no-same-owner -xJf "$P" -C "$X" && X="$X/abaad-node-update" && [ -f "$X/db/done.sql" ] || stop "the package is not readable. Nothing was changed"; chmod -R u=rwX,go=rX "$X"
+    mkdir -p "$W"; X=$(mktemp -d "$W/bio.XXXXXX") && tar --no-same-owner -xJf "$P" -C "$X" && X="$X/abaad-node-update" && [ -f "$X/db/done.sql" ] || stop "the package is not readable. Nothing was changed"; chmod -R u=rwX,go=rX "$X"
     TO=$(head -c 12 "$X/files/SOURCE_COMMIT"); if [ "$(head -c 12 "$H/current/SOURCE_COMMIT")" = "$TO" ]; then echo "INSTALLED already: $TO"; exit 0; fi
     echo "── a backup, opened again and compared"; abaad-backup create | grep -E '^OK|FAIL'; [ "${PIPESTATUS[0]}" = 0 ] && abaad-backup verify latest --decrypt | grep -E 'OK|FAIL'; [ "${PIPESTATUS[0]}" = 0 ] || stop "the backup. Nothing was changed"
     echo "── the install; the shops go on working"
@@ -47,7 +47,11 @@ case "${1:-}" in
     install -m 600 "$f" "$W/env.before-bio"; n=; [ -z "$(tail -c1 "$f")" ] || n=$'\n'; printf '%sBIO_OPEN=true\n' "$n" >> "$f"
     if opened "$f" && cmp -s <(head -c "$(stat -c %s "$W/env.before-bio")" "$f") "$W/env.before-bio" && sleep 2 && well; then echo "OPEN for every shop, those of today and those to come. Nobody's page is published: each does it himself"; echo "to close it at once: bash $0 close"; else close_; stop "it was closed again"; fi ;;
   close) close_; well && echo "the site answers" || stop "look at the site" ;;
-  back) close_; if has; then bash "$L" back || exit 1; else echo "the package that serves does not have it"; fi; [ "$(site /login)" = 200 ] || stop "look at the site"; bash "$L" show ;;
+  back) close_; if has; then bash "$L" back || exit 1
+      # صلاحيّتا الصفحة في قوائم الموظّفين المحفوظة: الحزمةُ السابقةُ لا تعرفهما وتردّ حفظَ بيانات الموظّف بهما. تُرفعان، ويُكتب أصحابُهما
+      n=$(date -u +%Y%m%d%H%M%S); q() { runuser -u postgres -- psql -X -At -d "${DB_NAME:-abaad}" -v ON_ERROR_STOP=1 -c "$1"; }
+      q "select id, permissions from users where permissions::jsonb ?| array['bio', 'bio.configure']" > "$W/bio-permissions.$n" && q "update users set permissions = (select coalesce(json_agg(k order by i), '[]'::json) from jsonb_array_elements_text(permissions::jsonb) with ordinality x(k, i) where k not in ('bio', 'bio.configure')) where jsonb_typeof(permissions::jsonb) = 'array' and permissions::jsonb ?| array['bio', 'bio.configure']" || stop "the package before serves; the lists of permissions were not cleaned. Send this screen"
+      echo "lists of permissions that named the page: $(wc -l < "$W/bio-permissions.$n") (as they were: $W/bio-permissions.$n)"; else echo "the package that serves does not have it"; fi; [ "$(site /login)" = 200 ] || stop "look at the site"; bash "$L" show ;;
   show) bash "$L" show; has && echo "bio:       in the package, $(opened "$(envf)" && echo OPEN || echo closed)" || echo "bio:       not in the package" ;;
   *) sed -n '3,7p' "$0"; exit 1 ;;
 esac

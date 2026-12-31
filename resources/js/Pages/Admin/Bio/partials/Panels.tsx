@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Toggle from '@/Components/Toggle';
 import { Button } from '@/Components/ui/button';
 import { useTranslate } from '@/lib/i18n';
+import { useAsciiDigits } from '@/lib/numerals';
 import { cn } from '@/lib/utils';
 import { Choice, Colors, Note, Text } from './controls';
 import type { Choices, Data, SavedPage } from './document';
@@ -113,6 +114,7 @@ export function PagePanel({ data, handle, choices, error, set, onHandle }: Commo
 /** تبديلُ اسم الرابط. يُرسل بزرّه لا تلقائيًّا، فكلُّ تبديلٍ يحجز اسمًا */
 function Handle({ handle, address, hint, onDone }: { handle: string; address: string; hint: string; onDone: (page: SavedPage) => void }) {
     const t = useTranslate();
+    const attach = useAsciiDigits<HTMLInputElement>();
     const [value, setValue] = useState(handle);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
@@ -136,7 +138,7 @@ function Handle({ handle, address, hint, onDone }: { handle: string; address: st
             <label htmlFor="bio-handle" className="block text-[13px] font-medium text-[#4b4b4b]">{t('رابط الصفحة')}</label>
             <span dir="ltr" className="flex h-11 items-center rounded-[10px] border border-[#e0e0de] bg-white px-3 text-[14px] focus-within:border-[#111]">
                 <span className="max-w-[60%] shrink-0 truncate text-[#62666d]">{address}</span>
-                <input id="bio-handle" value={value} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!error} aria-describedby="bio-handle-says" onChange={(e) => setValue(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} className="min-w-0 flex-1 bg-transparent font-semibold text-[#111] outline-none" />
+                <input ref={attach} id="bio-handle" value={value} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!error} aria-describedby="bio-handle-says" onChange={(e) => setValue(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} className="min-w-0 flex-1 bg-transparent font-semibold text-[#111] outline-none" />
             </span>
             <p id="bio-handle-says" className={cn('text-[12px]', error ? 'text-[#b91c1c]' : 'text-[#62666d]')}>{error || hint}</p>
             <Button type="submit" variant="outline" className="w-full" loading={busy} disabled={value.length < 3 || value === handle}>{t('غيّر الرابط')}</Button>

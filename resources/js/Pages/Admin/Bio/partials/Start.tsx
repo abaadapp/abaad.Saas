@@ -4,6 +4,7 @@ import { Check, Loader2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { useLatestJson } from '@/hooks/useLatestJson';
 import { useTranslate } from '@/lib/i18n';
+import { useAsciiDigits } from '@/lib/numerals';
 import { cn } from '@/lib/utils';
 import type { Choices } from './document';
 import { BLOCK } from './meta';
@@ -21,6 +22,7 @@ export default function Start({ kinds, suggested, choices }: { kinds: string[]; 
     const t = useTranslate();
     const [kind, setKind] = useState(kinds[0]);
     const [handle, setHandle] = useState(suggested);
+    const attach = useAsciiDigits<HTMLInputElement>();
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const short = handle.length < 3;
@@ -79,7 +81,7 @@ export default function Start({ kinds, suggested, choices }: { kinds: string[]; 
                     <label htmlFor="bio-handle" className="block text-[15px] font-semibold text-[#111]">{t('رابط صفحتك')}</label>
                     <span dir="ltr" className="flex h-[52px] items-center rounded-[12px] border border-[#dcdcdc] px-4 text-[15px] focus-within:border-[#111]">
                         <span className="max-w-[60%] shrink-0 truncate text-[#62666d]">{choices.address}</span>
-                        <input id="bio-handle" value={handle} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby="bio-handle-says" aria-invalid={['invalid', 'taken'].includes(state) || !!error} onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} className="min-w-0 flex-1 bg-transparent font-semibold text-[#111] outline-none" />
+                        <input ref={attach} id="bio-handle" value={handle} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby="bio-handle-says" aria-invalid={['invalid', 'taken'].includes(state) || !!error} onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} className="min-w-0 flex-1 bg-transparent font-semibold text-[#111] outline-none" />
                     </span>
                     <p id="bio-handle-says" role="status" className={cn('flex min-h-5 items-center gap-1.5 text-[13px] font-medium', error ? 'text-[#b91c1c]' : tone)}>
                         {!error && state === 'free' && <Check aria-hidden className="size-3.5" />}

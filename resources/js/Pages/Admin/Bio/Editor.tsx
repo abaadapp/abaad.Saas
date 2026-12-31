@@ -11,6 +11,7 @@ import { Button } from '@/Components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { Input } from '@/Components/ui/input';
 import { useTranslate } from '@/lib/i18n';
+import { matches } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import BlockFields from './partials/BlockFields';
 import BlockList, { type Tool } from './partials/BlockList';
@@ -297,7 +298,7 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories 
                         <DialogTitle>{t('صفحتك على كل الشاشات')}</DialogTitle>
                         <DialogDescription>{t('مرّر داخل كل شاشة لترى الصفحة كما يراها زبونك.')}</DialogDescription>
                     </DialogHeader>
-                    <div className="min-h-0 flex-1 overflow-auto"><Screens revision={draft.revision} onClose={() => setTesting(false)} /></div>
+                    <Screens revision={draft.revision} onClose={() => setTesting(false)} />
                 </DialogContent>
             </Dialog>
         </div>
@@ -323,7 +324,7 @@ function InlineTools({ id, hidden, first, last, full, onTool }: { id: string; hi
 function AddBlock({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (type: string) => void }) {
     const t = useTranslate();
     const [q, setQ] = useState('');
-    const groups = GROUPS.map(([name, types]) => [name, types.filter((k) => `${t(BLOCK[k].name)} ${t(BLOCK[k].hint)}`.toLowerCase().includes(q.trim().toLowerCase()))] as const).filter(([, types]) => types.length);
+    const groups = GROUPS.map(([name, types]) => [name, types.filter((k) => matches(q, t(BLOCK[k].name), t(BLOCK[k].hint)))] as const).filter(([, types]) => types.length);
 
     return (
         <Dialog open={open} onOpenChange={(on) => { if (!on) { onClose(); setQ(''); } }}>

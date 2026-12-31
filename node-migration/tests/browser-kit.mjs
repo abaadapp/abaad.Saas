@@ -32,7 +32,7 @@ export const pages = (start) => [...new Set(routes.filter((r) => r.method === 'G
 
 /** The invented world with every feature open, and a browser that ends with the file */
 export async function screens() {
-  const w = await world({ connections: 5 }), { chromium } = createRequire(import.meta.url)('playwright')
+  const w = await world({ connections: 5, settings: { BIO_BUSINESSES: '1,2' } }), { chromium } = createRequire(import.meta.url)('playwright')
   await w.wholePlan()
   for (const [k, v] of Object.entries({ whatsapp_enabled: '1', whatsapp_campaigns: 'all', channel_automations: 'all', instagram_automations: 'all', instagram_link: 'all', instagram_config_id: '555' })) await w.q('insert into settings (business_id, key, value) values (null, $1, $2)', [k, v])
   await w.q("update businesses set whatsapp_enabled = true, whatsapp_mode = 'business_own', whatsapp_own_allowed = true, whatsapp_conversations_enabled = true, whatsapp_inbox_enabled = true, boutiques_enabled = true, order_notes_and_edits_enabled = true, customer_invoice_preparation_enabled = true")

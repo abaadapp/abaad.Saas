@@ -25,6 +25,8 @@ describe('a customer', () => {
     await p.getByText(NAME + ' الثاني').first().waitFor(); assert.equal((await w.one(of, ['%91234567'])).name, NAME + ' الثاني')
     await more('حذف العميل'); await box.getByRole('button', { name: 'إلغاء' }).click(); await box.waitFor({ state: 'hidden' }); assert.equal((await w.q(of, ['%91234567'])).length, 1, 'cancelled is not deleted')
     await more('حذف العميل'); await box.getByRole('button', { name: 'حذف', exact: true }).click(); await until(of, ['%91234567'], [])
+    // The screen goes back to its list by itself and says so; the name in that word is not the name in the list
+    await p.waitForURL(/customers$/); await p.getByText(/حُذف العميل/).first().waitFor(); await p.waitForLoadState('networkidle')
     await p.goto(w.base + '/admin/customers', { waitUntil: 'networkidle' }); assert.equal(await p.getByText(NAME).count(), 0); await p.getByText('زبون المتجر الأوّل').first().waitFor()
     assert.deepEqual(bad, []); await ctx.close()
   })

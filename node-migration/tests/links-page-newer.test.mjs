@@ -21,6 +21,6 @@ test('a page of the newer release stays open, with what is known here, and is no
   for (const not of ['لا يعرفه', 'https://old.example', 'https://soon.example', 'undefined', '[object']) assert.ok(!html.includes(not), not)
   const seen = (await a.get('/admin/bio', { status: 200 })).json.props.page; assert.ok(seen.draft.blocks.every((b) => ['whatsapp', 'products', 'link'].includes(b.type)), 'the screens of this release get only what they know'); assert.equal(seen.draft.v, undefined)
   const save = await a.put('/admin/bio/draft', { draft: seen.draft, revision: seen.revision }, J); assert.equal(save.status, 422); assert.match(save.json.message, /محفوظة كما هي/)
-  const [v] = (await a.get('/admin/bio/versions', ok)).json.versions; const opened = (await a.get(`/admin/bio/versions/${v.id}`, ok)).json; assert.equal((await a.put('/admin/bio/draft', { draft: opened.draft, revision: seen.revision }, J)).status, 422, 'nor through a version from before')
+  const [v] = (await a.get('/admin/bio/versions', ok)).json.items; const opened = (await a.get(`/admin/bio/versions/${v.id}`, ok)).json; assert.equal((await a.put('/admin/bio/draft', { draft: opened.draft, revision: seen.revision }, J)).status, 422, 'nor through a version from before')
   assert.deepEqual((await w.one('select draft from bio_pages where business_id = 1')).draft, NEWER)
 })

@@ -8,6 +8,9 @@ case "$1" in
   swap) fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile > /dev/null && swapon /swapfile && free -m | sed -n '1,3p' ;;
   seed) S -f - < /home/drill/repo/node-migration/deploy/live/drill/mix-seed.sql ;;
   shops) S -f - < /home/drill/repo/node-migration/deploy/live/drill/mix-shops.sql ;;
+  # ذاكرةٌ مقفلةٌ لا تنتقل إلى swap: يبقى المتاحُ دون المطلوب ولو نقلت النواةُ غيرَها
+  tight) for _ in 1 2 3 4 5 6; do a=$(awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo); n=$((a - $2)); [ $n -gt 5 ] || break; systemd-run --quiet --collect -p OOMScoreAdjust=-1000 -p LimitMEMLOCK=infinity --unit="tight-$RANDOM" python3 -c "import ctypes, time; x = bytearray(b'\\x01') * ($n * 1048576); ctypes.CDLL(None).mlockall(1); time.sleep(1e6)"; sleep 4; done; echo "available: $(awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo) MB (asked $2)" ;;
+  loose) systemctl stop 'tight-*'; sleep 2 ;;
   # ما يجب أن يوقفه
   pending) mkdir -p /var/lib/abaad-backup; echo phase=verified > /var/lib/abaad-backup/restore.state; bash $B/launch.sh install $B/bio.txz "$(cat $B/sum)"; r=$?; rm -f /var/lib/abaad-backup/restore.state; exit $r ;;
   removing) (exec -a 'bash php-exit.sh packages' sleep 40) & w=$!; sleep 0.5; bash $B/launch.sh install $B/bio.txz "$(cat $B/sum)"; r=$?; kill $w; exit $r ;;

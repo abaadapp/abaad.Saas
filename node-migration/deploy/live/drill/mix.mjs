@@ -11,7 +11,7 @@ for (const s of shops) { const p = new P(); await p.go('/login'); const r = awai
 for (const [s, p] of people) {
   const h = { headers: { accept: 'application/json', 'x-requested-with': 'XMLHttpRequest' } }, start = await p.send('POST', '/admin/bio', { handle: s.who.replace('_', '-'), kind: 'shop' })
   let page = start.status === 200 ? JSON.parse(start.t).page : null
-  if (page === null) { const r = await p.go('/admin/bio'), m = /data-page="([^"]*)"/.exec(r.t) ?? /<script[^>]*data-page[^>]*>([^<]*)</.exec(r.t); page = JSON.parse(m[1].replaceAll('&quot;', '"').replaceAll('&#039;', "'").replaceAll('&amp;', '&')).props.page }
+  if (page === null) { const r = await p.go('/admin/bio'), m = /<script[^>]*data-page="app"[^>]*>([^]*?)<\/script>/.exec(r.t), old = /data-page="(\{[^"]*)"/.exec(r.t); page = JSON.parse(m ? m[1] : old[1].replaceAll('&quot;', '"').replaceAll('&#039;', "'").replaceAll('&amp;', '&')).props.page }
   if (s.menus?.length) { const r = await p.send('PUT', '/admin/bio/draft', { revision: page.revision, draft: { ...page.draft, blocks: s.menus.map((c, i) => ({ id: 'm' + i, type: 'menu', hidden: false, data: { title: 'قائمة', category_id: c } })) } }); if (r.status !== 200) throw new Error('draft ' + r.status + r.t.slice(0, 200)); page = JSON.parse(r.t).page }
   const r = await p.send('POST', '/admin/bio/publish', { revision: page.revision }); if (r.status !== 200) throw new Error('publish ' + r.status + r.t.slice(0, 200)); s.handle = page.handle; void h
 }

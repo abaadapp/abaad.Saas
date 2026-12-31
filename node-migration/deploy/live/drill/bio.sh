@@ -35,7 +35,7 @@ b_ seed > /dev/null; b_ shops > $V/shops.json; s=$(in_ now); t=$(mark); in_ leav
 echo "── the way back ──"
 b_ grant > /dev/null; s=$(in_ now); t=$(mark); step "the package before" b_ back; in_ low "$s"; [ "$(b_ installed)" = "$i0" ]; ok $? "it is the one before"; step "the page is gone from the screens" look closed; r=$(b_ granted); echo "      $r"; [ "$(tr -d ' ' <<< "$r")" = '["pos","dashboard"]' ]; ok $? "the two permissions of the page are out of the saved list, and the rest is as it was"; r=$(b_ rows); echo "      $r"; [[ "$r" =~ ^[4-9]" pages, " ]]; ok $? "and what the shops wrote is kept"; quiet_shop; in_ one 5; ok $? "one owner for each"
 echo "── under 250 MB ──"
-in_ leave 215; step "refused, three times asked" not b_ install; [ "$(b_ installed)" = "$i0" ]; ok $? "nothing was changed"; in_ free
+b_ tight 205; step "refused, three times asked" not b_ install; [ "$(b_ installed)" = "$i0" ]; ok $? "nothing was changed"; b_ loose
 echo "── again, and it stays ──"
 in_ leave 300; t=$(mark); step "installed" b_ install; step "opened" b_ open1; step "the page of the shop is back" look open; r=$(b_ granted); echo "      $r"; [ "$(tr -d ' ' <<< "$r")" = '["pos","bio","dashboard","bio.configure"]' ]; ok $? "and the list of permissions is as it was before the way back"; quiet_shop; in_ free; sleep 60; step "the readings" b_ readings; step "PHP was not touched" b_ php; in_ sizes
 count "all of it: nothing lost and nothing twice"

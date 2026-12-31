@@ -9,10 +9,10 @@ permissions:
   actions: read
 concurrency: { group: bio-launch, cancel-in-progress: true }
 env:
-  BRIDGE: b3f19392e9920256bbdd8965c87f7bc06038a6e0
-  RELEASE: 8fd404886725702a16d29f0f9d9d73a72e3d2b2e
-  LIVE: 8014be866f383545daf804a3fdb9ee5c6d8e36a6
-  LIVE_RUN: 52980224980
+  BRIDGE: 88f7bb99a58af7f167fd4116b88ad7d0d25706e9
+  RELEASE: 94d2d928138f212fe1b634f5ed59a4962d972be7
+  LIVE: 1ca1c00e8b28bbd9712834230b0d3b3c64bc3b99
+  LIVE_RUN: 52998657972
 jobs:
   drill:
     runs-on: ubuntu-24.04
@@ -29,13 +29,20 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - uses: actions/download-artifact@v4
-        with: { name: installed, path: now, run-id: '${{ env.LIVE_RUN }}', github-token: '${{ github.token }}' }
+        with: { name: installed, path: was, run-id: '${{ env.LIVE_RUN }}', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: package, path: was, run-id: '${{ env.LIVE_RUN }}', github-token: '${{ github.token }}' }
+      - name: What is on the server now, by its sums
+        run: |
+          mkdir now x; tar -xJf was/package.txz -C x; P=$(echo x/*); [ "$(cat $P/FROM)" = "$(cat was/SOURCE_COMMIT)" ]
+          { awk -v g="$P/gone" -v n="$P/new.sums" 'BEGIN{while((getline l < g)>0) x[l]=1; while((getline l < n)>0) x[substr(l,67)]=1} !(substr($0,67) in x)' was/SHA256SUMS; cat $P/new.sums; } | sort > now/SHA256SUMS
+          [ "$(LC_ALL=C sort now/SHA256SUMS | sha256sum | cut -c1-64)" = "$(cat $P/all.sum)" ]; cp $P/files/SOURCE_COMMIT now/
       - name: The packages, over the server's sums and over the drill's
         run: |
           [ "$(cat now/SOURCE_COMMIT)" = "$LIVE" ]; wc -l now/SHA256SUMS; (cd live && bash node-migration/deploy/live/drill/package.sh "$RUNNER_TEMP/pack") > /tmp/base.log 2>&1 || { tail -30 /tmp/base.log; exit 1; }
           for t in bridge release; do cd $t; git diff --name-only $LIVE HEAD -- database node-migration/tests/world node-migration/deploy/production node-migration/server/package-lock.json | grep -vx node-migration/tests/world/schema.sql && exit 1; grep -v 'the shape of the database changed' node-migration/deploy/github/package.sh > node-migration/deploy/github/package-db.sh; cd ..; done
           # make <الشجرة> <مجلّد db> <ما تحتها> <الخرج>: حزمةٌ معها db/، وبجانبها بصماتُ ما يصير بعدها
-          make() { local o; o=$(realpath -m "$4"); mkdir -p "$o"; (cd $1 && bash node-migration/deploy/github/package-db.sh "$(realpath "$3")" "$o/b") || return 1; mkdir "$o/u"; tar -xJf "$o/b/abaad-node-update.txz" -C "$o/u"; local P="$o/u/abaad-node-update"; mkdir "$P/db"; cp $1/node-migration/deploy/$2/{up,back,facts,done,may_return}.sql "$P/db/"; tar --owner=0 --group=0 --sort=name --mtime='2026-12-31 12:00Z' -C "$o/u" -cJf "$o.txz" abaad-node-update
+          make() { local o base; o=$(realpath -m "$4"); base=$(realpath "$3"); mkdir -p "$o"; (cd $1 && bash node-migration/deploy/github/package-db.sh "$base" "$o/b") || return 1; mkdir "$o/u"; tar -xJf "$o/b/abaad-node-update.txz" -C "$o/u"; local P="$o/u/abaad-node-update"; mkdir "$P/db"; cp $1/node-migration/deploy/$2/{up,back,facts,done,may_return}.sql "$P/db/"; tar --owner=0 --group=0 --sort=name --mtime='2026-12-31 12:00Z' -C "$o/u" -cJf "$o.txz" abaad-node-update
             mkdir "$o/after"; cp "$P/files/SOURCE_COMMIT" "$o/after/"; { awk -v g="$P/gone" -v n="$P/new.sums" 'BEGIN{while((getline l < g)>0) x[l]=1; while((getline l < n)>0) x[substr(l,67)]=1} !(substr($0,67) in x)' "$3/SHA256SUMS"; cat "$P/new.sums"; } | sort > "$o/after/SHA256SUMS"; [ "$(LC_ALL=C sort "$o/after/SHA256SUMS" | sha256sum | cut -c1-64)" = "$(cat "$P/all.sum")" ]; }
           T="$RUNNER_TEMP"; make bridge bio-bridge now $T/real-bridge; make release bio-visits $T/real-bridge/after $T/real-main; make bridge bio-bridge $T/pack $T/trial-bridge; make release bio-visits $T/trial-bridge/after $T/trial-main
           for k in bridge main; do diff <(cd $T/real-$k/u/abaad-node-update/files && find . -type f | sort | xargs sha256sum) <(cd $T/trial-$k/u/abaad-node-update/files && find . -type f | sort | xargs sha256sum) > /dev/null && echo "$k: the same files in the trial"; done; ls -la $T/*.txz

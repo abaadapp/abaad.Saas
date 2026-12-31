@@ -4,7 +4,16 @@ set -uo pipefail; [ -f /etc/abaad-drill-vm ] && [ "$(id -u)" = 0 ] || exit 1
 B=/home/drill/repo/.bio; H=/opt/abaad; cd /; S() { runuser -u postgres -- psql -X -At -d abaad -v ON_ERROR_STOP=1 "$@"; }
 [ "$1" != install ] || exec bash $B/launch.sh install $B/bio.txz "$(cat $B/sum)"
 export MIN_ADDRESSES="${ADDR:-10}" MAX_TOP="${TOP:-90}"
+U=$B/update.sh; J() { S -c "insert into failed_jobs (uuid, connection, queue, payload, exception, failed_at) values ('drill-failed', 'database', 'default', '{}', 'x', now())"; }
 case "$1" in
+  u-install) bash $U install ;; u-back) bash $U back ;; u-check) bash $U check ;;
+  # من مجلّده وباسمه وحدَه، كما قد يكتبه المالك
+  u-relative) cd $B && bash update.sh check ;;
+  u-failed) J; bash $U install; r=$?; S -c "delete from failed_jobs where uuid = 'drill-failed'"; exit $r ;;
+  u-spoiled) cp $B/main.txz /tmp/m; printf x >> $B/main.txz; bash $U install; r=$?; cp /tmp/m $B/main.txz; exit $r ;;
+  visits) S -c "select coalesce(sum(count), 0) || ' in ' || count(*) || ' rows' from bio_visits" ;;
+  draft) S -c "select md5(draft::text) from bio_pages where handle = 'drill-a'" ;;
+  hole) S -c "select to_regclass('public.bio_visits') is not null" ;;
   swap) fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile > /dev/null && swapon /swapfile && free -m | sed -n '1,3p' ;;
   seed) S -f - < /home/drill/repo/node-migration/deploy/live/drill/mix-seed.sql ;;
   shops) S -f - < /home/drill/repo/node-migration/deploy/live/drill/mix-shops.sql ;;

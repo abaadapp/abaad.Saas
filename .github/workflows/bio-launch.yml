@@ -1,6 +1,6 @@
-name: Links page package and drill
+name: My page packages and drill
 
-# يبني حزمةَ صفحة الروابط فوق المركَّب على الخادم، ويجرّبها بأمر المالك نفسِه في آلةٍ بمواصفاته، ثمّ يضعها في فرع tmp/bio-package. لا سرَّ فيه ولا يتّصل بخادم أبعاد.
+# يبني حزمتي «صفحتي» (الوسيطَ ثمّ الجديد) فوق المركَّب على الخادم، ويجرّبهما بأمر المالك نفسِه في آلةٍ بمواصفاته، ثمّ يضعهما في tmp/bio-package. لا سرَّ فيه ولا يتّصل بخادم أبعاد.
 on:
   push:
     branches: [tmp/bio-launch]
@@ -9,50 +9,43 @@ permissions:
   actions: read
 concurrency: { group: bio-launch, cancel-in-progress: true }
 env:
-  RELEASE: 8014be866f383545daf804a3fdb9ee5c6d8e36a6
-  LIVE: 72813645228192fd861063531e5ecc8cea7cf349
-  LIVE_RUN: 52953632132
+  BRIDGE: b3f19392e9920256bbdd8965c87f7bc06038a6e0
+  RELEASE: 8fd404886725702a16d29f0f9d9d73a72e3d2b2e
+  LIVE: 8014be866f383545daf804a3fdb9ee5c6d8e36a6
+  LIVE_RUN: 52980224980
 jobs:
   drill:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: { path: drill, persist-credentials: false }
       - uses: actions/checkout@v4
         with: { path: release, ref: '${{ env.RELEASE }}', fetch-depth: 0, persist-credentials: false }
       - uses: actions/checkout@v4
+        with: { path: bridge, ref: '${{ env.BRIDGE }}', fetch-depth: 0, persist-credentials: false }
+      - uses: actions/checkout@v4
         with: { path: live, ref: '${{ env.LIVE }}', persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - uses: actions/download-artifact@v4
-        with: { name: installed, path: was, run-id: '${{ env.LIVE_RUN }}', github-token: '${{ github.token }}' }
-      - uses: actions/download-artifact@v4
-        with: { name: package, path: was, run-id: '${{ env.LIVE_RUN }}', github-token: '${{ github.token }}' }
-      - name: What is on the server now, by its sums
+        with: { name: installed, path: now, run-id: '${{ env.LIVE_RUN }}', github-token: '${{ github.token }}' }
+      - name: The packages, over the server's sums and over the drill's
         run: |
-          mkdir now x; tar -xJf was/package.txz -C x; P=$(echo x/*); [ "$(cat $P/FROM)" = "$(cat was/SOURCE_COMMIT)" ]
-          { awk -v g="$P/gone" -v n="$P/new.sums" 'BEGIN{while((getline l < g)>0) x[l]=1; while((getline l < n)>0) x[substr(l,67)]=1} !(substr($0,67) in x)' was/SHA256SUMS; cat $P/new.sums; } | sort > now/SHA256SUMS
-          [ "$(LC_ALL=C sort now/SHA256SUMS | sha256sum | cut -c1-64)" = "$(cat $P/all.sum)" ]; cp $P/files/SOURCE_COMMIT now/; [ "$(cat now/SOURCE_COMMIT)" = "$LIVE" ]; wc -l now/SHA256SUMS
-      - name: The two packages, one over the server's sums and one over the drill's
-        run: |
-          (cd live && bash node-migration/deploy/live/drill/package.sh "$RUNNER_TEMP/pack")
-          cd release; H=node-migration/deploy/github
-          # الجداولُ بيد المالك وفي الحزمة نفسِها (db/): فلا يُردّ البناءُ لشكل القاعدة. وما سواه من شروط package.sh كما هو
-          git diff --name-only $LIVE HEAD -- database node-migration/tests/world | grep -vx node-migration/tests/world/schema.sql && exit 1
-          grep -v 'the shape of the database changed' $H/package.sh > $H/package-db.sh; [ "$(diff $H/package.sh $H/package-db.sh | grep -c '^<')" = 1 ]
-          make() { bash $H/package-db.sh "$1" "$2"; mkdir "$2/u"; tar -xJf "$2/abaad-node-update.txz" -C "$2/u"; mkdir "$2/u/abaad-node-update/db"; cp node-migration/deploy/bio/{up,back,facts,done,may_return}.sql "$2/u/abaad-node-update/db/"; tar --owner=0 --group=0 --sort=name --mtime="@$(git show -s --format=%ct HEAD)" -C "$2/u" -cJf "$3" abaad-node-update; }
-          make ../now "$RUNNER_TEMP/real" "$RUNNER_TEMP/bio-real.txz"; make "$RUNNER_TEMP/pack" "$RUNNER_TEMP/trial" "$RUNNER_TEMP/bio-trial.txz"
-          # الكودُ واحدٌ في الاثنتين: ما بُني هو هو، والفرقُ فيما تحته وحدَه
-          (cd "$RUNNER_TEMP/real/u/abaad-node-update/files" && find . -type f | sort | xargs sha256sum) > /tmp/r; (cd "$RUNNER_TEMP/trial/u/abaad-node-update/files" && find . -type f | sort | xargs sha256sum) > /tmp/t; echo "files: $(wc -l < /tmp/r) real, $(wc -l < /tmp/t) in the trial, different: $(diff /tmp/r /tmp/t | grep -c '^[<>]' || true)"; diff /tmp/r /tmp/t | head -20 || true
-          cd "$RUNNER_TEMP"; ls -la bio-real.txz bio-trial.txz; sha256sum bio-real.txz
+          [ "$(cat now/SOURCE_COMMIT)" = "$LIVE" ]; wc -l now/SHA256SUMS; (cd live && bash node-migration/deploy/live/drill/package.sh "$RUNNER_TEMP/pack") > /tmp/base.log 2>&1 || { tail -30 /tmp/base.log; exit 1; }
+          for t in bridge release; do cd $t; git diff --name-only $LIVE HEAD -- database node-migration/tests/world node-migration/deploy/production node-migration/server/package-lock.json | grep -vx node-migration/tests/world/schema.sql && exit 1; grep -v 'the shape of the database changed' node-migration/deploy/github/package.sh > node-migration/deploy/github/package-db.sh; cd ..; done
+          # make <الشجرة> <مجلّد db> <ما تحتها> <الخرج>: حزمةٌ معها db/، وبجانبها بصماتُ ما يصير بعدها
+          make() { local o; o=$(realpath -m "$4"); mkdir -p "$o"; (cd $1 && bash node-migration/deploy/github/package-db.sh "$(realpath "$3")" "$o/b") || return 1; mkdir "$o/u"; tar -xJf "$o/b/abaad-node-update.txz" -C "$o/u"; local P="$o/u/abaad-node-update"; mkdir "$P/db"; cp $1/node-migration/deploy/$2/{up,back,facts,done,may_return}.sql "$P/db/"; tar --owner=0 --group=0 --sort=name --mtime='2026-12-31 12:00Z' -C "$o/u" -cJf "$o.txz" abaad-node-update
+            mkdir "$o/after"; cp "$P/files/SOURCE_COMMIT" "$o/after/"; { awk -v g="$P/gone" -v n="$P/new.sums" 'BEGIN{while((getline l < g)>0) x[l]=1; while((getline l < n)>0) x[substr(l,67)]=1} !(substr($0,67) in x)' "$3/SHA256SUMS"; cat "$P/new.sums"; } | sort > "$o/after/SHA256SUMS"; [ "$(LC_ALL=C sort "$o/after/SHA256SUMS" | sha256sum | cut -c1-64)" = "$(cat "$P/all.sum")" ]; }
+          T="$RUNNER_TEMP"; make bridge bio-bridge now $T/real-bridge; make release bio-visits $T/real-bridge/after $T/real-main; make bridge bio-bridge $T/pack $T/trial-bridge; make release bio-visits $T/trial-bridge/after $T/trial-main
+          for k in bridge main; do diff <(cd $T/real-$k/u/abaad-node-update/files && find . -type f | sort | xargs sha256sum) <(cd $T/trial-$k/u/abaad-node-update/files && find . -type f | sort | xargs sha256sum) > /dev/null && echo "$k: the same files in the trial"; done; ls -la $T/*.txz
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.4', extensions: 'pdo_pgsql, mbstring, intl, bcmath, gd, zip', coverage: none }
       - run: |
-          cd live; composer install --no-dev --prefer-dist --no-interaction --no-progress --quiet; rm -rf node_modules node-migration/server/node_modules
-          cp ../drill/node-migration/deploy/live/drill/{vm.sh,vm-inside.sh,bio.sh,bio-inside.sh,load.mjs,mix.mjs,mix-seed.sql,mix-shops.sql} node-migration/deploy/live/drill/; mkdir .bio; cp "$RUNNER_TEMP/bio-trial.txz" .bio/bio.txz; sha256sum < .bio/bio.txz | cut -c1-64 > .bio/sum; cp ../release/node-migration/deploy/bio/{launch.sh,up.sql} .bio/
+          cd live; composer install --no-dev --prefer-dist --no-interaction --no-progress --quiet; rm -rf node_modules node-migration/server/node_modules ../bridge/node_modules
+          cp ../drill/node-migration/deploy/live/drill/{vm.sh,vm-inside.sh,bio.sh,page.sh,bio-inside.sh,load.mjs,mix.mjs,mix-seed.sql,mix-shops.sql} node-migration/deploy/live/drill/; mkdir .bio; cp "$RUNNER_TEMP/trial-bridge.txz" .bio/bridge.txz; cp "$RUNNER_TEMP/trial-main.txz" .bio/main.txz; cp ../release/node-migration/deploy/bio-visits/update.sh .bio/; cp node-migration/deploy/bio/{launch.sh,up.sql} .bio/; (cd .bio && sha256sum bridge.txz main.txz > SUMS)
           sudo systemctl stop postgresql apache2 2> /dev/null || true; sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils > /dev/null; sudo chmod 666 /dev/kvm
-      - run: cd live && bash node-migration/deploy/live/drill/vm.sh "$PWD" "$RUNNER_TEMP/pack" bio
+      - run: cd live && bash node-migration/deploy/live/drill/vm.sh "$PWD" "$RUNNER_TEMP/pack" page
       # بعد نجاح التمرين وحدَه
       - run: |
-          mkdir out && cd out && git init -q -b tmp/bio-package && cp "$RUNNER_TEMP/bio-real.txz" bio.txz && cp ../release/node-migration/deploy/bio/launch.sh . && sha256sum bio.txz launch.sh | tee SUMS && git add -A && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "The links page over $LIVE, of $RELEASE" && git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" tmp/bio-package && git rev-parse HEAD
+          mkdir out && cd out && git init -q -b tmp/bio-package && cp "$RUNNER_TEMP/real-bridge.txz" bridge.txz && cp "$RUNNER_TEMP/real-main.txz" main.txz && cp ../release/node-migration/deploy/bio-visits/update.sh . && sha256sum bridge.txz main.txz update.sh > SUMS && cat SUMS && sha256sum SUMS && git add -A && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "My page: $BRIDGE then $RELEASE, over $LIVE" && git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" tmp/bio-package && git rev-parse HEAD

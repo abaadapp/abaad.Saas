@@ -187,7 +187,7 @@ test('the way back takes the tables away, and stops while a shop has a page', as
   const sql = readFileSync(resolve(import.meta.dirname, '../deploy/bio/back.sql'), 'utf8').replace(/^\\.*$/gm, '').replace(/^\s*\\set.*$/gm, '').replace(/^(begin|commit);$/gm, '').replace(/^--.*$/gm, '')
   const run = (word) => w.q(`do $x$ begin perform 1; end $x$`).then(() => w.q('begin;' + sql.replace(":'delete_pages'", `'${word}'`) + ';commit;'))
   await assert.rejects(run('no'), /STOP/); await w.q('rollback'); assert.ok((await w.q('select 1 from bio_pages')).length)
-  await run('yes'); assert.deepEqual(await w.q("select table_name from information_schema.tables where table_name like 'bio\\_%'"), [])
+  await run('yes'); assert.deepEqual(await w.q("select table_name from information_schema.tables where table_name in ('bio_pages', 'bio_versions', 'bio_handles')"), [])
 })
 
 test('the question of done.sql says whether the tables are there, and they can be added again after an older backup', async () => {

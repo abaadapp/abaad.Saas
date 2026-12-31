@@ -75,6 +75,8 @@ export async function world({ connections = 1, settings = {} } = {}) {
       assert.deepEqual(await w.q('select exception from failed_jobs'), [])
     }
     let gone; child.on('exit', (c) => { gone = c ?? 'signal' })
+    /** A clean stop, as the service manager asks for it; gives back the exit code */
+    w.stop = () => new Promise((ok) => { if (gone !== undefined) return ok(gone); child.once('exit', ok); child.kill('SIGTERM') })
     for (let i = 0; ; i++) {
       if (await fetch(w.base + '/up', { signal: AbortSignal.timeout(2000) }).then((r) => r.status < 500, () => false)) break
       if (gone !== undefined || i > 300) throw new Error(`the server did not start (${gone ?? 'no answer'})\n` + readFileSync(log, 'utf8').slice(-3000))

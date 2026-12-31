@@ -14,7 +14,7 @@ import { currencyFor } from '../website/site_preview.js'
 import { DAYS, safeUrl, type Block, type Document } from './document.js'
 import { grouped, muscat, none, stateAt } from './hours.js'
 
-export type Item = { name: string; price: string | null; available: boolean; image: string | null; order: string | null }
+export type Item = { id: number; name: string; price: string | null; available: boolean; image: string | null; order: string | null }
 export type Shown = { id: string; type: string; data: Record<string, any> }
 export type View = {
   locale: 'ar' | 'en'; t: (text: string, replace?: Record<string, string>) => string
@@ -64,7 +64,7 @@ export async function view(bid: number, doc: Document, at = new Date()): Promise
     const sizes = (typeof p.sizes === 'string' ? JSON.parse(p.sizes) : (p.sizes ?? [])).map(Number) as number[], low = sizes.length ? Math.min(...sizes) : sellingPrice(Number(p.price ?? 0), Number(p.discount ?? 0))
     const available = have.has(Number(p.id)) && !(soldOut && p.website_sold_out), name = productName(p, locale), image = wide(p.image), written = money(low)
     return {
-      name, price: !doc.page.prices ? null : sizes.length && low !== Math.max(...sizes) ? t('من :price', { price: written }) : written, available,
+      id: Number(p.id), name, price: !doc.page.prices ? null : sizes.length && low !== Math.max(...sizes) ? t('من :price', { price: written }) : written, available,
       image: image === null ? null : absolute(imageUrl(image, K.ImageVariants.THUMB)),
       order: available && phone !== null ? wa(phone, `${t('السلام عليكم، أريد طلب:')} ${name}${doc.page.prices ? ` — ${written}` : ''}`) : null,
     }
@@ -92,7 +92,7 @@ export async function view(bid: number, doc: Document, at = new Date()): Promise
       case 'products': { const items = (d.ids as number[]).flatMap((id) => by.get(id) ?? []).map(item); return items.length ? { title: d.title, view: d.view, order: d.order, items } : null }
       case 'menu': { const items = listed.filter((p) => Number(p.category_id) === d.category_id).sort((a, b) => byBytes(productName(a, locale), productName(b, locale))).slice(0, menuRows).map(item); menuRows -= items.length; return items.length ? { title: d.title, items } : null }
       case 'offer': return d.text === '' ? null : d.ends_at !== null && d.ends_at <= `${now.date}T${String(Math.floor(now.minute / 60)).padStart(2, '0')}:${String(now.minute % 60).padStart(2, '0')}` ? false : { text: d.text, url: link(d.url), note: d.ends_at === null ? '' : t('حتى :date', { date: until(d.ends_at) }) }
-      case 'social': { const accounts = (d.accounts as Row[]).filter((a) => a.handle !== '').map((a) => ({ name: t(NETWORK[a.network][0]), handle: a.handle, url: NETWORK[a.network][1] + encodeURIComponent(a.handle) })); return accounts.length ? { accounts } : null }
+      case 'social': { const accounts = (d.accounts as Row[]).filter((a) => a.handle !== '').map((a) => ({ network: a.network as string, name: t(NETWORK[a.network][0]), handle: a.handle, url: NETWORK[a.network][1] + encodeURIComponent(a.handle) })); return accounts.length ? { accounts } : null }
       case 'map': { const url = web(d.url); return url === null ? null : { title: d.title || me.city, url } }
       case 'hours': return none(d.days) ? null : { title: d.title || t('ساعات العمل'), state: state(b), note: d.note, rows: grouped(d.days).map((g) => ({ days: g.from === g.to ? t(NAMES[g.from]) : g.from === DAYS[0] && g.to === DAYS[6] ? t('كل الأيام') : t(':from إلى :to', { from: t(NAMES[g.from]), to: t(NAMES[g.to]) }), periods: g.periods.map(([a, z]) => (a === z ? t('24 ساعة') : `${at_(a)} – ${at_(z)}`)) })) }
       case 'delivery': { const areas = (d.areas as Row[]).filter((a) => a.name !== '').map((a) => ({ name: a.name, duration: a.duration, fee: a.fee === '' ? '' : Number(a.fee) === 0 ? t('مجاني') : money(Number(a.fee)) })); return areas.length ? { title: d.title || t('التوصيل'), areas } : null }

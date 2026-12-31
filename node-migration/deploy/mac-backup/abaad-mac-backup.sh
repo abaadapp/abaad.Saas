@@ -10,10 +10,17 @@ set -uo pipefail
 umask 077
 export LC_ALL=C
 HOST="${ABAAD_SSH_HOST:-abaad-root}"; DEST="${ABAAD_BACKUP_DEST:-$HOME/abaadapp/abaad-mac-backups}"; SSL="${OPENSSL_BIN:-/usr/bin/openssl}"; ITER="${ABAAD_ITER:-600000}"
-SSH="${SSH_BIN:-ssh}"; PGB="${PGBIN:-}"; T=""; MASTER=0
+SSH="${SSH_BIN:-ssh}"; PGB="${PGBIN:-}"; T=""; MASTER=0; HOLD=""
 say() { printf '%s\n' "$*"; }
 die() { printf 'STOP  %s\n' "$*" >&2; exit 1; }
-clean() { local r=$?; [ "$MASTER" = 1 ] && "$SSH" -o ControlPath="$T/s" -O exit "$HOST" > /dev/null 2>&1; [ -n "$T" ] && { [ -f "$T/pg/postmaster.pid" ] && "$PGB/pg_ctl" -D "$T/pg" -m immediate stop > /dev/null 2>&1; chmod -R u+w "$T" 2> /dev/null; rm -rf "$T"; }; exit $r; }
+clean() { local r=$?; release; [ "$MASTER" = 1 ] && "$SSH" -o ControlPath="$T/s" -O exit "$HOST" > /dev/null 2>&1; [ -n "$T" ] && { [ -f "$T/pg/postmaster.pid" ] && "$PGB/pg_ctl" -D "$T/pg" -m immediate stop > /dev/null 2>&1; chmod -R u+w "$T" 2> /dev/null; rm -rf "$T"; }; exit $r; }
+# القفلُ الذي يأخذه بابُ GitHub وتركيبُ البايو وخروجُ PHP: لا يعمل أحدُها والنسخُ جارٍ. يُمسك ما دام هذا الأنبوبُ مفتوحًا، وينفكّ وحدَه إن انقطع الاتّصال
+hold() {
+  local a="" i; mkfifo "$T/hold" || die "no pipe"; "$SSH" -o ControlPath="$T/s" "$HOST" "f=${LOCKF:-/root/abaad-node-deploy/lock}; [ -e \$f ] || { echo NOLOCK; exec cat > /dev/null; }; flock -n -E 99 \$f sh -c 'echo HELD; exec cat > /dev/null' || echo BUSY" < "$T/hold" > "$T/held" 2> /dev/null & HOLD=$!
+  exec 8> "$T/hold"; for i in $(seq 60); do a=$(head -1 "$T/held" 2> /dev/null); [ -n "$a" ] && break; sleep 0.5; done
+  case "$a" in HELD) say "OK    القفلُ المشترك بيد النسخ: لا تركيبَ ولا حذفَ أثناءه" ;; BUSY) release; die "another work is running on the server (an install, or the removal of PHP). Nothing was copied: run it again when it ends" ;; *) release; die "the shared lock was not taken (${a:-no answer}). Nothing was copied" ;; esac; }
+held_still() { [ -n "$HOLD" ] && kill -0 "$HOLD" 2> /dev/null; }
+release() { [ -n "$HOLD" ] || return 0; exec 8>&-; wait "$HOLD" 2> /dev/null; HOLD=""; }
 trap clean EXIT; trap 'exit 130' INT TERM HUP
 T=$(mktemp -d /tmp/abk.XXXXXX) || die "no temporary folder"
 
@@ -105,12 +112,13 @@ pull() {
 
 backup() {
   local d a; check; say ""; say "على الخادم: قراءةٌ وحدها، وتبقى المتاجرُ تعمل. وتُجرَّب الاستعادةُ هنا في قاعدةٍ مؤقّتةٍ تُمحى."
-  read -r -p "اكتب yes للبدء: " a; [ "$a" = yes ] || die "nothing was copied"; ask_new
+  read -r -p "اكتب yes للبدء: " a; [ "$a" = yes ] || die "nothing was copied"; ask_new; hold
   D="$DEST/abaad-$(date +%Y%m%d-%H%M%S).partial"; mkdir -p "$D" || die "no folder"; : > "$T/manifest"
   pull facts.txt.gz facts; pull roles.sql.gz roles
   remote dbs > "$T/dbs" && [ "$(tail -1 "$T/dbs")" = "END 0" ] || die "the databases were not listed"
   for d in $(sed '$d' "$T/dbs"); do case "$d" in *[!A-Za-z0-9_-]*) die "a database with an unusual name: $d" ;; esac; pull "db-$d.dump" db "$d"; grep '^COUNT ' "$T/err" | cut -c7- > "$T/counts-$d"; { echo "COUNTS $d"; cat "$T/counts-$d"; } >> "$T/manifest.counts"; done
   pull files.tar.gz files
+  held_still || die "the shared lock was lost in the middle: run it again"; release; say "OK    انتهى العملُ على الخادم، وانفكّ القفل"
   { cat "$T/manifest"; cat "$T/manifest.counts" 2> /dev/null; echo "MANIFEST-END"; } | enc > "$D/manifest.enc" || die "the manifest"
   cp "$0" "$D/abaad-mac-backup.sh"; (cd "$D" && shasum -a 256 *.enc > SHA256SUMS)
   say ""; say "تجربةُ الاستعادة من الملفّات المشفّرة نفسها:"; prove "$D" || die "the copy did not pass its trial; it is left in $D and is not to be trusted"

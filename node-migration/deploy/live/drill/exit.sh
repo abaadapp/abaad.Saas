@@ -5,15 +5,16 @@ insist() { local i; for i in 1 2 3 4 5 6; do in_ install "$1" > $V/step 2>&1 && 
 quiet_shop() { sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request of the shop failed" $F; }
 papers() { "$B/runtime/node" --no-warnings $V/pdf.mjs "$(in_ orders)"; ok $? "an invoice, a receipt, a tax invoice and the list of all orders"; }
 # نسخةُ الماك بأداتها، من خارج الآلة: تنسخ وتشفّر وتستعيد هنا
-printf '#!/bin/bash\nfor a; do l=$a; done; case " $* " in *" -fN "* | *" -O exit "*) exit 0 ;; esac\nexec ssh -n %s drill@127.0.0.1 "sudo bash -c $(printf %%q "$l")"\n' "${O[*]}" > $V/mac-ssh; chmod 755 $V/mac-ssh
-mac() { printf 'yes\ndrill-password-only\ndrill-password-only\n' | SSH_BIN=$V/mac-ssh PGBIN=/usr/lib/postgresql/16/bin ABAAD_BACKUP_DEST=$V/mac ABAAD_MIN_MB=100 bash "$R/node-migration/deploy/mac-backup/abaad-mac-backup.sh" run > $V/step 2>&1; ok $? "the copy on the owner's machine: $1" $V/step; grep -E '^(OK|BAD|LOOK|      Node|BACKUP-OK)' $V/step | cut -c1-200 | sed 's/^/      /'; grep -q '^BACKUP-OK' $V/step && ! grep -q '^BAD' $V/step && [ -n "$(grep 'حزمُ PHP المحفوظة للرجوع' $V/step)" ]; ok $? "it holds what runs now, and the way back"; rm -rf "${V:?}/mac"; }
+printf '#!/bin/bash\nfor a; do l=$a; done; case " $* " in *" -fN "* | *" -O exit "*) exit 0 ;; esac; n=; [ "$1" != -n ] || n=-n\nexec ssh $n %s drill@127.0.0.1 "sudo bash -c $(printf %%q "$l")"\n' "${O[*]}" > $V/mac-ssh; chmod 755 $V/mac-ssh
+mac() { printf 'yes\ndrill-password-only\ndrill-password-only\n' | SSH_BIN=$V/mac-ssh PGBIN=/usr/lib/postgresql/16/bin ABAAD_BACKUP_DEST=$V/mac ABAAD_MIN_MB=100 bash "$R/node-migration/deploy/mac-backup/abaad-mac-backup.sh" run > $V/step 2>&1; ok $? "the copy on the owner's machine: $1" $V/step; grep -E '^(OK|BAD|LOOK|      Node|BACKUP-OK)' $V/step | cut -c1-200 | sed 's/^/      /'; grep -q 'القفلُ المشترك بيد النسخ' $V/step && grep -q '^BACKUP-OK' $V/step && ! grep -q '^BAD' $V/step && [ -n "$(grep 'حزمُ PHP المحفوظة للرجوع' $V/step)" ]; ok $? "it holds what runs now, and the way back"; rm -rf "${V:?}/mac"; }
 in_ free; echo "── as the server is now: PHP 8.3 and 8.4 are installed, and at rest ──"
 step "PHP is at rest, both of them" aswas; step "the real tools of backup" tools; step "a real backup" tool create; step "an image of a product" image
 echo "── what is to go: read, not touched ──"
 LINES_=90 step "the plan is read" exit plan; cp $V/step $V/plan; grep -qE '^OK    only these [0-9]+ are taken out' $V/plan; ok $? "nothing but PHP would be taken out"; grep -q '^php8.3-cli ' $V/plan && grep -q '^php8.4-cli ' $V/plan; ok $? "both are in it"
 step "the packages are not taken before the code is away" refuse packages 'the code is away'
 t=$(mark); s=$(in_ now); step "the packages are kept, whole" exit keep; step "all that may change is written down" snap before
-mac "with PHP and the code in their places"
+vm "sudo bash -c 'mkdir -p /root/abaad-node-deploy; touch /root/abaad-node-deploy/lock; nohup flock /root/abaad-node-deploy/lock sleep 25 > /dev/null 2>&1 &'"; sleep 1; printf 'yes\ndrill-password-only\ndrill-password-only\n' | SSH_BIN=$V/mac-ssh PGBIN=/usr/lib/postgresql/16/bin ABAAD_BACKUP_DEST=$V/mac ABAAD_MIN_MB=100 bash "$R/node-migration/deploy/mac-backup/abaad-mac-backup.sh" run > $V/step 2>&1; [ $? != 0 ] && grep -q 'another work is running' $V/step; ok $? "an install is running: the copy waits its turn, and copies nothing" $V/step; rm -rf "${V:?}/mac"; sleep 25
+mac "with PHP and the code in their places"; vm "sudo flock -n /root/abaad-node-deploy/lock true"; ok $? "the shared lock is free after it"
 echo "── the code of Laravel ──"
 step "the site does not answer after it: the code goes back alone" broken code /var/www/abaad/artisan; step "as it was" snap a; step "nothing differs" samesnap before a
 step "the code goes to the kept folder" exit code; step "an image of a product" image; step "one owner for each" one 5; quiet_shop

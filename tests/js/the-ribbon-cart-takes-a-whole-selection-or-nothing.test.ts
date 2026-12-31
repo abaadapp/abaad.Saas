@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { markup } from './served-by-node';
 
 /**
  * سلّةُ RIBBON — ما اختير معًا يُكتب معًا، أو لا يُكتب منه شيء.
@@ -22,7 +23,6 @@ type LinesApi = {
 
 const ROOT = resolve(__dirname, '../..');
 const LINES = resolve(ROOT, 'resources/js/store/ribbon-cart-lines.js');
-const LAYOUT = resolve(ROOT, 'resources/views/store/ribbon/layout.blade.php');
 
 const linesApi = () => (window as unknown as { RBLines: LinesApi }).RBLines;
 
@@ -78,12 +78,12 @@ describe('السلّةُ كلُّها أو لا شيء — بحدَّي الخا
 });
 
 describe('القالبُ العامّ يكتب السلّةَ من هذا الباب', () => {
-    const layout = readFileSync(LAYOUT, 'utf8');
+    const layout = markup('store__ribbon__layout');
 
     it('والسلّةُ تُكتب مرّةً بحدَّي الخادم', () => {
         expect(layout).toContain('RBLines.merge(read(), lines, LIMITS)');
-        expect(layout).toContain('WebCheckout::MAX_QTY');
-        expect(layout).toContain('WebCheckout::MAX_LINES');
+        expect(layout).toContain('env.w(F.e(WebCheckout.MAX_QTY));');
+        expect(layout).toContain('env.w(F.e(WebCheckout.MAX_LINES));');
         expect(layout).toContain('addMany: addMany');
     });
 });

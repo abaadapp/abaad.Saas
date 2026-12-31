@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { library, markup } from './served-by-node';
 
 /**
  * «أضف مع طلبك» — ضغطةٌ واحدةٌ تُدخل الصنفَ وما اختير معه، كلٌّ بكمّيّته.
@@ -16,7 +17,7 @@ import { resolve } from 'node:path';
  *   - والمجموعُ في الصفحة من أسعارٍ كتبها الخادم، ويُطوى ما دام سعرٌ لم يُعرف.
  *   - وضغطتان متتاليتان تُضيفان مرّةً واحدة.
  *
- * والمكتبةُ تُضمَّن في `store/ribbon/product.blade.php` كما هي، فيُقرأ القالبُ
+ * والمكتبةُ تُضمَّن في `store__ribbon__product` كما هي، فيُقرأ القالبُ
  * هنا ليُعرف أنّ ما تبحث عنه مرسومٌ فيه. وما يرسمه الخادمُ لكلّ متجر في
  * `TheRibbonProductPageOffersAddOnsBeforeTheCartTest`، وما يكتبه الطلبُ من
  * الكمّيّات في `TheRibbonAddsEachExtraWithItsOwnQuantityTest`.
@@ -54,7 +55,6 @@ function flat(addAll: ReturnType<typeof vi.fn>): (number | string | null)[][] {
 }
 
 const LIB = resolve(__dirname, '../../resources/js/store/ribbon-upsells.js');
-const VIEW = resolve(__dirname, '../../resources/views/store/ribbon/product.blade.php');
 
 const api = () => (window as unknown as { RBUpsells: Api }).RBUpsells;
 
@@ -262,10 +262,10 @@ describe('ضغطةٌ واحدة تُضيف مرّةً واحدة', () => {
 });
 
 describe('القالبُ يرسم ما تبحث عنه المكتبة', () => {
-    const view = readFileSync(VIEW, 'utf8');
+    const view = markup('store__ribbon__product');
 
     it('يضمّنها من ملفّها ويربطها بزرّ السلّة و`RB.addMany` — كلُّها أو لا شيء', () => {
-        expect(view).toContain("resource_path('js/store/ribbon-upsells.js')");
+        expect(view).toContain(library('ribbon-upsells.js'));
         expect(view).toMatch(/RBUpsells\.mount\([\s\S]*?addAll: function \(lines\) \{[\s\S]*?RB\.addMany\(lines\)/);
         expect(view).not.toMatch(/RBUpsells\.mount\([\s\S]*?add: RB\.add,/);
     });
@@ -273,7 +273,7 @@ describe('القالبُ يرسم ما تبحث عنه المكتبة', () => {
     it.each([
         'data-rb-up="', 'data-rb-up-pick', 'data-rb-up-sizes', 'data-rb-up-size="', 'data-rb-up-need', 'data-needs-variant',
         'data-rb-up-qtybox', 'data-rb-up-inc', 'data-rb-up-dec', 'data-rb-up-count', 'data-rb-up-line', 'data-rb-up-total',
-        "data-amount=\"{{ $u['price'] }}\"", "data-amount=\"{{ $s['price'] }}\"",
+        'data-amount="\nenv.w(F.e(R.at(v.u, "price")));\n"', 'data-amount="\nenv.w(F.e(R.at(v.s, "price")));\n"',
     ])(
         'فيه %s',
         (attr) => {
@@ -422,9 +422,9 @@ describe('كرتُ الهدية في «أضف مع طلبك»', () => {
     });
 
     it('والقالبُ يرسم بطاقةَ الكرت بخانتها', () => {
-        const view = readFileSync(VIEW, 'utf8');
+        const view = markup('store__ribbon__product');
 
-        for (const attr of ['data-gift-card', 'data-rb-up-note-box hidden', 'data-rb-up-note ', "$t['giftCardMessage']"]) {
+        for (const attr of ['data-gift-card', 'data-rb-up-note-box hidden', 'data-rb-up-note ', 'R.at(v.t, "giftCardMessage")']) {
             expect(view).toContain(attr);
         }
         // ولا خطأَ «اكتب الرسالة» تحت الخانة — الرسالةُ اختياريّة

@@ -74,6 +74,8 @@ pack; grep -q 'the libraries changed' <<< "$OUT"; ok $? "the same database: on t
 touch "$q/node-migration/deploy/x/HOLD"; pack; [ $RC != 0 ] && grep -q 'held for the owner: x/HOLD' <<< "$OUT"; ok $? "work that is held is not packed"; rm "$q/node-migration/deploy/x/HOLD"
 echo two > "$q/node-migration/tests/world/schema.sql"; k commit -qam 2; pack; [ $RC != 0 ] && grep -q 'the shape of the database changed' <<< "$OUT"; ok $? "code that waits for new columns is not packed"
 k rev-parse HEAD > "$T/in/SOURCE_COMMIT"; pack; grep -q 'the libraries changed' <<< "$OUT"; ok $? "and is, once the owner has installed them"
+OUT=$(cd "$H/../../.." && sed -n '/^# SUMS$/,$s/^# \([0-9a-f]\{64\}  .*\)$/\1/p' "$H/server-tools.sh" | sha256sum -c --quiet 2>&1); ok $? "the owner's one command names the files as they are here"
+OUT=$(grep -oE '\$H/(\.\./)?[a-z/-]*[a-z]+\.(sh|sql)' "$H/setup.sh" | sed "s#^\$H#node-migration/deploy/github#; s#github/\.\./##" | sort -u | while read -r f; do grep -q "  $f\$" "$H/server-tools.sh" || echo "missing $f"; done); [ -z "$OUT" ]; ok $? "and every file that setup.sh puts"
 # الذاكرةُ قبل التركيب، بنواةٍ مقلَّدة: ما يُكتب في memory.reclaim يزيد المتاح. (وعلى نواةٍ حقيقيّة: server/next/README.md)
 mkdir -p "$T/pk2/files"; echo a > "$T/pk2/FROM"; echo b > "$T/pk2/files/SOURCE_COMMIT"; cp "$H/../server/next/install.sh" "$T/pk2/"
 cat > "$T/sys2.sh" <<'I'
@@ -81,14 +83,56 @@ sleep() { local f n; for f in "$CGROUP"/*/memory.reclaim; do n=$(tr -d 'M\n' < "
 export -f sleep
 I
 kernel() { rm -rf "$T/cg"; mkdir -p "$T/cg/abaad-node.service" "$T/cg/abaad-node-background.service"; for u in abaad-node:"$3" abaad-node-background:"$2"; do d="$T/cg/${u%%:*}.service"; echo "anon $((${u#*:} * 1048576))" > "$d/memory.stat"; : > "$d/memory.reclaim"; echo 67108864 > "$d/memory.swap.max"; done; printf 'MemAvailable: %d kB\nSwapFree: %d kB\n' $(($1 * 1024)) $((${4:-1800} * 1024)) > "$T/mi"; echo 0 > "$T/lists"; : > "$T/moved"; : > "$T/seen"; }
-rooms() { OUT=$(source "$T/sys2.sh"; env MEMINFO="$T/mi" CGROUP="$T/cg" LISTS="$T/lists" MOVED="$T/moved" SEEN="$T/seen" INSTALL_LOG="$T/ilog" bash "$T/pk2/install.sh" room 2>&1); RC=$?; }
-kernel 232 100 150; rooms; [ "$(sort -u "$T/moved")" = "abaad-node-background 90" ] && grep -q '232 MB -> 322 MB' <<< "$OUT"; ok $? "room: the tasks of the background first, and the screens are left alone when that is enough"
-kernel 200 60 150; rooms; [ "$(grep -c '^abaad-node 20$' "$T/moved")" = 3 ] && grep -q '200 MB -> 314 MB' <<< "$OUT"; ok $? "room: then the screens, twenty by twenty, and no more than is needed"
+mkdir -p "$T/well"; cat > "$T/well/curl" <<'I'
+#!/bin/bash
+w="${WEB:-200 0.2}"; case "$*" in *time_total*) echo "$w" ;; *) echo -n "${w%% *}" ;; esac
+I
+cat > "$T/well/systemctl" <<'I'
+#!/bin/bash
+echo "x" >> "$ASKED"; n=$(wc -l < "$ASKED"); echo "$([ -n "${FELL:-}" ] && [ "$n" -gt 1 ] && echo 99 || echo 41)"; echo 0
+I
+cat > "$T/well/psql" <<'I'
+#!/bin/bash
+case "$*" in *clock_timestamp*) echo now;; *) echo "${POLLS:-1}";; esac
+I
+chmod +x "$T/well/"*; mkdir -p "$T/bs" "$T/bo"
+VERB=room; rooms() { : > "$T/asked"; OUT=$(source "$T/sys2.sh"; env PATH="$T/well:$PATH" SYSTEMCTL="$T/well/systemctl" PSQL="$T/well/psql" ASKED="$T/asked" LOCK="$T/ilock" BACKUP_STATE="$T/bs" BACKUPS="$T/bo" "$@" MEMINFO="$T/mi" CGROUP="$T/cg" LISTS="$T/lists" MOVED="$T/moved" SEEN="$T/seen" INSTALL_LOG="$T/ilog" bash "$T/pk2/install.sh" $VERB 2>&1); RC=$?; }
+kernel 267 100 150; rooms; [ "$(sort -u "$T/moved")" = "abaad-node-background 90" ] && grep -q '267 MB -> 357 MB' <<< "$OUT"; ok $? "room: the tasks of the background first, and the screens are left alone when that is enough"
+kernel 235 60 150; rooms; [ "$(grep -c '^abaad-node 20$' "$T/moved")" = 3 ] && grep -q '235 MB -> 349 MB' <<< "$OUT"; ok $? "room: then the screens, twenty by twenty, and no more than is needed"
 grep -qx 240M "$T/seen" && grep -qx 100000 "$T/seen" && [ "$(cat "$T/cg/abaad-node.service/memory.swap.max" "$T/lists" | tr '\n' ' ')" = "67108864 0 " ]; ok $? "room: what was set for the moment is put back"
 kernel 100 20 40; rooms; [ "$(awk '$1=="abaad-node"{s+=$2}END{print s+0}' "$T/moved")" = 20 ] && grep -q '250 needed' <<< "$OUT"; ok $? "room: never more than three fifths of the screens, and the limit it is asked for is still 250"
-kernel 320 100 150; rooms; [ ! -s "$T/moved" ] && [ ! -s "$T/seen" ]; ok $? "room: nothing is touched when there is room"
+kernel 355 100 150; rooms; [ ! -s "$T/moved" ] && [ ! -s "$T/seen" ]; ok $? "room: nothing is touched when there is room"
 kernel 232 100 150 200; rooms; [ ! -s "$T/moved" ] && grep -q 'nothing is moved' <<< "$OUT"; ok $? "room: nothing is moved into a swap that is nearly full"
 kernel 232 100 150; rm "$T/cg"/*/memory.reclaim "$T/lists"; rooms; [ $RC = 0 ] && grep -q '232 MB (250 needed)' <<< "$OUT"; ok $? "room: a kernel without this order changes nothing, and the check decides"
+# بعد التحرير: كلُّ شيءٍ يعمل، أو يُقال ويقف التركيب
+kernel 232 100 150; rooms; [ $RC = 0 ] && grep -q 'its background is the same one and asks the queue' <<< "$OUT"; ok $? "after it: the screens answer, and the background is the same one and works"
+# الرجوعُ إلى السابقة في ذاكرةٍ ضيّقة: full.sh يسأل عن الحدّ وLaravel يخدم، فيُفسَح له قبل أن يسأل، والحدُّ كما هو
+w2="$T/opt2"; ways() { rm -rf "$w2"; mkdir -p "$w2/abaad-node/app/public/assets" "$w2/abaad-node/config" "$w2/abaad-node.a/app/public/assets"; echo b > "$w2/abaad-node/SOURCE_COMMIT"; echo a > "$w2/abaad-node.a/SOURCE_COMMIT"; echo node > "$w2/WEB"
+  printf '#!/bin/bash\nS=%s/WEB\ncase "$1" in go) n=$(cat $S.no 2> /dev/null || echo 0); [ "$n" = 0 ] || { echo $((n-1)) > $S.no; echo "${WHY_NOT:-STOP  memory available: 232 MB (250 needed)}"; exit 1; }; [ "$(awk "/^MemAvailable/{print int(\\$2/1024)}" "$MEMINFO")" -ge "$NEED_MB" ] && echo node > $S || { echo "STOP  memory"; exit 1; } ;; back) echo laravel > $S ;; show) echo "screens:   $(cat $S)"; echo "ONE OWNER FOR EACH: yes" ;; esac\n' "$w2" | tee "$w2/abaad-node/full.sh" > "$w2/abaad-node.a/full.sh"; }
+ways; kernel 232 5 150; rm -r "$T/cg/abaad-node-background.service"; VERB=back; rooms ABAAD_OPT="$w2" UNIT_STOP=true UNIT_START=true; [ $RC = 0 ] && [ "$(cat "$w2/abaad-node/SOURCE_COMMIT" "$w2/WEB" | tr '\n' ' ')" = "a node " ]; ok $? "the way back makes its room too, and the package before serves"
+ways; kernel 170 5 100; rm -r "$T/cg/abaad-node-background.service"; rooms ABAAD_OPT="$w2" UNIT_STOP=true UNIT_START=true; [ $RC = 0 ] && [ "$(cat "$w2/WEB")" = node ] && [ "$(awk '$1=="abaad-node"{s+=$2}END{print s+0}' "$T/moved")" -gt 60 ]; ok $? "when Laravel took its share: more of the shadow, which nobody waits for, and Node serves again"
+ways; echo 3 > "$w2/WEB.no"; kernel 400 5 100; rooms ABAAD_OPT="$w2" UNIT_STOP=true UNIT_START=true; [ $RC = 0 ] && [ "$(cat "$w2/abaad-node/SOURCE_COMMIT" "$w2/WEB" | tr '\n' ' ')" = "a node " ] && [ "$(grep -c 'asked again' <<< "$OUT")" = 3 ]; ok $? "refused for memory while Laravel serves: asked again, and Node comes back"
+ways; echo 1 > "$w2/WEB.no"; kernel 400 5 100; rooms WHY_NOT='STOP  Node answers' ABAAD_OPT="$w2" UNIT_STOP=true UNIT_START=true; ! grep -q 'asked again' <<< "$OUT"; ok $? "refused for anything else: it is not asked again"
+ways; kernel 100 5 10; rm -r "$T/cg/abaad-node-background.service"; rooms ABAAD_OPT="$w2" UNIT_STOP=true UNIT_START=true; [ $RC != 0 ] && [ "$(cat "$w2/WEB")" = laravel ] && grep -q 'EVERYONE IS ON LARAVEL' <<< "$OUT"; ok $? "the way back without room: the limit stands, and everyone stays on Laravel"; 
+ways; kernel 232 5 150; echo phase=verified > "$T/bs/restore.state"; rooms ABAAD_OPT="$w2" UNIT_STOP=true UNIT_START=true; [ $RC != 0 ] && grep -q 'a restore of the database is not finished' <<< "$OUT" && [ "$(cat "$w2/abaad-node/SOURCE_COMMIT" "$w2/WEB" | tr '\n' ' ')" = "b node " ]; ok $? "no way back between a restore and its resume: nothing is changed"; rm "$T/bs/restore.state"
+mkdir -p "$T/bs/lock"; echo $$ > "$T/bs/lock/pid"; echo "restore-test now" > "$T/bs/lock/what"; flock -s -o "$T/ilock" env sleep 2 & h=$!; command sleep 0.3; ways; kernel 400 5 150; rooms ABAAD_OPT="$w2" UNIT_STOP=true UNIT_START=true; wait $h; [ $RC = 0 ] && grep -q 'waiting for it to end' <<< "$OUT" && grep -q 'BACK-OK' <<< "$OUT"; ok $? "a trial of a backup is waited for by the way back, not taken for a restore"; rm -r "$T/bs/lock"; 
+# قبل أن يُمسّ شيء: مرّةٌ لم تكفِ لا تردّ التركيب، وثلاثٌ تردّه
+printf '#!/bin/bash\necho "0 0"\n' > "$T/well/php"; chmod 755 "$T/well/php"; : > "$T/bo/abaad-x.dump.cms"; (cd "$T/pk2/files" && sha256sum SOURCE_COMMIT > ../new.sums); : > "$T/pk2/gone"; mkdir -p "$T/lv"
+gos() { ways; echo a > "$w2/abaad-node/SOURCE_COMMIT"; VERB=go; rooms ABAAD_OPT="$w2" ABAAD_DIR="$T/lv" ABAAD_USER=root PHP_BIN="$T/well/php" UNIT_STOP=true UNIT_START=true; }
+kernel 110 60 150; gos; grep -q 'not enough yet (244 MB (250 needed)): room is made again' <<< "$OUT" && grep -q 'copying beside' <<< "$OUT"; ok $? "room that one making did not give: made again, before it is refused"
+kernel 60 5 10; gos; [ $RC != 0 ] && [ "$(grep -c 'not enough yet' <<< "$OUT")" = 2 ] && grep -q 'NOT READY, nothing was changed' <<< "$OUT" && [ "$(cat "$w2/WEB")" = node ]; ok $? "three makings that do not give it: refused, and Node goes on serving"; rm "$T/bo/abaad-x.dump.cms"
+VERB=room
+kernel 232 100 150; rooms WEB='502 0.1'; [ $RC != 0 ] && grep -q 'STOP  Node did not answer' <<< "$OUT"; ok $? "after it: screens that do not answer stop the install"
+kernel 232 100 150; rooms WEB='200 7.5'; [ $RC != 0 ] && grep -q 'STOP  Node answers slowly' <<< "$OUT"; ok $? "after it: slow screens stop the install"
+kernel 232 100 150; rooms FELL=1; [ $RC != 0 ] && grep -q 'not the one it was' <<< "$OUT"; ok $? "after it: a background that fell and came back stops the install"
+kernel 232 100 150; rooms POLLS=0; [ $RC != 0 ] && grep -q 'did not ask the queue' <<< "$OUT"; ok $? "after it: a background that is there and does nothing stops the install"
+# واحدٌ في كلّ مرّة
+kernel 232 100 150; echo phase=verified > "$T/bs/restore.state"; rooms; [ ! -s "$T/moved" ] && grep -q 'a restore of the database is not finished' <<< "$OUT"; ok $? "one at a time: nothing is moved while a restore waits for its resume"; rm "$T/bs/restore.state"
+mkdir -p "$T/bs/lock"; echo $$ > "$T/bs/lock/pid"; echo "restore-test now" > "$T/bs/lock/what"; kernel 232 100 150; rooms; [ ! -s "$T/moved" ] && grep -q 'abaad-backup is running (restore-test' <<< "$OUT"; ok $? "one at a time: nor beside an older backup tool, which does not know the lock"; rm -r "$T/bs/lock"
+mkdir "$T/bo/.lock"; kernel 232 100 150; rooms BACKUP_RUNS=no-such-program-xyz; grep -q "232 MB -> 362 MB" <<< "$OUT"; ok $? "a folder left by a backup that was killed stops nothing"
+kernel 232 100 150; rooms BACKUP_RUNS=.; [ ! -s "$T/moved" ] && grep -q 'a backup is running' <<< "$OUT"; ok $? "one at a time: nor beside a backup that is being written"; rmdir "$T/bo/.lock"
+flock -s -o "$T/ilock" env sleep 4 & h=$!; command sleep 0.3; kernel 232 100 150; rooms; [ $RC != 0 ] && [ ! -s "$T/moved" ] && grep -q 'an install, or a backup or a restore, is running' <<< "$OUT"; ok $? "one at a time: the lock that a backup shares keeps the making of room out"; wait $h
+flock -o "$T/ilock" env sleep 3 & h=$!; command sleep 0.3; flock -s -n "$T/ilock" true; ok $((1 - $?)) "one at a time: and what the install holds keeps every backup out"; wait $h
 # القراءات: سليمةٌ، ثمّ كلُّ سؤالٍ يسقط وحدَه، ولا يخرج عددُ المبيعات
 fresh; mkdir -p "$T/opt/abaad-node/tools" "$T/sys"; echo 'select 1' > "$T/opt/abaad-node/tools/reconcile.sql"; printf 'MemAvailable: 400000 kB\n' > "$T/mem"; touch "$T/access"
 cat > "$T/sys/systemctl" <<'I'
@@ -106,7 +150,7 @@ line() { echo "1.2.3.4 - - [$(LC_ALL=C date -d "$1" '+%d/%b/%Y:%H:%M:%S %z')] \"
 line now 200; line '1 hour ago' 500; look "all is well, and a fault before the install is not counted" ""; ! grep -q 7341 <<< "$OUT"; ok $? "readings: the number of sales is not said"; [ "$(stat -c %a "$T/detail")" = 600 ] && grep -q 7341 "$T/detail"; ok $? "readings: the detail stays on the server, for root alone"
 line '1 minute' 502; look "a fault since the install" "ended in a fault"; ! grep -q customers <<< "$OUT"; ok $? "readings: whose page it was is not said"; : > "$T/access"
 look "the books" "entries that do not balance" WRONG='entries that do not balance'; look "a database that does not answer is not well" "the books were not read" SQLDOWN=1
-printf 'MemAvailable: 200000 kB\n' > "$T/mem"; look "little memory" "memory available: 195 MB"; mkdir -p "$T/cgr/abaad-node-background.service"; echo 'anon 104857600' > "$T/cgr/abaad-node-background.service/memory.stat"; touch "$T/cgr/abaad-node-background.service/memory.reclaim"; look "little memory, and the install makes room by itself" "" CGROUP="$T/cgr"; printf 'MemAvailable: 110000 kB\n' > "$T/mem"; look "so little that it is a danger now" "memory available: 107 MB" CGROUP="$T/cgr"; printf 'MemAvailable: 400000 kB\n' > "$T/mem"; DISK=999999999; look "a full disk" "room on the disk"; DISK=1
+printf 'MemAvailable: 200000 kB\n' > "$T/mem"; look "what is available is said as it is, and is no fault by itself" ""; grep -q "memory available now: 195 MB (an install asks for 250" <<< "$OUT"; ok $? "readings: the number of the memory is the real one"; printf 'MemAvailable: 110000 kB\n' > "$T/mem"; look "so little that it is a danger" "memory available now: 107 MB"; printf 'MemAvailable: 400000 kB\n' > "$T/mem"; DISK=999999999; look "a full disk" "room on the disk"; DISK=1
 printf 'screens:   laravel\nONE OWNER FOR EACH: yes\n' > "$T/opt/SHOW"; look "Laravel serves" "Node serves everything"; printf 'screens:   node\nONE OWNER FOR EACH: yes\n' > "$T/opt/SHOW"
 OUT=$(env PATH="$T/sys:$PATH" RESTARTS=2 NODE_DIR="$T/opt/abaad-node" ACCESS_LOG="$T/access" DETAIL_LOG="$T/detail" SQL_CMD="$T/sys/sql" MEMINFO="$T/mem" NEED_DISK=1 bash "$H/readings.sh" 2>&1); [ $? = 3 ] && [ "$(grep -c '^LOOK.*restarted' <<< "$OUT")" = 2 ]; ok $? "readings: a service that fell and came back"
 # السؤالُ من GitHub: العنوانُ من السرّ، ولا يخرج في السجلّ إلّا سطرَ إخفائه

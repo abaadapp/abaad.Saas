@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { served } from './served-by-node';
 
 /**
  * ورقةُ المعاينة — مقاسُها ثابت، ولا تُنفَّذ نصوصُها.
@@ -88,27 +89,32 @@ describe('ورقة المعاينة', () => {
      *
      * الشاشةُ ترسم الورقة بالبكسل والخادمُ يبنيها بالمليمتر. ولو افترق
      * الجدولان لرأى التاجر ورقةً في المعاينة وخرجت من الطابعة غيرُها —
-     * وهو العطبُ الذي وُلد منه `Document\PaperSize` أصلًا. فيُقرأ الملفّان
-     * ويُقارَن ما فيهما.
+     * وهو العطبُ الذي وُلد منه `PaperSize` أصلًا. فتُقرأ الشاشةُ ونسخُ السجلّ
+     * التي يولّدها Node كلُّها، ويُقارَن ما فيها.
      */
     it('جدولُ المقاسات نسخةٌ مطابقة لسجلّ الخادم', () => {
-        const php = readFileSync('app/Support/Document/PaperSize.php', 'utf8');
         const ts = frame();
+        // الـPDF والفواتيرُ والموقعُ ومتحكّماتُ t11 المولَّدة — لكلٍّ نسختُه
+        const registries = ['pdf', 'invoices', 'website/front', 't11/gen'].map((dir) => served(`app/${dir}/generated/classes/PaperSize.ts`));
 
-        for (const [key, w, h] of [
-            ['A4', 210, 297],
-            ['A5', 148, 210],
-            ['80mm', 80, null],
-            ['58mm', 58, null],
+        for (const [key, name, w, h] of [
+            ['A4', 'A4', 210, 297],
+            ['A5', 'A5', 148, 210],
+            ['80mm', 'T80', 80, null],
+            ['58mm', 'T58', 58, null],
         ] as const) {
             expect(ts).toContain(`{ width: ${w}, height: ${h === null ? 'null' : h} }`);
-            expect(php).toContain(`'width' => ${w}.0`);
 
-            if (h !== null) {
-                expect(php).toContain(`'height' => ${h}.0`);
+            /* والعرضُ والارتفاعُ في صفّ المقاس نفسِه لا في صفٍّ سواه */
+            const preset = new RegExp(
+                String.raw`\[\s*PaperSize\.${name},\s*R\.m\(\s*\[\s*['"]kind['"],\s*['"]\w+['"]\s*\],\s*\[\s*['"]width['"],\s*${w}\s*\],\s*\[\s*['"]height['"],\s*${h}\s*\]`,
+            );
+            const constant = new RegExp(String.raw`static get ${name}\(\)[^}]*?=>\s*['"]${key}['"]`);
+
+            for (const registry of registries) {
+                expect(registry).toMatch(preset);
+                expect(registry).toMatch(constant);
             }
-
-            expect(php).toContain(`= '${key}'`);
         }
     });
 

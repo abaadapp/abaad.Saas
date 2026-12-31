@@ -12,7 +12,7 @@ on:
       - 'deploy/abaad-ops.sudoers'
       - '.github/workflows/backup-tools.yml'
   push:
-    branches: [main]
+    branches: [main, 'fix/one-at-a-time']
     paths:
       - 'ops/backup/**'
       - 'ops/readonly-measure/**'

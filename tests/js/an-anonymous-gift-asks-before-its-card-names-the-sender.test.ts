@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { library, markup } from './served-by-node';
 
 /**
  * «لا تذكر اسمي» ورسالةُ البطاقة في إتمام RIBBON — السؤالُ والإقرار في الصفحة.
@@ -15,7 +16,7 @@ import { resolve } from 'node:path';
  *     يعدّلها صاحبُها.
  *   - وتذكيرُ ملفّ الكرت لمن أخفى اسمَه وأرفق ملفًّا وحده.
  *
- * والمكتبةُ تُضمَّن في `store/ribbon/checkout.blade.php` كما هي، وما يحرسه
+ * والمكتبةُ تُضمَّن في `store__ribbon__checkout` كما هي، وما يحرسه
  * الخادمُ في `AnAnonymousGiftAsksBeforeItsCardNamesTheSenderTest`.
  */
 
@@ -38,7 +39,6 @@ type Api = {
 };
 
 const LIB = resolve(__dirname, '../../resources/js/store/ribbon-card-consent.js');
-const VIEW = resolve(__dirname, '../../resources/views/store/ribbon/checkout.blade.php');
 
 beforeAll(() => {
     new Function(readFileSync(LIB, 'utf8'))();
@@ -220,10 +220,10 @@ describe('تذكيرُ ملفّ الكرت', () => {
 });
 
 describe('الصفحة', () => {
-    const view = readFileSync(VIEW, 'utf8');
+    const view = markup('store__ribbon__checkout');
 
     it('تضمّ المكتبةَ وتُرسل الإقرارَ وتسأل حين يقول الخادم — لمن فُتح له الطرحُ وحده', () => {
-        expect(view).toContain("@if ($cardConsent['on'] ?? false)\n<script>{!! file_get_contents(resource_path('js/store/ribbon-card-consent.js')) !!}</script>");
+        expect(view).toContain(`if (R.t((R.at(v.cardConsent, "on") ?? false))) {\n<script>\n${library('ribbon-card-consent.js')}\n</script>`);
         expect(view).toContain('if (consent) payload.card_identity_ack = consent.ack();');
         expect(view).toContain('if (r && r.card_identity && consent) { consent.warn(r.card_identity); return; }');
     });

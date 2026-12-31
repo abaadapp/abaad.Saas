@@ -1,0 +1,6 @@
+[Unit]
+Description=Abaad: the screens on port %i keep falling, the release before is tried
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/lib/abaad-node/live.sh rescue %i

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { library, markup } from './served-by-node';
 
 /**
  * «هذا الطلب هدية» في إتمام RIBBON — ما تفتحه الخانة وما يُرسَل معها.
@@ -12,7 +13,7 @@ import { resolve } from 'node:path';
  *   - ولا طريقةَ موقعٍ تُختار ولا يُخفى العنوان: الهديّةُ تُوصَّل بقسم التوصيل
  *     نفسِه، وسطرٌ يقول ذلك للتوصيل وحده — ولا `recipient_location` يُرسَل.
  *
- * والمكتبةُ تُضمَّن في `store/ribbon/checkout.blade.php` كما هي، وما يحرسه
+ * والمكتبةُ تُضمَّن في `store__ribbon__checkout` كما هي، وما يحرسه
  * الخادمُ في `AnOrderMayBeAGiftForSomeoneElseTest`.
  */
 
@@ -25,7 +26,6 @@ type Api = {
 };
 
 const LIB = resolve(__dirname, '../../resources/js/store/ribbon-gift-order.js');
-const VIEW = resolve(__dirname, '../../resources/views/store/ribbon/checkout.blade.php');
 
 beforeAll(() => {
     new Function(readFileSync(LIB, 'utf8'))();
@@ -121,10 +121,10 @@ it('لا طريقةَ موقعٍ ولا عنوانَ يُخفى — وسطرُ �
 });
 
 it('موصولةٌ في صفحة الإتمام لمن فُتح له الإهداء، والعنوانُ لا يُخفى بها', () => {
-    const view = readFileSync(VIEW, 'utf8');
+    const view = markup('store__ribbon__checkout');
 
-    expect(view).toContain("resource_path('js/store/ribbon-gift-order.js')");
-    expect(view).toContain("@if ($giftOrder['on'] ?? false)");
+    expect(view).toContain(library('ribbon-gift-order.js'));
+    expect(view).toContain('if (R.t((R.at(v.giftOrder, "on") ?? false))) {');
     expect(view).not.toContain('giftOrder.contacts');
     expect(view).not.toContain('recipient_location');
     expect(view).toContain("if (d) d.style.display = fulfil === 'delivery' ? 'grid' : 'none';");

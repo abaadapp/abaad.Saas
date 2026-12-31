@@ -80,9 +80,10 @@ This file records durable product and engineering decisions so future work does 
 
 ### DEC-008 — Each session releases its own work, in one queue, by the level of its risk
 - Date: 2026-12-31
-- Status: Proposed. It holds from the day the owner has this merged into `node-production`; `auto_release` is a separate word of his
+- Status: Approved (owner, 2026-12-31, by the merge of request 536); `auto_release` is a separate word of his and is off
 - Context: Sessions merged into `migration/integration` by themselves (DEC-007), but a release to the shops was made by hand by one session, requests to `node-production` were not tested on Node before their merge, and a second waiting deploy cancelled the first.
 - Decision: One road, a pull request to `node-production`. Levels low, medium, high, worked out from the change by the policy that stands on that branch. A queue made of labelled requests; one release at a time; a failure halts it. ABAAD Verify before the merge, in a real browser too.
 - Why: The owner's word of 2026-12-31: every session independent, development side by side, releases one after another.
 - Consequences: DEC-007 stays only for work that began on `migration/integration`. Every install passes the shops to the way back for a minute or two, so many small releases in working hours have a price. GitHub's own Merge Queue is not offered to a repository owned by a personal account.
+- Later the same day, the owner: what goes without his word goes in the night only (00:15 to 01:15, Muscat).
 - Revisit when: Laravel is removed (what serves during an install changes), or the repository moves to an organization.

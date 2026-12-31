@@ -13,10 +13,12 @@ The queue is not a second record: it is the open pull requests to node-productio
 in the order in which they got it. Nobody is thrown out when another comes.
 """
 import fnmatch, json, os, re, subprocess, sys, time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
-REPO, TRUNK, QUEUED, REPAIR, VERDICT = "abaadapp/abaad.Saas", "node-production", "release:queued", "release:repair", "ABAAD Verify"
+REPO, TRUNK, VERDICT = "abaadapp/abaad.Saas", "node-production", "ABAAD Verify"
+QUEUED, REPAIR, NIGHT = "release:queued", "release:repair", "release:night"      # night: it goes without his word, so in the night only
 LEVELS = ["low", "medium", "high"]
 ASLEEP, TESTING = 5 * 60, 30 * 60     # one that could go and does not while the road is free lets the next pass, and keeps its place (its session looks every half minute); its checks may take longer
 HERE = Path(__file__).resolve().parent
@@ -148,19 +150,33 @@ def halted(runs):
     return None
 
 
-def decide(state, me, repair=False):
-    """What the request `me` does now -> (act, why). act: wait, stop, update, merge. Everything it needs is in `state`, so every case has its test."""
+def night(policy, now):
+    """(is it open, when this one began or the next one begins, its zone). None when the policy names no sound night: then nothing goes by itself"""
+    try:
+        n = policy["night"]; zone = ZoneInfo(n["zone"]); a, b = (datetime.strptime(n[k], "%H:%M").time() for k in ("from", "to"))
+    except (KeyError, TypeError, ValueError, OSError): return None
+    if a == b: return None
+    here = datetime.fromtimestamp(now, zone)
+    for day in (-1, 0, 1):
+        d = here.date() + timedelta(days=day); start, end = datetime.combine(d, a, zone), datetime.combine(d + timedelta(days=b < a), b, zone)
+        if now < end.timestamp(): return start.timestamp() <= now, start.timestamp(), n["zone"]
+
+
+def decide(state, me, repair=False, alone=False):
+    """What the request `me` does now -> (act, why). act: wait, stop, later, update, merge. `alone`: without the owner's word. Everything it needs is in `state`, so every case has its test."""
     q = sorted(state["queue"], key=lambda e: (e["at"], e["n"])); mine = next((e for e in q if e["n"] == me), None)
     if not mine: return "stop", "not in the queue"
     if mine["draft"]: return "stop", "it is a draft"
+    dark, since, zone = state["night"] or (False, 0, None)
+    if (alone or mine["night"]) and not dark: return "later", f"without the owner's word it goes in the night: {datetime.fromtimestamp(since, ZoneInfo(zone)).strftime('%Y-%m-%dT%H:%M:%S')}[{zone}]" if zone else "the policy names no night"
     if state["running"]: return "wait", f"{state['running'][:9]} is being released"
     if state["halted"] and not repair: return "wait", f"the queue is halted: the release of {state['halted']['sha'][:9]} ended {state['halted']['conclusion']}. It opens when that run is green, or after a repair (--repair, the owner's word)"
     if repair and not state["halted"]: return "stop", "nothing is broken: take a turn like the others"
     if not repair:
         for e in q:
             if e["n"] == me: break
-            if e["draft"] or e["checks"] in ("red", "none"): continue                       # it cannot go now; it keeps its place
-            if state["now"] - max(e["at"], e["moved"], state["free_since"]) > (TESTING if e["checks"] == "pending" else ASLEEP): continue
+            if e["draft"] or e["checks"] in ("red", "none") or (e["night"] and not dark): continue                       # it cannot go now; it keeps its place
+            if state["now"] - max(e["at"], e["moved"], state["free_since"], since if e["night"] else 0) > (TESTING if e["checks"] == "pending" else ASLEEP): continue
             return "wait", f"#{e['n']} is before it"
     if mine["behind"]: return "update", f"{TRUNK} moved: {mine['behind']} commits"
     if mine["checks"] == "red": return "stop", f"«{VERDICT}» is red"
@@ -196,16 +212,17 @@ def look():
         if QUEUED not in [l["name"] for l in p["labels"]] or (p["head"]["repo"] or {}).get("full_name") != REPO: continue    # never a stranger's fork
         at = max(when(e["created_at"]) for e in pages(f"issues/{p['number']}/events") if e["event"] == "labeled" and e["label"]["name"] == QUEUED)
         checks, moved = verdict(p["head"]["sha"])
-        queue.append({"n": p["number"], "title": p["title"], "ref": p["head"]["ref"], "sha": p["head"]["sha"], "draft": p["draft"], "at": at, "checks": checks, "moved": moved, "behind": gh(f"compare/{TRUNK}...{p['head']['sha']}")["behind_by"]})
-    return {"running": busy and busy["sha"], "halted": halted(runs), "free_since": max((r["end"] for r in runs), default=0), "queue": queue, "now": time.time()}
+        queue.append({"n": p["number"], "title": p["title"], "ref": p["head"]["ref"], "sha": p["head"]["sha"], "draft": p["draft"], "night": NIGHT in [l["name"] for l in p["labels"]], "at": at, "checks": checks, "moved": moved, "behind": gh(f"compare/{TRUNK}...{p['head']['sha']}")["behind_by"]})
+    return {"running": busy and busy["sha"], "halted": halted(runs), "free_since": max((r["end"] for r in runs), default=0), "queue": queue, "now": time.time(), "night": night(policy_of(f"origin/{TRUNK}"), time.time())}
 
 
 def status():
-    s = look()
+    git("fetch", "-q", "origin", f"+refs/heads/{TRUNK}:refs/remotes/origin/{TRUNK}"); s = look()
     print("Releasing:", s["running"] and s["running"][:9] or "nothing")
     if s["halted"]: print(f"HALTED: {s['halted']['sha'][:9]} ended {s['halted']['conclusion']}: https://github.com/{REPO}/actions/runs/{s['halted']['id']}")
-    for i, e in enumerate(sorted(s["queue"], key=lambda e: (e["at"], e["n"])), 1): print(f"{i}. #{e['n']} {e['ref']} checks {e['checks']}{', behind ' + str(e['behind']) if e['behind'] else ''}  {e['title']}")
+    for i, e in enumerate(sorted(s["queue"], key=lambda e: (e["at"], e["n"])), 1): print(f"{i}. #{e['n']} {e['ref']} checks {e['checks']}{', behind ' + str(e['behind']) if e['behind'] else ''}{', for the night' if e['night'] else ''}  {e['title']}")
     if not s["queue"]: print("Nobody waits.")
+    if s["night"]: print("The night of what goes without the owner's word:", "open now" if s["night"][0] else "opens " + datetime.fromtimestamp(s["night"][1], ZoneInfo(s["night"][2])).strftime("%d %b %H:%M"), s["night"][2])
 
 
 def go(n, approved, repair, dry):
@@ -218,21 +235,25 @@ def go(n, approved, repair, dry):
     def allowed():
         level, why = level_of(f"origin/{TRUNK}", f"origin/{ref}", gh(f"pulls/{n}")["body"])
         if repair: level = "high"
-        if approved is None and (level != "low" or not policy_of(f"origin/{TRUNK}")["auto_release"]):
+        if approved is None and (level != "low" or not policy_of(f"origin/{TRUNK}")["auto_release"] or not night(policy_of(f"origin/{TRUNK}"), time.time())):
             print(*(f"  {l:6} {f}: {w}" for l, f, w in why[:12]), sep="\n")
             sys.exit(f"Level {level}: this release waits for the owner's typed word. With it: flow.py go {n} --approved \"…his words…\"")
         return level
     fetch(); level = allowed(); given = git("rev-parse", f"origin/{ref}").strip(); print(f"#{n}: level {level}, at {given[:9]}")
     if repair and not dry: gh(f"issues/{n}/labels", "POST", **{"labels[]": REPAIR})        # deploy-node.yml asks for it
-    if QUEUED not in [l["name"] for l in p["labels"]]:
+    has = [l["name"] for l in p["labels"]]
+    if not dry and approved is None and NIGHT not in has: gh(f"issues/{n}/labels", "POST", **{"labels[]": NIGHT})
+    if not dry and approved is not None and NIGHT in has: gh(f"issues/{n}/labels/{NIGHT}", "DELETE")      # his word has come: any hour
+    if QUEUED not in has:
         if dry: print("dry: would take its place in the queue"); return
         gh(f"issues/{n}/labels", "POST", **{"labels[]": QUEUED})
         gh(f"issues/{n}/comments", "POST", body=f"In the queue of releases. Level: {level}." + (f" The owner's words, as the session quotes them: «{approved}»" if approved else "") + "\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_")
     said, updated = None, None
     while True:
-        act, why = decide(look(), n, repair)
+        act, why = decide(look(), n, repair, approved is None)
         if (act, why) != said: print(datetime.now(timezone.utc).strftime("%H:%M"), act, "-", why, flush=True); said = (act, why)
         if act == "stop": sys.exit(1)
+        if act == "later": print("It keeps its place. Run this again then; a session asks to be woken at that hour and does not wait for it"); sys.exit(3)
         if dry: return
         if act == "update":
             fetch(); tip = git("rev-parse", f"origin/{TRUNK}").strip()

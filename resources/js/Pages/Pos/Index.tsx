@@ -700,8 +700,11 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
                   * ولم يظهر على شاشة المطوّر لأنّها ١٩٢٠ — وهناك يتّسع الاثنان.
                   */}
                 <section className="flex min-h-0 min-w-0 flex-1 flex-col max-md:flex-none">
-                    {/* البحث والباركود */}
-                    <div className="mb-4 flex shrink-0 flex-col gap-3 sm:flex-row">
+                    {/*
+                        البحث والباركود: صفّان على الآيباد العموديّ (٧٦٨ إلى ١٠٢٣). السلّةُ بجانبها تأخذ ٣٣٦ بكسل،
+                        فلا يسعهما صفٌّ واحد: كان «مسح» و«قيد» يركبان رأس السلّة، ويضيق البحثُ حتى لا يُقرأ.
+                    */}
+                    <div className="mb-4 flex shrink-0 flex-col gap-3 sm:flex-row md:flex-col lg:flex-row">
                         <div className="relative flex-1">
                             <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
                             {/*
@@ -723,7 +726,7 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
                             />
                         </div>
                         <div className="flex gap-2">
-                            <div className="relative w-44">
+                            <div className="relative w-44 md:max-lg:flex-1">
                                 <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
                                 <Input
                                     ref={barcodeRef}

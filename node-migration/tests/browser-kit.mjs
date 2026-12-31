@@ -56,7 +56,8 @@ export async function screens() {
       await p.fill('input[type=email], input[name=email]', who + '@poc.test'); await p.fill('input[type=password]', 'test-only')
       await Promise.all([p.waitForURL((u) => !['/', '/login'].includes(u.pathname)), p.click('button[type=submit]')])
     }
-    if (lang !== 'ar') { const token = decodeURIComponent((await ctx.cookies()).find((c) => c.name === 'XSRF-TOKEN').value); await ctx.request.post(w.base + '/language', { headers: { ...ALONE, 'X-XSRF-TOKEN': token }, form: { locale: lang }, maxRedirects: 0 }) }
+    // Said every time: a person's language is kept with the account, and an earlier test may have left another one
+    if (who || lang !== 'ar') { const token = decodeURIComponent((await ctx.cookies()).find((c) => c.name === 'XSRF-TOKEN').value); await ctx.request.post(w.base + '/language', { headers: { ...ALONE, 'X-XSRF-TOKEN': token }, form: { locale: lang }, maxRedirects: 0 }) }
     await p.close(); return ctx
   }
   /** The till asks once which box this device is */

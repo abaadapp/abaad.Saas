@@ -53,7 +53,6 @@ Left, in this order:
 ## Open faults on record
 
 - #163: today's net profit alert counts tax as profit and leaves out customer invoices.
-- Till on an upright tablet (768): in the row of the search, «مسح» and «قيد» run over the head of the cart. Seen 2026-12-31 while its head was mended; `resources/js/Pages/Pos/Index.tsx`.
 - #150: till on a phone under 768px: the cart covers the products.
 - Not checked again on this date; reproduce before fixing. #1, #2, #3, #7 and #10 look like old trial issues: the owner may close them.
 - `DemoSeeder` disables its first shop, so the demo sign-in of a merchant is refused after a plain seed.

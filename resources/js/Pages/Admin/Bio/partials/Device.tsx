@@ -1,4 +1,4 @@
-import { type PointerEvent, type ReactNode, useRef } from 'react';
+import { type PointerEvent, type ReactNode, type SyntheticEvent, useEffect, useRef, useState } from 'react';
 
 /**
  * أجهزةٌ مرسومةٌ بأيدينا (CSS وSVG): جوالٌ بإطارِ تيتانيوم، ولوحيّ، وحاسوبٌ محمول. لا صورةَ لشركةٍ ولا شعار.
@@ -13,6 +13,21 @@ const still = () => typeof window.matchMedia === 'function' && window.matchMedia
 
 export default function Device({ kind, width, height, tilt, children }: { kind: Kind; width: number; height: number; tilt?: boolean; children: ReactNode }) {
     const body = useRef<HTMLDivElement>(null);
+    // شريطُ الحالة خلف الكاميرا يأخذ خلفيّةَ الصفحة التي على الشاشة، ويتبعها حين يُعاد رسمُها
+    const [ground, setGround] = useState('#fff');
+    const watch = useRef<MutationObserver | null>(null);
+    useEffect(() => () => watch.current?.disconnect(), []);
+    const loaded = (e: SyntheticEvent) => {
+        const doc = (e.target as HTMLIFrameElement).contentDocument, view = doc?.defaultView;
+        if (!doc?.body || !view) return;
+        const read = () => setGround(view.getComputedStyle(doc.body).backgroundColor || '#fff');
+        read();
+        watch.current?.disconnect();
+        if (doc.head) {
+            watch.current = new MutationObserver(read);
+            watch.current.observe(doc.head, { subtree: true, childList: true, characterData: true });
+        }
+    };
     const lean = (x: number, y: number) => {
         if (body.current) body.current.style.transform = `rotateY(${x}deg) rotateX(${y}deg)`;
     };
@@ -24,9 +39,9 @@ export default function Device({ kind, width, height, tilt, children }: { kind: 
     const rest = () => tilt && !still() && lean(-7, 3);
 
     return (
-        <div data-device={kind} onPointerMove={move} onPointerLeave={rest} className="relative mx-auto" style={{ width: width + BEZEL[kind][0] + (kind === 'laptop' ? 56 : 0), perspective: tilt ? 1400 : undefined, direction: 'ltr' }}>
+        <div data-device={kind} onLoad={loaded} onPointerMove={move} onPointerLeave={rest} className="relative mx-auto" style={{ width: width + BEZEL[kind][0] + (kind === 'laptop' ? 56 : 0), perspective: tilt ? 1400 : undefined, direction: 'ltr' }}>
             <div ref={body} className={tilt ? 'transition-transform duration-300 ease-out motion-reduce:transition-none' : undefined} style={tilt && !still() ? { transform: 'rotateY(-7deg) rotateX(3deg)', transformStyle: 'preserve-3d' } : undefined}>
-                {kind === 'laptop' ? <Laptop width={width} height={height}>{children}</Laptop> : <Slab kind={kind} width={width} height={height}>{children}</Slab>}
+                {kind === 'laptop' ? <Laptop width={width} height={height}>{children}</Laptop> : <Slab kind={kind} width={width} height={height} ground={ground}>{children}</Slab>}
             </div>
         </div>
     );
@@ -36,7 +51,7 @@ function Glare() {
     return <span aria-hidden className="pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(115deg,rgba(255,255,255,0.16) 0%,rgba(255,255,255,0.05) 24%,transparent 38%)', borderRadius: 'inherit' }} />;
 }
 
-function Slab({ kind, width, height, children }: { kind: 'phone' | 'tablet'; width: number; height: number; children: ReactNode }) {
+function Slab({ kind, width, height, ground, children }: { kind: 'phone' | 'tablet'; width: number; height: number; ground: string; children: ReactNode }) {
     const phone = kind === 'phone';
     const outer = phone ? 52 : 34;
 
@@ -52,7 +67,7 @@ function Slab({ kind, width, height, children }: { kind: 'phone' | 'tablet'; wid
             )}
             <div className="relative bg-[#0b0b0c]" style={{ padding: phone ? 8 : 12, borderRadius: outer - 4 }}>
                 {!phone && <span aria-hidden className="absolute left-1/2 top-[4px] size-[5px] -translate-x-1/2 rounded-full bg-[#22262e]" />}
-                <div className="relative overflow-hidden bg-white" style={{ width, borderRadius: phone ? 38 : 14 }}>
+                <div data-screen className="relative overflow-hidden" style={{ width, borderRadius: phone ? 38 : 14, background: ground }}>
                     {phone && (
                         <div aria-hidden className="relative h-[26px]">
                             <span className="absolute left-1/2 top-[5px] flex h-[18px] w-[76px] -translate-x-1/2 items-center justify-end rounded-full bg-black pe-[7px]"><i className="size-[7px] rounded-full bg-[#171c29] shadow-[inset_0_0_2px_#3b4c74]" /></span>

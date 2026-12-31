@@ -424,7 +424,7 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories,
                         <span aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-[#dcdcda]" />
                         {panelHead}
                         <fieldset disabled={!mayConfigure} className="min-h-0 min-w-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4">
-                            {block && <InlineTools id={block.id} hidden={block.hidden} first={at(doc, block.id) === 0} last={at(doc, block.id) === order.length - 1} full={full} onTool={tool} />}
+                            {block && <InlineTools brief id={block.id} hidden={block.hidden} first={at(doc, block.id) === 0} last={at(doc, block.id) === order.length - 1} full={full} onTool={tool} />}
                             {settings}
                         </fieldset>
                     </div>
@@ -502,11 +502,12 @@ function Standing({ page, pending }: { page: SavedPage; pending: boolean }) {
 }
 
 /** على ما دون ثلاثة أعمدة تحلّ الإعداداتُ محلَّ القائمة، فأدواتُ العنصر معها */
-function InlineTools({ id, hidden, first, last, full, onTool }: { id: string; hidden: boolean; first: boolean; last: boolean; full: boolean; onTool: (tool: Tool, id: string) => void }) {
+/** `brief`: ما ليس في رأس اللوح */
+function InlineTools({ id, hidden, first, last, full, onTool, brief }: { brief?: boolean; id: string; hidden: boolean; first: boolean; last: boolean; full: boolean; onTool: (tool: Tool, id: string) => void }) {
     const t = useTranslate();
     const go = (tool: Tool, label: string, off = false) => <Button key={tool} type="button" variant="outline" size="sm" disabled={off} onClick={() => onTool(tool, id)}>{t(label)}</Button>;
 
-    return <div role="group" aria-label={t('أدوات العنصر')} className="flex flex-wrap gap-1.5">{[go('up', 'ارفع', first), go('down', 'أنزل', last), go('add', 'أضف بعده', full), go('divider', 'فاصل بعده', full), go('copy', 'كرّر', full), go('hide', hidden ? 'أظهر' : 'أخفِ'), go('remove', 'احذف')]}</div>;
+    return <div role="group" aria-label={t('أدوات العنصر')} className="flex flex-wrap gap-1.5">{[go('up', 'ارفع', first), go('down', 'أنزل', last), go('add', 'أضف بعده', full), go('divider', 'فاصل بعده', full), ...(brief ? [] : [go('copy', 'كرّر', full), go('hide', hidden ? 'أظهر' : 'أخفِ'), go('remove', 'احذف')])]}</div>;
 }
 
 function AddBlock({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (type: string) => void }) {

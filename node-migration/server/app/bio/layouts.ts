@@ -8,7 +8,7 @@ const BARE = (sel: string) => `${sel}{background:transparent;border:0;border-rad
 export const LAYOUT_CSS: Record<string, string> = {
   quiet: `
 .wrap,.main,.side{gap:28px}
-${BARE('.head,.card,.row')}
+${BARE('.head,.card,.row:not(.fill)')}
 .head{padding:48px 12px 8px;gap:22px}
 h1{font-size:30px;font-weight:400}
 .address{letter-spacing:.14em;font-size:11px;text-transform:uppercase}
@@ -84,7 +84,7 @@ h1{font-size:30px}
 @media(min-width:600px){.head img.cover{height:380px}}`,
   minimal: `
 .wrap,.main,.side{gap:8px}.wrap{padding-top:28px}
-${BARE('.head,.card,.row,.nets a')}
+${BARE('.head,.card,.row:not(.fill),.nets a')}
 .head{padding:0 6px 18px;border-bottom:1px solid var(--line);border-radius:0}
 .head.sideways{flex-direction:row;text-align:start;gap:14px;align-items:flex-start}.head.sideways .who{align-items:flex-start}.head.sideways .pills{justify-content:flex-start}
 .head .logo{width:60px;height:60px;box-shadow:none;font-size:24px}

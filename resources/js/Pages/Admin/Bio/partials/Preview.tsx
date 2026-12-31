@@ -142,13 +142,20 @@ export default function Preview({ html, device, selected, order, onPick, onTool,
     );
 }
 
-const SCREENS: [string, Kind, number, number, number][] = [['كمبيوتر', 'laptop', 1280, 0.38, 250], ['آيباد', 'tablet', 820, 0.34, 390], ['جوال كبير', 'phone', 430, 0.56, 480], ['جوال صغير', 'phone', 320, 0.66, 420]];
-/** «جرّب الشاشات»: أربعةُ أجهزةٍ معًا بآخر مسودةٍ محفوظة، تُمرَّر كلٌّ وحدَها */
+type Screen = [string, Kind, number, number, number];
+const BIG: Screen = ['جوال كبير', 'phone', 430, 0.56, 480], SMALL: Screen = ['جوال صغير', 'phone', 320, 0.66, 420];
+const SCREENS: Screen[] = [['كمبيوتر', 'laptop', 1280, 0.38, 250], ['آيباد', 'tablet', 820, 0.34, 390]];
+/** «جرّب الشاشات»: ثلاثةُ أجهزةٍ في صفٍّ (والجوالُ كبيرٌ أو صغيرٌ باختيارك) بآخر مسودةٍ محفوظة، تُمرَّر كلٌّ وحدَها */
 export function Screens({ revision, onClose }: { revision: number; onClose: () => void }) {
     const t = useTranslate();
     const { dir } = usePage<{ dir: 'rtl' | 'ltr' }>().props;
     const box = useRef<HTMLDivElement>(null);
     const [room, setRoom] = useState(1200);
+    const [small, setSmall] = useState(false);
+    const screens = [...SCREENS, small ? SMALL : BIG];
+    // الثلاثةُ معًا ما وسعها التصغير: أجسامُها وما بينها
+    const whole = screens.reduce((sum, [, kind, w, zoom]) => sum + w * zoom + BEZEL[kind][0] + (kind === 'laptop' ? 56 : 0), 0);
+    const fit = room >= 900 ? Math.min(1, (room - 32 - 32) / whole) : 1;
 
     useLayoutEffect(() => {
         const measure = () => setRoom(box.current?.clientWidth || 1200);
@@ -165,9 +172,12 @@ export function Screens({ revision, onClose }: { revision: number; onClose: () =
 
     return (
         <div className="min-h-0 flex-1 overflow-auto">
+            <div role="group" aria-label={t('مقاس الجوال')} className="flex justify-center gap-1.5 pt-3">
+                {([[false, 'جوال كبير'], [true, 'جوال صغير']] as const).map(([v, name]) => <button key={name} type="button" aria-pressed={small === v} onClick={() => setSmall(v)} className={cn('h-10 rounded-full border px-4 text-[13px] font-semibold touch:h-11', small === v ? 'border-[#111] bg-[#111] text-white' : 'border-[#e0e0de] bg-white text-[#111]')}>{t(name)}</button>)}
+            </div>
             <div ref={box} className="flex min-h-full flex-wrap items-end justify-center gap-x-4 gap-y-8 px-4 py-6">
-                {SCREENS.map(([name, kind, w, zoom, high]) => {
-                    const z = Math.min(zoom, (room - BEZEL[kind][0] - (kind === 'laptop' ? 88 : 40)) / w);
+                {screens.map(([name, kind, w, zoom, high]) => {
+                    const z = Math.min(zoom * fit, (room - BEZEL[kind][0] - (kind === 'laptop' ? 88 : 40)) / w);
 
                     return (
                         <figure key={w} className="m-0 max-w-full text-center">

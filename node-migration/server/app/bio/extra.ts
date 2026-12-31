@@ -44,11 +44,11 @@ function focusCss(v: View): string {
 }
 const SPACING: Record<string, string> = { tight: '.wrap,.side,.main{gap:6px}.head{padding-top:18px;padding-bottom:16px}.card{padding:12px 14px}.shop{padding:12px 10px 10px}.row{min-height:52px}', airy: '.wrap,.side,.main{gap:24px}.head{padding-top:42px;padding-bottom:34px}.card{padding:24px 22px}.shop{padding:24px 18px 20px}.shelf{gap:22px 14px}.row{min-height:68px}' }
 const BUTTON: Record<string, string> = {
-  soft: '.row.soft{background:color-mix(in srgb,var(--accent) 14%,var(--card));color:var(--accent-on-ground);border-color:transparent}',
+  soft: '.row.fill.soft{background:var(--tint);color:var(--on-tint);border-color:transparent}',
   raised: '.row.raised{box-shadow:0 14px 26px -16px color-mix(in srgb,var(--accent) 90%,#000);transform:translateY(-1px)}.row.raised:active{transform:translateY(1px)}',
 }
 /** لونُ الزرّ ونصُّه، وقد وُضعا في المتغيّرات */
-const COLOURED = '.row.fill,.buy a span,.offer{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}.row.outline{color:var(--btn);border-color:var(--btn)}'
+const COLOURED = '.row.fill:not(.soft),.buy a span,.offer{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}.row.outline{color:var(--btn-on-ground);border-color:currentColor}'
 const PHOTO_COVER = '.head img.cover{width:auto;max-width:none;height:190px;object-fit:cover;align-self:stretch}'
 const LANG = '.lang{position:absolute;z-index:2;top:10px;inset-inline-end:10px;display:grid;place-items:center;min-width:44px;min-height:44px;padding:0 14px;border-radius:999px;background:var(--card);color:var(--ink);border:1px solid var(--line);font-size:13px;font-weight:600}.head .lang+*{margin-top:18px}.head .cover+.lang+*{margin-top:0}'
 const FREE_LOGO = '.head .logo{width:auto;max-width:min(230px,100%);min-width:64px;height:88px;border-radius:12px;object-fit:contain;background:transparent;box-shadow:none}.head span.logo{width:88px;background:var(--tile)}'
@@ -75,6 +75,8 @@ export function extraCss(v: View): string {
   if (a || b) out.push(`.head div.cover{background:linear-gradient(135deg,${a ?? b},${b ?? a})}`)
   if (look.background_to) out.push(`body{background:linear-gradient(180deg,var(--ground),${look.background_to}) no-repeat ${look.background_to};background-size:100% 100vh}`)
   if (v.ground) out.push(`body{background:var(--ground)}body::before{content:"";position:fixed;z-index:-1;inset:0;background:url("${v.ground}") center/cover no-repeat}.reg,.badge{align-self:center;padding:5px 14px;border-radius:999px;background:var(--card);color:var(--ink)}`)
+  // فوق صورةٍ أو تدرّجٍ لا يُعرف ما خلف الزرّ ذي الإطار: تحته لونُ الصفحة
+  if (v.ground || look.background_to) out.push('.row.outline{background:var(--ground)}')
   if (v.header.avatar === 'free') out.push(FREE_LOGO)
   if (v.langs) out.push(LANG)
   if (v.hide?.includes('name')) out.push(SR)

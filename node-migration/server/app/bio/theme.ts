@@ -24,6 +24,9 @@ export const readable = (on: string, ...wanted: string[]): string => [...wanted,
 const CORNERS: Record<string, [string, string, string]> = { sharp: ['4px', '6px', '8px'], mid: ['11px', '16px', '22px'], soft: ['18px', '30px', '30px'], none: ['0px', '0px', '0px'], pill: ['999px', '999px', '30px'] }
 const AVATAR: Record<string, string> = { circle: '50%', soft: '22px', square: '6px', free: '0' }
 
+/** ‎a‎ بنسبة ‎k‎ فوق ‎b‎ */
+const blend = (a: string, b: string, k: number) => `#${[1, 3, 5].map((i) => Math.round(Number.parseInt(a.slice(i, i + 2), 16) * k + Number.parseInt(b.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, '0')).join('')}`
+
 /** متغيّراتُ الصفحة. كلُّها من قوائمَ مغلقةٍ أو لونٍ سداسيٍّ مفحوص، فلا نصَّ من التاجر في الأنماط */
 export function variables(look: Record<string, any>, header: Record<string, any>): Record<string, string> {
   const l = LOOK[look.key], ground = look.background ?? l.ground, accent = look.accent ?? l.accent, [r0, r1, r2] = CORNERS[look.corners]
@@ -40,8 +43,10 @@ export function variables(look: Record<string, any>, header: Record<string, any>
     const card = look.card ?? l.card, ink = look.ink ?? readable(card, l.ink), mix = (n: number) => `color-mix(in srgb,${ink} ${n}%,${card})`, dark = contrast(card, '#ffffff') >= READABLE
     Object.assign(all, { card, ink, soft: mix(72), line: mix(13), tile: mix(6), open: dark ? '#7fd6a8' : '#17784b', shut: dark ? '#f0b7a8' : '#a33a1f' })
   }
-  // لونُ الزرّ ونصُّه
-  if (look.btn || look.btn_ink) { const btn = look.btn ?? accent; Object.assign(all, { btn, 'btn-ink': look.btn_ink ?? readable(btn, '#ffffff') }) }
+  // لونُ الزرّ ونصُّه. وما يُكتب به على الخلفيّة (الزرُّ بإطار) لونٌ يُقرأ عليها
+  if (look.btn || look.btn_ink) { const btn = look.btn ?? accent; Object.assign(all, { btn, 'btn-ink': look.btn_ink ?? readable(btn, '#ffffff'), 'btn-on-ground': readable(ground, btn, all.ink) }) }
+  // الزرُّ الهادئ: صبغةٌ من اللون على البطاقة، ونصٌّ يُقرأ فوقها أيًّا كان اللون
+  if (look.button === 'soft') { const tint = blend(all.btn ?? accent, all.card, 0.14); Object.assign(all, { tint, 'on-tint': readable(tint, all.btn ?? accent, all.ink) }) }
   return all
 }
 

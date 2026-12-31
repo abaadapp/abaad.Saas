@@ -23,10 +23,17 @@ Faults that taught something, newest first. Read the titles before a task in the
 - **Held by:** `scripts/flow/test_flow.py`.
 - **Lesson:** a guard asks for proof of safety, not for the absence of a warning. And its author is not its reviewer.
 
+## 2026-12-31: a check that failed once in three runs
+- **Seen:** the English screens failed with ECONNRESET after passing on the same code.
+- **Cause:** the server closes a silent connection after six seconds; a request sent on it at that moment is cut. Reproduced: 2 of 120 at six seconds, 0 of 120 with a connection of its own.
+- **Repair:** `ALONE` in `node-migration/tests/browser-kit.mjs`.
+- **Held by:** the same file; every request beside the pages goes through it.
+- **Lesson:** an unsteady check is reproduced and explained, not run again. The first guess (five seconds) did not reproduce it, and was wrong.
+
 ## 2026-12-31: a slow shard was blamed on the wrong test
 - **Seen:** one shard of thirteen took 8 to 10 minutes, the others about 5. The name first in its log was of the deploy tests, which took 29 seconds.
 - **Cause:** `.github/ci-weights.json` was two weeks old; tests born since weigh the median, and four heavy ones fell together (262 seconds).
-- **Repair:** weights measured again.
+- **Repair:** not made yet: `docs/engineering/STANDARDS-PLAN.md`. The tool that writes the weights no longer empties them when it reads nothing.
 - **Held by:** the weekly pass looks at the slowest shard against the middle one.
 - **Lesson:** read the times, not the names.
 

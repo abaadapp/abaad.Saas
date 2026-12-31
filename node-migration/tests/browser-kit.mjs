@@ -25,6 +25,8 @@ export const ASIDE = {
 }
 /** A fault that is known and waits for its own repair: told on every run, and failing again if it grows. The repair takes its line away */
 const KNOWN = [{ url: /^\/pos\//, view: 'telephone', px: 30, why: 'the head of the till is wider than a narrow telephone (docs/engineering/STATUS.md, open faults)' }]
+/** A request beside the pages takes a connection of its own: one kept open is closed by the server after six seconds, and the next request on it at that very moment is cut (seen on GitHub, ECONNRESET) */
+const ALONE = { Connection: 'close' }
 /** Every page of the manifest that begins so and carries no number. The list of routes is the list of screens: a new page is opened by itself */
 export const pages = (start) => [...new Set(routes.filter((r) => r.method === 'GET' && r.inertia_components.length && !r.domain && !r.uri.includes('{') && r.uri.startsWith(start)).map((r) => r.uri))].sort()
 
@@ -56,7 +58,7 @@ export async function screens() {
       await p.fill('input[type=email], input[name=email]', who + '@poc.test'); await p.fill('input[type=password]', 'test-only')
       await Promise.all([p.waitForURL((u) => !['/', '/login'].includes(u.pathname)), p.click('button[type=submit]')])
     }
-    if (lang !== 'ar') { const token = decodeURIComponent((await ctx.cookies()).find((c) => c.name === 'XSRF-TOKEN').value); await ctx.request.post(w.base + '/language', { headers: { 'X-XSRF-TOKEN': token }, form: { locale: lang }, maxRedirects: 0 }) }
+    if (lang !== 'ar') { const token = decodeURIComponent((await ctx.cookies()).find((c) => c.name === 'XSRF-TOKEN').value); await ctx.request.post(w.base + '/language', { headers: { ...ALONE, 'X-XSRF-TOKEN': token }, form: { locale: lang }, maxRedirects: 0 }) }
     await p.close(); return ctx
   }
   /** The till asks once which box this device is */
@@ -90,7 +92,7 @@ export async function screens() {
     const left = [...list], wrong = []
     await Promise.all(Array.from({ length: 4 }, async () => {
       for (let u; (u = left.shift()); ) {
-        if (u in ASIDE) { const r = await ctx.request.get(w.base + u, { maxRedirects: 0 }), got = r.status() === 200 ? 200 : r.headers().location ? new URL(r.headers().location, w.base).pathname : r.status(); if (got !== ASIDE[u][0]) wrong.push(`${u}: answers ${got}, not ${ASIDE[u][0]}: bring ASIDE up to date`); continue }
+        if (u in ASIDE) { const r = await ctx.request.get(w.base + u, { headers: ALONE, maxRedirects: 0 }), got = r.status() === 200 ? 200 : r.headers().location ? new URL(r.headers().location, w.base).pathname : r.status(); if (got !== ASIDE[u][0]) wrong.push(`${u}: answers ${got}, not ${ASIDE[u][0]}: bring ASIDE up to date`); continue }
         const bad = await w.look(ctx, u, lang, view); if (bad.length) wrong.push(`${u}: ${bad.join(' | ')}`)
       }
     }))

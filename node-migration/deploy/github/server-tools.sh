@@ -33,7 +33,7 @@ exit
 # SUMS
 # 0c1a5ff8f877ead4cffb3a55c67ab3f2579f3e88964d12cacd684f549234da82  node-migration/deploy/github/setup.sh
 # cde1c94a92c29977c9a007b16596f49dbaa68d09387586e920d1e67327874ad2  node-migration/deploy/github/entry.sh
-# 79bfce6d9fc248e63152b184c7e4d30e0296af6fc0ed776f80a8543369483c8f  node-migration/deploy/github/readings.sh
+# 8439d81ee3a3bac17b434173dc8527b862e5820e55b27296b748bb8c523b7626  node-migration/deploy/github/readings.sh
 # e1e497b6d33f26b6af7c83c68919e424ba3b881781449f6a2fcafffc422808a5  node-migration/deploy/server/next/install.sh
 # ce55eab247c6f8c3ad0b0258343976dc156bf3e871b540323a7b71f1c1fa8b64  node-migration/deploy/live/live.sh
 # a81b75410388e2b53bef0dd7423c1d545b0789e315725be56ab7791c12a697fb  node-migration/deploy/live/web.sh

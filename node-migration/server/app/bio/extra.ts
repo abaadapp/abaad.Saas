@@ -5,7 +5,8 @@ import { layoutCss } from './layouts.js'
 import type { View } from './view.js'
 
 /** كلُّ ما يُتوقّع ضغطُه يُضغط: بطاقةُ المنتج كلُّها، والسطرُ كلُّه، وبطاقةُ الخريطة والدوام. رابطٌ واحدٌ يُمدّ عليها، فلا رابطَ في رابط */
-const PRESS = `.shelf li,.table li,.card.table,.card.map{position:relative}
+/** ومعه: صورةٌ طوليّةٌ تملأ إطارَها من وسطها ولا تُقصّ من أسفلها وحدَه */
+const PRESS = `.photo{position:relative}.photo img{position:absolute;inset:0}.shelf li,.table li,.card.table,.card.map{position:relative}
 .shelf .buy a::after,.table .st::after,.card.table .go::after,.card.map a::after{content:"";position:absolute;inset:0;border-radius:inherit}
 .shelf li:has(a){border-radius:var(--r1);transition:transform .15s}.shelf li:has(a):active{transform:scale(.98)}
 .table li:has(.st){align-items:center;min-height:44px}

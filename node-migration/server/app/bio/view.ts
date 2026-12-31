@@ -138,7 +138,9 @@ export async function view(bid: number, given: Document, at = new Date(), asked?
   const links = wanted.flatMap((icon) => { const [label, url] = made_[icon](); return url ? [{ icon, label, url }] : [] })
   const name = h.name || (locale === 'en' && press ? await englishName(bid, me.name) : me.name), logo = pic(h.logo) ?? absolute(me.logo)
   // التصاميمُ التي تقودها صورةٌ تأخذ غلافَها من أوّل منتجٍ له صورة إن لم يرفع صاحبُها غلافًا
-  const hero = ['cover', 'magazine', 'salon'].includes(doc.look.layout) ? ((all.find((b) => (b.type === 'products') && b.data) as Shown | undefined)?.data.items as Item[] | undefined)?.find((p) => p.large)?.large ?? null : null
+  const pictured = ['cover', 'magazine', 'salon'].includes(doc.look.layout) ? ((all.find((b) => (b.type === 'products') && b.data) as Shown | undefined)?.data.items as Item[] | undefined)?.filter((p) => p.large) ?? [] : []
+  // الثانيةُ إن وُجدت: الأولى تتصدّر الرفَّ تحتها
+  const hero = (pictured[1] ?? pictured[0])?.large ?? null
   return {
     locale, t, look: doc.look, badge: doc.page.badge,
     header: { name, bio: h.bio, place: h.place, shape: h.shape, avatar: h.avatar, logo, ...(h.shape === 'cover' && h.cover_a ? { cover_a: h.cover_a } : {}), ...(h.shape === 'cover' && h.cover_b ? { cover_b: h.cover_b } : {}), state: hours ? { open: hours.data.state.open, text: hours.data.state.text } : null, links },
@@ -146,7 +148,8 @@ export async function view(bid: number, given: Document, at = new Date(), asked?
     blocks: all.filter((b) => b.data) as Shown[], empty: all.filter((b) => b.data === null).map((b) => b.id),
     ...(press ? { press, placeUrl: place } : {}), ...(two ? { langs: { first: given.page.locale as 'ar' | 'en' } } : {}), ...(h.hide?.length ? { hide: h.hide } : {}),
     ...(press && link(h.logo_url) ? { logoUrl: link(h.logo_url) } : {}), ...(h.shape === 'cover' && (pic(h.cover) ?? hero) ? { cover: pic(h.cover) ?? hero } : {}), ...(pic(doc.look.image) ? { ground: pic(doc.look.image) } : {}),
-    ...(press && hours ? { hoursGo: place ?? tel } : {}),
+    // وبطاقةُ الخريطة موجودةٌ: فالدوامُ للاتصال، لا «اتجاهات» مرّتين
+    ...(press && hours ? { hoursGo: map ? (tel ?? place) : (place ?? tel) } : {}),
   }
 }
 const englishName = async (bid: number, otherwise: string) => String((await rows('select name_en from businesses where id = $1', [bid]))[0]?.name_en || otherwise)

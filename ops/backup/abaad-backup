@@ -171,10 +171,17 @@ artisan() { if [ "$DB_AS" = "-" ]; then "$PHP_BIN" "$APP_DIR/artisan" "$@"; else
 # After the move to Node alone (node-migration/deploy/live) there is no artisan and no queue unit: one command rests everything and wakes it
 LIVE_TOOL=/usr/local/lib/abaad-node/live.sh
 live() { [ "$TEST_MODE" != 1 ] && [ -L /opt/abaad/current ] && [ -f "$LIVE_TOOL" ]; }
+# After `full.sh back` Node stays up as a read-only shadow: it writes nothing, so it does not stand in a restore's way. Asked of the running
+# process itself AND of its settings; anything that cannot be read counts as serving
+shadow() {
+    local p; ! systemctl is-active --quiet abaad-node-background && [ ! -e "$1/config/background.env" ] && grep -qx 'ABAAD_NODE_READ_ONLY=1' "$1/config/node.env" 2>/dev/null || return 1
+    p="$(systemctl show -p MainPID --value abaad-node 2>/dev/null)"; [ "${p:-0}" -gt 1 ] 2>/dev/null || return 1
+    [ "$(tr '\0' '\n' 2>/dev/null <"${2:-/proc}/$p/environ" | grep -cx 'ABAAD_NODE_READ_ONLY=1')" = 1 ]
+}
 node_is() {  # live: Node alone · serving: Node serves, Laravel is the way back · installed: Laravel serves, Node's additions are in the database · none
     if [ "$TEST_MODE" = 1 ]; then echo "${NODE_IS:-none}"; return; fi
     if live; then echo live; elif [ ! -d /opt/abaad-node ]; then echo none
-    elif systemctl is-active --quiet abaad-node || systemctl is-active --quiet abaad-node-background; then echo serving; else echo installed; fi
+    elif { systemctl is-active --quiet abaad-node || systemctl is-active --quiet abaad-node-background; } && ! shadow /opt/abaad-node; then echo serving; else echo installed; fi
 }
 app() {  # down | up | queue-stop | queue-start | migrations | health
     if [ "$TEST_MODE" = 1 ]; then [ -n "$HOOK" ] || return 0; "$HOOK" "$1" </dev/null; return $?; fi

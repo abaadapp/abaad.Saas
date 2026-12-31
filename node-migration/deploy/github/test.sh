@@ -83,7 +83,7 @@ I
 kernel() { rm -rf "$T/cg"; mkdir -p "$T/cg/abaad-node.service" "$T/cg/abaad-node-background.service"; for u in abaad-node:"$3" abaad-node-background:"$2"; do d="$T/cg/${u%%:*}.service"; echo "anon $((${u#*:} * 1048576))" > "$d/memory.stat"; : > "$d/memory.reclaim"; echo 67108864 > "$d/memory.swap.max"; done; printf 'MemAvailable: %d kB\nSwapFree: %d kB\n' $(($1 * 1024)) $((${4:-1800} * 1024)) > "$T/mi"; echo 0 > "$T/lists"; : > "$T/moved"; : > "$T/seen"; }
 mkdir -p "$T/well"; cat > "$T/well/curl" <<'I'
 #!/bin/bash
-echo "${WEB:-200 0.2}"
+w="${WEB:-200 0.2}"; case "$*" in *time_total*) echo "$w" ;; *) echo -n "${w%% *}" ;; esac
 I
 cat > "$T/well/systemctl" <<'I'
 #!/bin/bash
@@ -94,7 +94,7 @@ cat > "$T/well/psql" <<'I'
 case "$*" in *clock_timestamp*) echo now;; *) echo "${POLLS:-1}";; esac
 I
 chmod +x "$T/well/"*; mkdir -p "$T/bs" "$T/bo"
-rooms() { : > "$T/asked"; OUT=$(source "$T/sys2.sh"; env PATH="$T/well:$PATH" SYSTEMCTL="$T/well/systemctl" PSQL="$T/well/psql" ASKED="$T/asked" LOCK="$T/ilock" BACKUP_STATE="$T/bs" BACKUPS="$T/bo" "$@" MEMINFO="$T/mi" CGROUP="$T/cg" LISTS="$T/lists" MOVED="$T/moved" SEEN="$T/seen" INSTALL_LOG="$T/ilog" bash "$T/pk2/install.sh" room 2>&1); RC=$?; }
+VERB=room; rooms() { : > "$T/asked"; OUT=$(source "$T/sys2.sh"; env PATH="$T/well:$PATH" SYSTEMCTL="$T/well/systemctl" PSQL="$T/well/psql" ASKED="$T/asked" LOCK="$T/ilock" BACKUP_STATE="$T/bs" BACKUPS="$T/bo" "$@" MEMINFO="$T/mi" CGROUP="$T/cg" LISTS="$T/lists" MOVED="$T/moved" SEEN="$T/seen" INSTALL_LOG="$T/ilog" bash "$T/pk2/install.sh" $VERB 2>&1); RC=$?; }
 kernel 232 100 150; rooms; [ "$(sort -u "$T/moved")" = "abaad-node-background 90" ] && grep -q '232 MB -> 322 MB' <<< "$OUT"; ok $? "room: the tasks of the background first, and the screens are left alone when that is enough"
 kernel 200 60 150; rooms; [ "$(grep -c '^abaad-node 20$' "$T/moved")" = 3 ] && grep -q '200 MB -> 314 MB' <<< "$OUT"; ok $? "room: then the screens, twenty by twenty, and no more than is needed"
 grep -qx 240M "$T/seen" && grep -qx 100000 "$T/seen" && [ "$(cat "$T/cg/abaad-node.service/memory.swap.max" "$T/lists" | tr '\n' ' ')" = "67108864 0 " ]; ok $? "room: what was set for the moment is put back"
@@ -104,6 +104,11 @@ kernel 232 100 150 200; rooms; [ ! -s "$T/moved" ] && grep -q 'nothing is moved'
 kernel 232 100 150; rm "$T/cg"/*/memory.reclaim "$T/lists"; rooms; [ $RC = 0 ] && grep -q '232 MB (250 needed)' <<< "$OUT"; ok $? "room: a kernel without this order changes nothing, and the check decides"
 # بعد التحرير: كلُّ شيءٍ يعمل، أو يُقال ويقف التركيب
 kernel 232 100 150; rooms; [ $RC = 0 ] && grep -q 'its background is the same one and asks the queue' <<< "$OUT"; ok $? "after it: the screens answer, and the background is the same one and works"
+# الرجوعُ إلى السابقة في ذاكرةٍ ضيّقة: full.sh يسأل عن الحدّ وLaravel يخدم، فيُفسَح له قبل أن يسأل، والحدُّ كما هو
+w2="$T/opt2"; ways() { rm -rf "$w2"; mkdir -p "$w2/abaad-node/app/public/assets" "$w2/abaad-node/config" "$w2/abaad-node.a/app/public/assets"; echo b > "$w2/abaad-node/SOURCE_COMMIT"; echo a > "$w2/abaad-node.a/SOURCE_COMMIT"; echo node > "$w2/WEB"
+  printf '#!/bin/bash\nS=%s/WEB\ncase "$1" in go) [ "$(awk "/^MemAvailable/{print int(\\$2/1024)}" "$MEMINFO")" -ge "$NEED_MB" ] && echo node > $S || { echo "STOP  memory"; exit 1; } ;; back) echo laravel > $S ;; show) echo "screens:   $(cat $S)"; echo "ONE OWNER FOR EACH: yes" ;; esac\n' "$w2" | tee "$w2/abaad-node/full.sh" > "$w2/abaad-node.a/full.sh"; }
+ways; kernel 232 5 150; rm -r "$T/cg/abaad-node-background.service"; VERB=back; rooms ABAAD_OPT="$w2" UNIT_STOP=true UNIT_START=true; [ $RC = 0 ] && [ "$(cat "$w2/abaad-node/SOURCE_COMMIT" "$w2/WEB" | tr '\n' ' ')" = "a node " ]; ok $? "the way back makes its room too, and the package before serves"
+ways; kernel 150 5 50; rm -r "$T/cg/abaad-node-background.service"; rooms ABAAD_OPT="$w2" UNIT_STOP=true UNIT_START=true; [ $RC != 0 ] && [ "$(cat "$w2/WEB")" = laravel ] && grep -q 'EVERYONE IS ON LARAVEL' <<< "$OUT"; ok $? "the way back without room: the limit stands, and everyone stays on Laravel"; VERB=room
 kernel 232 100 150; rooms WEB='502 0.1'; [ $RC != 0 ] && grep -q 'STOP  Node did not answer' <<< "$OUT"; ok $? "after it: screens that do not answer stop the install"
 kernel 232 100 150; rooms WEB='200 7.5'; [ $RC != 0 ] && grep -q 'STOP  Node answers slowly' <<< "$OUT"; ok $? "after it: slow screens stop the install"
 kernel 232 100 150; rooms FELL=1; [ $RC != 0 ] && grep -q 'not the one it was' <<< "$OUT"; ok $? "after it: a background that fell and came back stops the install"

@@ -44,7 +44,7 @@ count "all of it: nothing lost and nothing twice"
 echo "── the backup, whole, and Node on what it restores ──"
 step "a backup made while Node serves opens and matches its manifest" backup; echo "      tables with data, opened with the owner's own key alone: $(in_ opens)"; step "it restores into a database apart, and the books are sound" restoretest; step "the daily run" daily; st=$(in_ stamp)
 step "a restore of production is refused while Node serves" restorerefused "$st"
-sell; sleep 20; count "the shop went on selling after that backup"
+MIN_SALES=5 sell; sleep 20; count "the shop went on selling after that backup"
 step "everything to Laravel first" fullback; step "the restore of production" restore "$st"; step "between it and its resume nothing is moved" pending; step "resume" resume
-step "every table has the rows it had when the backup was made" samerows; step "Node serves again, on the restored database" fullgo; step "one owner for each" one 10; sell; ok $? "the shop sells on it"; s=$(in_ now); sleep 75; step "and its background works" works "$s"; count "on the restored database: nothing lost and nothing twice"; in_ sizes
+step "every table has the rows it had when the backup was made" samerows; step "Node serves again, on the restored database" fullgo; step "one owner for each" one 10; MIN_SALES=20 sell; ok $? "the shop sells on it"; s=$(in_ now); sleep 75; step "and its background works" works "$s"; count "on the restored database: nothing lost and nothing twice"; in_ sizes
 echo "$([ $bad = 0 ] && echo PASS || echo FAIL)  $n checks, $bad failed, $((SECONDS - T0))s"; exit $((bad > 0))

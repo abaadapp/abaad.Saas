@@ -113,7 +113,8 @@ build() {
 swap() {
   rm -rf "$1/config"; cp -a "$O/config" "$1/config" && rm -f "$1/config/background.env"; cp -an "$O/app/public/assets/." "$1/app/public/assets/" 2>/dev/null
   $OFF; sleep 1; mv "$O" "$2" && mv "$1" "$O" && $ON && up; }
-serve() { bash "$O/full.sh" go; }
+# وfull.sh يسأل عن الحدّ نفسِه وLaravel يخدم: يُفسَح له هنا أيضًا، وإلّا رُدّ الرجوعُ إلى السابقة في ذاكرةٍ ضيّقة (كشفه التمرين)
+serve() { room; bash "$O/full.sh" go; }
 # change <الداخل> <اسمُ الخارج>
 change() {
   local was; was=$(ver "$O"); say "CHANGE $was -> $(ver "$1"). Laravel serves for a minute or two"
@@ -158,6 +159,6 @@ case "$1" in
     [ "$(ver "$O")" = "$TO" ] && [ "$(ver "$OLD")" = "$FROM" ] || { echo "STOP  the package before is not at $OLD"; exit 1; }
     w=$(kept) || { echo "STOP  the database could not be asked. Nothing was changed"; exit 1; }
     [ -z "$w" ] || { say "STOP  the package before does not know what was written since: $w"; echo "It would charge or open the wrong thing. The safe way back is Laravel, which knows: bash $O/full.sh back"; exit 1; }
-    # الرجوعُ لا ينتظر ذاكرةً ولا نسخةً: السابقةُ كاملةٌ في مكانها. والجميعُ على Laravel إن امتنع شرط
+    # الرجوعُ يبدأ حالًا: السابقةُ كاملةٌ في مكانها. وتُفسَح الذاكرةُ والجميعُ على Laravel، ويبقون عليه إن امتنع شرط
     change "$OLD" "$NEW" || exit 1; fi; say "BACK-OK $FROM" ;;
 esac

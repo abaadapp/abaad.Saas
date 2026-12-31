@@ -29,7 +29,7 @@ case "$1" in
   install) . "$W/pack-$2"; env REMOTE_URL=$q bash /usr/local/sbin/abaad-node-deploy "deploy $SHA $(sha256sum < "$PK" | cut -c1-64)" < "$PK" > "$W/out-$2" 2>&1; r=$?; grep -E 'memory available|^STOP|Node answers|waiting|BACKUP-OK|INSTALLED-OK|NOT-INST|NOT READY' "$W/out-$2"; [ $r = 0 ] && [ "$(cat $O/SOURCE_COMMIT)" = "$SHA" ] ;;
   # رُفض، وما يخدم كما هو
   refused) . "$W/pack-$2"; b=$(cat $O/SOURCE_COMMIT); env REMOTE_URL=$q bash /usr/local/sbin/abaad-node-deploy "deploy $SHA $(sha256sum < "$PK" | cut -c1-64)" < "$PK" > "$W/out-$2" 2>&1; r=$?; grep -E 'memory available|^STOP|NOT READY|NOT-INST' "$W/out-$2"; [ $r != 0 ] && grep -qE "${3:-^STOP  memory available}" "$W/out-$2" && [ "$(cat $O/SOURCE_COMMIT)" = "$b" ] ;;
-  back) . "$W/pack-$2"; b=$(cat $O/SOURCE_COMMIT); bash "$WK/$SHA/install.sh" back > $W/back 2>&1; r=$?; tail -3 $W/back; [ $r = 0 ] && grep -q '^BACK-OK' $W/back && [ "$(cat $O/SOURCE_COMMIT)" != "$b" ] ;;
+  back) . "$W/pack-$2"; b=$(cat $O/SOURCE_COMMIT); bash "$WK/$SHA/install.sh" back > $W/back 2>&1; r=$?; grep -E 'memory available|^STOP|FAILED|NODE SERVES|EVERYONE|BACK-OK' $W/back; [ $r = 0 ] && grep -q '^BACK-OK' $W/back && [ "$(cat $O/SOURCE_COMMIT)" != "$b" ] ;;
   one) for _ in $(seq "${2:-1}"); do bash $O/full.sh show > $W/show; [ "$(grep -c -e '^screens: *node' -e '^ONE OWNER FOR EACH: yes' $W/show)" = 2 ] && exit 0; sleep 1; done; cat $W/show; exit 1 ;;
   room) bash /usr/local/lib/abaad-node/install.sh room ;;
   # ما عملته المهامُّ الخلفيّةُ منذ لحظة: مواعيدُ جرت وبريدٌ خرج، وأخطاؤها
@@ -49,7 +49,7 @@ case "$1" in
   daily) abaad-backup-daily.sh > $W/daily 2>&1; r=$?; tail -2 $W/daily | cut -c1-200; cat /var/log/abaad-backup.status ;;
   stamp) ls /var/backups/abaad/abaad-*.dump.cms | tail -1 | sed 's/.*abaad-\(.*\)\.dump.cms/\1/' ;;
   restorerefused) type_ "RESTORE abaad FROM $2" "abaad-backup restore $2" > $W/rs 2>&1; grep FAIL $W/rs | cut -c1-220; grep -q 'Node serves the shops' $W/rs && [ ! -s /var/lib/abaad-backup/restore.state ] ;;
-  fullback) bash $O/full.sh back | tail -1; bash $O/full.sh show | tee $W/show | head -2; grep -q '^screens: *laravel' $W/show && grep -q 'ONE OWNER FOR EACH: yes' $W/show ;;
+  fullback) bash $O/full.sh back | tail -1; bash $O/full.sh show > $W/show; head -2 $W/show; grep -q '^screens: *laravel' $W/show && grep -q 'ONE OWNER FOR EACH: yes' $W/show ;;
   restore) type_ "RESTORE abaad FROM $2" "abaad-backup restore $2" > $W/rs 2>&1; grep -aE '6/6|FAIL|migrations' $W/rs | cut -c1-240; grep -aq '6/6 DONE' $W/rs ;;
   # وبين الاستعادة وresume: لا تركيبَ ولا تحريرَ ذاكرة
   pending) bash /usr/local/lib/abaad-node/install.sh room > $W/rm 2>&1; cat $W/rm; [ -s /var/lib/abaad-backup/restore.state ] ;;

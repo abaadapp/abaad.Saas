@@ -32,3 +32,16 @@ CONFIRM="RESUME abaadtest" T resume >/dev/null 2>&1; flock -n -x "$L" true
 check "N06 and when it ends the lock is free" test $? -eq 0
 for d in $(Q postgres "select datname from pg_database where datname ~ '^abaadtest_(pre|failed)_restore'"); do dropdb "$d"; done
 unset INSTALL_LOCK
+
+# after `full.sh back` Node stays up, but as a read-only shadow: then, and only then, a restore is not refused for it
+SH="$W/shadow"; mkdir -p "$SH/bin" "$SH/o/config" "$SH/proc/4242"
+printf '#!/bin/bash\ncase "$1" in is-active) [ "$BG" = up ] ;; show) echo "${PID_IS-4242}" ;; esac\n' > "$SH/bin/systemctl"; chmod 755 "$SH/bin/systemctl"
+sed -n '/^shadow() {/,/^}/p' "$ROOT/ops/backup/abaad-backup" > "$SH/f"
+sh_() { env PATH="$SH/bin:$PATH" "$@" bash -c ". '$SH/f'; shadow '$SH/o' '$SH/proc'"; }
+echo ABAAD_NODE_READ_ONLY=1 > "$SH/o/config/node.env"; printf 'A=1\0ABAAD_NODE_READ_ONLY=1\0' > "$SH/proc/4242/environ"
+sh_ BG=down; check "N07 Node as a read-only shadow does not stand in a restore's way" test $? -eq 0
+r=""; sh_ BG=up && r+="background "; sh_ BG=down PID_IS=0 && r+="nopid "; sh_ BG=down PID_IS=77 && r+="unreadable "
+touch "$SH/o/config/background.env"; sh_ BG=down && r+="owns-the-queue "; rm "$SH/o/config/background.env"
+printf 'A=1\0' > "$SH/proc/4242/environ"; sh_ BG=down && r+="the-process-writes "
+printf 'ABAAD_NODE_READ_ONLY=1\0' > "$SH/proc/4242/environ"; echo ABAAD_DB_POOL=5 > "$SH/o/config/node.env"; sh_ BG=down && r+="set-to-serve "
+check "N08 …and in every other state, or when it cannot be read, Node counts as serving (${r:-none slipped})" test -z "$r"

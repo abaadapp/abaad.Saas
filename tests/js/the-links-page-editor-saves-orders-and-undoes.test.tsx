@@ -15,7 +15,7 @@ const start = (): Doc => ({
     blocks: [block('wa', 'whatsapp', { text: 'اطلب', number: '96890000009', message: '' }), block('li', 'link', { text: 'القائمة', url: 'https://x.example' }), block('hr', 'divider', { shape: 'line' }), block('mp', 'map', { title: '', url: '' })],
 });
 const fonts = { ar: { plex: 'IBM Plex Sans Arabic', tajawal: 'Tajawal', almarai: 'Almarai', readex: 'Readex Pro', cairo: 'Cairo', alexandria: 'Alexandria' }, en: { plex: 'IBM Plex Sans', inter: 'Inter', poppins: 'Poppins', montserrat: 'Montserrat', dmsans: 'DM Sans', playfair: 'Playfair Display' }, at: '/fonts/bio' };
-const choices = { defaults: { divider: { shape: 'line' }, link: { text: '', url: '' }, registration: { kind: 'cr', number: '' } }, looks: [{ key: 'safi', ground: '#f5f5f4', card: '#ffffff', accent: '#111111' }], fonts, networks: ['instagram'], days: ['sat'], limits: { blocks: 40, products: 24, areas: 30, accounts: 8 }, today: '2026-12-30', address: 'app.example/l/' };
+const choices = { defaults: { divider: { shape: 'line' }, link: { text: '', url: '' }, registration: { kind: 'cr', number: '' } }, looks: [{ key: 'safi', ground: '#f5f5f4', card: '#ffffff', accent: '#111111', ink: '#111111' }], designs: [], parts: ['logo'], icons: ['instagram', 'map', 'call'], states: ['', 'hours'], languages: ['ar', 'en'], storage: '/storage/', fonts, networks: ['instagram'], days: ['sat'], limits: { blocks: 40, products: 24, areas: 30, accounts: 8, images: 8, items: 12 }, today: '2026-12-30', address: 'app.example/l/' };
 
 let server: { doc: Doc; revision: number; sent: Doc[]; answer: null | (() => Response); out: Doc | null; paused: boolean; did: string[] };
 let clock = 0;
@@ -93,7 +93,7 @@ describe('أدواتُ العنصر والتراجع', () => {
         await settle(); expect(server.doc).toEqual(start());
     });
     it('إضافةُ عنصرٍ بعد عنصرٍ بعينه، بالبحث', () => {
-        open(); tool('wa', 'أضف عنصرًا بعده'); const box = screen.getByRole('dialog'); expect(within(box).getAllByRole('button').filter((b) => b.querySelector('b'))).toHaveLength(11);
+        open(); tool('wa', 'أضف عنصرًا بعده'); const box = screen.getByRole('dialog'); expect(within(box).getAllByRole('button').filter((b) => b.querySelector('b'))).toHaveLength(18);
         fireEvent.change(within(box).getByRole('searchbox'), { target: { value: 'السجل' } }); fireEvent.click(within(box).getByRole('button', { name: /السجل التجاري/ })); expect(order()).toEqual(['wa', 'new', 'li', 'hr', 'mp']);
     });
     it('الفارغُ يُنبَّه عليه، ولا تبويبَ أرقام', () => { open(); expect(within(row('mp')).getByText('فارغ، لا يظهر')).toBeInTheDocument(); expect(within(row('wa')).queryByText('فارغ، لا يظهر')).toBeNull(); expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['العناصر', 'المظهر', 'الصفحة']); });

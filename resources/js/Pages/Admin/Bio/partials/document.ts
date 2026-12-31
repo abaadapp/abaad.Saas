@@ -5,6 +5,9 @@ export interface Block {
     type: string;
     hidden: boolean;
     data: Data;
+    /** موعدُ ظهوره بتوقيت مسقط: «2027-01-05T09:00» */
+    from?: string;
+    until?: string;
 }
 export interface Doc {
     header: Data;
@@ -27,11 +30,17 @@ export interface SavedPage {
 }
 export interface Choices {
     defaults: Record<string, Data>;
-    looks: { key: string; ground: string; card: string; accent: string }[];
+    looks: { key: string; ground: string; card: string; accent: string; ink: string }[];
+    designs: { key: string; name: string; kinds: string[]; look: Data; header: Data }[];
+    parts: string[];
+    icons: string[];
+    states: string[];
+    languages: string[];
+    storage: string;
     fonts: { ar: Record<string, string>; en: Record<string, string>; at: string };
     networks: string[];
     days: string[];
-    limits: { blocks: number; products: number; areas: number; accounts: number };
+    limits: { blocks: number; products: number; areas: number; accounts: number; images: number; items: number };
     today: string;
     address: string;
 }
@@ -90,7 +99,10 @@ export function merge(was: Doc, base: Doc, mine: Doc, theirs: Doc): { doc: Doc; 
         const m = find(mine, t.id);
 
         if (!w || !b) blocks.push(t);
-        else if (m) blocks.push({ ...t, hidden: m.hidden === w.hidden ? t.hidden : m.hidden, data: fields(w.data, b.data, m.data, t.data, t.id) });
+        else if (m) {
+            const times = (x: Block) => ({ from: x.from, until: x.until });
+            blocks.push({ ...t, hidden: m.hidden === w.hidden ? t.hidden : m.hidden, ...(same(times(m), times(w)) ? {} : times(m)), data: fields(w.data, b.data, m.data, t.data, t.id) });
+        }
         else if (!same(t, b)) blocks.push(t);
     }
     // ما أضفتُه، وما حذفه هو وقد كتبتُ فيه: بعد جاره عندي
@@ -125,3 +137,7 @@ export function merge(was: Doc, base: Doc, mine: Doc, theirs: Doc): { doc: Doc; 
         kept: [...kept],
     };
 }
+
+/** ساعةُ مسقط الآن كما تُكتب في الموعد (لا توقيتَ صيفيًّا) */
+export const muscatNow = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 16);
+export const timing = (b: Block, now = muscatNow()): '' | 'waiting' | 'ended' => (b.from && b.from > now ? 'waiting' : b.until && b.until <= now ? 'ended' : '');

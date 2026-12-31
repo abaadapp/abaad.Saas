@@ -7,9 +7,10 @@ import { SelectBox } from '@/Components/ui/device-free';
 import { Input } from '@/Components/ui/input';
 import { useLatestJson } from '@/hooks/useLatestJson';
 import { useTranslate } from '@/lib/i18n';
-import { Choice, Note, Text, Tick } from './controls';
+import { Bi, Choice, Note, Text, Tick } from './controls';
+import ImageField from './ImageDrop';
 import type { Block, Choices, Data } from './document';
-import { DAY_NAME, NETWORK_NAME } from './meta';
+import { DAY_NAME, LINK_ICON_NAME, NETWORK_NAME } from './meta';
 
 export interface FieldsProps {
     block: Block;
@@ -29,16 +30,79 @@ export default function BlockFields({ block, choices, categories, error, set }: 
     const id = (k: string) => `bio-${block.id}-${k}`;
     const text = (label: string, k: string, max: number, more: Partial<Parameters<typeof Text>[0]> = {}) => <Text key={k} id={id(k)} label={label} max={max} value={d[k] ?? ''} error={error(k)} onChange={(v) => set({ [k]: v }, k)} {...more} />;
     const url = (label: string, hint?: string) => text(label, 'url', 500, { ltr: true, hint, placeholder: 'https://', onBlur: () => withScheme(d.url ?? '') !== d.url && set({ url: withScheme(d.url ?? '') }) });
+    const bi = (label: string, k: string, max: number, more: Partial<Parameters<typeof Bi>[0]> = {}) => <Bi key={k} id={id(k)} label={label} max={max} field={k} data={d} set={set} error={error} {...more} />;
+    const picture = (label = 'الصورة', k = 'image', key = 'focus') => <ImageField label={label} purpose="photo" path={d[k] ?? ''} focus={d[key]} onChange={(path, focus) => set({ [k]: path, [key]: focus })} />;
 
     switch (block.type) {
         case 'whatsapp':
-            return <>{text('نص الزر', 'text', 40)}{text('رقم واتساب', 'number', 20, { ltr: true, hint: 'مع رمز الدولة، مثل 96890000000' })}{text('الرسالة الجاهزة', 'message', 300, { area: true })}</>;
+            return <>{bi('نص الزر', 'text', 40, { placeholder: 'اطلب عبر واتساب' })}{text('رقم واتساب', 'number', 20, { ltr: true, hint: 'مع رمز الدولة، مثل 96890000000' })}{bi('الرسالة الجاهزة', 'message', 300, { area: true, hint: 'يجدها زبونك مكتوبة حين يفتح المحادثة' })}</>;
         case 'link':
-            return <>{text('نص الزر', 'text', 60)}{url('الرابط')}</>;
+            return (
+                <>
+                    {bi('نص الزر', 'text', 80, { placeholder: 'أحدث تشكيلاتنا' })}
+                    {url('الرابط')}
+                    {bi('وصف قصير', 'desc', 100, { hint: 'سطر تحت نص الزر، إن شئت' })}
+                    <Choice label="الشكل" value={d.shape ?? ''} options={[['', 'صف'], ['card', 'بطاقة بصورة'], ['tile', 'مربع']]} onChange={(shape) => set({ shape })} />
+                    <Choice label="الأيقونة" value={!d.icon ? '' : d.icon === 'none' || d.icon === 'own' ? d.icon : 'pick'} options={[['', 'تلقائي'], ['pick', 'أختارها'], ['own', 'صورتي'], ['none', 'بدون']]} onChange={(v) => set({ icon: v === 'pick' ? 'link' : v })} />
+                    {!d.icon && <p className="text-[12px] text-[#62666d]">{t('نعرف المنصة من الرابط ونضع أيقونتها.')}</p>}
+                    {d.icon && d.icon !== 'none' && d.icon !== 'own' && (
+                        <Field label="المنصة" htmlFor={id('icon')}>
+                            <SelectBox id={id('icon')} value={d.icon} onChange={(e) => set({ icon: e.target.value })} className={select}>
+                                {Object.entries(LINK_ICON_NAME).map(([k, name]) => <option key={k} value={k}>{t(name)}</option>)}
+                            </SelectBox>
+                        </Field>
+                    )}
+                    {(d.shape || d.icon === 'own') && picture('صورة الزر')}
+                    {d.shape === 'tile' && <p className="text-[12px] text-[#62666d]">{t('مربعان متتاليان يقفان جنبًا إلى جنب.')}</p>}
+                </>
+            );
+        case 'product':
+            return <ProductCard d={d} id={id} set={set} bi={bi} url={url('رابط (اختياري)', 'بلا رابط يطلبه زبونك عبر واتساب')} price={text('السعر', 'price', 10, { ltr: true, placeholder: '1.000' })} picture={picture()} />;
+        case 'text':
+            return <>{bi('العنوان', 'title', 60)}{bi('النص', 'body', 1000, { area: true })}<Choice label="المحاذاة" value={d.align} options={[['start', 'البداية'], ['center', 'وسط']]} onChange={(align) => set({ align })} /></>;
+        case 'image':
+            return <>{picture()}{bi('وصف الصورة لمن لا يراها', 'alt', 120)}{bi('تعليق تحتها', 'caption', 120)}{url('الرابط (اختياري)')}</>;
+        case 'video':
+            return <>{bi('العنوان', 'title', 100)}{url('رابط الفيديو', 'يفتح في موقعه حين يضغط زبونك')}{picture('صورة مصغرة (اختياري)')}</>;
+        case 'gallery':
+            return (
+                <>
+                    {bi('العنوان', 'title', 60)}
+                    <Rows items={d.images ?? []} max={choices.limits.images} add="أضف صورة" blank={{ image: '', alt: '', url: '' } as Data} onChange={(images, key) => set({ images }, key)}>
+                        {(a, put, i) => (
+                            <>
+                                <ImageField label={t('الصورة :n', { n: i + 1 })} purpose="photo" path={a.image ?? ''} focus={a.focus} onChange={(image, focus) => put({ image, focus })} />
+                                <Bi id={id(`alt-${i}`)} label="وصف الصورة لمن لا يراها" max={120} field="alt" data={a} set={(x, key) => put(x, `${key}-${i}`)} />
+                                <Text id={id(`url-${i}`)} label="الرابط (اختياري)" ltr max={500} value={a.url ?? ''} placeholder="https://" error={error(`images.${i}.url`)} onChange={(u) => put({ url: u }, `url-${i}`)} />
+                            </>
+                        )}
+                    </Rows>
+                </>
+            );
+        case 'items':
+            return (
+                <>
+                    {bi('عنوان القسم', 'title', 60)}
+                    <Choice label="طريقة العرض" value={d.view} options={[['grid', 'مربعات'], ['list', 'صفوف']]} onChange={(view) => set({ view })} />
+                    <Rows items={d.items ?? []} max={choices.limits.items} add="أضف صنفًا" blank={{ name: '', price: '', image: '', url: '' } as Data} onChange={(items, key) => set({ items }, key)}>
+                        {(a, put, i) => (
+                            <>
+                                <Bi id={id(`name-${i}`)} label="اسم الصنف" max={80} field="name" data={a} set={(x, key) => put(x, `${key}-${i}`)} />
+                                <Text id={id(`price-${i}`)} label="السعر" ltr max={10} value={a.price ?? ''} placeholder="1.000" error={error(`items.${i}.price`)} onChange={(price) => put({ price }, `price-${i}`)} />
+                                <Bi id={id(`note-${i}`)} label="ملاحظة" max={120} field="note" data={a} set={(x, key) => put(x, `${key}-${i}`)} />
+                                <ImageField label="صورة الصنف" purpose="photo" path={a.image ?? ''} focus={a.focus} onChange={(image, focus) => put({ image, focus })} />
+                                <Text id={id(`url-${i}`)} label="رابط (اختياري)" ltr max={500} value={a.url ?? ''} placeholder="https://" error={error(`items.${i}.url`)} onChange={(u) => put({ url: u }, `url-${i}`)} />
+                            </>
+                        )}
+                    </Rows>
+                </>
+            );
+        case 'contact':
+            return <>{bi('العنوان', 'title', 60, { placeholder: 'تواصل معنا' })}{text('رقم الاتصال', 'phone', 20, { ltr: true, hint: 'مع رمز الدولة، مثل 96890000000' })}{text('البريد الإلكتروني', 'email', 120, { ltr: true, placeholder: 'name@example.com' })}</>;
         case 'products':
             return (
                 <>
-                    {text('عنوان القسم', 'title', 60)}
+                    {bi('عنوان القسم', 'title', 60)}
                     <Choice label="طريقة العرض" value={d.view} options={[['grid', 'مربعات'], ['list', 'صفوف'], ['strip', 'تمرير']]} onChange={(view) => set({ view })} />
                     <Toggle label="زر «اطلب» عبر واتساب" on={d.order} onChange={(order) => set({ order })} />
                     <Products ids={d.ids ?? []} max={choices.limits.products} onChange={(ids) => set({ ids })} />
@@ -47,7 +111,7 @@ export default function BlockFields({ block, choices, categories, error, set }: 
         case 'menu':
             return (
                 <>
-                    {text('عنوان القائمة', 'title', 60)}
+                    {bi('عنوان القائمة', 'title', 60)}
                     <Field label="التصنيف" htmlFor={id('category')} hint={categories.length ? 'تظهر أصنافه وأسعاره كما هي في أبعاد' : 'لا تصنيفات في متجرك بعد. أضفها من المنتجات.'}>
                         <SelectBox id={id('category')} value={d.category_id ?? ''} onChange={(e) => set({ category_id: e.target.value === '' ? null : Number(e.target.value) })} className={select}>
                             <option value="">{t('اختر تصنيفًا')}</option>
@@ -59,7 +123,7 @@ export default function BlockFields({ block, choices, categories, error, set }: 
         case 'offer':
             return (
                 <>
-                    {text('نص العرض', 'text', 120)}
+                    {bi('نص العرض', 'text', 120, { placeholder: 'خصم على أول طلب' })}
                     {url('الرابط (اختياري)')}
                     <Field label="ينتهي في (اختياري)" htmlFor={id('ends')} error={error('ends_at')} hint="يختفي العرض وحده بعد هذا الوقت">
                         <div className="flex gap-2">
@@ -79,20 +143,20 @@ export default function BlockFields({ block, choices, categories, error, set }: 
                 )}
             </Rows>;
         case 'map':
-            return <>{text('العنوان', 'title', 80)}{url('رابط الخريطة', 'افتح موقعك في خرائط Google، ثم مشاركة، ثم انسخ الرابط')}</>;
+            return <>{bi('العنوان', 'title', 80)}{url('رابط الخريطة', 'افتح موقعك في خرائط Google، ثم مشاركة، ثم انسخ الرابط')}</>;
         case 'hours':
-            return <Hours d={d} choices={choices} error={error} set={set} top={text('العنوان', 'title', 60, { placeholder: t('ساعات العمل') })} bottom={text('ملاحظة', 'note', 120)} />;
+            return <Hours d={d} choices={choices} error={error} set={set} top={bi('العنوان', 'title', 60, { placeholder: 'ساعات العمل' })} bottom={bi('ملاحظة', 'note', 120)} />;
         case 'delivery':
             return (
                 <>
-                    {text('العنوان', 'title', 60, { placeholder: t('التوصيل') })}
+                    {bi('العنوان', 'title', 60, { placeholder: 'التوصيل' })}
                     <Rows items={d.areas ?? []} max={choices.limits.areas} add="أضف منطقة" blank={{ name: '', fee: '', duration: '' }} onChange={(areas, key) => set({ areas }, key)}>
                         {(a, put, i) => (
                             <>
-                                <Text id={id(`area-${i}`)} label="المنطقة" max={60} value={a.name} error={error(`areas.${i}.name`)} onChange={(name) => put({ name }, `name-${i}`)} />
+                                <Bi id={id(`area-${i}`)} label="المنطقة" max={60} field="name" data={a} set={(x, key) => put(x, `${key}-${i}`)} />
                                 <div className="grid grid-cols-2 gap-2">
                                     <Text id={id(`fee-${i}`)} label="الرسوم" ltr max={10} value={a.fee} placeholder="1.000" error={error(`areas.${i}.fee`)} onChange={(fee) => put({ fee }, `fee-${i}`)} />
-                                    <Text id={id(`time-${i}`)} label="المدة" max={40} value={a.duration} error={error(`areas.${i}.duration`)} onChange={(duration) => put({ duration }, `time-${i}`)} />
+                                    <Bi id={id(`time-${i}`)} label="المدة" max={40} field="duration" data={a} set={(x, key) => put(x, `${key}-${i}`)} />
                                 </div>
                             </>
                         )}
@@ -104,6 +168,39 @@ export default function BlockFields({ block, choices, categories, error, set }: 
         default:
             return <Choice label="شكل الفاصل" value={d.shape} options={[['line', 'خط'], ['short', 'قصير'], ['dots', 'نقاط'], ['space', 'مسافة']]} onChange={(shape) => set({ shape })} />;
     }
+}
+
+interface Found_ { id: number; name: string; price: string; state: 'ok' | 'gone' | 'off' }
+/** بطاقةُ منتجٍ واحد: من مخزون المتجر (اسمُه وسعرُه وصورتُه تتبعه) أو مكتوبةٌ باليد */
+function ProductCard({ d, id, set, bi, url, price, picture }: { d: Data; id: (k: string) => string; set: FieldsProps['set']; bi: (label: string, k: string, max: number, more?: Partial<Parameters<typeof Bi>[0]>) => React.ReactNode; url: React.ReactNode; price: React.ReactNode; picture: React.ReactNode }) {
+    const t = useTranslate();
+    const [q, setQ] = useState('');
+    const found = useLatestJson<{ items: Found_[] }>(`${route('admin.bio.products')}?q=${encodeURIComponent(q)}`);
+    const picked = useLatestJson<{ items: Found_[] }>(d.product ? `${route('admin.bio.products')}?ids=${d.product}` : null, 0);
+
+    return (
+        <>
+            {d.product ? (
+                <div className="flex items-center gap-2 rounded-[10px] bg-[#f7f8f9] px-3 py-2 text-[13px]">
+                    <span className="min-w-0 flex-1"><b className="block truncate text-[14px] text-[#111]">{picked.data?.items[0]?.name ?? '…'}</b>{t('من منتجات أبعاد: الاسم والسعر والصورة تتبعه')}</span>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => set({ product: null })}>{t('اكتبه بيدي')}</Button>
+                </div>
+            ) : (
+                <div className="space-y-1">
+                    <Input type="search" id={id('find')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('ابحث في منتجاتك')} placeholder={t('ابحث في منتجاتك')} />
+                    {q !== '' && (found.data?.items ?? []).slice(0, 6).map((p) => (
+                        <button key={p.id} type="button" onClick={() => { set({ product: p.id, name: '', price: '', image: '' }); setQ(''); }} className="flex min-h-11 w-full items-center justify-between gap-2 border-b border-[#efefee] text-start text-[14px] text-[#111]"><span className="truncate">{p.name}</span><span className="shrink-0 text-[13px] text-[#62666d]">{p.price}</span></button>
+                    ))}
+                </div>
+            )}
+            {bi('اسم المنتج', 'name', 80, d.product ? { hint: 'اتركه فارغًا ليبقى اسمه في أبعاد' } : {})}
+            {!d.product && price}
+            {picture}
+            {url}
+            {bi('نص الزر', 'button', 20, { placeholder: 'اطلب' })}
+            <Toggle label="اكتب «رابط إعلاني» بجانب الزر" on={!!d.ad} onChange={(ad) => set({ ad })} />
+        </>
+    );
 }
 
 function Rows<T extends Data>({ items, max, add, blank, onChange, children }: { items: T[]; max: number; add: string; blank: T; onChange: (items: T[], key?: string) => void; children: (item: T, put: (to: Partial<T>, key?: string) => void, i: number) => React.ReactNode }) {

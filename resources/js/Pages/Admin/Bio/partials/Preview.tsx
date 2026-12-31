@@ -3,6 +3,7 @@ import { usePage } from '@inertiajs/react';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { type Tool, TOOLS } from './BlockList';
+import Device, { BEZEL, type Kind } from './Device';
 
 export const DEVICES: [string, string, number][] = [['phone', 'جوال', 390], ['tablet', 'آيباد', 820], ['desktop', 'كمبيوتر', 1280]];
 /** ما يُقرأ من الصفحة الجديدة: لغتُها وأنماطُها ومتنُها. والوثيقةُ نفسُها تبقى، فلا يومض الإطارُ ولا يرجع إلى أوّله */
@@ -23,20 +24,29 @@ interface Props {
     device: string;
     selected: string | null;
     order: string[];
-    onPick: (id: string) => void;
+    onPick: (id: string, part?: string) => void;
     onTool?: (tool: Tool, id: string) => void;
+    /** اسمُ المختار، على وسمٍ صغيرٍ بإطاره */
+    name?: string;
+    /** جزءُ الترويسة المختار */
+    part?: string | null;
 }
 /** معاينةُ المسودة: صفحةُ الخادم نفسُها في إطار. الضغطُ فيها اختيارٌ لا انتقال */
-export default function Preview({ html, device, selected, order, onPick, onTool }: Props) {
+export default function Preview({ html, device, selected, order, onPick, onTool, name, part }: Props) {
     const t = useTranslate();
-    const { dir } = usePage<{ dir: 'rtl' | 'ltr' }>().props;
     const box = useRef<HTMLDivElement>(null);
     const frame = useRef<HTMLIFrameElement>(null);
     const [size, setSize] = useState({ w: 0, h: 0 });
     const [ready, setReady] = useState(0);
     const [bar, setBar] = useState<{ top: number; start: number } | null>(null);
     const real = DEVICES.find(([k]) => k === device)?.[2] ?? 390;
-    const scale = size.w ? Math.min(1, size.w / real) : 1;
+    const kind: Kind = device === 'desktop' ? 'laptop' : (device as Kind);
+    // الجهازُ كلُّه داخل ما عندنا: شاشتُه تُصغَّر إلى ما يبقى بعد حوافّه
+    const [bezelW, bezelH] = BEZEL[kind];
+    const roomW = Math.max(0, size.w - bezelW - (kind === 'laptop' ? 56 : 0) - 8), roomH = Math.max(0, size.h - bezelH - 12);
+    const wide = !size.w ? real : kind === 'phone' ? Math.min(real, roomW, Math.max(240, roomH * 0.52)) : Math.min(real, roomW, kind === 'laptop' ? roomH * 1.55 : roomH * 0.75);
+    const scale = size.w ? wide / real : 1;
+    const tall = !size.w ? 600 : kind === 'laptop' ? Math.min(roomH, wide * 0.63) : kind === 'tablet' ? Math.min(roomH, wide * 1.38) : roomH;
     const pick = useRef(onPick);
     pick.current = onPick;
 
@@ -58,8 +68,8 @@ export default function Preview({ html, device, selected, order, onPick, onTool 
         const el = selected && selected !== 'head' && doc ? visible(doc, selected) : null;
 
         if (!el) return setBar(null);
-        const r = el.getBoundingClientRect();
-        setBar({ top: Math.max(4, Math.min(size.h - 48, r.top * scale - 22)), start: 8 });
+        const r = el.getBoundingClientRect(), screen = frame.current!.getBoundingClientRect(), mine = box.current!.getBoundingClientRect();
+        setBar({ top: Math.max(4, Math.min(size.h - 48, screen.top - mine.top + r.top * scale - 46)), start: 8 });
     }, [selected, scale, size.h]);
 
     const loaded = () => {
@@ -70,8 +80,8 @@ export default function Preview({ html, device, selected, order, onPick, onTool 
         for (const kind of ['click', 'auxclick', 'dragstart', 'submit']) {
             doc.addEventListener(kind, (e) => {
                 e.preventDefault();
-                const id = (e.target as Element | null)?.closest?.('[data-block]')?.getAttribute('data-block');
-                if (kind === 'click' && id) pick.current(id);
+                const target = e.target as Element | null, id = target?.closest?.('[data-block]')?.getAttribute('data-block');
+                if (kind === 'click' && id) pick.current(id, target?.closest('[data-part]')?.getAttribute('data-part') ?? undefined);
             });
         }
         setReady((n) => n + 1);
@@ -85,14 +95,15 @@ export default function Preview({ html, device, selected, order, onPick, onTool 
         const doc = frame.current?.contentDocument;
 
         if (!ready || !doc) return;
-        doc.querySelectorAll('[data-selected]').forEach((e) => e.removeAttribute('data-selected'));
-        if (selected) doc.querySelectorAll<HTMLElement>('[data-block]').forEach((e) => e.dataset.block === selected && e.setAttribute('data-selected', ''));
+        doc.querySelectorAll('[data-selected]').forEach((e) => { e.removeAttribute('data-selected'); e.removeAttribute('data-name'); });
+        if (selected === 'head' && part) doc.querySelector(`[data-part="${part}"]`)?.setAttribute('data-selected', '');
+        else if (selected) doc.querySelectorAll<HTMLElement>('[data-block]').forEach((e) => { if (e.dataset.block === selected) { e.setAttribute('data-selected', ''); if (name) e.setAttribute('data-name', name); } });
         place();
         const view = doc.defaultView;
         view?.addEventListener('scroll', place, { passive: true });
 
         return () => view?.removeEventListener('scroll', place);
-    }, [html, ready, selected, place, order]);
+    }, [html, ready, selected, place, order, name, part]);
     // ما اختير من القائمة يُجلب إلى الشاشة إن كان خارجها
     useEffect(() => {
         const doc = frame.current?.contentDocument;
@@ -107,15 +118,17 @@ export default function Preview({ html, device, selected, order, onPick, onTool 
     const i = selected ? order.indexOf(selected) : -1;
 
     return (
-        <div ref={box} className="relative mx-auto h-full w-full overflow-hidden rounded-[20px] bg-white shadow-[0_0_0_1px_#e0e0de,0_8px_24px_rgba(0,0,0,0.05)]" style={{ maxWidth: real }}>
-            <iframe
-                ref={frame}
-                title={t('معاينة الصفحة')}
-                src={route('admin.bio.preview')}
-                onLoad={loaded}
-                className="absolute top-0 border-0"
-                style={{ insetInlineStart: 0, width: real, height: size.h ? size.h / scale : '100%', transform: `scale(${scale})`, transformOrigin: dir === 'ltr' ? 'top left' : 'top right' }}
-            />
+        <div ref={box} className="relative mx-auto flex h-full w-full items-center justify-center overflow-hidden">
+            <Device kind={kind} width={Math.round(wide)} height={Math.round(tall)}>
+                <iframe
+                    ref={frame}
+                    title={t('معاينة الصفحة')}
+                    src={route('admin.bio.preview')}
+                    onLoad={loaded}
+                    className="absolute left-0 top-0 border-0"
+                    style={{ width: real, height: tall / scale, transform: `scale(${scale})`, transformOrigin: 'top left' }}
+                />
+            </Device>
             {bar && onTool && i >= 0 && (
                 <div role="group" aria-label={t('أدوات العنصر في المعاينة')} className="absolute flex gap-px rounded-[12px] bg-white p-0.5 shadow-[0_0_0_1px_#dcdcdc,0_6px_18px_rgba(0,0,0,0.14)]" style={{ top: bar.top, insetInlineEnd: bar.start }}>
                     {TOOLS.filter(([k]) => !['add', 'divider'].includes(k)).map(([k, label, Icon]) => (
@@ -129,22 +142,16 @@ export default function Preview({ html, device, selected, order, onPick, onTool 
     );
 }
 
-const SCREENS: [string, number, number, number][] = [['كمبيوتر', 1280, 0.4, 340], ['آيباد', 820, 0.36, 430], ['جوال كبير', 430, 0.5, 460], ['جوال صغير', 320, 0.58, 380]];
-/** «جرّب الشاشات»: أربعُ شاشاتٍ معًا بآخر مسودةٍ محفوظة، تُمرَّر كلٌّ وحدَها */
+const SCREENS: [string, Kind, number, number, number][] = [['كمبيوتر', 'laptop', 1280, 0.38, 250], ['آيباد', 'tablet', 820, 0.34, 390], ['جوال كبير', 'phone', 430, 0.56, 480], ['جوال صغير', 'phone', 320, 0.66, 420]];
+/** «جرّب الشاشات»: أربعةُ أجهزةٍ معًا بآخر مسودةٍ محفوظة، تُمرَّر كلٌّ وحدَها */
 export function Screens({ revision, onClose }: { revision: number; onClose: () => void }) {
     const t = useTranslate();
     const { dir } = usePage<{ dir: 'rtl' | 'ltr' }>().props;
     const box = useRef<HTMLDivElement>(null);
-    const [fit, setFit] = useState(1);
+    const [room, setRoom] = useState(1200);
 
-    // الأربعُ في صفٍّ واحد ما وسعها التصغير، وعلى الجوال تحت بعضها
     useLayoutEffect(() => {
-        const measure = () => {
-            const room = box.current?.clientWidth ?? 0;
-            const all = SCREENS.reduce((sum, [, w, z]) => sum + w * z, 0);
-            // حوافُّ الأجهزة (16 لكلٍّ) والفراغاتُ لا تُصغَّر
-            setFit(room < 800 ? 1 : Math.min(1, (room - 48 - 24 * 3 - 16 * SCREENS.length - 4) / all));
-        };
+        const measure = () => setRoom(box.current?.clientWidth || 1200);
         measure();
         window.addEventListener('resize', measure);
 
@@ -158,15 +165,19 @@ export function Screens({ revision, onClose }: { revision: number; onClose: () =
 
     return (
         <div className="min-h-0 flex-1 overflow-auto">
-            <div ref={box} className="flex min-h-full flex-wrap items-end justify-center gap-x-6 gap-y-8 p-6">
-                {SCREENS.map(([name, w, zoom, tall]) => [name, w, zoom * fit, tall * fit] as const).map(([name, w, z, h]) => (
-                    <figure key={w} className="m-0 max-w-full text-center">
-                        <div className="max-w-full overflow-hidden rounded-[22px] border-[8px] border-[#111] bg-white" style={{ width: Math.floor(w * z) + 16, height: h + 16, direction: 'ltr' }}>
-                            <iframe title={`${t(name)} ${w}`} src={`${route('admin.bio.preview')}?r=${revision}`} onLoad={(e) => loaded(e.currentTarget.contentDocument)} style={{ width: w, height: h / z, transform: `scale(${z})`, transformOrigin: 'top left', border: 0 }} />
-                        </div>
-                        <figcaption className="mt-2 text-[14px] font-semibold text-[#111]" dir={dir}>{t(name)}<span className="block text-[13px] font-normal text-[#62666d]">{t(':w بكسل', { w })}</span></figcaption>
-                    </figure>
-                ))}
+            <div ref={box} className="flex min-h-full flex-wrap items-end justify-center gap-x-4 gap-y-8 px-4 py-6">
+                {SCREENS.map(([name, kind, w, zoom, high]) => {
+                    const z = Math.min(zoom, (room - BEZEL[kind][0] - (kind === 'laptop' ? 88 : 40)) / w);
+
+                    return (
+                        <figure key={w} className="m-0 max-w-full text-center">
+                            <Device kind={kind} width={Math.round(w * z)} height={Math.round((high * z) / zoom)} tilt={room >= 768}>
+                                <iframe title={`${t(name)} ${w}`} src={`${route('admin.bio.preview')}?r=${revision}`} onLoad={(e) => loaded(e.currentTarget.contentDocument)} style={{ width: w, height: high / zoom, transform: `scale(${z})`, transformOrigin: 'top left', border: 0 }} />
+                            </Device>
+                            <figcaption className="mt-3 text-[14px] font-semibold text-[#111]" dir={dir}>{t(name)}<span className="block text-[13px] font-normal text-[#62666d]">{t(':w بكسل', { w })}</span></figcaption>
+                        </figure>
+                    );
+                })}
             </div>
         </div>
     );

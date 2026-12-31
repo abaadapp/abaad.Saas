@@ -1,7 +1,9 @@
 {
   "_": "The owner's levels of risk (DEC-008). Read from node-production itself, never from the branch that asks: a branch cannot give itself a permission. A change of this file is high.",
   "auto_release": false,
-  "_auto_release": "false: every release waits for the owner's typed word. true: a LOW one goes by itself after its checks, in the night below and at no other hour. Only the owner turns it.",
+  "_auto_release": "Stays false for good. Copies of flow.py from before the night read this name alone, and would release at noon.",
+  "alone_at_night": false,
+  "_alone_at_night": "The switch. false: every release waits for the owner's typed word. true: a LOW one goes by itself after its checks, in the night below and at no other hour. Only the owner turns it.",
   "night": { "from": "00:15", "to": "01:15", "zone": "Asia/Muscat" },
   "_night": "When a release without the owner's word may be MERGED; its install ends some seven minutes later. Between the work of 00:10 (subscriptions) and of 01:30 (missing sales); the backups, the archive and the restore test fill the rest of the night. Without it nothing goes by itself. A release with his word goes at any hour.",
   "low_lines": 120,

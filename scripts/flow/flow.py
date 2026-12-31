@@ -168,7 +168,13 @@ def decide(state, me, repair=False, alone=False):
     if not mine: return "stop", "not in the queue"
     if mine["draft"]: return "stop", "it is a draft"
     dark, since, zone = state["night"] or (False, 0, None)
-    if (alone or mine["night"]) and not dark: return "later", f"without the owner's word it goes in the night: {datetime.fromtimestamp(since, ZoneInfo(zone)).strftime('%Y-%m-%dT%H:%M:%S')}[{zone}]" if zone else "the policy names no night"
+    if alone and not zone: return "stop", "the policy names no night"
+    if alone and not dark:
+        # What is wrong with it is found by day, when somebody can mend it; the night has one hour
+        if mine["behind"]: return "update", f"{TRUNK} moved: {mine['behind']} commits"
+        if mine["checks"] == "red": return "stop", f"«{VERDICT}» is red"
+        if mine["checks"] != "green": return "wait", f"«{VERDICT}» has not finished"
+        return "later", f"ready; without the owner's word it goes in the night: {datetime.fromtimestamp(since, ZoneInfo(zone)).strftime('%Y-%m-%dT%H:%M:%S')}[{zone}]"
     if state["running"]: return "wait", f"{state['running'][:9]} is being released"
     if state["halted"] and not repair: return "wait", f"the queue is halted: the release of {state['halted']['sha'][:9]} ended {state['halted']['conclusion']}. It opens when that run is green, or after a repair (--repair, the owner's word)"
     if repair and not state["halted"]: return "stop", "nothing is broken: take a turn like the others"
@@ -235,7 +241,7 @@ def go(n, approved, repair, dry):
     def allowed():
         level, why = level_of(f"origin/{TRUNK}", f"origin/{ref}", gh(f"pulls/{n}")["body"])
         if repair: level = "high"
-        if approved is None and (level != "low" or not policy_of(f"origin/{TRUNK}")["auto_release"] or not night(policy_of(f"origin/{TRUNK}"), time.time())):
+        if approved is None and (level != "low" or policy_of(f"origin/{TRUNK}").get("alone_at_night") is not True or not night(policy_of(f"origin/{TRUNK}"), time.time())):
             print(*(f"  {l:6} {f}: {w}" for l, f, w in why[:12]), sep="\n")
             sys.exit(f"Level {level}: this release waits for the owner's typed word. With it: flow.py go {n} --approved \"…his words…\"")
         return level
@@ -268,6 +274,7 @@ def go(n, approved, repair, dry):
     if not same_work(given, head): sys.exit(f"The branch is no longer what it was at {given[:9]}: what was checked and approved is not what would be merged. Run this again, with a new word if one is due")
     if LEVELS.index(level2) > LEVELS.index(level): sys.exit(f"The level rose from {level} to {level2} since it was approved: ask again")
     if verdict(head)[0] != "green": sys.exit("The branch moved after its checks: run this again")
+    if approved is None and not night(policy_of(f"origin/{TRUNK}"), time.time())[0]: print("The night ended meanwhile. It keeps its place"); sys.exit(3)      # asked last of all, of the clock itself
     sha = gh(f"pulls/{n}/merge", "PUT", sha=head, merge_method="merge")["sha"]; print("Merged", sha[:9], flush=True)
     for _ in range(120):
         time.sleep(20); r = next((r for r in runs_of_deploy() if r["sha"] == sha), None)

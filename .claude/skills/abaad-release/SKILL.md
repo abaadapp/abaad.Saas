@@ -9,7 +9,7 @@ argument-hint: "[PR number | status | nothing = this branch's request]"
 
 1. **Ready?** Skill `verify` done and its evidence in the request; `abaad-review` for a sensitive one. `git fetch origin node-production` and read `CLAUDE.md` there again: rules change.
 2. **Level:** `F risk`. Think whether it is too low for what the change means; then write `Risk: medium` or `high` in the request. Never the other way.
-3. **The owner's word**, unless it is low and `auto_release` is on. Ask once, plainly: what changes for the merchants, what was proven, what was not, how to go back, that the shops pass to the way back for a minute or two during the install. Then wait. His words go into `--approved`, as he typed them.
+3. **The owner's word**, unless it is low and `alone_at_night` is on. Ask once, plainly: what changes for the merchants, what was proven, what was not, how to go back, that the shops pass to the way back for a minute or two during the install. Then wait. His words go into `--approved`, as he typed them.
 4. Take the request out of draft, and `F go <PR>` **in the background**: it waits for its turn, brings the branch up to date, merges, and stays until the server has been read. `F status` shows the queue.
    It says `later` (and ends with 3) when the request is low, has no word of his, and it is not yet the night: it has its place, so do not wait in a loop. Ask to be woken at the hour it names (`send_later`), and run the same line then. Without that tool, say in the report that it waits.
 5. **After it:** the run green, the tag there, the readings `READINGS-OK`, and the changed screen's code served. Only then say «released».

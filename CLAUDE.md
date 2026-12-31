@@ -18,7 +18,7 @@ The code outranks every document, this one included. A document found wrong is c
 
 **Alone:** how to build it, tests, refactoring inside the task, root causes, documents, a branch and its commits, a draft pull request.
 
-**Each session releases its own work, in turn** (DEC-008): skill `abaad-release`. The level comes from `flow.py risk`: **low** goes by itself, in the night only (00:15 to 01:15, Muscat), once the owner has turned `auto_release` on in `scripts/flow/policy.json`; **medium** and **high** wait for his word. A session raises a level, never lowers it.
+**Each session releases its own work, in turn** (DEC-008): skill `abaad-release`. The level comes from `flow.py risk`: **low** goes by itself, in the night only (00:15 to 01:15, Muscat), once the owner has turned `alone_at_night` on in `scripts/flow/policy.json`; **medium** and **high** wait for his word. A session raises a level, never lowers it.
 
 **Ask, and wait for the typed word, once per act:** merge into `main` (**it deploys Laravel to the live server by itself**, and is forbidden while Node serves), merge into `node-production` (**it installs Node on the live server by itself**; the one exception is a low one as above), deploy, anything on the server, prices, plans, entitlements, an accounting or tax treatment, a policy or switch turned on, Saud's shop or any shop's customisation, deleting data or a feature, a new service, dependency with a cost, or permission, a change of these rules, of the policy or of a branch's protection, anything that spends money.
 

@@ -38,6 +38,8 @@ export async function world({ connections = 1, settings = {} } = {}) {
     const admin = new pg.Client({ ...at, database: 'postgres' }); await admin.connect(); await admin.query(`create database ${name} template world`); await admin.end()
     pool = new pg.Pool({ ...at, database: name, max: 4 })
     w.q = async (sql, p = []) => (await pool.query(sql, p)).rows
+    /** Someone else's hand on a row, until it is let go */
+    w.hold = async (sql, p = []) => { const c = await pool.connect(); await c.query('begin'); await c.query(sql, p); return { free: async () => { await c.query('rollback'); c.release() } } }
     w.one = async (sql, p = []) => { const r = await w.q(sql, p); assert.equal(r.length, 1, `one row expected, ${r.length} found: ${sql}`); return r[0] }
 
     stand = createHttp(async (req, res) => {

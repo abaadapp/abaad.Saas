@@ -54,7 +54,7 @@ export default function FlowBuilder({ view, initial, id, onClose }: { view: Flow
     const own = d.event === 'custom', events = [CUSTOM, ...view.events];
     const event = events.find((e) => e.key === d.event)!;
     const source = own ? sourceOf(view, d.conditions) : null, customer = ! source || (source.customer && d.conditions.to === 'person');
-    const always = event.marketing || (customer && source?.marketing === true), marketing = always || (customer && d.purpose === 'marketing');
+    const always = event.marketing || (customer && (source?.marketing === true || (source?.comeback === true && d.conditions.trigger === 'date' && (d.timing.days ?? 0) < 0))), marketing = always || (customer && d.purpose === 'marketing');
     const words = wordsOf(view, d, event);
     const set = (more: Partial<FlowDraft>) => setD((was) => ({ ...was, ...more }));
     const cond = (more: Partial<Conditions>) => set({ conditions: { ...d.conditions, ...more } });

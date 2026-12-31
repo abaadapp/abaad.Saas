@@ -5,7 +5,7 @@
  * مفتوحةٌ له لا لنصٍّ منه: يصل منه مفتاحُ قسمٍ ومفتاحُ حقلٍ وقيمة، والـSQL كلُّه من هنا، والقيمُ وسائطُ لا تُلصق. وكلُّ قسمٍ يُقرأ بمتجره (‎r.business_id = $1‎).
  * قسمٌ جديد = مدخلٌ هنا ولا شيءَ غيرُه. ولا يُدرج ما هو سرّ: كلماتُ مرور ورموزٌ وأرقامُ هويّاتٍ وحساباتٍ بنكيّة.
  */
-import type { Lang } from './catalog.js'
+import { EARNED } from './earned.js'
 
 export type Kind = 'text' | 'choice' | 'number' | 'money' | 'date' | 'datetime' | 'bool' | 'branch'
 export type Field = { label: string; kind: Kind; sql: string; choices?: Record<string, string> }
@@ -22,6 +22,12 @@ export type Source = {
   imported?: true
   /** عن العميل نفسِه لا عن معاملةٍ له: رسالتُه تسويقٌ عند Meta */
   marketing?: true
+  /** التذكيرُ بعد تاريخٍ مضى دعوةٌ إلى العودة لا خبرٌ عن معاملة: تسويق */
+  comeback?: true
+  /** متى يُعدّ السجلُّ «جديدًا» إن لم يكن ساعةَ كُتب: الفاتورةُ يوم تصدر لا وهي مسودّة */
+  born?: { at: string; where: string }
+  /** إشعارُ أبعاد الجاهزُ عن الشيء نفسه (‎told‎ في run.ts): به لا يُراسَل العميلُ مرّتين */
+  notice?: { ref: 'order' | 'invoice' | 'payment'; field: string }
   where?: string
 }
 
@@ -39,30 +45,32 @@ const supplier = { label: 'المورّد', name: 'p.name', phone: 'p.phone' }
 const EMPLOYEE = 'left join users u on u.id = r.user_id and u.business_id = r.business_id and u.deleted_at is null'
 const employee = { label: 'الموظف', name: 'u.name', phone: 'u.phone' }
 const PRODUCT = 'left join products g on g.id = r.product_id and g.business_id = r.business_id'
-const METHODS = of('نقدي', 'بطاقة', 'تحويل بنكي', 'شيك', 'آجل'), ANSWER = of('بانتظار الاعتماد', 'معتمد', 'مرفوض')
+/** الوسيلةُ الواحدةُ تُكتب بأكثرَ من لفظٍ بين الأقسام («تحويل» و«تحويل بنكي»): تُقرأ بلفظٍ واحد */
+const method = (sql: string) => choice('طريقة الدفع', `case when ${sql} in ('تحويل', 'بنكي', 'بنك') then 'تحويل بنكي' when ${sql} = 'كاش' then 'نقدي' when ${sql} = 'فيزا' then 'بطاقة' else ${sql} end`, of('نقدي', 'بطاقة', 'تحويل بنكي', 'شيك', 'آجل', 'Paymob'))
+const ANSWER = of('بانتظار الاعتماد', 'معتمد', 'مرفوض')
 
 export const SOURCES: Record<string, Source> = {
   orders: {
-    label: 'الطلبات والمبيعات', from: `orders r ${CUSTOMER}`, title: 'r.number', person: { ...customer, phone: 'c.phone' }, big: true, where: 'not r.is_held',
+    label: 'الطلبات والمبيعات', from: `orders r ${CUSTOMER}`, title: 'r.number', person: { ...customer, phone: 'c.phone' }, big: true, comeback: true, notice: { ref: 'order', field: 'status' }, where: 'not r.is_held',
     fields: {
       order_number: text('رقم الطلب', 'r.number'), customer_name: buyer, total: money('الإجمالي', 'r.total'), discount: money('الخصم', 'r.discount'), delivery_fee: money('رسوم التوصيل', 'r.delivery_fee'), balance_due: money('المتبقي', 'r.balance_due'),
       status: choice('حالة الطلب', 'r.status', of('جديد', 'مؤكّد', 'قيد التجهيز', 'جاهز', 'خرج للتوصيل', 'تعذّر التوصيل', 'تم التسليم', 'تم الاستلام', 'مكتمل', 'ملغي')),
-      payment_status: choice('حالة الدفع', 'r.payment_status', of('مدفوع', 'غير مدفوع')), payment_method: choice('طريقة الدفع', 'r.payment_method', METHODS),
+      payment_status: choice('حالة الدفع', 'r.payment_status', of('مدفوع', 'غير مدفوع')), payment_method: method('r.payment_method'),
       channel: choice('مصدر الطلب', 'r.channel', { pos: 'نقطة البيع', website: 'الموقع الإلكتروني' }), fulfillment: choice('طريقة الاستلام', 'r.fulfillment_type', { delivery: 'توصيل', pickup: 'استلام من الفرع' }),
       branch: branch(), employee_name: text('الموظف', 'r.employee_name'), coupon_code: text('كود الخصم', 'r.coupon_code'), occasion: text('المناسبة', 'r.occasion_type'), is_gift: bool('هدية', 'r.is_gift'), scheduled_for: datetime('موعد الطلب', 'r.scheduled_for'), created_at: datetime('تاريخ الطلب', 'r.created_at'),
     },
   },
   customer_invoices: {
-    label: 'فواتير العملاء', from: `customer_invoices r ${CUSTOMER}`, title: 'r.number', person: customer, big: true,
+    label: 'فواتير العملاء', from: `customer_invoices r ${CUSTOMER}`, title: 'r.number', person: customer, big: true, born: { at: 'r.issued_by_at', where: "r.status = 'صادرة' and r.replaces_invoice_id is null" }, notice: { ref: 'invoice', field: 'status' },
     fields: {
       invoice_number: text('رقم الفاتورة', 'r.number'), customer_name: buyer, total: money('الإجمالي', 'r.total'), discount: money('الخصم', 'r.discount_total'), status: choice('حالة الفاتورة', 'r.status', of('مسودة', 'صادرة', 'ملغاة')),
       branch: branch(), po_number: text('رقم أمر الشراء', 'r.po_number'), issued_at: date('تاريخ الإصدار', 'r.issued_at'), due_at: date('تاريخ الاستحقاق', 'r.due_at'),
     },
   },
   customer_payments: {
-    label: 'دفعات العملاء والشيكات', from: `customer_payments r ${CUSTOMER}`, title: 'r.number', person: customer, big: true,
+    label: 'دفعات العملاء والشيكات', from: `customer_payments r ${CUSTOMER}`, title: 'r.number', person: customer, big: true, notice: { ref: 'payment', field: 'cheque_status' },
     fields: {
-      payment_number: text('رقم الدفعة', 'r.number'), customer_name: buyer, amount: money('المبلغ', 'r.amount'), method: choice('طريقة الدفع', 'r.method', METHODS), cancelled: bool('ملغاة', 'r.cancelled_at is not null'),
+      payment_number: text('رقم الدفعة', 'r.number'), customer_name: buyer, amount: money('المبلغ', 'r.amount'), method: method('r.method'), cancelled: bool('ملغاة', 'r.cancelled_at is not null'),
       cheque_status: choice('حالة الشيك', 'r.cheque_status', of('تحت التحصيل', 'محصَّل', 'مرتجع')), cheque_due_at: date('استحقاق الشيك', 'r.cheque_due_at'), occurred_at: date('تاريخ الدفعة', 'r.occurred_at'),
     },
   },
@@ -93,7 +101,7 @@ export const SOURCES: Record<string, Source> = {
   },
   points: {
     label: 'حركات نقاط الولاء', from: `point_transactions r ${CUSTOMER}`, title: 'c.name', person: { ...customer, phone: 'c.phone' }, big: true,
-    fields: { customer_name: buyer, type: choice('نوع الحركة', 'r.type', { earn: 'كسب', redeem: 'استبدال' }), points: number('النقاط', 'r.points'), balance: number('رصيد النقاط', 'r.balance_after'), note: text('ملاحظة', 'r.note') },
+    fields: { customer_name: buyer, type: choice('نوع الحركة', 'r.type', { earn: 'إضافة', redeem: 'استبدال', adjust: 'تصحيح' }), earned: bool('كسب من شراء أو سداد', `r.type = 'earn' and r.points > 0 and ${EARNED.replaceAll('t.', 'r.')}`), points: number('النقاط', 'r.points'), balance: number('رصيد النقاط', 'r.balance_after'), note: text('ملاحظة', 'r.note') },
   },
   reviews: {
     label: 'التقييمات', from: `reviews r ${CUSTOMER} ${PRODUCT}`, title: "coalesce(r.author_name, c.name)", person: { ...customer, phone: 'c.phone' },
@@ -126,7 +134,7 @@ export const SOURCES: Record<string, Source> = {
     fields: { request_number: text('رقم الطلب', 'r.number'), branch: branch(), status: choice('حالة الطلب', 'r.status', { pending: 'بانتظار الموافقة', approved: 'معتمد', rejected: 'مرفوض', cancelled: 'أُلغي' }), requested_by: text('طلبه', 'r.requested_by_name') },
   },
   purchase_orders: {
-    label: 'أوامر الشراء', from: `purchase_orders r ${SUPPLIER}`, title: 'r.number', person: supplier,
+    label: 'أوامر الشراء', from: `purchase_orders r ${SUPPLIER}`, title: 'r.number', person: supplier, where: 'r.origin is null',
     fields: { order_number: text('رقم أمر الشراء', 'r.number'), supplier_name: text('اسم المورّد', 'coalesce(p.name, r.supplier_name)'), total: money('الإجمالي', 'r.total'), status: choice('حالة الأمر', 'r.status', of('مسودة', 'مُرسل', 'مستلم جزئيًا', 'مستلم', 'ملغي')), branch: branch(), expected_at: date('التسليم المتوقع', 'r.expected_delivery_at') },
   },
   goods_receipts: {
@@ -143,7 +151,7 @@ export const SOURCES: Record<string, Source> = {
   suppliers: { label: 'المورّدون', from: 'suppliers r', title: 'r.name', person: { label: 'المورّد', name: 'r.name', phone: 'r.phone' }, imported: true, fields: { supplier_name: text('اسم المورّد', 'r.name'), contact: text('المسؤول', 'r.contact_person') } },
   expenses: {
     label: 'المصروفات', from: 'expenses r', title: 'r.type', where: 'r.deleted_at is null',
-    fields: { expense_type: text('نوع المصروف', 'r.type'), description: text('الوصف', 'r.description'), amount: money('المبلغ', 'r.amount'), method: choice('طريقة الدفع', 'r.method', METHODS), status: choice('حالة السداد', 'r.status', of('مدفوع', 'غير مدفوع')), employee_name: text('سجّله', 'r.employee_name'), branch: branch(), spent_at: date('تاريخ المصروف', 'r.spent_at'), due_at: date('تاريخ الاستحقاق', 'r.due_date') },
+    fields: { expense_type: text('نوع المصروف', 'r.type'), description: text('الوصف', 'r.description'), amount: money('المبلغ', 'r.amount'), method: method('r.method'), status: choice('حالة السداد', 'r.status', of('مدفوع', 'غير مدفوع')), employee_name: text('سجّله', 'r.employee_name'), branch: branch(), spent_at: date('تاريخ المصروف', 'r.spent_at'), due_at: date('تاريخ الاستحقاق', 'r.due_date') },
   },
   shifts: {
     label: 'الورديات', from: `shifts r ${EMPLOYEE}`, title: 'r.employee_name', person: employee,
@@ -178,7 +186,7 @@ export const OPS: Record<Kind, string[]> = {
 export const TRIGGERS: Record<Trigger, string> = { created: 'أُضيف سجل جديد', becomes: 'تحققت الشروط', changed: 'تغيّرت قيمة', date: 'اقترب تاريخ أو مضى' }
 export type Rule = { field: string; op: string; value?: string | number | (string | number)[] }
 export type Custom = { source: string; trigger: Trigger; field?: string; rules: Rule[]; to: 'person' | 'numbers'; numbers: string[] }
-export const LIMIT = { rules: 8, numbers: 5, days: 365, burst: 50, baseline: 20000 }
+export const LIMIT = { rules: 8, numbers: 5, days: 365, burst: 50, daily: 200, baseline: 20000 }
 
 /** الشروطُ جملةً واحدة لا تكون إلّا صوابًا أو خطأ؛ والقيمُ وسائط تُضاف إلى ‎args‎ */
 export function condition(s: Source, rules: Rule[], args: unknown[]): string {
@@ -202,7 +210,8 @@ const SAMPLE: Record<Kind, [string, string]> = { text: ['مثال', 'Example'], 
 export function variablesOf(source: string): Record<string, { tokens: [string, string]; label: string; sample: [string, string] }> {
   return Object.fromEntries(Object.entries(SOURCES[source].fields).map(([k, v]) => [k, { tokens: [AS_TOKEN(v.label), `{${k}}`], label: v.label, sample: v.choices ? [Object.values(v.choices)[0], Object.values(v.choices)[0]] : SAMPLE[v.kind] }]))
 }
-/** يصل عميلًا، وعن العميل لا عن معاملة: تسويق */
-export const marketingAlways = (c: Custom): boolean => c.to === 'person' && SOURCES[c.source]?.marketing === true
+/** يصل عميلًا، وعن العميل لا عن معاملة، أو دعوةٌ بعد مدّة: تسويق */
+export const marketingAlways = (c: Custom, days = 0): boolean => { const s = SOURCES[c.source]; return c.to === 'person' && (s?.marketing === true || (s?.comeback === true && c.trigger === 'date' && days < 0)) }
+/** ما يُعرف به صاحبُ السجلّ موجودًا */
+export const personId = (s: Source): string => `${s.person!.name.split('.')[0]}.id`
 export const reachesCustomer = (c: Custom): boolean => c.to === 'person' && SOURCES[c.source]?.person?.customer === true
-export type Say = (v: string, lang: Lang) => string

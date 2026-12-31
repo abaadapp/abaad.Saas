@@ -6,7 +6,7 @@ export interface Custom { source: string; trigger: 'created' | 'becomes' | 'chan
 export interface Rule { field: string; op: string; value?: string | number | (string | number)[] }
 export type FieldKind = 'text' | 'choice' | 'number' | 'money' | 'date' | 'datetime' | 'bool' | 'branch';
 export interface SourceField { key: string; label: string; kind: FieldKind; choices: Record<string, string> | null }
-export interface FlowSource { key: string; label: string; person: string | null; customer: boolean; marketing: boolean; variables: Variables; fields: SourceField[] }
+export interface FlowSource { key: string; label: string; person: string | null; customer: boolean; marketing: boolean; comeback: boolean; variables: Variables; fields: SourceField[] }
 export interface CustomView { triggers: Record<Custom['trigger'], string>; ops: Record<FieldKind, string[]>; limits: { rules: number; numbers: number; days: number }; sources: FlowSource[] }
 export type Variables = Record<string, { tokens: [string, string]; label: string; sample: [string, string] }>;
 export type Timing = { delay_minutes?: number; before_minutes?: number; hour?: number; days?: number };

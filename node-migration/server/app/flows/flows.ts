@@ -83,12 +83,13 @@ async function customOf(e: Engine, bid: number, raw: unknown): Promise<Custom> {
   }
   return out
 }
-function timingOf(event: string, raw: unknown, conditions?: Row): Row {
+function timingOf(event: string, raw: unknown, conditions?: Row): Row { // الأيّامُ قبل الساعة: بها يُعرف أتسويقٌ هي
   const t = obj(raw)
   if (event === 'custom') {
     if (conditions!.trigger !== 'date') return { delay_minutes: given(t.delay_minutes) ? whole(t.delay_minutes, 0, LIMITS.delay, 'timing.delay_minutes', 'دقائق التأخير') : 0 }
-    const loud = marketingAlways(conditions as Custom), n = typeof t.days === 'string' && /^-?\d{1,3}$/.test(t.days.trim()) ? Number(t.days) : (t.days ?? 0)
+    const n = typeof t.days === 'string' && /^-?\d{1,3}$/.test(t.days.trim()) ? Number(t.days) : (t.days ?? 0)
     if (typeof n !== 'number' || !Number.isInteger(n) || Math.abs(n) > LIMIT.days) throw new Refused('timing.days', ':label بين :min و:max.', { label: 'عدد الأيام', min: 0, max: LIMIT.days })
+    const loud = marketingAlways(conditions as Custom, n)
     return { hour: given(t.hour) ? whole(t.hour, loud ? 8 : 0, loud ? 21 : 23, 'timing.hour', 'ساعة الإرسال') : 10, days: n }
   }
   const e = EVENTS[event]
@@ -106,9 +107,10 @@ async function clean(e: Engine, bid: number, body: Record<string, unknown>): Pro
   const conditions = event === 'custom' ? await customOf(e, bid, body.conditions) : await conditionsOf(bid, event, body.conditions)
   // إلى مورّدٍ أو موظّفٍ أو رقمٍ يخصّ صاحب المتجر: إشعارُ عملٍ لا تسويق
   const may = event !== 'custom' || reachesCustomer(conditions as Custom)
+  const timing = timingOf(event, body.timing, conditions as Row)
   const v = {
-    name, event, purpose: may && (alwaysMarketing(event, conditions) || body.purpose === 'marketing') ? 'marketing' : 'service', line: given(body.line) ? body.line : null,
-    conditions: conditions as Row, timing: timingOf(event, body.timing, conditions as Row),
+    name, event, purpose: may && (alwaysMarketing(event, conditions, timing.days) || body.purpose === 'marketing') ? 'marketing' : 'service', line: given(body.line) ? body.line : null,
+    conditions: conditions as Row, timing,
     body_ar: typeof body.body_ar === 'string' ? body.body_ar.trim() : '', body_en: typeof body.body_en === 'string' ? body.body_en.trim() : '',
   }
   for (const lang of LANGS) { const why = problem(v[`body_${lang}`], wordsOf(event, conditions)); if (why) throw new Refused(`body_${lang}`, why.text, why.replace) }
@@ -264,6 +266,7 @@ export const REASONS: Record<string, string> = {
   no_recipient: 'لا رقم صالح للعميل', no_connection: 'لا رقم مربوط لمتجرك', own_number_off: 'متجرك لا يرسل من رقمه الآن', flow_stopped: 'أُوقفت الأتمتة قبل الإرسال', too_late: 'فات وقت الرسالة', customer_gone: 'حُذف العميل',
   cancelled: 'أُلغي قبل الإرسال', moved_on: 'تغيّرت الحالة أو الموعد قبل الإرسال', already_paid: 'سُدّدت الفاتورة', link_closed: 'انتهى رابط الدفع أو دُفع', bought_again: 'اشترى العميل من جديد', already_notified: 'وصله الإشعار الجاهز عن الشيء نفسه',
   opted_out: 'أوقف العميل رسائلك التسويقية', consent_missing: 'صنّف واتساب القالب تسويقًا ولم تؤكّد موافقة عملائك', missing_value: 'قيمة ناقصة في الرسالة', template_missing: 'لا قالب لهذه اللغة على هذا الرقم — أعد النشر', template_pending: 'القالب لم يعتمده واتساب بعد', template_rejected: 'رفض واتساب القالب',
+  quality_low: 'جودة رقمك منخفضة عند واتساب، فتوقف التسويق حفاظًا عليه',
   interrupted: 'انقطع الإرسال ولم يُعد كي لا يتكرر', network_error: 'انقطع الاتصال بواتساب — لم يُعد كي لا يتكرر', '131026': 'الرقم ليس على واتساب أو لا يستقبل', '131050': 'أوقف العميل رسائلك التسويقية', '131049': 'لم يسلّمها واتساب حفاظًا على تجربة العميل',
 }
 const why = (e: Engine | null, code: string | null, t: (s: string, r?: Record<string, unknown>) => string): string | null =>
@@ -279,7 +282,7 @@ export async function view(e: Engine, bid: number, mayManage: boolean, t: (s: st
     lines: lines.map((l) => ({ kind: l.kind, number: l.number })), sender: { kind: sender.line?.kind ?? null, number: sender.line?.number ?? null, blocked: sender.why && why(e, sender.why, (s) => (s.startsWith('رمز') ? t('لا يرسل رقم متجرك الآن — راجع حال الربط في إعدادات واتساب.') : t(s))) },
     flows: flows.map((f) => ({
       id: Number(f.id), name: f.name, event: f.event, purpose: f.purpose, line: f.line, conditions: f.conditions, timing: f.timing, body_ar: f.body_ar ?? '', body_en: f.body_en ?? '', status: f.status,
-      stopped: f.stop_reason === 'many_failures' ? t('توقفت وحدها بعد 10 رسائل فاشلة متتالية — راجع السجل ثم شغّلها.') : f.stop_reason === 'too_many' ? t('توقفت وحدها ولم تُرسل: انطبقت على أكثر من 50 سجلًا دفعة واحدة — ضيّق شروطها ثم شغّلها.') : null,
+      stopped: f.stop_reason === 'many_failures' ? t('توقفت وحدها بعد 10 رسائل فاشلة متتالية — راجع السجل ثم شغّلها.') : f.stop_reason === 'too_many' ? t('توقفت وحدها ولم تُرسل: انطبقت على سجلات كثيرة دفعة واحدة — ضيّق شروطها ثم شغّلها.') : null,
       templates: Object.fromEntries(LANGS.filter((l) => f[`body_${l}`]).map((l) => { const s = templateState(f, l, lineOf(f)); return [l, s ? { status: s.status, category: s.category, reason: s.reason } : null] })),
       counts: { sent: of(f.id, 'sent', 'delivered', 'read'), delivered: of(f.id, 'delivered', 'read'), failed: of(f.id, 'failed'), skipped: of(f.id, 'skipped'), waiting: of(f.id, 'waiting', 'sending') },
     })),
@@ -291,14 +294,15 @@ export async function view(e: Engine, bid: number, mayManage: boolean, t: (s: st
 const CUSTOM = {
   triggers: TRIGGERS, ops: OPS, limits: LIMIT,
   sources: Object.entries(SOURCES).map(([key, s]) => ({
-    key, label: s.label, person: s.person?.label ?? null, customer: s.person?.customer === true, marketing: s.marketing === true, variables: variablesOf(key),
+    key, label: s.label, person: s.person?.label ?? null, customer: s.person?.customer === true, marketing: s.marketing === true, comeback: s.comeback === true, variables: variablesOf(key),
     fields: Object.entries(s.fields).map(([k, v]) => ({ key: k, label: v.label, kind: v.kind, choices: v.choices ?? null })),
   })),
 }
 const PAGE = 30, SHOWN: Record<string, string[]> = { sent: ['sent', 'delivered', 'read'], failed: ['failed'], skipped: ['skipped'], waiting: ['waiting', 'sending'] }
-export async function log(e: Engine, bid: number, q: Row, t: (s: string, r?: Record<string, unknown>) => string): Promise<Row> {
+/** ما وصل صاحبَ المتجر أو فريقَه أو مورّدَه يقرؤه صاحبُ الحساب وحده: لا يصل راتبٌ ولا تكلفةٌ إلى من لا يراهما في قسمهما */
+export async function log(e: Engine, bid: number, q: Row, owner: boolean, t: (s: string, r?: Record<string, unknown>) => string): Promise<Row> {
   const flow = /^\d{1,15}$/.test(String(q.flow ?? '')) ? q.flow : null, before = /^\d{1,15}$/.test(String(q.before ?? '')) ? q.before : null, states = Object.hasOwn(SHOWN, String(q.status ?? '')) ? SHOWN[q.status] : null
-  const got = await rows(`select r.id, r.flow_name, r.event, r.label, r.recipient_phone, r.status, r.reason, r.via, r.body, r.due_at, r.sent_at, r.delivered_at, r.read_at, r.created_at, c.name as customer from whatsapp_flow_runs r left join customers c on c.id = r.customer_id and c.business_id = r.business_id
+  const got = await rows(`select r.id, r.customer_id, r.flow_name, r.event, r.label, r.recipient_phone, r.status, r.reason, r.via, r.body, r.due_at, r.sent_at, r.delivered_at, r.read_at, r.created_at, c.name as customer from whatsapp_flow_runs r left join customers c on c.id = r.customer_id and c.business_id = r.business_id
     where r.business_id = $1 and ($2::bigint is null or r.flow_id = $2) and ($3::bigint is null or r.id < $3) and ($4::text[] is null or r.status = any($4)) order by r.id desc limit $5`, [bid, flow, before, states, PAGE + 1])
-  return { items: got.slice(0, PAGE).map((r) => ({ ...r, id: Number(r.id), why: why(e, r.reason, t), reason: undefined })), more: got.length > PAGE }
+  return { items: got.slice(0, PAGE).map((r) => ({ ...r, ...(!owner && r.event === 'custom' && r.customer_id === null ? { body: null, label: null } : {}), customer_id: undefined, id: Number(r.id), why: why(e, r.reason, t), reason: undefined })), more: got.length > PAGE }
 }

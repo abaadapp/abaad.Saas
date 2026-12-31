@@ -41,6 +41,8 @@ export class Engine {
   says = (code: string): string | null => (this.R.t(this.s('WhatsAppBillingLock').owns(code)) ? String(this.s('WhatsAppBillingLock').says(code).get('text')) : null)
   optedOut = async (bid: number, phone: string): Promise<boolean> => this.R.t(await this.s('WhatsAppOptOuts').has(bid, phone))
   optOut = async (bid: number, phone: string): Promise<void> => void (await this.s('WhatsAppOptOuts').add(bid, phone, 'meta'))
+  /** أنزلت Meta جودةَ الرقم إلى الأحمر؟ — القراءةُ نفسُها التي تُوقف الحملات، ومخزَّنةٌ مثلها */
+  low = async (line: Line): Promise<boolean> => (await this.s('WhatsAppCampaigns').quality(line.model)) === 'RED'
   quiet = (): boolean => this.R.t(this.s('WhatsAppCampaigns').quietNow())
   code = (name: 'THROTTLED' | 'FATAL'): string[] => this.s('WhatsAppCampaigns')[name].vals().map(String)
 

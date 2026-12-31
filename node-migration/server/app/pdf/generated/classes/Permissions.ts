@@ -1,3 +1,4 @@
+// حُرّر بيدٍ لقسم «صفحة الروابط» (bio) على Node وحده: لا يُعاد توليدُه، فتُمحى (.claude/rules/node.md)
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { CustomerFlags } from './CustomerFlags.js'
@@ -29,6 +30,7 @@ export class Permissions {
       R.m(
         ['order.edit', R.l('admin', 'manager')],
         [Permissions.WEBSITE_CONFIGURE, R.l('admin', 'manager')],
+        [Permissions.BIO_CONFIGURE, R.l('admin', 'manager')],
         [Permissions.ORDER_WEBSITE_NOTIFY, R.l('admin', 'manager', 'sales', 'delivery')],
         [Permissions.PREPARATION_CANCEL, R.l('admin', 'manager')],
         [Permissions.CUSTOMER_INVOICE_PREPARATION_EDIT, R.l('admin')],
@@ -129,12 +131,16 @@ export class Permissions {
           Permissions.BOUTIQUE_PAY,
           R.m(['since', '2027-01'], ['sections', R.l()], ['actions', R.l(Permissions.INVOICE_PAY)]),
         ],
-        [Permissions.BOUTIQUE_RETURNS, R.m(['since', '2027-01'], ['sections', R.l('expenses')])]
+        [Permissions.BOUTIQUE_RETURNS, R.m(['since', '2027-01'], ['sections', R.l('expenses')])],
+        [Permissions.BIO_CONFIGURE, R.m(['since', '2027-02'], ['sections', R.l()], ['actions', R.l(Permissions.WEBSITE_CONFIGURE)])]
       )
     )
   }
   static get TRANSFER_VIEW_ALL(): any {
     return R.once(this, 'TRANSFER_VIEW_ALL', () => 'transfer.viewAll')
+  }
+  static get BIO_CONFIGURE(): any {
+    return R.once(this, 'BIO_CONFIGURE', () => 'bio.configure')
   }
   static get WEBSITE_CONFIGURE(): any {
     return R.once(this, 'WEBSITE_CONFIGURE', () => 'website.configure')

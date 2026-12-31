@@ -36,7 +36,12 @@ class TheStaffPermissionScreenShowsEveryKeyOnceTest extends TestCase
     /** @return list<string> */
     private function known(): array
     {
-        return [...Permissions::SECTIONS, ...Permissions::actions()];
+        // الشاشةُ يخدمها Node وحده: صلاحيّاتُه هو، ولا تنقص عمّا في Laravel شيئًا
+        $node = json_decode(file_get_contents(base_path('node-migration/t4/data/constants.json')), true);
+        $keys = [...$node['SECTIONS'], ...$node['ACTION_KEYS']];
+        $this->assertSame([], array_values(array_diff([...Permissions::SECTIONS, ...Permissions::actions()], $keys)), 'صلاحيةٌ في Laravel سقطت من Node');
+
+        return $keys;
     }
 
     public function test_no_group_names_a_permission_that_does_not_exist(): void
@@ -54,7 +59,7 @@ class TheStaffPermissionScreenShowsEveryKeyOnceTest extends TestCase
     public function test_every_permission_today_has_its_group(): void
     {
         $this->assertSame([], array_values(array_diff($this->known(), $this->listed())), 'صلاحيةٌ بلا مجموعة تقع في «أخرى»');
-        $this->assertCount(count(Permissions::SECTIONS) + count(Permissions::ACTIONS), $this->listed());
+        $this->assertCount(count($this->known()), $this->listed());
     }
 
     /** والحسّاسُ في الشاشة هو `ACTIONS` — والواجهةُ تقرؤه من الحمولة لا من شكل المفتاح */

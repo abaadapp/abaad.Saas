@@ -750,6 +750,9 @@ export const S = {
             "website_sections",
             "website_domains",
             "store_sites",
+            "bio_pages",
+            "bio_versions",
+            "bio_handles",
             "whatsapp_messages",
             "whatsapp_inbound_messages",
             "whatsapp_chats",
@@ -767,6 +770,9 @@ export const S = {
         ],
         "DEFERRED": {
             "websites": [
+                "published_version_id"
+            ],
+            "bio_pages": [
                 "published_version_id"
             ]
         },

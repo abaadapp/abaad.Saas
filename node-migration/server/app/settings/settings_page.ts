@@ -194,7 +194,7 @@ export async function index(c: Ctx, request: LaravelRequest): Promise<Reply> {
         unit: m.unit,
         section: m.section,
       })),
-      alertSections: P.sectionLabels(c.locale),
+      alertSections: P.launched(c.user.flags.closed, P.sectionLabels(c.locale)),
       dualApproval: { owner: P.isOwner(c.user), others: await approvers(c, c.user.id) },
       staffPermissions: people
         .map((row) => userOf(row, c.shop))

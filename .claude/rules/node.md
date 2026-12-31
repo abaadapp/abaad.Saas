@@ -4,7 +4,7 @@ paths:
 ---
 # Node.js: what serves the shops since 2026-12-29
 
-AdonisJS 7, TypeScript 6, Node 24, in `node-migration/server/` on branch `migration/integration`. `N/…` in these rules is a file in `node-migration/server/app` there. Each session merges its own work here by one command (below). State of the server and the packages: session **C13**, `node-migration/progress/SESSION-STATE-C13.md`. Nobody pushes to `migration/*` by hand.
+AdonisJS 7, TypeScript 6, Node 24, in `node-migration/server/` on branch `node-production`. `N/…` in these rules is a file in `node-migration/server/app` there. Each session releases its own work (below). State of the server and the packages: session **C13**, `node-migration/progress/SESSION-STATE-C13.md`. Nobody pushes to `migration/*` by hand.
 
 **Who does what now.** Node: every screen, the webhooks, the queue, 30 of 36 scheduled commands. Laravel stays installed: it is the way back, frozen, and cron still runs six of its entries, on purpose: `backup:run`, `trash:purge`, `purge:check`, `pos:printing-watch`, `images:optimize` twice. Same database, files, sessions and `APP_KEY`. The React screens and `lang/` are the same files for both.
 
@@ -28,16 +28,16 @@ So a rule has no single home here. `verify.py where <PhpClass>` lists its places
 
 **Changes are made in Node only.** Laravel on `main` is frozen as the way back until 5 January 2027; then the owner decides on retiring it.
 
-1. A branch of its own from `migration/integration`: Node's code, and the shared `resources/js` and `lang/`. No Laravel half, no merge into `main`.
+1. A branch of its own from `node-production`: Node's code, and the shared `resources/js` and `lang/`. No Laravel half, no merge into `main`.
 2. `verify.py where <PhpClass>`: a rule may still have several copies. Change every one, by hand.
 3. A file under `generated/` is ordinary code from its first change on: edited by hand, and its generator is **not run over it again**, which would erase the change. Say so at the top of the file.
 4. New route: `node-migration/manifest/routes.json` and `node-migration/server/start/`.
 5. Proof on Node: the area that changed, and a short regression of selling, money and permissions. Money and permissions stay fully tested. The comparison with Laravel ends with the round of 29 December (bank fixes, WhatsApp pages); after it a difference from Laravel is no longer a fault by itself.
 6. A change of the database's shape goes with a package that the owner approves (he lifted the wait for 5 January on 2026-12-29), together with `node-migration/tests/world/schema.sql`. After a return to Laravel the new changes are absent and the data stay: tell the owner when a change matters there.
 
-## Merging into Node (owner, 2026-12-30, DEC-007)
+## Merging
 
-Every session merges its own finished work, without waiting for C13 or asking the owner again:
+**The road is one: a pull request to `node-production`, in the queue** (DEC-008, `docs/engineering/RELEASE-FLOW.md`). Work that began on `migration/integration` before it ends there as below (DEC-007), and goes live by a release request, whose level is that of everything it carries:
 
 ```bash
 git push -u origin <your branch> && bash node-migration/merge.sh

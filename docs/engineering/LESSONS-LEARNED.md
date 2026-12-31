@@ -1,0 +1,56 @@
+# Lessons
+
+Faults that taught something, newest first. Read the titles before a task in the same area. An entry is five lines: what happened, root cause, repair, the test that holds it, the lesson. If the lesson is a rule, it goes to `.claude/rules/` and stands here as a pointer. No secret, no merchant, no weakness still open: this repository is public.
+
+## 2026-12-31: Node was tested only after its merge
+- **Seen:** a request to `node-production` ran 17 shards of Laravel and not one test of Node; those ran inside the deploy, after the merge.
+- **Cause:** `CI` was written for `main`. When production moved to another branch, nobody asked again what stands before the merge.
+- **Repair:** `.github/workflows/abaad-verify.yml`.
+- **Held by:** the verdict `ABAAD Verify`, once the branch requires it.
+- **Lesson:** when the road to production moves, list its gates again and see each one refuse.
+
+## 2026-12-31: a waiting deploy could be cancelled by the next
+- **Seen:** `deploy-node.yml` had `cancel-in-progress: false`, taken to mean that nobody is cancelled.
+- **Cause:** it protects the running one only. By default GitHub keeps a single waiting run and cancels the one before it.
+- **Repair:** `queue: max`, and `flow.py turn` before anything is asked of the server.
+- **Held by:** `scripts/flow/test_flow.py` (`Turn`, `Queue`); the difference was seen on GitHub in a drill.
+- **Lesson:** a setting's name is not its contract. Try it with three at once.
+
+## 2026-12-31: a guard that read words let logic through
+- **Seen:** the first form of `flow.py risk` called `due - cash` instead of `cash - due` on the till a low change, and let a released failure be forgotten by a run that had installed nothing. The tests were green; an independent reader found both.
+- **Cause:** low meant "nothing alarming was seen" and healthy meant "the last run is green".
+- **Repair:** low must be proven (`only_looks`), and a run that installs nothing under a failure is red.
+- **Held by:** `scripts/flow/test_flow.py`.
+- **Lesson:** a guard asks for proof of safety, not for the absence of a warning. And its author is not its reviewer.
+
+## 2026-12-31: a check that failed once in three runs
+- **Seen:** the English screens failed with ECONNRESET after passing on the same code.
+- **Cause:** the server closes a silent connection after six seconds; a request sent on it at that moment is cut. Reproduced: 2 of 120 at six seconds, 0 of 120 with a connection of its own.
+- **Repair:** `ALONE` in `node-migration/tests/browser-kit.mjs`.
+- **Held by:** the same file; every request beside the pages goes through it.
+- **Lesson:** an unsteady check is reproduced and explained, not run again. The first guess (five seconds) did not reproduce it, and was wrong.
+
+## 2026-12-31: a slow shard was blamed on the wrong test
+- **Seen:** one shard of thirteen took 8 to 10 minutes, the others about 5. The name first in its log was of the deploy tests, which took 29 seconds.
+- **Cause:** `.github/ci-weights.json` was two weeks old; tests born since weigh the median, and four heavy ones fell together (262 seconds).
+- **Repair:** not made yet: `docs/engineering/STANDARDS-PLAN.md`. The tool that writes the weights no longer empties them when it reads nothing.
+- **Held by:** the weekly pass looks at the slowest shard against the middle one.
+- **Lesson:** read the times, not the names.
+
+## 2026-12-31: nineteen screens fell in the test and not in production
+- **Seen:** the first run in a browser showed every screen of the platform broken: a route's name was unknown to the screens.
+- **Cause:** the tests read an old map of routes; the package ships a newer one.
+- **Repair:** the browser's run uses the map that is shipped, brought up to date by the package's own tool.
+- **Held by:** `node-migration/tests/screens-others.browser.mjs`.
+- **Lesson:** before calling it a live fault, or a false alarm, find out what production really gets.
+
+## 2026-12-30: memory was freed in the wrong place
+- **Seen:** an install refused for memory; idle PHP workers were blamed and stopped, which gave 8 MB.
+- **Cause:** a guess instead of a measurement.
+- **Repair:** `install.sh room`, measured on a machine like the server; `node-migration/deploy/server/next/README.md`.
+- **Held by:** the memory drill.
+- **Lesson:** measure on the same size of machine before touching the server.
+
+## Older
+- A refused unique key inside a transaction kills it on PostgreSQL: DEC-003.
+- Causes of unsteady tests: `.claude/rules/testing.md`.

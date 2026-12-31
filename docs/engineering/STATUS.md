@@ -10,7 +10,7 @@ git fetch -q origin migration/integration && git show origin/migration/integrati
 
 ## Merging
 
-Every session merges its own work into Node, in turn: `bash node-migration/merge.sh` (owner, 2026-12-30, DEC-007). Installing a package stays the owner's act.
+`docs/engineering/RELEASE-FLOW.md`: a request to `node-production`, in the queue (DEC-008). `flow.py status` says what is being released. A low one still waits for the owner's word: `auto_release` is off.
 
 ## Now
 
@@ -53,6 +53,7 @@ Left, in this order:
 ## Open faults on record
 
 - #163: today's net profit alert counts tax as profit and leaves out customer invoices.
+- Till on an upright tablet (768): in the row of the search, «مسح» and «قيد» run over the head of the cart. Seen 2026-12-31 while its head was mended; `resources/js/Pages/Pos/Index.tsx`.
 - #150: till on a phone under 768px: the cart covers the products.
 - Not checked again on this date; reproduce before fixing. #1, #2, #3, #7 and #10 look like old trial issues: the owner may close them.
 - `DemoSeeder` disables its first shop, so the demo sign-in of a merchant is refused after a plain seed.

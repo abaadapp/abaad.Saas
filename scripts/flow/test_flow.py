@@ -12,60 +12,42 @@ DOMAINS = json.loads((ROOT / ".claude/skills/verify/reference/domains.json").rea
 APP = "node-migration/server/app/"
 
 
-def level(*changes): return flow.classify([dict(path=p, status=s, lines=list(l)) for p, s, l in changes], POLICY, DOMAINS)[0]
+def level(*changes): return flow.classify([dict(path=c[0], status=c[1], added=c[2] if len(c) > 2 else 3, removed=1) for c in changes], POLICY, DOMAINS)[0]
 
 
 class Levels(unittest.TestCase):
-    def test_words_and_looks_are_low(self):
-        self.assertEqual(level(("lang/en.json", "M", ['-"السعر": "Prise"', '+"السعر": "Price"'])), "low")
-        self.assertEqual(level(("resources/js/Pages/Admin/Finance/Index.tsx", "M", ['-<div className="p-2">', '+<div className="p-4">'])), "low")
+    def test_low_is_a_plain_document_and_a_new_test_and_nothing_else(self):
+        for c in (("docs/engineering/LESSONS-LEARNED.md", "M"), ("docs/x.md", "A"), ("node-migration/tests/new.test.mjs", "A"), ("tests/js/new.test.tsx", "A"), ("tests/Feature/NewTest.php", "A")): self.assertEqual(level(c), "low", c)
 
-    def test_a_screen_that_touches_money_or_sends_is_not(self):
-        for line in ("+const total = a + b", "+router.post(url)", "+{can('x') && <b/>}"): self.assertEqual(level(("resources/js/Pages/Admin/X.tsx", "M", [line])), "medium", line)
+    def test_every_file_of_the_repository_that_runs_or_is_seen_waits_for_a_word(self):
+        files = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines(); self.assertGreater(len(files), 3000)
+        self.assertEqual([f for f in files if level((f, "M")) == "low" and not f.endswith(".md")], []); self.assertEqual([f for f in files if level((f, "A")) == "low" and not f.endswith(".md") and not flow.is_test(f)], [])
 
-    def test_a_look_is_proven_and_not_supposed(self):
-        p = "resources/js/Pages/Admin/X.tsx"
-        for a, b in (("cash - due", "due - cash"), ("{canApprove && <b/>}", "{<b/>}"), ("if (a > 1)", "if (a >= 1)"), ("s === 'paid'", "s === 'open'"), ("onClick={save}", "onClick={drop}"), ("disabled", "")): self.assertEqual(level((p, "M", ["-" + a, "+" + b])), "medium", a)
-        for a, b in (("<b className='x'>قديم</b>", "<b className='y'>جديد</b>"), ("{t('حفظ')}", "{t('احفظ')}"), ("        نصّ قديم", "        نصّ جديد"), ("// why", "// because")): self.assertEqual(level((p, "M", ["-" + a, "+" + b])), "low", a)
-
-    def test_high_wins_where_a_file_belongs_to_two(self):
-        for f in ("invoices/render/announce.ts", "pos/support/print_jobs.ts", "products/reads.ts"): self.assertEqual(level((APP + f, "M", ["-a > b", "+a >= b"])), "high", f)
+    def test_what_a_merchant_sees(self):
+        for p in ("lang/en.json", "resources/js/Pages/Pos/Index.tsx", "resources/css/app.css", "resources/js/logo.png", "public/x.svg", "storefront/src/site/a.tsx", "lang/ar/validation.php"): self.assertNotEqual(level((p, "M")), "low", p)
 
     def test_what_the_owner_named_is_high(self):
-        for p in (APP + "finance/journal.ts", APP + "invoices/paymob_webhook.ts", APP + "pos/checkout.ts", APP + "t4/auth.ts", APP + "platform_accounts/plans.ts", "node-migration/tests/world/schema.sql", "node-migration/deploy/x/up.sql", "database/migrations/x.php",
-                  "ops/backup/abaad-backup.sh", ".github/workflows/deploy-node.yml", "node-migration/server/package-lock.json", "package.json", "app/Support/Ledger.php"): self.assertEqual(level((p, "M", ["+x"])), "high", p)
+        for p in (APP + "finance/journal.ts", APP + "invoices/paymob_webhook.ts", APP + "pos/checkout.ts", APP + "t4/auth.ts", APP + "platform_accounts/plans.ts", APP + "invoices/render/announce.ts", "node-migration/tests/world/schema.sql", "node-migration/deploy/x/up.sql", "database/migrations/x.php",
+                  "ops/backup/abaad-backup.sh", ".github/workflows/deploy-node.yml", "node-migration/server/package-lock.json", "package.json", "app/Support/Ledger.php"): self.assertEqual(level((p, "M")), "high", p)
 
     def test_the_rules_themselves_are_high(self):
-        for p in ("CLAUDE.md", "AGENTS.md", ".claude/settings.json", ".claude/skills/verify/SKILL.md", ".claude/skills/verify/reference/domains.json", "scripts/flow/policy.json", "scripts/flow/flow.py", "docs/engineering/RELEASE-FLOW.md", "node-migration/tests/run.mjs", "node-migration/tests/kit.mjs", "node-migration/tests/browser-kit.mjs", "vitest.config.ts"): self.assertEqual(level((p, "M", ["+x"])), "high", p)
-
-    def test_no_code_of_the_server_is_low(self):
-        for p, a, b in ((APP + "reports/ledger.ts", "const profit = r3(gross - expenses)", "const profit = r3(gross)"), (APP + "reports/ledger.ts", "and status != ${STR.CANCELLED}", ""), (APP + "pdf/portal.ts", "if (!(await portalOn(bid))) return refuse(http, 404)", ""),
-                        (APP + "pdf/generated/classes/CheckPlanFeature.ts", "['admin.reports.pdf', 'reports_advanced'],", ""), (APP + "t5/lang.ts", "a", "b"), ("node-migration/server/start/routes.ts", "a", "b")): self.assertNotEqual(level((p, "M", ["-" + a, "+" + b])), "low", p)
-        everything = {p for v in DOMAINS.values() if isinstance(v, dict) for p in v.get("node", [])}; self.assertGreater(len(everything), 40)
-        self.assertEqual([p for p in everything if level((p.replace("**", "x.ts").replace("*", "x"), "M", ["+x"])) == "low"], [])
-
-    def test_what_only_seems_a_look(self):
-        p = "resources/js/Pages/Admin/X.tsx"
-        for lines in (["+/*", "+*/"], ["-  * qty", "+  * qty * 1.05"], ["-{/* pay */} {can('refund') && <Button onClick={refund} />}", "+{/* pay */} <Button onClick={refund} />"], ["-<Button className=''>", "+<Button className='hidden'>"], ["-<b className='p-2'>", "+<b className='p-2 opacity-0'>"],
-                      ["-<b className='p-2 hidden'>", "+<b className='p-2'>"], ["-<b className='p-2'>", "+<b className='p-2 fixed inset-0'>"], ["+// a", "+drop()"], ["-a b", "+ab"]): self.assertEqual(level((p, "M", lines)), "medium", lines)
-        self.assertEqual(level(("resources/css/app.css", "M", ["+.total { display: none }"])), "medium")
+        for p in ("CLAUDE.md", "AGENTS.md", "resources/js/CLAUDE.md", ".claude/CLAUDE.md", "docs/AGENTS.md", ".claude/commands/abaad-release.md", ".claude/settings.json", ".claude/skills/verify/SKILL.md", ".claude/skills/verify/reference/domains.json", "scripts/flow/policy.json", "scripts/flow/flow.py", "docs/engineering/RELEASE-FLOW.md", "node-migration/tests/run.mjs", "node-migration/tests/kit.mjs", "node-migration/tests/browser-kit.mjs", "vitest.config.ts"): self.assertEqual(level((p, "A")), "high", p)
 
     def test_what_tells_the_sessions_what_to_do_is_not_low(self):
-        for p in ("AI_COMMAND_CENTER/EXECUTION_PROTOCOL.md", "docs/engineering/STATUS.md", "DEPLOYMENT.md", ".claude/rules/node.md"): self.assertNotEqual(level((p, "M", ["+x"])), "low", p)
-        self.assertEqual(level(("docs/run.sh", "M", ["+x"])), "medium", "a script is not words because of its folder"); self.assertEqual(level(("docs/engineering/LESSONS-LEARNED.md", "M", ["+x"])), "low")
+        for p in ("AI_COMMAND_CENTER/EXECUTION_PROTOCOL.md", "docs/engineering/STATUS.md", "DEPLOYMENT.md", ".claude/rules/node.md", ".claude/anything.md"): self.assertNotEqual(level((p, "M")), "low", p)
 
-    def test_what_is_not_known_a_new_file_and_much_code_are_never_low(self):
-        for c in (("strange/file.xyz", "M", ["+x"]), (APP + "unknown/x.ts", "M", ["+x"]), ("resources/js/New.tsx", "A", ["+x"]), ("resources/js/A.tsx", "M", ["+x"] * 121), ("resources/js/A.tsx", "D", [])): self.assertEqual(level(c), "medium", c[0])
+    def test_a_test_that_was_there_is_never_low(self):
+        t = "node-migration/tests/selling.test.mjs"; self.assertEqual(level((t, "M", 1)), "medium", "a line added may disarm it"); self.assertEqual(level((t, "D")), "high")
 
-    def test_a_test_may_be_added_but_not_weakened(self):
-        t = "node-migration/tests/selling.test.mjs"
-        self.assertEqual(level((t, "A", ["+x"] * 300)), "low"); self.assertEqual(level((t, "M", ["+x"])), "low"); self.assertEqual(level((t, "M", ["-assert", "+x"])), "medium"); self.assertEqual(level((t, "D", ["-x"])), "high"); self.assertEqual(level((t, "M", ["+test.skip()"])), "medium")
+    def test_what_git_does_not_show_is_not_low(self):
+        for p in ("docs/x.md", "tests/js/new.test.tsx"): self.assertEqual(level((p, "A", None)), "medium", p)
+        self.assertEqual(level(("docs/run.sh", "A")), "medium"); self.assertEqual(level(("docs/x.md", "D")), "medium"); self.assertEqual(level(("docs/x.md", "T")), "medium"); self.assertEqual(level(("strange/file.xyz", "M")), "medium")
 
-    def test_the_highest_of_all_counts(self): self.assertEqual(level(("lang/en.json", "M", ["+x"]), (APP + "finance/a.ts", "M", ["+x"])), "high")
-    def test_the_switch_is_off_or_names_what_this_copy_asks(self): self.assertIn(POLICY["alone_at_night"], (False, flow.ALONE)); self.assertTrue(flow.night(POLICY, 0))      # turned on by the owner, 2026-12-31
+    def test_the_highest_of_all_counts(self): self.assertEqual(level(("docs/x.md", "M"), (APP + "finance/a.ts", "M")), "high")
+    def test_the_switch_is_off_or_names_what_this_copy_asks(self): self.assertIn(POLICY["alone_at_night"], (False, flow.ALONE)); self.assertTrue(flow.night(POLICY, 0))
     def test_a_plain_yes_is_not_enough(self): self.assertIsNot(POLICY["alone_at_night"], True, "the copies of the first evening know True, and do not ask CI")
     def test_the_old_name_opens_nothing_for_an_old_copy_of_the_tool(self): self.assertIs(POLICY["auto_release"], False, "copies from before the night know this name alone and would release by day")
-    def test_every_domain_it_names_exists(self): self.assertEqual([d for d in POLICY["high_domains"] + POLICY["low_domains"] if d not in DOMAINS], [])
+    def test_every_domain_it_names_exists(self): self.assertEqual([d for d in POLICY["high_domains"] if d not in DOMAINS], [])
 
 
 class FromGit(unittest.TestCase):
@@ -85,17 +67,14 @@ class FromGit(unittest.TestCase):
         self.g("mv", APP + "finance/a.ts", "resources.txt"); self.commit(); self.assertNotEqual(flow.level_of("base")[0], "low")
 
     def test_the_request_raises_and_never_lowers(self):
-        self.put("lang/en.json", "b\n"); self.commit(); self.assertEqual(flow.level_of("base")[0], "low"); self.assertEqual(flow.level_of("base", said="Risk: high")[0], "high")
+        self.put("docs/a.md", "b\n"); self.commit(); self.assertEqual(flow.level_of("base")[0], "low"); self.assertEqual(flow.level_of("base", said="Risk: high")[0], "high")
         self.assertEqual(flow.level_of("base", said="Risk: <!-- low | medium | high -->")[0], "low"); self.assertEqual(flow.level_of("base", said="Risk: <!-- low | medium\n | high --> high")[0], "high")
         self.put(APP + "finance/a.ts", "b\n"); self.commit(); self.assertEqual(flow.level_of("base", said="Risk: low")[0], "high")
 
-    def test_a_line_that_moved_is_not_a_look(self):
-        p = "resources/js/Pages/X.tsx"; self.put(p, "if (!canRefund) return\na()\nb()\n"); self.commit(); base = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(); self.put(p, "a()\nb()\nif (!canRefund) return\n"); self.commit()
-        c = flow.changes_of(base); self.assertEqual(len(c[0]["hunks"]), 2); self.assertEqual(flow.classify(c, POLICY, DOMAINS)[0], "medium")
-
-    def test_a_changed_line_that_begins_with_dashes_is_not_lost(self):
-        self.put("resources/x.css", "a\n"); self.commit(); base = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(); self.put("resources/x.css", "++ price\n"); self.commit()
-        self.assertEqual(flow.changes_of(base)[0]["lines"], ["-a", "+++ price"])
+    def test_odd_names_and_what_is_not_text_are_seen(self):
+        for p in ("resources/js/a b/X.tsx", "resources/js/عربي.tsx", 'resources/js/q"t.tsx', "resources/js/new\nline.tsx"): self.put(p, "x\n")
+        Path("docs").mkdir(); Path("docs/x.md").write_bytes(b"a\0b"); self.commit(); c = {x["path"]: x for x in flow.changes_of("base")}
+        self.assertEqual(set(c), {"resources/js/a b/X.tsx", "resources/js/عربي.tsx", 'resources/js/q"t.tsx', "resources/js/new\nline.tsx", "docs/x.md"}); self.assertIsNone(c["docs/x.md"]["added"]); self.assertEqual({flow.classify([x], POLICY, DOMAINS)[0] for x in c.values()}, {"medium"})
 
 
 class Approved(unittest.TestCase):

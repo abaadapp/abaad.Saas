@@ -61,60 +61,26 @@ def matches(path, pattern):
 
 
 def is_test(p): return bool(re.search(r"^(tests/.*(Test\.php|\.test\.tsx?)|node-migration/tests/[^/]+\.(test|browser)\.mjs)$", p))
-def is_words(p): return p.endswith(".md")
-def is_screen(p): return p.startswith(("resources/js/", "resources/css/", "lang/", "storefront/"))
-
-
-HIDES = re.compile(r"hidden|invisible|collapse|opacity|sr-only|pointer-events|display|visibility|disabled|\b-?(?:z|h|w|size|scale|max-h|max-w|top|start|end|inset|translate)-|\b(?:fixed|absolute|contents)\b", re.I)
-
-
-def only_looks(hunks):
-    """The proof that a screen changed in its looks or words alone. In every place by itself, what was taken out equals what was put in, once classes, translated words,
-    plain text and whole-line comments are left aside; so a line that moved is not a look. A class that can hide or cover something is not one either. A doubt is a no."""
-    def bare(lines, sign):
-        out = []
-        for l in (l[1:].strip() for l in lines if l[0] == sign):
-            if re.fullmatch(r"//.*|\{/\*(?:(?!\*/).)*\*/\}", l) or (re.search(r"[\u0600-\u06ff]", l) and not re.search(r"[(){}<>=;:&|?*/'\"`]", l)): continue
-            l = re.sub(r"""className=("[^"]*"|'[^']*')""", "className", l); l = re.sub(r"""\bt\((['"])[^'"]*\1""", "t(w", l); l = re.sub(r">[^<>{}=&|;()*/]*</", "></", l)
-            out.append(re.sub(r"\s+", " ", l))
-        return out
-    def classes(lines, sign): return [w for l in lines if l[0] == sign for c in re.findall(r"""className=["']([^"']*)""", l) for w in c.split()]
-    for h in hunks:
-        if any(re.search(r"/\*|\*/", re.sub(r"\{/\*(?:(?!\*/).)*\*/\}", "", l)) for l in h) or bare(h, "-") != bare(h, "+"): return False
-        if any(HIDES.search(w) for w in set(classes(h, "-")) ^ set(classes(h, "+"))): return False
-    return True
 
 
 def classify(changes, policy, domains):
-    """changes: [{path, status A|M|D|R, lines: ['+…', '-…']}] -> (level, [(level, path, why)]). What is not known is medium, never low."""
-    found, risky, code = [], re.compile(policy["risky_words"], re.I), 0
-    def say(level, path, why): found.append((level, path, why))
+    """changes: [{path, status A|M|D|T, added, removed}], the numbers None when git shows no lines -> (level, [(level, path, why)]).
+    Low is a short list, and everything else is not on it. No line is read to judge its meaning: it was tried twice, and an independent reader passed a
+    dropped expense, a hidden pay button and «Unpaid» turned into «Paid» through it. What a merchant sees, or what runs, has a person's word."""
+    found = []
     for c in changes:
-        p, lines, status = c["path"], c["lines"], c["status"]
+        p, status = c["path"], c["status"]
+        def say(level, why): found.append((level, p, why))
         rule = next(((lv, why) for lv in ("high", "medium") for pat, why in policy[lv] if matches(p, pat)), None)
-        if rule: say(rule[0], p, rule[1]); continue
-        if is_test(p):
-            if status == "D": say("high", p, "a test is deleted")
-            elif status != "A" and any(l.startswith("-") for l in lines): say("medium", p, "a test that was there is changed")
-            elif any(re.search(r"\bskip|\bonly\b|\btodo\b|markTest|process\.exit", l) for l in lines): say("medium", p, "it may be passed over")
-            else: say("low", p, "a test is added")
-            continue
-        if is_words(p): say("low", p, "a document"); continue
-        code += len(lines)
-        if status == "D": say("medium", p, "a file is deleted"); continue
-        if status == "A": say("medium", p, "a new file: more than a repair"); continue
-        if is_screen(p):
-            looks = p.startswith("lang/") or (not p.endswith(".css") and only_looks(c.get("hunks") or [lines])); say("low" if looks else "medium", p, "a look or a word" if looks else "what the screen does"); continue
-        word = next((m[0] for l in lines if (m := risky.search(l))), None)
-        if p.startswith("node-migration/server/app/"):
-            mine = [k for k, v in domains.items() if k != "_" and any(matches(p, x) for x in v.get("node", []))]
-            hot = [k for k in mine if k in policy["high_domains"]]
-            if hot: say("high", p, "belongs to " + ", ".join(hot))
-            elif mine and all(k in policy["low_domains"] for k in mine) and not word and len(lines) <= policy["server_low_lines"]: say("low", p, "a small repair of " + ", ".join(mine))
-            else: say("medium", p, f"the changed lines speak of «{word}»" if word else "code of the server")
-            continue
-        say("medium", p, "not known to the policy")
-    if code > policy["low_lines"]: say("medium", f"{code} lines", f"more than {policy['low_lines']} lines of code")
+        hot = [k for k, v in domains.items() if k in policy["high_domains"] and any(matches(p, x) for x in v.get("node", []))]
+        if rule: say(*rule)
+        elif is_test(p) and status == "D": say("high", "a test is deleted")
+        elif hot: say("high", "belongs to " + ", ".join(hot))
+        elif c["added"] is None: say("medium", "git shows no lines of it")
+        elif is_test(p): say(*(("low", "a new test") if status == "A" else ("medium", "a test that was there is changed")))
+        elif p.endswith(".md") and status in "AM": say("low", "a document")
+        elif p.startswith(("resources/", "lang/", "storefront/", "public/")): say("medium", "what a merchant or a customer sees")
+        else: say("medium", "code, or not known to the policy")
     return LEVELS[max((LEVELS.index(f[0]) for f in found), default=0)], sorted(found, key=lambda f: -LEVELS.index(f[0]))
 
 
@@ -129,15 +95,11 @@ def policy_of(base): return of_base(base, "scripts/flow/policy.json", HERE / "po
 
 def changes_of(base, head="HEAD"):
     out, by = [], {}
-    for l in git("diff", "--no-renames", "--name-status", f"{base}...{head}").splitlines():
-        s, p = l.split("\t", 1); by[p] = {"path": p, "status": s[0], "lines": [], "hunks": []}; out.append(by[p])
-    now = None
-    for l in git("-c", "core.quotepath=off", "diff", "--no-renames", "--no-color", "-U0", f"{base}...{head}").splitlines():
-        if l.startswith("diff --git "): now, body = by.get(l.split(" b/", 1)[-1]), False
-        elif l.startswith("@@"):
-            body = True
-            if now is not None: now["hunks"].append([])
-        elif now is not None and body and l[:1] in "+-" and l[1:].strip(): now["lines"].append(l); now["hunks"][-1].append(l)
+    names = git("diff", "--no-renames", "--name-status", "-z", f"{base}...{head}").split("\0")[:-1]
+    for s, p in zip(names[::2], names[1::2]): by[p] = {"path": p, "status": s[0], "added": None, "removed": None}; out.append(by[p])
+    for l in git("diff", "--no-renames", "--numstat", "-z", f"{base}...{head}").split("\0")[:-1]:
+        a, r, p = l.split("\t", 2)
+        if a != "-": by[p].update(added=int(a), removed=int(r))
     return out
 
 
@@ -179,13 +141,14 @@ def decide(state, me, repair=False, alone=False):
     q = sorted(state["queue"], key=lambda e: (e["at"], e["n"])); mine = next((e for e in q if e["n"] == me), None)
     if not mine: return "stop", "not in the queue"
     if mine["draft"]: return "stop", "it is a draft"
+    unfinished = f"no run of «{VERDICT}» or CI for {TRUNK} on this commit: if none begins, push or update the branch" if mine["checks"] == "none" else f"«{VERDICT}» or CI has not finished"
     dark, since, zone = state["night"] or (False, 0, None)
     if alone and not zone: return "stop", "the policy names no night"
     if alone and not dark:
         # What is wrong with it is found by day, when somebody can mend it; the night has one hour
         if mine["behind"]: return "update", f"{TRUNK} moved: {mine['behind']} commits"
         if mine["checks"] == "red": return "stop", f"«{VERDICT}» or CI is red"
-        if mine["checks"] != "green": return "wait", f"«{VERDICT}» or CI has not finished"
+        if mine["checks"] != "green": return "wait", unfinished
         return "later", f"ready; without the owner's word it goes in the night: {datetime.fromtimestamp(since, ZoneInfo(zone)).strftime('%Y-%m-%dT%H:%M:%S')}[{zone}]"
     if state["running"]: return "wait", f"{state['running'][:9]} is being released"
     if state["halted"] and not repair: return "wait", f"the queue is halted: the release of {state['halted']['sha'][:9]} ended {state['halted']['conclusion']}. It opens when that run is green, or after a repair (--repair, the owner's word)"
@@ -198,7 +161,7 @@ def decide(state, me, repair=False, alone=False):
             return "wait", f"#{e['n']} is before it"
     if mine["behind"]: return "update", f"{TRUNK} moved: {mine['behind']} commits"
     if mine["checks"] == "red": return "stop", f"«{VERDICT}» or CI is red"
-    if mine["checks"] != "green": return "wait", f"«{VERDICT}» or CI has not finished"
+    if mine["checks"] != "green": return "wait", unfinished
     return "merge", "its turn"
 
 

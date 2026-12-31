@@ -10,7 +10,7 @@ git fetch -q origin migration/integration && git show origin/migration/integrati
 
 ## Merging
 
-`docs/engineering/RELEASE-FLOW.md`: a request to `node-production`, in the queue (DEC-008). `flow.py status` says what is being released. A low one goes without the owner's word, in the night only: `alone_at_night` is on since 2026-12-31. No such release has happened yet: the first is watched whole and reported to him in the morning.
+`docs/engineering/RELEASE-FLOW.md`: a request to `node-production`, in the queue (DEC-008). `flow.py status` says what is being released. Every release that reaches a merchant waits for the owner's word. `alone_at_night` is off, and would carry only documents and new tests.
 
 ## Now
 

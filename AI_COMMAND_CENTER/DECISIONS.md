@@ -80,7 +80,7 @@ This file records durable product and engineering decisions so future work does 
 
 ### DEC-008 — Each session releases its own work, in one queue, by the level of its risk
 - Date: 2026-12-31
-- Status: Approved (owner, 2026-12-31, by the merge of request 536); `alone_at_night` turned on by a separate word of his the same day («فعله»), once three releases had gone well and the branch asked for `ABAAD Verify`
+- Status: Approved (owner, 2026-12-31, by the merge of request 536); `alone_at_night` is off. He asked for it the same day («فعله»); the review before it showed that no tool can tell a harmless change of a screen or a word, so low was cut down to documents and new tests, and the switch went back to him
 - Context: Sessions merged into `migration/integration` by themselves (DEC-007), but a release to the shops was made by hand by one session, requests to `node-production` were not tested on Node before their merge, and a second waiting deploy cancelled the first.
 - Decision: One road, a pull request to `node-production`. Levels low, medium, high, worked out from the change by the policy that stands on that branch. A queue made of labelled requests; one release at a time; a failure halts it. ABAAD Verify before the merge, in a real browser too.
 - Why: The owner's word of 2026-12-31: every session independent, development side by side, releases one after another.

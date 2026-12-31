@@ -5,8 +5,8 @@ Faults that taught something, newest first. Read the titles before a task in the
 ## 2026-12-31: what is harmless while a person looks is not harmless alone
 - **Seen:** an hour before releases without a person were to begin, the independent reader changed `gross - expenses` to `gross` in the reports, and the tool called it low. So were a dropped permission after a comment, and a pay button given the class `hidden`.
 - **Cause:** the levels were written while every release was read by the owner anyway; nobody had asked what the lowest one lets through by itself.
-- **Repair:** no code of the server is low; a look is proven place by place; what tells the sessions what to do is not low.
-- **Held by:** `scripts/flow/test_flow.py` (`Levels`), with those very lines.
+- **Repair:** the first, a longer list of what is forbidden, fell to the same reader within minutes («Unpaid» became «Paid», a button changed its label). The second gave up judging meaning: low is a document or a new test, and the rest waits for a person. The tool became shorter.
+- **Held by:** `scripts/flow/test_flow.py` (`Levels`), which asks it of every file of the repository.
 - **Lesson:** before a person is taken out of a road, try to pass the worst thing you can through it.
 
 ## 2026-12-31: a new limit does not bind the copies already out

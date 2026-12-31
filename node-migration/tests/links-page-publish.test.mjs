@@ -65,7 +65,7 @@ describe('publishing', () => {
     await save({ ...p.draft, header: { ...p.draft.header, bio: 'أثناء الإيقاف' } }); assert.equal((await publish()).json.page.paused, true); assert.equal((await open('sidra')).status, 404); await a.post('/admin/bio/pause', { paused: false }, ok); assert.match((await open('sidra')).text, /أثناء الإيقاف/)
     assert.equal((await b.post('/admin/bio/pause', { paused: true }, J)).status, 422, 'never published')
   })
-  test('each is in the log of the shop, once', async () => { const l = await logs(); assert.deepEqual(l.filter((x) => /^(نشر|أوقف|أعاد)/.test(x)), ['نشر «صفحتي»: النسخة 1', 'نشر صفحة الروابط: النسخة 2', 'نشر صفحة الروابط: النسخة 3', 'أوقف «صفحتي»', 'نشر صفحة الروابط: النسخة 4', 'أعاد تشغيل «صفحتي»']) })
+  test('each is in the log of the shop, once', async () => { const l = await logs(); assert.deepEqual(l.filter((x) => /^(نشر|أوقف|أعاد)/.test(x)), ['نشر «صفحتي»: النسخة 1', 'نشر «صفحتي»: النسخة 2', 'نشر «صفحتي»: النسخة 3', 'أوقف «صفحتي»', 'نشر «صفحتي»: النسخة 4', 'أعاد تشغيل «صفحتي»']) })
 })
 
 describe('what was published before', () => {

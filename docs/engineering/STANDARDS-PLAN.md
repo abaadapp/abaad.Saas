@@ -30,9 +30,9 @@
 | # | الخطوة | بيد من | الرجوع |
 |---|---|---|---|
 | 1 ✓ | دمج هذا الفرع في `node-production`، وهو اعتماد DEC-008. `alone_at_night` يبقى مطفأً: كل نشر بكلمة المالك | المالك بكلمته، والجلسة تنفّذ | إرجاع الطلب |
-| 2 | من Settings ثم Rules ثم `node-production`: إضافة «Require status checks» باسم `ABAAD Verify`، ومعها «Require branches to be up to date». قبلها يُطلب من #532 و#535 وكل طلب مفتوح سحب آخر `node-production` | المالك في GitHub | إزالة الشرط |
+| 2 ✓ | من Settings ثم Rules ثم `node-production`: إضافة «Require status checks» باسم `ABAAD Verify`، ومعها «Require branches to be up to date». قبلها يُطلب من #532 و#535 وكل طلب مفتوح سحب آخر `node-production` | المالك في GitHub | إزالة الشرط |
 | 3 ✓ | أول نشر بالطابور والمالك حاضر، بتغيير صغير: رأس الكاشير على الهاتف الضيق | جلسة | `install.sh back` كما في كل تركيب |
-| 4 | تمّت الإصدارات الثلاثة (v6.793 وv6.794 وv6.795). بعد الخطوة 2: `alone_at_night: true` في `scripts/flow/policy.json`، بطلب مستقل | المالك بكلمته | إعادته `false` |
+| 4 ✓ | تمّت الإصدارات الثلاثة (v6.793 وv6.794 وv6.795). بعد الخطوة 2: `alone_at_night: "verify and ci"` في `scripts/flow/policy.json`، بطلب مستقل | المالك بكلمته | إعادته `false` |
 | 5 | المهام الدورية، اليومية وحدها أسبوعًا ثم الباقي (`docs/engineering/ROUTINES.md`) | المالك بكلمته | إيقافها |
 
 ## قرارات تنتظر المالك

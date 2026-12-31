@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 REPO, TRUNK, VERDICT = "abaadapp/abaad.Saas", "node-production", "ABAAD Verify"
 QUEUED, REPAIR, NIGHT = "release:queued", "release:repair", "release:night"      # night: it goes without his word, so in the night only
 LEVELS = ["low", "medium", "high"]
+ALONE = "verify and ci"      # what this copy asks of a release without his word; the policy must say the same
 ASLEEP, TESTING = 5 * 60, 30 * 60     # one that could go and does not while the road is free lets the next pass, and keeps its place (its session looks every half minute); its checks may take longer
 HERE = Path(__file__).resolve().parent
 
@@ -172,8 +173,8 @@ def decide(state, me, repair=False, alone=False):
     if alone and not dark:
         # What is wrong with it is found by day, when somebody can mend it; the night has one hour
         if mine["behind"]: return "update", f"{TRUNK} moved: {mine['behind']} commits"
-        if mine["checks"] == "red": return "stop", f"«{VERDICT}» is red"
-        if mine["checks"] != "green": return "wait", f"«{VERDICT}» has not finished"
+        if mine["checks"] == "red": return "stop", f"«{VERDICT}» or CI is red"
+        if mine["checks"] != "green": return "wait", f"«{VERDICT}» or CI has not finished"
         return "later", f"ready; without the owner's word it goes in the night: {datetime.fromtimestamp(since, ZoneInfo(zone)).strftime('%Y-%m-%dT%H:%M:%S')}[{zone}]"
     if state["running"]: return "wait", f"{state['running'][:9]} is being released"
     if state["halted"] and not repair: return "wait", f"the queue is halted: the release of {state['halted']['sha'][:9]} ended {state['halted']['conclusion']}. It opens when that run is green, or after a repair (--repair, the owner's word)"
@@ -185,8 +186,8 @@ def decide(state, me, repair=False, alone=False):
             if state["now"] - max(e["at"], e["moved"], state["free_since"], since if e["night"] else 0) > (TESTING if e["checks"] == "pending" else ASLEEP): continue
             return "wait", f"#{e['n']} is before it"
     if mine["behind"]: return "update", f"{TRUNK} moved: {mine['behind']} commits"
-    if mine["checks"] == "red": return "stop", f"«{VERDICT}» is red"
-    if mine["checks"] != "green": return "wait", f"«{VERDICT}» has not finished"
+    if mine["checks"] == "red": return "stop", f"«{VERDICT}» or CI is red"
+    if mine["checks"] != "green": return "wait", f"«{VERDICT}» or CI has not finished"
     return "merge", "its turn"
 
 
@@ -194,11 +195,15 @@ def runs_of_deploy(): return [{"id": r["id"], "sha": r["head_sha"], "status": r[
 
 
 def verdict(sha):
-    """Of the whole run, for its last job is not on GitHub's list before it begins; and of a run made for this very branch (its name says so)"""
-    runs = [r for r in gh(f"actions/workflows/abaad-verify.yml/runs?head_sha={sha}&event=pull_request&per_page=50")["workflow_runs"] if r["display_title"] == f"{VERDICT} for {TRUNK}"]
-    if not runs: return "none", 0
-    r = max(runs, key=lambda r: r["created_at"])
-    return ("pending" if r["status"] != "completed" else "green" if r["conclusion"] == "success" else "red"), when(r["updated_at"] if r["status"] == "completed" else r["run_started_at"])
+    """Both must be green: ABAAD Verify, and CI, whose older tests still guard the screens by their text and once caught what the browser did not.
+    Asked of the whole run, for its last job is not on GitHub's list before it begins; and ABAAD Verify of a run made for this very branch (its name says so)"""
+    said = []
+    for file, mine in (("abaad-verify.yml", lambda r: r["display_title"] == f"{VERDICT} for {TRUNK}"), ("ci.yml", lambda r: True)):
+        runs = [r for r in gh(f"actions/workflows/{file}/runs?head_sha={sha}&event=pull_request&per_page=50")["workflow_runs"] if mine(r)]
+        if not runs: said.append(("none", 0)); continue
+        r = max(runs, key=lambda r: r["created_at"])
+        said.append(("pending" if r["status"] != "completed" else "green" if r["conclusion"] == "success" else "red", when(r["updated_at"] if r["status"] == "completed" else r["run_started_at"])))
+    return next(w for w in ("red", "none", "pending", "green") if w in [s for s, _ in said]), max(t for _, t in said)
 
 
 def same_work(old, new):
@@ -241,9 +246,10 @@ def go(n, approved, repair, dry):
     def allowed():
         level, why = level_of(f"origin/{TRUNK}", f"origin/{ref}", gh(f"pulls/{n}")["body"])
         if repair: level = "high"
-        if approved is None and (level != "low" or policy_of(f"origin/{TRUNK}").get("alone_at_night") is not True or not night(policy_of(f"origin/{TRUNK}"), time.time())):
+        if approved is None and (level != "low" or policy_of(f"origin/{TRUNK}").get("alone_at_night") != ALONE or not night(policy_of(f"origin/{TRUNK}"), time.time())):
             print(*(f"  {l:6} {f}: {w}" for l, f, w in why[:12]), sep="\n")
             sys.exit(f"Level {level}: this release waits for the owner's typed word. With it: flow.py go {n} --approved \"…his words…\"")
+        if approved is None and git("show", f"origin/{TRUNK}:scripts/flow/flow.py") != Path(__file__).read_text(): sys.exit(f"This is not the flow.py of {TRUNK}: a rule may have been added since. Without the owner's word only the newest one releases: git merge origin/{TRUNK}")
         return level
     fetch(); level = allowed(); given = git("rev-parse", f"origin/{ref}").strip(); print(f"#{n}: level {level}, at {given[:9]}")
     if repair and not dry: gh(f"issues/{n}/labels", "POST", **{"labels[]": REPAIR})        # deploy-node.yml asks for it

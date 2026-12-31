@@ -51,7 +51,8 @@ class Levels(unittest.TestCase):
         self.assertEqual(level((t, "A", ["+x"] * 300)), "low"); self.assertEqual(level((t, "M", ["+x"])), "low"); self.assertEqual(level((t, "M", ["-assert", "+x"])), "medium"); self.assertEqual(level((t, "D", ["-x"])), "high"); self.assertEqual(level((t, "M", ["+test.skip()"])), "medium")
 
     def test_the_highest_of_all_counts(self): self.assertEqual(level(("lang/en.json", "M", ["+x"]), (APP + "finance/a.ts", "M", ["+x"])), "high")
-    def test_it_is_shipped_switched_off(self): self.assertIs(POLICY["alone_at_night"], False)
+    def test_the_switch_is_off_or_names_what_this_copy_asks(self): self.assertIn(POLICY["alone_at_night"], (False, flow.ALONE)); self.assertTrue(flow.night(POLICY, 0))      # turned on by the owner, 2026-12-31
+    def test_a_plain_yes_is_not_enough(self): self.assertIsNot(POLICY["alone_at_night"], True, "the copies of the first evening know True, and do not ask CI")
     def test_the_old_name_opens_nothing_for_an_old_copy_of_the_tool(self): self.assertIs(POLICY["auto_release"], False, "copies from before the night know this name alone and would release by day")
     def test_every_domain_it_names_exists(self): self.assertEqual([d for d in POLICY["high_domains"] + POLICY["low_domains"] if d not in DOMAINS], [])
 
@@ -66,8 +67,8 @@ class FromGit(unittest.TestCase):
     def commit(self): self.g("add", "-A"); self.g("commit", "-qm", "x")
 
     def test_a_branch_cannot_open_the_door_for_itself(self):
-        self.put("scripts/flow/policy.json", json.dumps({**POLICY, "alone_at_night": True, "high": [], "medium": [], "high_domains": []})); self.put(APP + "finance/a.ts", "b\n"); self.commit()
-        lv, why = flow.level_of("base"); self.assertEqual(lv, "high"); self.assertEqual({p for l, p, _ in why if l == "high"}, {"scripts/flow/policy.json", APP + "finance/a.ts"}); self.assertIs(flow.policy_of("base")["alone_at_night"], False)
+        self.put("scripts/flow/policy.json", json.dumps({**POLICY, "alone_at_night": "anything", "high": [], "medium": [], "high_domains": []})); self.put(APP + "finance/a.ts", "b\n"); self.commit()
+        lv, why = flow.level_of("base"); self.assertEqual(lv, "high"); self.assertEqual({p for l, p, _ in why if l == "high"}, {"scripts/flow/policy.json", APP + "finance/a.ts"}); self.assertIs(flow.policy_of("base")["alone_at_night"], POLICY["alone_at_night"])
 
     def test_a_file_moved_out_of_a_guarded_place_is_still_seen_there(self):
         self.g("mv", APP + "finance/a.ts", "resources.txt"); self.commit(); self.assertNotEqual(flow.level_of("base")[0], "low")
@@ -96,12 +97,19 @@ class Approved(unittest.TestCase):
 
 
 class Verdict(unittest.TestCase):
-    def ask(self, *runs):
-        with mock.patch.object(flow, "gh", lambda *a, **k: {"workflow_runs": [{"display_title": "ABAAD Verify for " + b, "status": s, "conclusion": c, "created_at": f"2026-12-31T0{i}:00:00Z", "run_started_at": "", "updated_at": ""} for i, (b, s, c) in enumerate(runs)]}): return flow.verdict("x")[0]
+    def ask(self, *runs, ci=(("completed", "success"),)):
+        row = lambda i, title, s, c: {"display_title": title, "status": s, "conclusion": c, "created_at": f"2026-12-31T0{i}:00:00Z", "run_started_at": "", "updated_at": ""}
+        def gh(path, *a, **k): return {"workflow_runs": [row(i, "a request", *r) for i, r in enumerate(ci)] if "/ci.yml/" in path else [row(i, "ABAAD Verify for " + r[0], *r[1:]) for i, r in enumerate(runs)]}
+        with mock.patch.object(flow, "gh", gh): return flow.verdict("x")[0]
 
     def test_of_the_newest_run_for_this_branch(self):
         t = flow.TRUNK; self.assertEqual(self.ask((t, "completed", "failure"), (t, "completed", "success")), "green"); self.assertEqual(self.ask((t, "completed", "success"), (t, "in_progress", None)), "pending")
         self.assertEqual(self.ask((t, "completed", "cancelled")), "red"); self.assertEqual(self.ask(("migration/integration", "completed", "success")), "none")
+
+    def test_ci_is_asked_too(self):
+        good = (flow.TRUNK, "completed", "success")
+        for ci, want in (((("completed", "failure"),), "red"), ((("completed", "cancelled"),), "red"), ((("in_progress", None),), "pending"), ((), "none"), ((("completed", "failure"), ("completed", "success")), "green")): self.assertEqual(self.ask(good, ci=ci), want, ci)
+        self.assertEqual(self.ask((flow.TRUNK, "completed", "failure"), ci=(("in_progress", None),)), "red")
 
 
 def entry(n, at, **k): return {"n": n, "at": at, "draft": False, "night": False, "checks": "green", "behind": 0, "moved": at, **k}
@@ -187,14 +195,14 @@ class Night(unittest.TestCase):
 
 class Go(unittest.TestCase):
     """The whole of `go`, GitHub and git being stand-ins: what is written there, and that nothing is merged when it must not be"""
-    def run_(self, approved, is_open, auto=True, level="low", labels=(), policy=None, torn=False, clock=None):
+    def run_(self, approved, is_open, auto=True, level="low", labels=(), policy=None, torn=False, clock=None, old=False):
         wrote, names = [], set(labels); pr = {"state": "open", "base": {"ref": flow.TRUNK}, "head": {"repo": {"full_name": flow.REPO}, "ref": "b", "sha": "h"}, "draft": False, "body": "", "labels": [{"name": l} for l in labels]}
         def gh(path, method="GET", **f):
             if method == "GET": return pr
             wrote.append((method, path)); names.update([f["labels[]"]] if "labels[]" in f else []); names.discard(path.rsplit("/", 1)[-1]) if method == "DELETE" else None
             return {"sha": "merged00"}
         look = lambda: state(entry(5, 1, night=flow.NIGHT in names and not torn), night=(is_open, 5000, "Asia/Muscat"))
-        with mock.patch.multiple(flow, gh=gh, git=lambda *a, **k: "h\n", look=look, level_of=lambda *a: (level, []), policy_of=lambda b: policy or {**POLICY, "alone_at_night": auto}, verdict=lambda s: ("green", 0), same_work=lambda a, b: True, runs_of_deploy=lambda: [{"id": 1, "sha": "merged00", "status": "completed", "conclusion": "success"}]), \
+        with mock.patch.multiple(flow, gh=gh, git=lambda *a, **k: (Path(flow.__file__).read_text() + ("#" if old else "")) if a[0] == "show" else "h\n", look=look, level_of=lambda *a: (level, []), policy_of=lambda b: policy or {**POLICY, "alone_at_night": flow.ALONE if auto is True else auto}, verdict=lambda s: ("green", 0), same_work=lambda a, b: True, runs_of_deploy=lambda: [{"id": 1, "sha": "merged00", "status": "completed", "conclusion": "success"}]), \
              mock.patch.object(flow.time, "sleep", lambda s: None), mock.patch.object(flow.time, "time", lambda: flow.when(clock or ("2026-12-31T20:20:00Z" if is_open else "2026-12-31T08:00:00Z"))), mock.patch("builtins.print"):
             try: flow.go(5, approved, False, False); code = 0
             except SystemExit as e: code = e.code
@@ -205,10 +213,13 @@ class Go(unittest.TestCase):
 
     def test_with_his_word_it_goes_by_day_and_is_no_longer_of_the_night(self): self.assertEqual(self.run_("ادمج", False, labels=[flow.QUEUED, flow.NIGHT]), (0, True, {flow.QUEUED})); self.assertEqual(self.run_("ادمج", False, level="high", auto=False)[:2], (0, True))
 
+    def test_an_older_copy_of_the_tool_releases_nothing_without_his_word(self):
+        code, merged, names = self.run_(None, True, old=True); self.assertFalse(merged); self.assertIn("not the flow.py of", str(code)); self.assertEqual(names, set()); self.assertEqual(self.run_("ادمج", True, old=True)[:2], (0, True))
+
     def test_the_clock_is_asked_last_of_all(self): self.assertEqual(self.run_(None, True, clock="2026-12-31T21:15:01Z")[:2], (3, False)); self.assertEqual(self.run_("ادمج", True, clock="2026-12-31T08:00:00Z")[:2], (0, True)); self.assertEqual(self.run_(None, False, clock="2026-12-31T20:20:00Z")[:2], (3, False), "and the queue is asked too: each guard by itself")
 
     def test_the_night_opens_nothing_that_was_closed(self):
-        for k in ({"auto": False}, {"level": "medium"}, {"level": "high"}, {"policy": {**{a: b for a, b in POLICY.items() if a != "night"}, "alone_at_night": True}}, {"auto": 1}, {"policy": {k: v for k, v in {**POLICY, "auto_release": True}.items() if k != "alone_at_night"}}):
+        for k in ({"auto": False}, {"level": "medium"}, {"level": "high"}, {"policy": {**{a: b for a, b in POLICY.items() if a != "night"}, "alone_at_night": flow.ALONE}}, {"auto": 1}, {"policy": {**POLICY, "alone_at_night": True}}, {"auto": "verify"}, {"policy": {k: v for k, v in {**POLICY, "auto_release": True}.items() if k != "alone_at_night"}}):
             code, merged, names = self.run_(None, True, **k); self.assertFalse(merged, k); self.assertIn("owner's typed word", str(code)); self.assertEqual(names, set(), "it does not even take a place")
 
 

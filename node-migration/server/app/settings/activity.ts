@@ -1,5 +1,6 @@
 /** C4 — app/Support/Activity.php وUserSessions::end */
 import { randomBytes, randomInt } from 'node:crypto'
+import { forgetUser } from '../push/push.js'
 import type { Queryable } from './business.js'
 import { C } from './constants.js'
 import type { Ctx } from './http.js'
@@ -72,4 +73,5 @@ export const randomToken = (n = 60): string => {
 export async function endUserSessions(db: Queryable, userId: number): Promise<void> {
   await db.query('delete from sessions where user_id = $1', [userId])
   await db.query('update users set remember_token = $2 where id = $1', [userId, randomToken()])
+  await forgetUser(db, userId)
 }

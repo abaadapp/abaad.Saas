@@ -3,6 +3,7 @@ import * as languageRules from '../core/validation/generated/admin_language_cont
 import * as rules from '../core/validation/generated/auth_login_controller.js'
 import { ValidationException } from '../core/validation/index.js'
 import { lower, str, trim } from '../core/validation/php.js'
+import { deviceIn, forgetDevice as silence } from '../push/push.js'
 import { NOW } from '../settings/activity.js'
 import { C } from '../settings/constants.js'
 import { routeUrl } from '../settings/http.js'
@@ -160,6 +161,8 @@ export const logout: Handler = async (w) => {
   const idle = w.http.request.qs().to === 'pin'
   await w.log('logout', idle ? 'خروج تلقائي بسبب الخمول' : 'سجّل الخروج من النظام', { self: true })
   await w.logout()
+  // من خرج بنفسه تسكت إشعاراتُ هذا الجهاز؛ والخمولُ ليس خروجًا منه
+  if (!idle) await silence(db, deviceIn(w.http.request.header('cookie')))
   await w.session.invalidate()
   w.session.regenerateToken()
   w.session.put('inertia.clear_history', true)

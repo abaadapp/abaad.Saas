@@ -89,7 +89,11 @@ describe('تحديثُ التطبيق وعلى الجهاز بيعاتٌ معل�
 
         const offenders = files.filter((f) => /localStorage\.clear\(|sessionStorage\.clear\(|serviceWorker\.register|caches\.delete/.test(readFileSync(f, 'utf8')));
         expect(files.length).toBeGreaterThan(50);
-        expect(offenders).toEqual([]);
+        // عاملٌ واحد يُسمح به: إشعاراتُ المحادثات. لا يخزّن ولا يعترض ولا يمسح، ونطاقُه بلا صفحات (ميزةٌ وافق عليها المالك 2026-12-31)
+        expect(offenders.map((f) => f.replace(process.cwd() + '/', ''))).toEqual(['resources/js/lib/push.ts']);
+        expect(readFileSync(offenders[0], 'utf8')).not.toMatch(/localStorage|sessionStorage|indexedDB|caches/);
+        const worker = readFileSync(join(process.cwd(), 'public/brand/abaad/push-sw.js'), 'utf8');
+        expect(worker).not.toMatch(/caches|indexedDB|clients\.claim|addEventListener\(\s*'(fetch|message|sync)'/);
 
         // ‏والقاعدةُ الوحيدة التي تُمحى قاعدةُ الكتالوج — كتالوجٌ يُنزَّل ثانيةً، لا بيعات
         const wipes = files.filter((f) => /indexedDB\.deleteDatabase/.test(readFileSync(f, 'utf8')));

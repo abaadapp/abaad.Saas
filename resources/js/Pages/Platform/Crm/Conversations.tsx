@@ -33,6 +33,7 @@ import {
     Pill,
 } from '@/Components/conversations/Shell';
 import { ConversationHeader, ConversationThread, MessageBubble, SystemRow } from '@/Components/conversations/Thread';
+import { PushToggle } from '@/Components/conversations/PushToggle';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { useTranslate } from '@/lib/i18n';
@@ -196,7 +197,9 @@ export default function CrmConversations() {
                 context={t('CRM')}
                 subtitle={t('محادثات العملاء المحتملين والمبيعات')}
                 tone="violet"
-            />
+            >
+                <PushToggle />
+            </ConversationPageHeader>
 
             {/*
                 رقمٌ غير موصول يُقال في الرأس لا يُصمت عنه.

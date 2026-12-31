@@ -83,7 +83,7 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
         `update pos_till_tickets set revoked_at = ${NOW}, revoked_reason = 'password', updated_at = ${NOW} where revoked_at is null and (user_id = $1 or cashier_id = $1)`,
         [user.id]
       )
-    if (next.password) await endOtherSessions(tx, user as any, c.sid)
+    if (next.password) await endOtherSessions(tx, user as any, c.sid, c.http.request.header('cookie'))
     // السجلُّ بالاسم الجديد: الحسابُ الذي يُحفظ هو حسابُ الداخل نفسه
     c.user = { ...user, ...next }
     await logActivity(tx, c, 'updated', 'حدّث ملفه الشخصي', { subjectId: user.id })

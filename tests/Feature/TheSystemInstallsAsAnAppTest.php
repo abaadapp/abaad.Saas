@@ -211,7 +211,10 @@ class TheSystemInstallsAsAnAppTest extends TestCase
     /* ═════════════════════ بلا تخزين: كلُّ نشرٍ يصل ═════════════════════ */
 
     /**
-     * لا عاملَ خدمة (service worker) ولا تخزينَ صفحاتٍ في المتصفّح.
+     * لا تخزينَ صفحاتٍ في المتصفّح، ولا عاملَ خدمة (service worker) يقف بين الصفحة والخادم.
+     *
+     * وعاملٌ واحد يُسمح به: إشعاراتُ المحادثات (ميزةٌ وافق عليها المالك 2026-12-31). نطاقُه
+     * /brand/abaad/ ولا صفحةَ فيه، ولا يعترض طلبًا ولا يخزّن شيئًا.
      *
      * التطبيقُ المثبَّت يطلب كلَّ صفحةٍ من الخادم كما يطلبها المتصفّح، فكلُّ
      * نشرٍ يصله بلا إعادة تثبيت، ولا تُحفظ أرقامُ مالٍ ولا بيعٌ في ذاكرةٍ
@@ -227,7 +230,11 @@ class TheSystemInstallsAsAnAppTest extends TestCase
                 $guilty[] = $file->getFilename();
             }
         }
-        $this->assertSame([], $guilty, 'تخزينٌ يقف بين النشر والتطبيق');
+        $this->assertSame(['push.ts'], $guilty, 'تخزينٌ يقف بين النشر والتطبيق');
+        $push = File::get(resource_path('js/lib/push.ts'));
+        $this->assertDoesNotMatchRegularExpression('/\bcaches\b/', $push);
+        $this->assertStringContainsString("const SCOPE = '/brand/abaad/';", $push);
+        $this->assertDoesNotMatchRegularExpression("/\\bcaches\\b|indexedDB|addEventListener\\(\\s*'fetch'/", File::get(public_path('brand/abaad/push-sw.js')));
 
         foreach (['sw.js', 'service-worker.js', 'serviceworker.js', 'brand/abaad/sw.js'] as $worker) {
             $this->assertFileDoesNotExist(public_path($worker));

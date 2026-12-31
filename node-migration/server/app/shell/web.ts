@@ -15,6 +15,7 @@ import { parseStr as parseQuery, requestAll } from '../core/validation/normalise
 import { jsonEncode, PhpArray, str } from '../core/validation/php.js'
 import { trans } from '../core/validation/translator.js'
 import { registeredFromManifest } from '../manifest/registered.js'
+import { deviceIn, handedTo } from '../push/push.js'
 import { localeFor, resume } from '../controllers/t4_controller.js'
 import { limitChars, NOW, randomToken, stampLive } from '../settings/activity.js'
 import { planOpens, featureMap, featureRefusal, loadShop, type Queryable, type Shop } from '../settings/business.js'
@@ -180,6 +181,7 @@ export class Web {
     }
     await this.adopt(row)
     this.loggedOut = false
+    await handedTo(db, deviceIn(this.http.request.header('cookie')), Number(row.id))
   }
   /** ‎Auth::attempt()‎ — والفشلُ لا يُعرَف زمنُه (Timebox: ‏200 مث) */
   async attempt(email: string, password: string, remember: boolean): Promise<boolean> {

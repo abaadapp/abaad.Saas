@@ -8,6 +8,8 @@ class P { j = {}; async go(p, o = {}) { const r = await fetch(B + p, { redirect:
 const a = new P(), any = new P(); await a.go('/login'); await a.send('POST', '/login', { email: 'admin_a@poc.test', password: 'test-only' })
 const props = async () => { const r = await a.go('/admin/bio'), m = /<script[^>]*data-page="app"[^>]*>([^]*?)<\/script>/.exec(r.t); return JSON.parse(m[1]).props }, pub = async (q = '') => any.go('/l/drill-a' + q, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1' } })
 const customers = (r, more = []) => { is('its customers open it', r.status, 200); for (const x of ['wa.me/', ...more]) is('it has ' + x, r.t.includes(x), true) }
+// صاحبُ المتجر يضع زرّ واتساب في صفحته بالمحرّر الأوّل، قبل أيّ تحديث
+if (what === 'number') { const p = (await props()).page, d = p.draft; d.blocks.push({ id: 'drillwa', type: 'whatsapp', hidden: false, data: { text: 'اطلب', number: '90000009', message: 'السلام' } }); const s = await a.send('PUT', '/admin/bio/draft', { draft: d, revision: p.revision }); is('it saves', s.status, 200); is('it publishes', (await a.send('POST', '/admin/bio/publish', { revision: JSON.parse(s.t).page.revision })).status, 200) }
 if (what === 'old') customers(await pub())
 if (what === 'edit') {
   const p = (await props()).page, d = p.draft; d.blocks.push({ id: 'drilltext', type: 'text', hidden: false, data: { title: 'نص من الجديد', body: 'سطر', align: 'start' } }, { id: 'drillvideo', type: 'video', hidden: false, data: { title: 'فيديو', url: 'https://youtu.be/x' } }); d.header.name_en = 'Drill House'; d.page.both = true; d.look.layout = 'quiet'
@@ -21,7 +23,7 @@ process.exit(bad)
 I
 page() { "$B/runtime/node" --no-warnings $V/page.mjs "$1"; }
 echo "── as the server is now: My page is open, and a shop has published ──"
-step "swap, as the server has" b_ swap; step "the tables" b_ tables; step "the owner's backup tool" in_ tools; step "opened, as it is there" b_ open1; step "a page of today" look first; step "it opens" page old; b_ grant > /dev/null
+step "swap, as the server has" b_ swap; step "the tables" b_ tables; step "the owner's backup tool" in_ tools; step "opened, as it is there" b_ open1; step "a page of today" look first; step "a shop has a button of WhatsApp in it" page number; step "it opens" page old; b_ grant > /dev/null; step "no PHP on it, as the server since today" in_ nophp; step "one owner for each, without it" in_ one 5
 echo "── what must stop it ──"
 i0=$(b_ installed); step "a failed job: refused" not b_ u-failed; step "a file that is not the tested one: refused" not b_ u-spoiled; [ "$(b_ installed)" = "$i0" ]; ok $? "nothing was changed"; step "asked by its short name" b_ u-relative
 echo "── the update, from 300 MB (the server has 350 to 390) ──"

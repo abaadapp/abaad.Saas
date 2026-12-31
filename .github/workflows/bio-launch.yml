@@ -9,10 +9,10 @@ permissions:
   actions: read
 concurrency: { group: bio-launch, cancel-in-progress: true }
 env:
-  BRIDGE: 88f7bb99a58af7f167fd4116b88ad7d0d25706e9
-  RELEASE: 94d2d928138f212fe1b634f5ed59a4962d972be7
-  LIVE: 1ca1c00e8b28bbd9712834230b0d3b3c64bc3b99
-  LIVE_RUN: 52998657972
+  BRIDGE: 7bb6134893990bb5ca2043b511235efd6b3499ba
+  RELEASE: 29edbd14f6ff63b0254bc3eb14f95c72fd30cbfe
+  LIVE: 700af7139e32812838ac66ed31aad89e703f414c
+  LIVE_RUN: 53005267838
 jobs:
   drill:
     runs-on: ubuntu-24.04

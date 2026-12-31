@@ -28,6 +28,8 @@ start 1 1024; up || exit 1; vm 'uname -r; nproc; free -m'; m=$(vm "awk '/^MemTot
 in_ ready > $V/ready 2>&1; ok $? "as production is today, inside it" $V/ready; [ $bad = 0 ] || exit 1; in_ sizes
 sudo mkdir -p /var/www/abaad; vm cat env | sudo tee /var/www/abaad/.env > /dev/null; sudo chmod 644 /var/www/abaad/.env; vm cat job.json > /tmp/job.json; echo '127.0.0.1 app.abaadapp.om' | sudo tee -a /etc/hosts > /dev/null; tunnel; in_ watch; sell; ok $? "a shop sells from outside"; [ -e /tmp/load.ready ] || exit 1
 
+echo "── the owner's one command, on the tools the server has today ──"
+step "another key is refused; the new tools, back to the old, and the new again" tools; step "one owner for each" one 5
 echo "── the making of room, by itself, from what the server had (232 MB) ──"
 in_ leave 232; s=$(in_ now); t=$(mark); step "room is made, the screens answer, and the background is the same one and works" room; sleep 75; in_ low "$s"; step "75 s after it the background still runs its schedule and sends its letters" works "$s"; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F; in_ sizes
 echo "── a whole install through the door, from 232 MB, with its real backup ──"

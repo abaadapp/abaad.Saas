@@ -2,6 +2,13 @@
 
 Faults that taught something, newest first. Read the titles before a task in the same area. An entry is five lines: what happened, root cause, repair, the test that holds it, the lesson. If the lesson is a rule, it goes to `.claude/rules/` and stands here as a pointer. No secret, no merchant, no weakness still open: this repository is public.
 
+## 2026-12-31: what is harmless while a person looks is not harmless alone
+- **Seen:** an hour before releases without a person were to begin, the independent reader changed `gross - expenses` to `gross` in the reports, and the tool called it low. So were a dropped permission after a comment, and a pay button given the class `hidden`.
+- **Cause:** the levels were written while every release was read by the owner anyway; nobody had asked what the lowest one lets through by itself.
+- **Repair:** no code of the server is low; a look is proven place by place; what tells the sessions what to do is not low.
+- **Held by:** `scripts/flow/test_flow.py` (`Levels`), with those very lines.
+- **Lesson:** before a person is taken out of a road, try to pass the worst thing you can through it.
+
 ## 2026-12-31: a new limit does not bind the copies already out
 - **Seen:** the night was written into the policy and the tool, and an older copy of the tool on another branch would still have released at noon once the switch was on. Found by the independent reader before the merge.
 - **Cause:** the policy is read from `node-production`, and the code from each session's own branch.

@@ -9,7 +9,8 @@
   "low_lines": 120,
   "server_low_lines": 40,
   "high_domains": ["accounting", "inventory", "purchasing", "sales-pos", "boutiques-loyalty", "tenancy", "access", "plans", "saud", "instagram-paymob-google", "operations"],
-  "low_domains": ["ui", "printing", "performance"],
+  "low_domains": [],
+  "_low_domains": "Empty on purpose: no code of the server goes without the owner's word. Reports and papers were here, and a dropped expense in the profit was then a small repair.",
   "high": [
     [".github/**", "what is tested and deployed"], ["scripts/**", "deploy and release tools"], ["deploy/**", "the server"], ["ops/**", "backup and the server"], ["node-migration/deploy/**", "the server"], ["node-migration/merge.sh", "the road into Node"],
     ["CLAUDE.md", "the rules of the sessions"], ["AGENTS.md", "the rules of the sessions"], ["docs/engineering/RELEASE-FLOW.md", "the rules of the sessions"], ["docs/engineering/WORKFLOW.md", "the rules of the sessions"], [".claude/settings.json", "permissions of the sessions"], [".claude/skills/**", "the rules of the sessions"], [".claude/agents/**", "the rules of the sessions"],
@@ -18,6 +19,6 @@
     ["**/package.json", "libraries"], ["**/package-lock.json", "libraries"], ["composer.*", "libraries"], [".env*", "settings of the server"],
     ["app/**", "Laravel, frozen"], ["routes/**", "Laravel, frozen"], ["config/**", "Laravel, frozen"], ["bootstrap/**", "Laravel, frozen"]
   ],
-  "medium": [[".claude/rules/**", "adopted rules"], ["AI_COMMAND_CENTER/DECISIONS.md", "the log of decisions"], ["node-migration/manifest/**", "a route or its guard"], ["node-migration/server/start/**", "a route or its guard"], ["mobile/**", "the till's application"]],
+  "medium": [[".claude/rules/**", "adopted rules"], ["AI_COMMAND_CENTER/**", "what the sessions are told"], ["docs/engineering/STATUS.md", "what the sessions are told"], ["docs/engineering/STANDARDS-PLAN.md", "what the sessions are told"], ["docs/engineering/ROUTINES.md", "what the sessions are told"], ["DEPLOYMENT.md", "what the sessions are told"], ["docs/engineering/README.md", "what the sessions are told"], ["node-migration/manifest/**", "a route or its guard"], ["node-migration/server/start/**", "a route or its guard"], ["mobile/**", "the till's application"]],
   "risky_words": "price|amount|total|\\bvat\\b|\\btax|discount|refund|\\bpaid\\b|balance|\\bcost|debit|credit|\\bqty\\b|quantity|permission|\\bcan\\(|\\bmay\\(|password|token|role|router\\.|useForm|\\.(post|put|patch|delete)\\(|fetch\\(|dangerouslySetInnerHTML|insert into|\\bupdate \\w+ set|delete from|business_id"
 }

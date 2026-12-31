@@ -17,7 +17,7 @@ Every session takes its own task the whole way. Development side by side; releas
 
 | Level | What | Release |
 |---|---|---|
-| low | a bounded repair, a look, a word; documents; an added test | by the session, **in the night only**, once the owner has turned `alone_at_night` on. Until then his word |
+| low | a word (`lang/`); a look of a screen, proven so and hiding nothing; a lesson or a plain document; an added test. No code of the server, no `.css`, no rule | by the session, **in the night only**, once the owner has turned `alone_at_night` on. Until then his word |
 | medium | a feature, a new screen or file, a route, much code, anything the policy does not know | built and tested freely; **his typed word before the merge** |
 | high | money, payments and refunds, permissions and security, the database's shape, deleting, backup, server, prices and plans, the rules themselves | **his typed word before anything that reaches production**, and an independent review |
 
@@ -46,4 +46,4 @@ The tag `v6.N` is made by `deploy-node.yml` on the installed commit, after the s
 
 - A session runs the `flow.py` of its own branch. A rule added later binds it only after it has taken the newest `node-production`; so a permission gets a new name when its meaning changes, which older copies do not know (`auto_release` stays false for good). Copies from 2026-12-31 on refuse to release without his word unless they are the very file of `node-production`.
 - The level and his quoted word are a discipline, not a lock: every session writes to GitHub as the owner's account, and the question asked before `python3 scripts/flow/flow.py go` knows that spelling alone, so it is run as written here. The locks are the rules of the branch and the server's door.
-- The branch asks for `ABAAD Verify` and for the newest `node-production` since 2026-12-31, with nobody on the bypass list: a merge by hand cannot pass over them. `CI` is not asked for by the branch; `flow.py go` asks for both.
+- The branch asks for `ABAAD Verify` and for the newest `node-production` since 2026-12-31, with nobody on the bypass list: a merge by hand cannot pass over them. `CI` is not asked for by the branch; `flow.py go` asks for both, a repair (`--repair`) for `ABAAD Verify` alone.

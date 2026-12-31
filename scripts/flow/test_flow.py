@@ -19,7 +19,6 @@ class Levels(unittest.TestCase):
     def test_words_and_looks_are_low(self):
         self.assertEqual(level(("lang/en.json", "M", ['-"السعر": "Prise"', '+"السعر": "Price"'])), "low")
         self.assertEqual(level(("resources/js/Pages/Admin/Finance/Index.tsx", "M", ['-<div className="p-2">', '+<div className="p-4">'])), "low")
-        self.assertEqual(level(("docs/engineering/STATUS.md", "M", ["+x"])), "low")
 
     def test_a_screen_that_touches_money_or_sends_is_not(self):
         for line in ("+const total = a + b", "+router.post(url)", "+{can('x') && <b/>}"): self.assertEqual(level(("resources/js/Pages/Admin/X.tsx", "M", [line])), "medium", line)
@@ -39,9 +38,21 @@ class Levels(unittest.TestCase):
     def test_the_rules_themselves_are_high(self):
         for p in ("CLAUDE.md", "AGENTS.md", ".claude/settings.json", ".claude/skills/verify/SKILL.md", ".claude/skills/verify/reference/domains.json", "scripts/flow/policy.json", "scripts/flow/flow.py", "docs/engineering/RELEASE-FLOW.md", "node-migration/tests/run.mjs", "node-migration/tests/kit.mjs", "node-migration/tests/browser-kit.mjs", "vitest.config.ts"): self.assertEqual(level((p, "M", ["+x"])), "high", p)
 
-    def test_a_small_repair_of_the_server_is_low_and_a_large_one_is_not(self):
-        p = APP + "reports/list.ts"
-        self.assertEqual(level((p, "M", ["+x"] * 5)), "low"); self.assertNotEqual(level((p, "M", ["+x"] * 41)), "low"); self.assertNotEqual(level((p, "M", ["+const amount = 1"])), "low")
+    def test_no_code_of_the_server_is_low(self):
+        for p, a, b in ((APP + "reports/ledger.ts", "const profit = r3(gross - expenses)", "const profit = r3(gross)"), (APP + "reports/ledger.ts", "and status != ${STR.CANCELLED}", ""), (APP + "pdf/portal.ts", "if (!(await portalOn(bid))) return refuse(http, 404)", ""),
+                        (APP + "pdf/generated/classes/CheckPlanFeature.ts", "['admin.reports.pdf', 'reports_advanced'],", ""), (APP + "t5/lang.ts", "a", "b"), ("node-migration/server/start/routes.ts", "a", "b")): self.assertNotEqual(level((p, "M", ["-" + a, "+" + b])), "low", p)
+        everything = {p for v in DOMAINS.values() if isinstance(v, dict) for p in v.get("node", [])}; self.assertGreater(len(everything), 40)
+        self.assertEqual([p for p in everything if level((p.replace("**", "x.ts").replace("*", "x"), "M", ["+x"])) == "low"], [])
+
+    def test_what_only_seems_a_look(self):
+        p = "resources/js/Pages/Admin/X.tsx"
+        for lines in (["+/*", "+*/"], ["-  * qty", "+  * qty * 1.05"], ["-{/* pay */} {can('refund') && <Button onClick={refund} />}", "+{/* pay */} <Button onClick={refund} />"], ["-<Button className=''>", "+<Button className='hidden'>"], ["-<b className='p-2'>", "+<b className='p-2 opacity-0'>"],
+                      ["-<b className='p-2 hidden'>", "+<b className='p-2'>"], ["-<b className='p-2'>", "+<b className='p-2 fixed inset-0'>"], ["+// a", "+drop()"], ["-a b", "+ab"]): self.assertEqual(level((p, "M", lines)), "medium", lines)
+        self.assertEqual(level(("resources/css/app.css", "M", ["+.total { display: none }"])), "medium")
+
+    def test_what_tells_the_sessions_what_to_do_is_not_low(self):
+        for p in ("AI_COMMAND_CENTER/EXECUTION_PROTOCOL.md", "docs/engineering/STATUS.md", "DEPLOYMENT.md", ".claude/rules/node.md"): self.assertNotEqual(level((p, "M", ["+x"])), "low", p)
+        self.assertEqual(level(("docs/run.sh", "M", ["+x"])), "medium", "a script is not words because of its folder"); self.assertEqual(level(("docs/engineering/LESSONS-LEARNED.md", "M", ["+x"])), "low")
 
     def test_what_is_not_known_a_new_file_and_much_code_are_never_low(self):
         for c in (("strange/file.xyz", "M", ["+x"]), (APP + "unknown/x.ts", "M", ["+x"]), ("resources/js/New.tsx", "A", ["+x"]), ("resources/js/A.tsx", "M", ["+x"] * 121), ("resources/js/A.tsx", "D", [])): self.assertEqual(level(c), "medium", c[0])
@@ -78,6 +89,10 @@ class FromGit(unittest.TestCase):
         self.assertEqual(flow.level_of("base", said="Risk: <!-- low | medium | high -->")[0], "low"); self.assertEqual(flow.level_of("base", said="Risk: <!-- low | medium\n | high --> high")[0], "high")
         self.put(APP + "finance/a.ts", "b\n"); self.commit(); self.assertEqual(flow.level_of("base", said="Risk: low")[0], "high")
 
+    def test_a_line_that_moved_is_not_a_look(self):
+        p = "resources/js/Pages/X.tsx"; self.put(p, "if (!canRefund) return\na()\nb()\n"); self.commit(); base = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(); self.put(p, "a()\nb()\nif (!canRefund) return\n"); self.commit()
+        c = flow.changes_of(base); self.assertEqual(len(c[0]["hunks"]), 2); self.assertEqual(flow.classify(c, POLICY, DOMAINS)[0], "medium")
+
     def test_a_changed_line_that_begins_with_dashes_is_not_lost(self):
         self.put("resources/x.css", "a\n"); self.commit(); base = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(); self.put("resources/x.css", "++ price\n"); self.commit()
         self.assertEqual(flow.changes_of(base)[0]["lines"], ["-a", "+++ price"])
@@ -97,10 +112,10 @@ class Approved(unittest.TestCase):
 
 
 class Verdict(unittest.TestCase):
-    def ask(self, *runs, ci=(("completed", "success"),)):
+    def ask(self, *runs, ci=(("completed", "success"),), to=flow.TRUNK, both=True):
         row = lambda i, title, s, c: {"display_title": title, "status": s, "conclusion": c, "created_at": f"2026-12-31T0{i}:00:00Z", "run_started_at": "", "updated_at": ""}
-        def gh(path, *a, **k): return {"workflow_runs": [row(i, "a request", *r) for i, r in enumerate(ci)] if "/ci.yml/" in path else [row(i, "ABAAD Verify for " + r[0], *r[1:]) for i, r in enumerate(runs)]}
-        with mock.patch.object(flow, "gh", gh): return flow.verdict("x")[0]
+        def gh(path, *a, **k): return {"workflow_runs": [row(i, "CI for " + to, *r) for i, r in enumerate(ci)] if "/ci.yml/" in path else [row(i, "ABAAD Verify for " + r[0], *r[1:]) for i, r in enumerate(runs)]}
+        with mock.patch.object(flow, "gh", gh): return flow.verdict("x", both)[0]
 
     def test_of_the_newest_run_for_this_branch(self):
         t = flow.TRUNK; self.assertEqual(self.ask((t, "completed", "failure"), (t, "completed", "success")), "green"); self.assertEqual(self.ask((t, "completed", "success"), (t, "in_progress", None)), "pending")
@@ -110,6 +125,7 @@ class Verdict(unittest.TestCase):
         good = (flow.TRUNK, "completed", "success")
         for ci, want in (((("completed", "failure"),), "red"), ((("completed", "cancelled"),), "red"), ((("in_progress", None),), "pending"), ((), "none"), ((("completed", "failure"), ("completed", "success")), "green")): self.assertEqual(self.ask(good, ci=ci), want, ci)
         self.assertEqual(self.ask((flow.TRUNK, "completed", "failure"), ci=(("in_progress", None),)), "red")
+        self.assertEqual(self.ask(good, to="migration/integration"), "none", "the run of another request from the same commit"); self.assertEqual(self.ask(good, ci=(("completed", "failure"),), both=False), "green", "a repair asks ABAAD Verify alone")
 
 
 def entry(n, at, **k): return {"n": n, "at": at, "draft": False, "night": False, "checks": "green", "behind": 0, "moved": at, **k}
@@ -201,8 +217,8 @@ class Go(unittest.TestCase):
             if method == "GET": return pr
             wrote.append((method, path)); names.update([f["labels[]"]] if "labels[]" in f else []); names.discard(path.rsplit("/", 1)[-1]) if method == "DELETE" else None
             return {"sha": "merged00"}
-        look = lambda: state(entry(5, 1, night=flow.NIGHT in names and not torn), night=(is_open, 5000, "Asia/Muscat"))
-        with mock.patch.multiple(flow, gh=gh, git=lambda *a, **k: (Path(flow.__file__).read_text() + ("#" if old else "")) if a[0] == "show" else "h\n", look=look, level_of=lambda *a: (level, []), policy_of=lambda b: policy or {**POLICY, "alone_at_night": flow.ALONE if auto is True else auto}, verdict=lambda s: ("green", 0), same_work=lambda a, b: True, runs_of_deploy=lambda: [{"id": 1, "sha": "merged00", "status": "completed", "conclusion": "success"}]), \
+        look = lambda ci=True: state(entry(5, 1, night=flow.NIGHT in names and not torn), night=(is_open, 5000, "Asia/Muscat"))
+        with mock.patch.multiple(flow, gh=gh, git=lambda *a, **k: (Path(flow.__file__).read_text() + ("#" if old else "")) if a[0] == "show" else "h\n", look=look, level_of=lambda *a: (level, []), policy_of=lambda b: policy or {**POLICY, "alone_at_night": flow.ALONE if auto is True else auto}, verdict=lambda s, ci=True: ("green", 0), same_work=lambda a, b: True, runs_of_deploy=lambda: [{"id": 1, "sha": "merged00", "status": "completed", "conclusion": "success"}]), \
              mock.patch.object(flow.time, "sleep", lambda s: None), mock.patch.object(flow.time, "time", lambda: flow.when(clock or ("2026-12-31T20:20:00Z" if is_open else "2026-12-31T08:00:00Z"))), mock.patch("builtins.print"):
             try: flow.go(5, approved, False, False); code = 0
             except SystemExit as e: code = e.code

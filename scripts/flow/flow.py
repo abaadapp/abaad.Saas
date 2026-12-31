@@ -23,6 +23,7 @@ LEVELS = ["low", "medium", "high"]
 ALONE = "verify and ci"      # what this copy asks of a release without his word; the policy must say the same
 ASLEEP, TESTING = 5 * 60, 30 * 60     # one that could go and does not while the road is free lets the next pass, and keeps its place (its session looks every half minute); its checks may take longer
 HERE = Path(__file__).resolve().parent
+SELF = Path(__file__).read_text()     # what runs, and not what a later merge puts on the disk
 
 
 def git(*a, ok=False):
@@ -60,20 +61,28 @@ def matches(path, pattern):
 
 
 def is_test(p): return bool(re.search(r"^(tests/.*(Test\.php|\.test\.tsx?)|node-migration/tests/[^/]+\.(test|browser)\.mjs)$", p))
-def is_words(p): return p.endswith(".md") or p.startswith("docs/")
+def is_words(p): return p.endswith(".md")
 def is_screen(p): return p.startswith(("resources/js/", "resources/css/", "lang/", "storefront/"))
 
 
-def only_looks(lines):
-    """The proof that a screen changed in its looks or words alone: without classes, translated words, text and comments, what was taken out equals what was put in. A doubt is a no."""
-    def bare(sign):
+HIDES = re.compile(r"hidden|invisible|collapse|opacity|sr-only|pointer-events|display|visibility|disabled|\b-?(?:z|h|w|size|scale|max-h|max-w|top|start|end|inset|translate)-|\b(?:fixed|absolute|contents)\b", re.I)
+
+
+def only_looks(hunks):
+    """The proof that a screen changed in its looks or words alone. In every place by itself, what was taken out equals what was put in, once classes, translated words,
+    plain text and whole-line comments are left aside; so a line that moved is not a look. A class that can hide or cover something is not one either. A doubt is a no."""
+    def bare(lines, sign):
         out = []
         for l in (l[1:].strip() for l in lines if l[0] == sign):
-            if re.match(r"(//|/\*|\*|\{/\*)", l) or (re.search(r"[\u0600-\u06ff]", l) and not re.search(r"[(){}<>=;:&|?'\"`]", l)): continue
-            l = re.sub(r"""className=("[^"]*"|'[^']*')""", "className", l); l = re.sub(r"""\bt\((['"])[^'"]*\1""", "t(w", l); l = re.sub(r">[^<>{}=&|;()]*</", "></", l)
-            out.append(re.sub(r"\s+", "", l))
-        return "".join(out)
-    return bare("-") == bare("+")
+            if re.fullmatch(r"//.*|\{/\*(?:(?!\*/).)*\*/\}", l) or (re.search(r"[\u0600-\u06ff]", l) and not re.search(r"[(){}<>=;:&|?*/'\"`]", l)): continue
+            l = re.sub(r"""className=("[^"]*"|'[^']*')""", "className", l); l = re.sub(r"""\bt\((['"])[^'"]*\1""", "t(w", l); l = re.sub(r">[^<>{}=&|;()*/]*</", "></", l)
+            out.append(re.sub(r"\s+", " ", l))
+        return out
+    def classes(lines, sign): return [w for l in lines if l[0] == sign for c in re.findall(r"""className=["']([^"']*)""", l) for w in c.split()]
+    for h in hunks:
+        if any(re.search(r"/\*|\*/", re.sub(r"\{/\*(?:(?!\*/).)*\*/\}", "", l)) for l in h) or bare(h, "-") != bare(h, "+"): return False
+        if any(HIDES.search(w) for w in set(classes(h, "-")) ^ set(classes(h, "+"))): return False
+    return True
 
 
 def classify(changes, policy, domains):
@@ -95,7 +104,7 @@ def classify(changes, policy, domains):
         if status == "D": say("medium", p, "a file is deleted"); continue
         if status == "A": say("medium", p, "a new file: more than a repair"); continue
         if is_screen(p):
-            looks = p.startswith("lang/") or p.endswith(".css") or only_looks(lines); say("low" if looks else "medium", p, "a look or a word" if looks else "what the screen does"); continue
+            looks = p.startswith("lang/") or (not p.endswith(".css") and only_looks(c.get("hunks") or [lines])); say("low" if looks else "medium", p, "a look or a word" if looks else "what the screen does"); continue
         word = next((m[0] for l in lines if (m := risky.search(l))), None)
         if p.startswith("node-migration/server/app/"):
             mine = [k for k, v in domains.items() if k != "_" and any(matches(p, x) for x in v.get("node", []))]
@@ -121,12 +130,14 @@ def policy_of(base): return of_base(base, "scripts/flow/policy.json", HERE / "po
 def changes_of(base, head="HEAD"):
     out, by = [], {}
     for l in git("diff", "--no-renames", "--name-status", f"{base}...{head}").splitlines():
-        s, p = l.split("\t", 1); by[p] = {"path": p, "status": s[0], "lines": []}; out.append(by[p])
+        s, p = l.split("\t", 1); by[p] = {"path": p, "status": s[0], "lines": [], "hunks": []}; out.append(by[p])
     now = None
     for l in git("-c", "core.quotepath=off", "diff", "--no-renames", "--no-color", "-U0", f"{base}...{head}").splitlines():
         if l.startswith("diff --git "): now, body = by.get(l.split(" b/", 1)[-1]), False
-        elif l.startswith("@@"): body = True
-        elif now is not None and body and l[:1] in "+-" and l[1:].strip(): now["lines"].append(l)
+        elif l.startswith("@@"):
+            body = True
+            if now is not None: now["hunks"].append([])
+        elif now is not None and body and l[:1] in "+-" and l[1:].strip(): now["lines"].append(l); now["hunks"][-1].append(l)
     return out
 
 
@@ -194,12 +205,12 @@ def decide(state, me, repair=False, alone=False):
 def runs_of_deploy(): return [{"id": r["id"], "sha": r["head_sha"], "status": r["status"], "conclusion": r["conclusion"], "try": r.get("run_attempt", 1), "at": when(r["created_at"]), "end": when(r["updated_at"])} for r in gh(f"actions/workflows/deploy-node.yml/runs?branch={TRUNK}&event=push&per_page=20")["workflow_runs"]]
 
 
-def verdict(sha):
-    """Both must be green: ABAAD Verify, and CI, whose older tests still guard the screens by their text and once caught what the browser did not.
-    Asked of the whole run, for its last job is not on GitHub's list before it begins; and ABAAD Verify of a run made for this very branch (its name says so)"""
+def verdict(sha, ci=True):
+    """Both must be green: ABAAD Verify, and (but for a repair, which must not wait on a test of the frozen Laravel) CI, whose older tests still guard the screens by their text and once caught what the browser did not.
+    Asked of the whole run, for its last job is not on GitHub's list before it begins; and each of a run made for this very branch (its name says so)"""
     said = []
-    for file, mine in (("abaad-verify.yml", lambda r: r["display_title"] == f"{VERDICT} for {TRUNK}"), ("ci.yml", lambda r: True)):
-        runs = [r for r in gh(f"actions/workflows/{file}/runs?head_sha={sha}&event=pull_request&per_page=50")["workflow_runs"] if mine(r)]
+    for file, name in (("abaad-verify.yml", VERDICT), ("ci.yml", "CI"))[:2 if ci else 1]:
+        runs = [r for r in gh(f"actions/workflows/{file}/runs?head_sha={sha}&event=pull_request&per_page=50")["workflow_runs"] if r["display_title"] == f"{name} for {TRUNK}"]
         if not runs: said.append(("none", 0)); continue
         r = max(runs, key=lambda r: r["created_at"])
         said.append(("pending" if r["status"] != "completed" else "green" if r["conclusion"] == "success" else "red", when(r["updated_at"] if r["status"] == "completed" else r["run_started_at"])))
@@ -217,12 +228,12 @@ def same_work(old, new):
     return True
 
 
-def look():
+def look(ci=True):
     runs = runs_of_deploy(); busy = next((r for r in runs if r["status"] != "completed"), None); queue = []
     for p in pages(f"pulls?state=open&base={TRUNK}"):
         if QUEUED not in [l["name"] for l in p["labels"]] or (p["head"]["repo"] or {}).get("full_name") != REPO: continue    # never a stranger's fork
         at = max(when(e["created_at"]) for e in pages(f"issues/{p['number']}/events") if e["event"] == "labeled" and e["label"]["name"] == QUEUED)
-        checks, moved = verdict(p["head"]["sha"])
+        checks, moved = verdict(p["head"]["sha"], ci)
         queue.append({"n": p["number"], "title": p["title"], "ref": p["head"]["ref"], "sha": p["head"]["sha"], "draft": p["draft"], "night": NIGHT in [l["name"] for l in p["labels"]], "at": at, "checks": checks, "moved": moved, "behind": gh(f"compare/{TRUNK}...{p['head']['sha']}")["behind_by"]})
     return {"running": busy and busy["sha"], "halted": halted(runs), "free_since": max((r["end"] for r in runs), default=0), "queue": queue, "now": time.time(), "night": night(policy_of(f"origin/{TRUNK}"), time.time())}
 
@@ -249,7 +260,7 @@ def go(n, approved, repair, dry):
         if approved is None and (level != "low" or policy_of(f"origin/{TRUNK}").get("alone_at_night") != ALONE or not night(policy_of(f"origin/{TRUNK}"), time.time())):
             print(*(f"  {l:6} {f}: {w}" for l, f, w in why[:12]), sep="\n")
             sys.exit(f"Level {level}: this release waits for the owner's typed word. With it: flow.py go {n} --approved \"…his words…\"")
-        if approved is None and git("show", f"origin/{TRUNK}:scripts/flow/flow.py") != Path(__file__).read_text(): sys.exit(f"This is not the flow.py of {TRUNK}: a rule may have been added since. Without the owner's word only the newest one releases: git merge origin/{TRUNK}")
+        if approved is None and git("show", f"origin/{TRUNK}:scripts/flow/flow.py") != SELF: sys.exit(f"This is not the flow.py of {TRUNK}: a rule may have been added since. Without the owner's word only the newest one releases: git merge origin/{TRUNK}")
         return level
     fetch(); level = allowed(); given = git("rev-parse", f"origin/{ref}").strip(); print(f"#{n}: level {level}, at {given[:9]}")
     if repair and not dry: gh(f"issues/{n}/labels", "POST", **{"labels[]": REPAIR})        # deploy-node.yml asks for it
@@ -262,7 +273,7 @@ def go(n, approved, repair, dry):
         gh(f"issues/{n}/comments", "POST", body=f"In the queue of releases. Level: {level}." + (f" The owner's words, as the session quotes them: «{approved}»" if approved else "") + "\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_")
     said, updated = None, None
     while True:
-        act, why = decide(look(), n, repair, approved is None)
+        act, why = decide(look(not repair), n, repair, approved is None)
         if (act, why) != said: print(datetime.now(timezone.utc).strftime("%H:%M"), act, "-", why, flush=True); said = (act, why)
         if act == "stop": sys.exit(1)
         if act == "later": print("It keeps its place. Run this again then; a session asks to be woken at that hour and does not wait for it"); sys.exit(3)
@@ -279,7 +290,7 @@ def go(n, approved, repair, dry):
     fetch(); level2 = allowed(); head = git("rev-parse", f"origin/{ref}").strip()
     if not same_work(given, head): sys.exit(f"The branch is no longer what it was at {given[:9]}: what was checked and approved is not what would be merged. Run this again, with a new word if one is due")
     if LEVELS.index(level2) > LEVELS.index(level): sys.exit(f"The level rose from {level} to {level2} since it was approved: ask again")
-    if verdict(head)[0] != "green": sys.exit("The branch moved after its checks: run this again")
+    if verdict(head, not repair)[0] != "green": sys.exit("The branch moved after its checks: run this again")
     if approved is None and not night(policy_of(f"origin/{TRUNK}"), time.time())[0]: print("The night ended meanwhile. It keeps its place"); sys.exit(3)      # asked last of all, of the clock itself
     sha = gh(f"pulls/{n}/merge", "PUT", sha=head, merge_method="merge")["sha"]; print("Merged", sha[:9], flush=True)
     for _ in range(120):

@@ -148,13 +148,17 @@ export default function PosLayout({ title, children, fill = false }: PosLayoutPr
              * وكان يذهب مع التمرير فيبقى الكاشير بلا تنقّلٍ ولا مبدّل موظّف
              * حتى يعود إلى الأعلى. وفي شاشة البيع (fill) لا تمريرَ أصلًا،
              * فالتثبيت هناك بلا أثر.
+             *
+             * وعلى الهاتف صفّان: كان ما في الطرف الآخر (الموظّف واللغة والحساب)
+             * يأخذ العرض كلَّه، فيبقى للتنقّل صفرٌ حتى عرض 390، ويزيد الرأسُ على
+             * الشاشة عند 360. فالتنقّل في صفٍّ له وحده، واسمُ الموظّف ينكمش.
              */}
-            <header className="sticky top-[var(--chrome-top,0px)] z-30 flex h-16 shrink-0 transform-gpu items-center gap-3 border-b border-gray-100 bg-white px-4">
+            <header className="sticky top-[var(--chrome-top,0px)] z-30 flex shrink-0 transform-gpu flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-gray-100 bg-white px-4 py-2 md:h-16 md:flex-nowrap md:py-0">
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-[#111] text-white">
                     <Store className="size-[18px]" />
                 </span>
 
-                <nav className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                <nav className="order-last flex w-full items-center gap-1 overflow-x-auto no-scrollbar md:order-none md:w-auto">
                     {navItems.map((item) => {
                         const Icon = item.icon;
                         const active = current === item.route;
@@ -176,7 +180,7 @@ export default function PosLayout({ title, children, fill = false }: PosLayoutPr
                     })}
                 </nav>
 
-                <div className="ms-auto flex items-center gap-1.5">
+                <div className="ms-auto flex min-w-0 flex-1 items-center justify-end gap-1.5 md:min-w-auto md:flex-initial">
                     {/*
                         «الخوير • كاشير 01».
                         الجهاز هو من يقرّر الفرع، فعرضُه ليس زينة: من يقف على
@@ -221,11 +225,11 @@ export default function PosLayout({ title, children, fill = false }: PosLayoutPr
                         <button
                             type="button"
                             onClick={() => router.post(route('pos.cashier.leave'))}
-                            className="flex items-center gap-1.5 rounded-full border border-gray-200 px-2.5 py-1 text-[13px] font-medium text-[#111] transition-colors hover:bg-gray-50"
+                            className="flex min-w-0 items-center gap-1.5 rounded-full border border-gray-200 px-2.5 py-1 text-[13px] font-medium text-[#111] transition-colors hover:bg-gray-50 md:min-w-auto"
                             title={t('تبديل الموظف')}
                         >
-                            <UserRound className="size-3.5 text-gray-400" />
-                            <span className="max-w-28 truncate">{posCashier.name}</span>
+                            <UserRound className="size-3.5 shrink-0 text-gray-400" />
+                            <span className="min-w-0 max-w-28 truncate md:min-w-auto">{posCashier.name}</span>
                         </button>
                     )}
 

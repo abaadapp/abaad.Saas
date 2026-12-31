@@ -12,48 +12,42 @@ DOMAINS = json.loads((ROOT / ".claude/skills/verify/reference/domains.json").rea
 APP = "node-migration/server/app/"
 
 
-def level(*changes): return flow.classify([dict(path=p, status=s, lines=list(l)) for p, s, l in changes], POLICY, DOMAINS)[0]
+def level(*changes): return flow.classify([dict(path=c[0], status=c[1], added=c[2] if len(c) > 2 else 3, removed=1) for c in changes], POLICY, DOMAINS)[0]
 
 
 class Levels(unittest.TestCase):
-    def test_words_and_looks_are_low(self):
-        self.assertEqual(level(("lang/en.json", "M", ['-"السعر": "Prise"', '+"السعر": "Price"'])), "low")
-        self.assertEqual(level(("resources/js/Pages/Admin/Finance/Index.tsx", "M", ['-<div className="p-2">', '+<div className="p-4">'])), "low")
-        self.assertEqual(level(("docs/engineering/STATUS.md", "M", ["+x"])), "low")
+    def test_low_is_a_plain_document_and_a_new_test_and_nothing_else(self):
+        for c in (("docs/engineering/LESSONS-LEARNED.md", "M"), ("docs/x.md", "A"), ("node-migration/tests/new.test.mjs", "A"), ("tests/js/new.test.tsx", "A"), ("tests/Feature/NewTest.php", "A")): self.assertEqual(level(c), "low", c)
 
-    def test_a_screen_that_touches_money_or_sends_is_not(self):
-        for line in ("+const total = a + b", "+router.post(url)", "+{can('x') && <b/>}"): self.assertEqual(level(("resources/js/Pages/Admin/X.tsx", "M", [line])), "medium", line)
+    def test_every_file_of_the_repository_that_runs_or_is_seen_waits_for_a_word(self):
+        files = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines(); self.assertGreater(len(files), 3000)
+        self.assertEqual([f for f in files if level((f, "M")) == "low" and not f.endswith(".md")], []); self.assertEqual([f for f in files if level((f, "A")) == "low" and not f.endswith(".md") and not flow.is_test(f)], [])
 
-    def test_a_look_is_proven_and_not_supposed(self):
-        p = "resources/js/Pages/Admin/X.tsx"
-        for a, b in (("cash - due", "due - cash"), ("{canApprove && <b/>}", "{<b/>}"), ("if (a > 1)", "if (a >= 1)"), ("s === 'paid'", "s === 'open'"), ("onClick={save}", "onClick={drop}"), ("disabled", "")): self.assertEqual(level((p, "M", ["-" + a, "+" + b])), "medium", a)
-        for a, b in (("<b className='x'>قديم</b>", "<b className='y'>جديد</b>"), ("{t('حفظ')}", "{t('احفظ')}"), ("        نصّ قديم", "        نصّ جديد"), ("// why", "// because")): self.assertEqual(level((p, "M", ["-" + a, "+" + b])), "low", a)
-
-    def test_high_wins_where_a_file_belongs_to_two(self):
-        for f in ("invoices/render/announce.ts", "pos/support/print_jobs.ts", "products/reads.ts"): self.assertEqual(level((APP + f, "M", ["-a > b", "+a >= b"])), "high", f)
+    def test_what_a_merchant_sees(self):
+        for p in ("lang/en.json", "resources/js/Pages/Pos/Index.tsx", "resources/css/app.css", "resources/js/logo.png", "public/x.svg", "storefront/src/site/a.tsx", "lang/ar/validation.php"): self.assertNotEqual(level((p, "M")), "low", p)
 
     def test_what_the_owner_named_is_high(self):
-        for p in (APP + "finance/journal.ts", APP + "invoices/paymob_webhook.ts", APP + "pos/checkout.ts", APP + "t4/auth.ts", APP + "platform_accounts/plans.ts", "node-migration/tests/world/schema.sql", "node-migration/deploy/x/up.sql", "database/migrations/x.php",
-                  "ops/backup/abaad-backup.sh", ".github/workflows/deploy-node.yml", "node-migration/server/package-lock.json", "package.json", "app/Support/Ledger.php"): self.assertEqual(level((p, "M", ["+x"])), "high", p)
+        for p in (APP + "finance/journal.ts", APP + "invoices/paymob_webhook.ts", APP + "pos/checkout.ts", APP + "t4/auth.ts", APP + "platform_accounts/plans.ts", APP + "invoices/render/announce.ts", "node-migration/tests/world/schema.sql", "node-migration/deploy/x/up.sql", "database/migrations/x.php",
+                  "ops/backup/abaad-backup.sh", ".github/workflows/deploy-node.yml", "node-migration/server/package-lock.json", "package.json", "app/Support/Ledger.php"): self.assertEqual(level((p, "M")), "high", p)
 
     def test_the_rules_themselves_are_high(self):
-        for p in ("CLAUDE.md", "AGENTS.md", ".claude/settings.json", ".claude/skills/verify/SKILL.md", ".claude/skills/verify/reference/domains.json", "scripts/flow/policy.json", "scripts/flow/flow.py", "docs/engineering/RELEASE-FLOW.md", "node-migration/tests/run.mjs", "node-migration/tests/kit.mjs", "node-migration/tests/browser-kit.mjs", "vitest.config.ts"): self.assertEqual(level((p, "M", ["+x"])), "high", p)
+        for p in ("CLAUDE.md", "AGENTS.md", "resources/js/CLAUDE.md", ".claude/CLAUDE.md", "docs/AGENTS.md", ".claude/commands/abaad-release.md", ".claude/settings.json", ".claude/skills/verify/SKILL.md", ".claude/skills/verify/reference/domains.json", "scripts/flow/policy.json", "scripts/flow/flow.py", "docs/engineering/RELEASE-FLOW.md", "node-migration/tests/run.mjs", "node-migration/tests/kit.mjs", "node-migration/tests/browser-kit.mjs", "vitest.config.ts"): self.assertEqual(level((p, "A")), "high", p)
 
-    def test_a_small_repair_of_the_server_is_low_and_a_large_one_is_not(self):
-        p = APP + "reports/list.ts"
-        self.assertEqual(level((p, "M", ["+x"] * 5)), "low"); self.assertNotEqual(level((p, "M", ["+x"] * 41)), "low"); self.assertNotEqual(level((p, "M", ["+const amount = 1"])), "low")
+    def test_what_tells_the_sessions_what_to_do_is_not_low(self):
+        for p in ("AI_COMMAND_CENTER/EXECUTION_PROTOCOL.md", "docs/engineering/STATUS.md", "DEPLOYMENT.md", ".claude/rules/node.md", ".claude/anything.md"): self.assertNotEqual(level((p, "M")), "low", p)
 
-    def test_what_is_not_known_a_new_file_and_much_code_are_never_low(self):
-        for c in (("strange/file.xyz", "M", ["+x"]), (APP + "unknown/x.ts", "M", ["+x"]), ("resources/js/New.tsx", "A", ["+x"]), ("resources/js/A.tsx", "M", ["+x"] * 121), ("resources/js/A.tsx", "D", [])): self.assertEqual(level(c), "medium", c[0])
+    def test_a_test_that_was_there_is_never_low(self):
+        t = "node-migration/tests/selling.test.mjs"; self.assertEqual(level((t, "M", 1)), "medium", "a line added may disarm it"); self.assertEqual(level((t, "D")), "high")
 
-    def test_a_test_may_be_added_but_not_weakened(self):
-        t = "node-migration/tests/selling.test.mjs"
-        self.assertEqual(level((t, "A", ["+x"] * 300)), "low"); self.assertEqual(level((t, "M", ["+x"])), "low"); self.assertEqual(level((t, "M", ["-assert", "+x"])), "medium"); self.assertEqual(level((t, "D", ["-x"])), "high"); self.assertEqual(level((t, "M", ["+test.skip()"])), "medium")
+    def test_what_git_does_not_show_is_not_low(self):
+        for p in ("docs/x.md", "tests/js/new.test.tsx"): self.assertEqual(level((p, "A", None)), "medium", p)
+        self.assertEqual(level(("docs/run.sh", "A")), "medium"); self.assertEqual(level(("docs/x.md", "D")), "medium"); self.assertEqual(level(("docs/x.md", "T")), "medium"); self.assertEqual(level(("strange/file.xyz", "M")), "medium")
 
-    def test_the_highest_of_all_counts(self): self.assertEqual(level(("lang/en.json", "M", ["+x"]), (APP + "finance/a.ts", "M", ["+x"])), "high")
-    def test_it_is_shipped_switched_off(self): self.assertIs(POLICY["alone_at_night"], False)
+    def test_the_highest_of_all_counts(self): self.assertEqual(level(("docs/x.md", "M"), (APP + "finance/a.ts", "M")), "high")
+    def test_the_switch_is_off_or_names_what_this_copy_asks(self): self.assertIn(POLICY["alone_at_night"], (False, flow.ALONE)); self.assertTrue(flow.night(POLICY, 0))
+    def test_a_plain_yes_is_not_enough(self): self.assertIsNot(POLICY["alone_at_night"], True, "the copies of the first evening know True, and do not ask CI")
     def test_the_old_name_opens_nothing_for_an_old_copy_of_the_tool(self): self.assertIs(POLICY["auto_release"], False, "copies from before the night know this name alone and would release by day")
-    def test_every_domain_it_names_exists(self): self.assertEqual([d for d in POLICY["high_domains"] + POLICY["low_domains"] if d not in DOMAINS], [])
+    def test_every_domain_it_names_exists(self): self.assertEqual([d for d in POLICY["high_domains"] if d not in DOMAINS], [])
 
 
 class FromGit(unittest.TestCase):
@@ -66,20 +60,21 @@ class FromGit(unittest.TestCase):
     def commit(self): self.g("add", "-A"); self.g("commit", "-qm", "x")
 
     def test_a_branch_cannot_open_the_door_for_itself(self):
-        self.put("scripts/flow/policy.json", json.dumps({**POLICY, "alone_at_night": True, "high": [], "medium": [], "high_domains": []})); self.put(APP + "finance/a.ts", "b\n"); self.commit()
-        lv, why = flow.level_of("base"); self.assertEqual(lv, "high"); self.assertEqual({p for l, p, _ in why if l == "high"}, {"scripts/flow/policy.json", APP + "finance/a.ts"}); self.assertIs(flow.policy_of("base")["alone_at_night"], False)
+        self.put("scripts/flow/policy.json", json.dumps({**POLICY, "alone_at_night": "anything", "high": [], "medium": [], "high_domains": []})); self.put(APP + "finance/a.ts", "b\n"); self.commit()
+        lv, why = flow.level_of("base"); self.assertEqual(lv, "high"); self.assertEqual({p for l, p, _ in why if l == "high"}, {"scripts/flow/policy.json", APP + "finance/a.ts"}); self.assertEqual(flow.policy_of("base")["alone_at_night"], POLICY["alone_at_night"])
 
     def test_a_file_moved_out_of_a_guarded_place_is_still_seen_there(self):
         self.g("mv", APP + "finance/a.ts", "resources.txt"); self.commit(); self.assertNotEqual(flow.level_of("base")[0], "low")
 
     def test_the_request_raises_and_never_lowers(self):
-        self.put("lang/en.json", "b\n"); self.commit(); self.assertEqual(flow.level_of("base")[0], "low"); self.assertEqual(flow.level_of("base", said="Risk: high")[0], "high")
+        self.put("docs/a.md", "b\n"); self.commit(); self.assertEqual(flow.level_of("base")[0], "low"); self.assertEqual(flow.level_of("base", said="Risk: high")[0], "high")
         self.assertEqual(flow.level_of("base", said="Risk: <!-- low | medium | high -->")[0], "low"); self.assertEqual(flow.level_of("base", said="Risk: <!-- low | medium\n | high --> high")[0], "high")
         self.put(APP + "finance/a.ts", "b\n"); self.commit(); self.assertEqual(flow.level_of("base", said="Risk: low")[0], "high")
 
-    def test_a_changed_line_that_begins_with_dashes_is_not_lost(self):
-        self.put("resources/x.css", "a\n"); self.commit(); base = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(); self.put("resources/x.css", "++ price\n"); self.commit()
-        self.assertEqual(flow.changes_of(base)[0]["lines"], ["-a", "+++ price"])
+    def test_odd_names_and_what_is_not_text_are_seen(self):
+        for p in ("resources/js/a b/X.tsx", "resources/js/عربي.tsx", 'resources/js/q"t.tsx', "resources/js/new\nline.tsx"): self.put(p, "x\n")
+        Path("docs").mkdir(); Path("docs/x.md").write_bytes(b"a\0b"); self.commit(); c = {x["path"]: x for x in flow.changes_of("base")}
+        self.assertEqual(set(c), {"resources/js/a b/X.tsx", "resources/js/عربي.tsx", 'resources/js/q"t.tsx', "resources/js/new\nline.tsx", "docs/x.md"}); self.assertIsNone(c["docs/x.md"]["added"]); self.assertEqual({flow.classify([x], POLICY, DOMAINS)[0] for x in c.values()}, {"medium"})
 
 
 class Approved(unittest.TestCase):
@@ -96,12 +91,20 @@ class Approved(unittest.TestCase):
 
 
 class Verdict(unittest.TestCase):
-    def ask(self, *runs):
-        with mock.patch.object(flow, "gh", lambda *a, **k: {"workflow_runs": [{"display_title": "ABAAD Verify for " + b, "status": s, "conclusion": c, "created_at": f"2026-12-31T0{i}:00:00Z", "run_started_at": "", "updated_at": ""} for i, (b, s, c) in enumerate(runs)]}): return flow.verdict("x")[0]
+    def ask(self, *runs, ci=(("completed", "success"),), to=flow.TRUNK, both=True):
+        row = lambda i, title, s, c: {"display_title": title, "status": s, "conclusion": c, "created_at": f"2026-12-31T0{i}:00:00Z", "run_started_at": "", "updated_at": ""}
+        def gh(path, *a, **k): return {"workflow_runs": [row(i, "CI for " + to, *r) for i, r in enumerate(ci)] if "/ci.yml/" in path else [row(i, "ABAAD Verify for " + r[0], *r[1:]) for i, r in enumerate(runs)]}
+        with mock.patch.object(flow, "gh", gh): return flow.verdict("x", both)[0]
 
     def test_of_the_newest_run_for_this_branch(self):
         t = flow.TRUNK; self.assertEqual(self.ask((t, "completed", "failure"), (t, "completed", "success")), "green"); self.assertEqual(self.ask((t, "completed", "success"), (t, "in_progress", None)), "pending")
         self.assertEqual(self.ask((t, "completed", "cancelled")), "red"); self.assertEqual(self.ask(("migration/integration", "completed", "success")), "none")
+
+    def test_ci_is_asked_too(self):
+        good = (flow.TRUNK, "completed", "success")
+        for ci, want in (((("completed", "failure"),), "red"), ((("completed", "cancelled"),), "red"), ((("in_progress", None),), "pending"), ((), "none"), ((("completed", "failure"), ("completed", "success")), "green")): self.assertEqual(self.ask(good, ci=ci), want, ci)
+        self.assertEqual(self.ask((flow.TRUNK, "completed", "failure"), ci=(("in_progress", None),)), "red")
+        self.assertEqual(self.ask(good, to="migration/integration"), "none", "the run of another request from the same commit"); self.assertEqual(self.ask(good, ci=(("completed", "failure"),), both=False), "green", "a repair asks ABAAD Verify alone")
 
 
 def entry(n, at, **k): return {"n": n, "at": at, "draft": False, "night": False, "checks": "green", "behind": 0, "moved": at, **k}
@@ -187,14 +190,14 @@ class Night(unittest.TestCase):
 
 class Go(unittest.TestCase):
     """The whole of `go`, GitHub and git being stand-ins: what is written there, and that nothing is merged when it must not be"""
-    def run_(self, approved, is_open, auto=True, level="low", labels=(), policy=None, torn=False, clock=None):
+    def run_(self, approved, is_open, auto=True, level="low", labels=(), policy=None, torn=False, clock=None, old=False):
         wrote, names = [], set(labels); pr = {"state": "open", "base": {"ref": flow.TRUNK}, "head": {"repo": {"full_name": flow.REPO}, "ref": "b", "sha": "h"}, "draft": False, "body": "", "labels": [{"name": l} for l in labels]}
         def gh(path, method="GET", **f):
             if method == "GET": return pr
             wrote.append((method, path)); names.update([f["labels[]"]] if "labels[]" in f else []); names.discard(path.rsplit("/", 1)[-1]) if method == "DELETE" else None
             return {"sha": "merged00"}
-        look = lambda: state(entry(5, 1, night=flow.NIGHT in names and not torn), night=(is_open, 5000, "Asia/Muscat"))
-        with mock.patch.multiple(flow, gh=gh, git=lambda *a, **k: "h\n", look=look, level_of=lambda *a: (level, []), policy_of=lambda b: policy or {**POLICY, "alone_at_night": auto}, verdict=lambda s: ("green", 0), same_work=lambda a, b: True, runs_of_deploy=lambda: [{"id": 1, "sha": "merged00", "status": "completed", "conclusion": "success"}]), \
+        look = lambda ci=True: state(entry(5, 1, night=flow.NIGHT in names and not torn), night=(is_open, 5000, "Asia/Muscat"))
+        with mock.patch.multiple(flow, gh=gh, git=lambda *a, **k: (Path(flow.__file__).read_text() + ("#" if old else "")) if a[0] == "show" else "h\n", look=look, level_of=lambda *a: (level, []), policy_of=lambda b: policy or {**POLICY, "alone_at_night": flow.ALONE if auto is True else auto}, verdict=lambda s, ci=True: ("green", 0), same_work=lambda a, b: True, runs_of_deploy=lambda: [{"id": 1, "sha": "merged00", "status": "completed", "conclusion": "success"}]), \
              mock.patch.object(flow.time, "sleep", lambda s: None), mock.patch.object(flow.time, "time", lambda: flow.when(clock or ("2026-12-31T20:20:00Z" if is_open else "2026-12-31T08:00:00Z"))), mock.patch("builtins.print"):
             try: flow.go(5, approved, False, False); code = 0
             except SystemExit as e: code = e.code
@@ -205,10 +208,13 @@ class Go(unittest.TestCase):
 
     def test_with_his_word_it_goes_by_day_and_is_no_longer_of_the_night(self): self.assertEqual(self.run_("ادمج", False, labels=[flow.QUEUED, flow.NIGHT]), (0, True, {flow.QUEUED})); self.assertEqual(self.run_("ادمج", False, level="high", auto=False)[:2], (0, True))
 
+    def test_an_older_copy_of_the_tool_releases_nothing_without_his_word(self):
+        code, merged, names = self.run_(None, True, old=True); self.assertFalse(merged); self.assertIn("not the flow.py of", str(code)); self.assertEqual(names, set()); self.assertEqual(self.run_("ادمج", True, old=True)[:2], (0, True))
+
     def test_the_clock_is_asked_last_of_all(self): self.assertEqual(self.run_(None, True, clock="2026-12-31T21:15:01Z")[:2], (3, False)); self.assertEqual(self.run_("ادمج", True, clock="2026-12-31T08:00:00Z")[:2], (0, True)); self.assertEqual(self.run_(None, False, clock="2026-12-31T20:20:00Z")[:2], (3, False), "and the queue is asked too: each guard by itself")
 
     def test_the_night_opens_nothing_that_was_closed(self):
-        for k in ({"auto": False}, {"level": "medium"}, {"level": "high"}, {"policy": {**{a: b for a, b in POLICY.items() if a != "night"}, "alone_at_night": True}}, {"auto": 1}, {"policy": {k: v for k, v in {**POLICY, "auto_release": True}.items() if k != "alone_at_night"}}):
+        for k in ({"auto": False}, {"level": "medium"}, {"level": "high"}, {"policy": {**{a: b for a, b in POLICY.items() if a != "night"}, "alone_at_night": flow.ALONE}}, {"auto": 1}, {"policy": {**POLICY, "alone_at_night": True}}, {"auto": "verify"}, {"policy": {k: v for k, v in {**POLICY, "auto_release": True}.items() if k != "alone_at_night"}}):
             code, merged, names = self.run_(None, True, **k); self.assertFalse(merged, k); self.assertIn("owner's typed word", str(code)); self.assertEqual(names, set(), "it does not even take a place")
 
 

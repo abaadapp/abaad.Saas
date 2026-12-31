@@ -54,8 +54,8 @@ case "$1" in
   duringbackup) . "$W/pack-$2"; (flock -s /run/abaad-node-install.lock sleep 12) & sleep 0.5; bash /usr/local/lib/abaad-node/install.sh room > $W/rm 2>&1; a=$?; tail -1 $W/rm; t=$(date +%s); bash "$WK/$SHA/install.sh" back > $W/back 2>&1; b=$?; grep -E 'waiting|BACK-OK' $W/back; w=$(($(date +%s) - t)); wait; [ $a != 0 ] && grep -q 'a backup or a restore, is running' $W/rm && [ $b = 0 ] && [ $w -ge 10 ] ;;
   # ── النسخةُ وسلامتُها وNode ──
   backup) rows > $W/rows.before; abaad-backup create | tail -1; ls -la /var/backups/abaad | tail -3 | cut -c20-; abaad-backup verify latest --decrypt; r=$?; [ $r = 0 ] ;;
-  # الأداةُ لا تبدأ والحملُ فوق 1: يُنتظر أن يهدأ (دقيقتين على الأكثر)، ويُطلب مرّةً واحدة
-  restoretest) for _ in $(seq 24); do awk '{exit !($1 < 0.8)}' /proc/loadavg && break; sleep 5; done; echo "load $(cut -d' ' -f1 /proc/loadavg)"; abaad-backup restore-test latest > $W/rt 2>&1; r=$?; tail -4 $W/rt | cut -c1-260; [ $r = 0 ] && grep -q 'invariants=clean' $W/rt ;;
+  # الأداةُ لا تبدأ والحملُ فوق حدّها، وهو يُقرأ منها: يُنتظر أن يهدأ دونه (ثلاثَ دقائق على الأكثر)، ويُطلب مرّةً واحدة
+  restoretest) m=$(sed -n 's/^START_LOAD_PCT=//p' /usr/local/sbin/abaad-backup); for _ in $(seq 36); do awk -v m="$m" '{exit !($1 * 100 < m - 10)}' /proc/loadavg && break; sleep 5; done; echo "load $(cut -d' ' -f1 /proc/loadavg)"; abaad-backup restore-test latest > $W/rt 2>&1; r=$?; tail -4 $W/rt | cut -c1-260; [ $r = 0 ] && grep -q 'invariants=clean' $W/rt ;;
   daily) abaad-backup-daily.sh > $W/daily 2>&1; r=$?; tail -2 $W/daily | cut -c1-200; cat /var/log/abaad-backup.status ;;
   stamp) ls /var/backups/abaad/abaad-*.dump.cms | tail -1 | sed 's/.*abaad-\(.*\)\.dump.cms/\1/' ;;
   restorerefused) type_ "RESTORE abaad FROM $2" "abaad-backup restore $2" > $W/rs 2>&1; grep FAIL $W/rs | cut -c1-220; grep -q 'Node serves the shops' $W/rs && [ ! -s /var/lib/abaad-backup/restore.state ] ;;

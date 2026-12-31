@@ -1,0 +1,53 @@
+// What people do with the screens, by hand: type, press, search, change, take away, sell; then the row in the database
+import assert from 'node:assert/strict'
+import { describe, test } from 'node:test'
+import { screens } from './browser-kit.mjs'
+
+const w = await screens(), S = process.env.SHOTS
+const shot = (p, n) => (S ? p.screenshot({ path: `${S}/act-${n}.png` }) : null)
+/** Waits for the database to say so: the screen answers before or after it, and both are right */
+const until = async (sql, args, want) => { let got; for (let i = 0; i < 50; i++) { got = await w.q(sql, args); if (JSON.stringify(got) === JSON.stringify(want)) return; await new Promise((r) => setTimeout(r, 100)) } assert.deepEqual(got, want) }
+
+describe('a customer', () => {
+  const NAME = 'سالم للفحص', of = 'select name, phone from customers where business_id = 1 and phone like $1 and deleted_at is null'
+  test('is refused without a name, added, found by the search, changed and taken away', async () => {
+    const ctx = await w.browserOf('admin_a'), p = await ctx.newPage(), bad = w.listen(p)
+    await p.goto(w.base + '/admin/customers', { waitUntil: 'networkidle' })
+    await p.getByRole('button', { name: 'إضافة عميل' }).click(); const box = p.getByRole('dialog')
+    await box.getByRole('button', { name: 'حفظ العميل' }).click(); await p.waitForTimeout(400); assert.ok(await box.isVisible(), 'the form stays open'); await until(of, ['%91234567'], [])
+    await box.getByPlaceholder('مثال: محمد سالم').fill(NAME); await box.getByPlaceholder('+968 9xxxxxxx').fill('91234567'); await box.getByText('العربية', { exact: true }).last().click(); await box.getByRole('button', { name: 'حفظ العميل' }).click()
+    await box.waitFor({ state: 'hidden' }); await p.getByText(NAME).first().waitFor(); await shot(p, 'customer-added')
+    assert.equal((await w.q(of, ['%91234567'])).length, 1)
+    const find = p.getByPlaceholder(/ابحث بالاسم/); await find.fill('زبون المتجر'); await p.getByText(NAME).waitFor({ state: 'detached' }); await p.getByText('زبون المتجر الأوّل').first().waitFor()
+    await find.fill(NAME); await p.getByText('زبون المتجر الأوّل').waitFor({ state: 'detached' }); await p.getByRole('link', { name: 'عرض' }).first().click(); await p.waitForURL(/customers\/\d+/); await p.waitForLoadState('networkidle'); await shot(p, 'customer-file')
+    const more = async (what) => { await p.locator('main').getByRole('button', { name: 'المزيد' }).click(); await p.getByRole('menuitem', { name: what }).click() }
+    await more('تعديل بيانات العميل'); await box.locator('input').first().fill(NAME + ' الثاني'); await box.getByRole('button', { name: 'حفظ', exact: true }).click(); await box.waitFor({ state: 'hidden' })
+    await p.getByText(NAME + ' الثاني').first().waitFor(); assert.equal((await w.one(of, ['%91234567'])).name, NAME + ' الثاني')
+    await more('حذف العميل'); await box.getByRole('button', { name: 'إلغاء' }).click(); await box.waitFor({ state: 'hidden' }); assert.equal((await w.q(of, ['%91234567'])).length, 1, 'cancelled is not deleted')
+    await more('حذف العميل'); await box.getByRole('button', { name: 'حذف', exact: true }).click(); await until(of, ['%91234567'], [])
+    // The screen goes back to its list by itself and says so; the name in that word is not the name in the list
+    await p.waitForURL(/customers$/); await p.getByText(/حُذف العميل/).first().waitFor(); await p.waitForLoadState('networkidle')
+    await p.goto(w.base + '/admin/customers', { waitUntil: 'networkidle' }); assert.equal(await p.getByText(NAME).count(), 0); await p.getByText('زبون المتجر الأوّل').first().waitFor()
+    assert.deepEqual(bad, []); await ctx.close()
+  })
+})
+describe('the till', () => {
+  for (const view of ['computer', 'telephone']) test(`sells once from a ${view}: one order, one piece off the shelf, the books balance`, async () => {
+    const ctx = await w.browserOf('admin_a', { view }), p = await ctx.newPage(), bad = w.listen(p), n = async () => (await w.one('select count(*) n from orders where business_id = 1')).n; await w.till(p); await p.waitForLoadState('networkidle')
+    const before = await n(), pieces = async () => (await w.one('select sum(quantity)::int n from products where business_id = 1')).n, stock = await pieces()
+    await p.locator('section button').filter({ hasText: 'متوفر' }).filter({ hasText: 'ر.ع' }).first().click()
+    await p.evaluate(() => { const e = document.querySelector('[data-testid=pos-columns]'); e?.scrollTo(0, e.scrollHeight) }); await p.locator('aside button').filter({ hasText: 'الدفع' }).last().click()
+    const box = p.locator('[role=dialog]'); await box.locator('button').filter({ hasText: 'نقدي' }).first().click(); const pay = box.locator('button').filter({ hasText: 'تأكيد الدفع' }).last(); await pay.dblclick(); await shot(p, 'till-' + view)
+    await until('select count(*) - $1::int n from orders where business_id = 1', [before], [{ n: 1 }]); await p.waitForTimeout(500)
+    assert.equal(await n(), before + 1, 'pressed twice, sold once'); assert.equal(await pieces(), stock - 1); await w.sound(); assert.deepEqual(bad, []); await ctx.close()
+  })
+})
+describe('what is not theirs is not shown', () => {
+  const shows = async (who, url) => { const ctx = await w.browserOf(who), p = await ctx.newPage(), r = await p.goto(w.base + url, { waitUntil: 'networkidle' }), text = await p.content(); await ctx.close(); return { status: r.status(), text } }
+  test("another shop's customer: the owner sees the name, the neighbour neither page nor name", async () => {
+    const { id } = await w.one("select id from customers where business_id = 1 and phone = '96890000001'"), own = await shows('admin_a', '/admin/customers/' + id), other = await shows('admin_b', '/admin/customers/' + id)
+    assert.equal(own.status, 200); assert.match(own.text, /زبون المتجر الأوّل/); assert.equal(other.status, 404); assert.doesNotMatch(other.text, /زبون المتجر الأوّل/)
+    const list = await shows('admin_b', '/admin/customers'); assert.match(list.text, /زبون المتجر الثاني/); assert.doesNotMatch(list.text, /زبون المتجر الأوّل/)
+  })
+  test('the accounts: the accountant reads them, the seller is refused', async () => { assert.equal((await shows('accountant_a', '/admin/finance')).status, 200); assert.equal((await shows('sales_a', '/admin/finance')).status, 403) })
+})

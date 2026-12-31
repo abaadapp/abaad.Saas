@@ -19,6 +19,8 @@ for f in glob.glob(f"{d}/junit-{engine}-*/junit-*.xml"):
         if m:
             acc[m.group(1)] += float(tc.get('time', 0))
             meth[m.group(1)][tc.get('name').split(' with data set')[0]] += float(tc.get('time', 0))
+if not acc:   # nothing read is not a measurement: writing it would empty the weights
+    sys.exit(f"no testcase of tests/**/*Test.php under {d}/junit-{engine}-*/junit-*.xml: nothing written")
 data = json.load(open(path)) if os.path.exists(path) else {}
 data[engine] = {k: round(v, 2) for k, v in sorted(acc.items())}
 # per-method weights only for files that will be split (ci-split.py SPLIT_OVER)

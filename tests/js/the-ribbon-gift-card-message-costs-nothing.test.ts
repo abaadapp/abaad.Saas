@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { branch, decoded, library, view } from './served-by-node';
 
 /**
  * رسالةُ كرت الهدية بلا ثمن في إتمام RIBBON — خانةٌ تفتح نصًّا ولا تحرّك مالًا.
@@ -10,7 +11,7 @@ import { resolve } from 'node:path';
  *   - والنصُّ يُرسَل في `card` والخانةُ مختارة — وإلّا فلا نصّ.
  *   - ولا تُعيد التسعير (`RB.quote`) ولا تمسّ علامةَ الكرت المدفوع `gift`.
  *
- * والمكتبةُ تُضمَّن في `store/ribbon/checkout.blade.php` كما هي، فيُقرأ
+ * والمكتبةُ تُضمَّن في `store__ribbon__checkout` كما هي، فيُقرأ
  * القالبُ هنا ليُعرف أنّها موصولة. وما يرسمه الخادمُ ويُحسب في
  * `ASaudsGiftCardMessageIsFreeTest`.
  */
@@ -20,7 +21,6 @@ type Api = {
 };
 
 const LIB = resolve(__dirname, '../../resources/js/store/ribbon-card-message.js');
-const VIEW = resolve(__dirname, '../../resources/views/store/ribbon/checkout.blade.php');
 
 const api = () => (window as unknown as { RBCardMessage: Api }).RBCardMessage;
 
@@ -106,28 +106,29 @@ describe('الخانة', () => {
 });
 
 describe('القالبُ يضمّنها ويرسل نصَّها وحده', () => {
-    const view = readFileSync(VIEW, 'utf8');
-    const branch = view.slice(view.indexOf("@elseif ($giftCard['message_only'])"), view.indexOf('@else\n', view.indexOf("@elseif ($giftCard['message_only'])")));
+    const source = view('store__ribbon__checkout');
+    const checkout = decoded(source);
+    const messageOnly = branch(source, '} else if (R.t(R.at(v.giftCard, "message_only"))) {');
 
     it('يضمّن المكتبةَ من ملفّها لمن رسالتُه مجّانيّة', () => {
-        expect(view).toMatch(/@if \(\$giftCard\['message_only'\]\)\s*<script>\{!! file_get_contents\(resource_path\('js\/store\/ribbon-card-message\.js'\)\) !!\}<\/script>/);
-        expect(view).toContain('RBCardMessage.mount(msgToggle');
+        expect(checkout).toContain(`if (R.t(R.at(v.giftCard, "message_only"))) {\n<script>\n${library('ribbon-card-message.js')}\n</script>`);
+        expect(checkout).toContain('RBCardMessage.mount(msgToggle');
     });
 
     it('والفرعُ خانةٌ ونصٌّ — لا ثمنَ ولا ملفَّ ولا علامةَ كرتٍ مدفوع', () => {
-        expect(branch).toContain('data-rb-cardmsg');
-        expect(branch).toContain('name="card"');
-        expect(branch).not.toContain('price_text');
-        expect(branch).not.toContain('data-rb-cardprice');
-        expect(branch).not.toContain('type="file"');
-        expect(branch).not.toContain('data-rb-giftcard');
-        expect(branch).not.toContain('cardWayFile');
+        expect(messageOnly).toContain('data-rb-cardmsg');
+        expect(messageOnly).toContain('name="card"');
+        expect(messageOnly).not.toContain('price_text');
+        expect(messageOnly).not.toContain('data-rb-cardprice');
+        expect(messageOnly).not.toContain('type="file"');
+        expect(messageOnly).not.toContain('data-rb-giftcard');
+        expect(messageOnly).not.toContain('cardWayFile');
     });
 
     it('والحمولةُ تأخذ `card` منها، و`gift_card` لا يرفعه إلّا الكرتُ المدفوع', () => {
-        expect(view).toContain("card: cardMsg ? cardMsg.card() :");
+        expect(checkout).toContain("card: cardMsg ? cardMsg.card() :");
         // `gift` لا تُكتب إلّا من خانة الكرت المدفوع
-        expect(view.match(/\bgift = [^f]/g)).toEqual(['gift = g']);
-        expect(view).toContain('gift = giftToggle.checked');
+        expect(checkout.match(/\bgift = [^f]/g)).toEqual(['gift = g']);
+        expect(checkout).toContain('gift = giftToggle.checked');
     });
 });

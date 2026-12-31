@@ -145,7 +145,7 @@ class APayrollDeductionsPostByTheirTypeTest extends TestCase
             'basic' => 300, 'allowances' => 0, 'overtime' => 0, 'items' => [['type' => 'advance_installment', 'amount' => 25, 'employee_advance_id' => $adv->id]],
         ])->assertSessionHasNoErrors();
         // اعتُمد قسطٌ آخر من مسيرةٍ أخرى بعد حفظ هذا: الرصيد لم يعد يكفي
-        $other = PayrollRun::create(['business_id' => $this->business->id, 'number' => 'PR-X', 'period' => now()->subMonth()->startOfMonth()->toDateString(), 'status' => 'معتمدة']);
+        $other = PayrollRun::create(['business_id' => $this->business->id, 'number' => 'PR-X', 'period' => now()->subMonthNoOverflow()->startOfMonth()->toDateString(), 'status' => 'معتمدة']);
         $ol = PayrollLine::create(['payroll_run_id' => $other->id, 'user_id' => $this->emp->id, 'employee_name' => 'سالم', 'basic' => 100, 'allowances' => 0, 'overtime' => 0, 'deductions' => 20, 'net' => 80]);
         PayrollDeduction::create(['business_id' => $this->business->id, 'payroll_line_id' => $ol->id, 'type' => 'advance_installment', 'amount' => 20, 'employee_advance_id' => $adv->id]);
 

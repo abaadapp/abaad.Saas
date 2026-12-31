@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import CustomArrangementDialog, { type PosTemplate } from '@/Pages/Pos/partials/CustomArrangementDialog';
 import type { Addon, Product } from '@/types/models';
+import { served } from './served-by-node';
 
 /**
  * ما تكتبه الشاشةُ هو ما يقرؤه الخادم — بالحرف.
@@ -21,19 +20,29 @@ import type { Addon, Product } from '@/types/models';
  * ═══ ولمَ يُقرأ ملفُّ القواعد نفسُه ═══
  *
  * حارسٌ يُعدّد الأسماءَ بيده يصير نسخةً ثالثةً من العقد — تفترق يومَ يُضاف
- * مفتاحٌ إلى القواعد ولا يُضاف إليها. فالمرجعُ واحد: `rules()` تُقرأ، وما
+ * مفتاحٌ إلى القواعد ولا يُضاف إليها. فالمرجعُ واحد: `pos_pos_controller` تُقرأ، وما
  * طلبته `required_with` يُطلب هنا.
  */
 
-const RULES = readFileSync(resolve(process.cwd(), 'app/Support/CustomArrangement.php'), 'utf8');
+const RULES = served('app/core/validation/generated/pos_pos_controller.ts');
+
+/** البيعُ والتعليقُ لكلٍّ قواعدُه — فتُقرأ الدالّتان كلٌّ على حدة */
+const RULE_SETS = ['checkout', 'hold'].map((name) => {
+    const start = RULES.indexOf(`export const ${name} = `);
+
+    return start < 0 ? '' : RULES.slice(start, RULES.indexOf('\nexport const ', start + 1));
+});
 
 /** المفاتيحُ التي يشترطها الخادم تحت قائمةٍ ما — من ملفّ القواعد لا من الذاكرة */
 function requiredKeysUnder(list: string): string[] {
-    const rows = [...RULES.matchAll(/\$p\.'([a-z_]+)\.\*\.([a-z_]+)'\s*=>\s*\[([^\]]*)\]/g)];
+    const perSet = RULE_SETS.map((set) =>
+        [...set.matchAll(/'items\.\*\.custom\.([a-z_]+)\.\*\.([a-z_]+)':\s*\[([^\]]*)\]/g)]
+            .filter(([, group, , body]) => group === list && body.includes('required_with'))
+            .map(([, , key]) => key),
+    );
 
-    return rows
-        .filter(([, group, , body]) => group === list && body.includes('required_with'))
-        .map(([, , key]) => key);
+    // دالّةٌ لا يُقرأ منها شيءٌ تُفرغ القائمةَ كلَّها — فيسقط الحارسُ لا يمرّ
+    return perSet.every((keys) => keys.length > 0) ? [...new Set(perSet.flat())] : [];
 }
 
 const PRODUCTS = [

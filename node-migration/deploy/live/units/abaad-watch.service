@@ -1,0 +1,14 @@
+# الحارس: حدودُه حدودُ guard.sh نفسُها (60MB، والحمل 6). يشغّل ما يجب أن يعمل ويوقف ما لا يجب
+[Unit]
+Description=Abaad: watches memory, load and the answer of the screens
+After=network-online.target postgresql.service nginx.service
+
+[Service]
+ExecStart=/bin/bash /usr/local/lib/abaad-node/live.sh watch
+Restart=always
+RestartSec=5
+OOMScoreAdjust=-500
+MemoryMax=48M
+
+[Install]
+WantedBy=multi-user.target

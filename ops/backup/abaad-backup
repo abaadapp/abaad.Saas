@@ -48,7 +48,7 @@ cd / || exit 1     # never act relative to the caller's directory
 [ "$(/usr/bin/id -u)" != 0 ] || export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"   # root: a fixed PATH, never the caller's
 CMD="${1:-help}"
 SETTABLE="PURGE_COPIES_DIR KEEP_PREDEPLOY PREDEPLOY_MAX_PER_DAY OUT APP_DIR LOG DAILY_STATUS TEST_STATUS STATE_DIR DB APP_USER KEEP_DAYS KEEP_MIN MIN_FREE_MB MIN_MEM_MB START_LOAD_PCT ABORT_LOAD_PCT WAIT_LOCK_SECS RESTORE_TEST_MAX_SECS WATCH_SECS DRAIN_SECS FILES_KEEP MIN_DISK_FREE_MB QUEUE_UNIT HEALTH_URL HEALTH_HOST SCAN_DIRS DOCS_STATUS DOCS_KEEP_DAYS DOCS_KEEP_MONTHS DOCS_PRUNE"
-TESTONLY="BACKUP_SCRIPT KEYDIR SERVER_KEY LEGACY_KEY OWNER_KEY OWNER_CERT SERVER_CERT DEPLOY_RUN_FILE DB_AS INSTALL_LOCK NODE_FULL WORKBASE KEY_PASSIN CONFIRM HOOK FAIL_AT"
+TESTONLY="BACKUP_SCRIPT KEYDIR SERVER_KEY LEGACY_KEY OWNER_KEY OWNER_CERT SERVER_CERT DEPLOY_RUN_FILE DB_AS INSTALL_LOCK WORKBASE KEY_PASSIN CONFIRM HOOK FAIL_AT NODE_IS"
 TEST_ENV=""
 if [ "$(id -u)" != 0 ] && [ "${ABAAD_BACKUP_TEST:-0}" = 1 ]; then
     for v in $SETTABLE $TESTONLY; do [ -z "${!v+x}" ] || printf -v "TESTENV_$v" '%s' "${!v}"; TEST_ENV="$TEST_ENV $v"; done
@@ -70,7 +70,6 @@ OWNER_CERT=/root/.abaad-backup/backup-cert.pem         # public: every backup is
 SERVER_CERT=/root/.abaad-backup/server-cert.pem        # public: and for the server key, when installed
 DEPLOY_RUN_FILE=/var/log/abaad-deploy/DEPLOY-RUNNING
 INSTALL_LOCK=/run/abaad-node-install.lock   # an install of Node, its way back and its making of room in the memory hold it alone; everything here shares it
-NODE_FULL=/opt/abaad-node/full.sh           # says who serves (Node or Laravel), and gives everything back to Laravel
 APP_RUN_AS=www-data
 PHP_BIN=/usr/bin/php
 QUEUE_UNIT=abaad-queue
@@ -100,8 +99,8 @@ MIN_DISK_FREE_MB=2048
 PURGE_COPIES_DIR=/var/abaad-purge-copies   # BUSINESS_PURGE_LOCAL_ROOT: a purged merchant's local copy — reported, never backed up or touched
 SCAN_DIRS="/root /var/backups /srv /home /tmp /dev/shm /var/www/abaad/storage"
 WORKBASE=/dev/shm
-TEST_MODE=0; KEY_PASSIN=""; CONFIRM=""; HOOK=""; FAIL_AT=""
-if [ "$(id -u)" != 0 ]; then INSTALL_LOCK=""; NODE_FULL=""; fi   # tests name their own
+TEST_MODE=0; KEY_PASSIN=""; CONFIRM=""; HOOK=""; FAIL_AT=""; NODE_IS=""
+[ "$(id -u)" = 0 ] || INSTALL_LOCK=""   # tests name their own
 
 bail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 if [ "$(id -u)" = 0 ]; then
@@ -169,8 +168,23 @@ resolve_db() {
 
 # ── the app, the queue, the scheduler: fixed commands (tests: a hook script) ──
 artisan() { if [ "$DB_AS" = "-" ]; then "$PHP_BIN" "$APP_DIR/artisan" "$@"; else sudo -u "$APP_RUN_AS" "$PHP_BIN" "$APP_DIR/artisan" "$@"; fi; }
+# After the move to Node alone (node-migration/deploy/live) there is no artisan and no queue unit: one command rests everything and wakes it
+LIVE_TOOL=/usr/local/lib/abaad-node/live.sh
+live() { [ "$TEST_MODE" != 1 ] && [ -L /opt/abaad/current ] && [ -f "$LIVE_TOOL" ]; }
+node_is() {  # live: Node alone · serving: Node serves, Laravel is the way back · installed: Laravel serves, Node's additions are in the database · none
+    if [ "$TEST_MODE" = 1 ]; then echo "${NODE_IS:-none}"; return; fi
+    if live; then echo live; elif [ ! -d /opt/abaad-node ]; then echo none
+    elif systemctl is-active --quiet abaad-node || systemctl is-active --quiet abaad-node-background; then echo serving; else echo installed; fi
+}
 app() {  # down | up | queue-stop | queue-start | migrations | health
     if [ "$TEST_MODE" = 1 ]; then [ -n "$HOOK" ] || return 0; "$HOOK" "$1" </dev/null; return $?; fi
+    if live; then case "$1" in
+        down)        bash "$LIVE_TOOL" pause </dev/null >/dev/null 2>&1; return $?;;    # the screens, the queue and the schedule stop writing
+        up)          bash "$LIVE_TOOL" resume </dev/null >/dev/null 2>&1; return $?;;    # and starts the queue
+        queue-stop)  ! systemctl is-active --quiet abaad-worker; return $?;;
+        queue-start) return 0;;
+        migrations)  bash "$LIVE_TOOL" can-read </dev/null; return $?;;
+    esac; fi
     case "$1" in
         down)        artisan down --retry=60 </dev/null >/dev/null 2>&1;;    # scheduled tasks stop with it; queue:work idles in maintenance
         up)          artisan up </dev/null >/dev/null 2>&1;;
@@ -182,7 +196,7 @@ app() {  # down | up | queue-stop | queue-start | migrations | health
     esac
 }
 
-# ── Node ────────────────────────────────────────────────────────────────────
+# ── never beside an install of Node ─────────────────────────────────────────
 # One lock for the whole server, the kernel's own (no gap between asking and taking): backups and restores SHARE it, an install of Node takes
 # it ALONE. $1 = how long to wait for an install to end; 0 = refuse at once.
 SHARED=""
@@ -195,25 +209,6 @@ share() {
         flock -s -w "$1" 8 || die "the install of Node did not end in $1 s — nothing was done"
     fi
     SHARED=1
-}
-node_there() { [ -n "$NODE_FULL" ] && [ -f "$NODE_FULL" ]; }
-laravel_alone() {  # every screen, the queue and the whole schedule are Laravel's, and Node can only read
-    local s; s="$(bash "$NODE_FULL" show </dev/null 2>/dev/null 8>&-)"
-    grep -qE '^screens: +(laravel|not prepared) .*\(Node: shadow\)' <<< "$s" && grep -qE '^queue: +Laravel +\(1 worker' <<< "$s" && grep -qE '^schedule: +0 of ' <<< "$s"
-}
-NODE_LEFT=0
-leave_node() {  # maintenance mode and the queue below are Laravel's: Node knows neither, and would go on selling into a database that is about to be replaced
-    node_there || return 0
-    laravel_alone && return 0
-    say "Node serves the shops: everything goes to Laravel first…"
-    NODE_LEFT=1; bash "$NODE_FULL" back </dev/null 8>&- | sed 's/^/    /'
-    laravel_alone || die "not everything went to Laravel — the database was not touched. Look: bash $NODE_FULL show"
-}
-node_word() {  # the last line of whatever ends with Laravel serving
-    node_there || return 0
-    if [ -n "$(st_get node_needs)" ]; then
-        say "NODE: Laravel serves. Node's program needs $(st_get node_needs), which this backup does not have: do NOT bring Node back before its database package is put again."
-    else say "NODE: Laravel serves. Node comes back by:  NEED_MB=250 bash $NODE_FULL go"; fi
 }
 
 # ── lock + state ────────────────────────────────────────────────────────────
@@ -260,7 +255,6 @@ cleanup() {
         # production was not changed: the queue and the site go back exactly as they were
         if [ "$QUEUE_IS_STOPPED" = 1 ]; then app queue-start || { printf 'WARNING: could not start the queue (systemctl start %s)\n' "$QUEUE_UNIT" >&2; rc=1; }; fi
         if [ "$APP_IS_DOWN" = 1 ]; then app up || { printf 'WARNING: the site is still in maintenance (php artisan up)\n' >&2; rc=1; }; fi
-        [ "$NODE_LEFT" = 0 ] || node_word >&2
         [ "$OWN_STATE" = 0 ] || safe_rm "$(STATE_FILE)" "$STATE_DIR" restore.state
     fi
     [ -z "$LOCKD" ] || safe_rm "$LOCKD" "$STATE_DIR" lock
@@ -675,24 +669,23 @@ cmd_verify() {
     log "VERIFY OK file=$(basename "$F")${2:+ decrypted}"
 }
 
-mig_of_code() { ls -1 "$APP_DIR"/database/migrations/*.php 2>/dev/null | sed 's#.*/##; s/\.php$//' | sort | tail -1; }
+mig_known() {  # every migration the serving code answers for, sorted. Node's additions never come to Laravel's folder: the live database, which that code serves, names them
+    { [ "$(node_is)" = live ] || ls -1 "$APP_DIR"/database/migrations/*.php 2>/dev/null | sed 's#.*/##; s/\.php$//'
+      [ "$(node_is)" = none ] || psqlq "$DB" -c "select migration from migrations"; } | grep . | sort -u
+}
 mig_check() {  # sets MIG_NOTE; dies when the backup is NEWER than the code
-    local want code live
-    NODE_NEEDS=""
-    want="$(awk -F= '/^last_migration=/{print $2}' "$F.manifest" 2>/dev/null)"; code="$(mig_of_code)"
+    local want code known
+    want="$(awk -F= '/^last_migration=/{print $2}' "$F.manifest" 2>/dev/null)"; known="$(mig_known)"; code="$(tail -1 <<< "$known")"
+    [ -n "$code" ] || [ "$(node_is)" = none ] || die "the live database's migrations could not be read: the backup's shape cannot be compared with anything"
     MIG_NOTE="backup's last migration ${want:-unknown}; code's last migration ${code:-unknown}"
     MIG_OLDER=0
     if [ -n "$want" ] && [ -n "$code" ] && [ "$want" != "$code" ]; then
-        if [ -f "$APP_DIR/database/migrations/$want.php" ]; then MIG_OLDER=1
-        # Node's packages add to the database and leave a row in migrations, with no file in Laravel's folder. When the live database has that same
-        # row, the backup has the shape that serves today
-        elif [[ "$want" =~ ^[0-9a-z_]+$ ]] && [ "$(psqlq "$DB" -c "select count(*) from migrations where migration = '$want'" 2>/dev/null)" = 1 ]; then MIG_NOTE="$MIG_NOTE; added by a package of Node, and the live database has it too"
-        else die "the backup's last migration ($want) is not in this code — it was made by NEWER code. Deploy that code first."; fi
+        grep -qxF -- "$want" <<< "$known" || die "the backup's last migration ($want) is not in this code — it was made by NEWER code. Deploy that code first."
+        MIG_OLDER=1
     fi
-    # and the other way round: what a package of Node added after this backup was made
-    live="$(psqlq "$DB" -c "select max(migration) from migrations" 2>/dev/null)"
-    if [ -n "$want" ] && [[ "$live" > "$want" ]] && [ ! -f "$APP_DIR/database/migrations/$live.php" ]; then NODE_NEEDS="$live"; MIG_NOTE="$MIG_NOTE; NODE'S PROGRAM NEEDS $live, WHICH THIS BACKUP DOES NOT HAVE"; fi
 }
+# Until the move to Node alone, maintenance mode stops Laravel only: Node would go on writing while the database is replaced
+node_must_rest() { [ "$(node_is)" != serving ] || die "Node serves the shops, and maintenance mode does not stop it: it would write while the database is replaced. Nothing was changed. First: bash /opt/abaad-node/full.sh back"; }
 
 cmd_restore_test() {
     resolve_db
@@ -908,7 +901,7 @@ swap_in() {
 cmd_restore() {
     resolve_db
     pick "${1:-latest}"
-    STEP=refuse
+    STEP=refuse; node_must_rest
     restore_pending && die "a restore is not finished (phase $(st_get phase)) — run: abaad-backup recover"
     [ ! -s "$DEPLOY_RUN_FILE" ] || die "a deploy is running or was interrupted ($(head -1 "$DEPLOY_RUN_FILE" | tr -cd '[:print:]' | cut -c1-120)) — no restore until it finishes (an interrupted deploy is finished by deploying again)"
     check_file
@@ -932,15 +925,13 @@ cmd_restore() {
     say "  the site goes into maintenance and the queue stops for the whole restore, and STAY so until: abaad-backup resume"
     ask "RESTORE $DB FROM $STAMP_OF"
 
-    STEP=lock; lock 0; sweep
+    STEP=lock; lock 0; sweep; node_must_rest
     [ ! -s "$DEPLOY_RUN_FILE" ] || die "a deploy started meanwhile — nothing was changed"
     restore_pending && die "a restore started meanwhile — nothing was changed"
     OWN_STATE=1; st_set phase confirmed; st_set from "$(basename "$F")"; st_set db "$DB"; st_set started "$(now)"; st_set pid $$
 
-    [ -z "$NODE_NEEDS" ] || st_set node_needs "$NODE_NEEDS"
     say "decrypting the chosen backup first (the site is still up)…"
     workdir; preflight_db busy-ok; decrypt
-    STEP=node; leave_node
     STEP=maintenance
     say "1/6 maintenance mode, scheduled tasks and the queue stop…"
     app down || die "could not put the site into maintenance mode"; APP_IS_DOWN=1
@@ -1013,7 +1004,7 @@ cmd_restore() {
     say "    The site is STILL in maintenance and the queue STOPPED. Before turning them on:"
     say "      abaad-backup resume            (shows waiting/failed jobs, then asks)"
     say "    To go back to the previous database instead:  abaad-backup rollback-restore"
-    [ "$MIG_OLDER" = 0 ] || say "    Pending migrations first:  sudo -u $APP_RUN_AS $PHP_BIN $APP_DIR/artisan migrate --force"
+    [ "$MIG_OLDER" = 0 ] || if live; then say "    That backup is older than the last addition to the database: resume adds it again before anyone comes in."; else say "    Pending migrations first:  sudo -u $APP_RUN_AS $PHP_BIN $APP_DIR/artisan migrate --force"; fi
 }
 
 rollback_swap() {  # inside a restore that has just swapped: the restored copy steps aside, the kept one comes back.
@@ -1028,7 +1019,7 @@ rollback_swap() {  # inside a restore that has just swapped: the restored copy s
         psqlq postgres -c "ALTER DATABASE \"$failed\" RENAME TO \"$DB\"" >/dev/null; return 1
     fi
     # the original is live again: from here a re-run must never swap the restored copy back in
-    st_set old "$failed"; st_set phase rolled-back; st_set node_needs ""
+    st_set old "$failed"; st_set phase rolled-back
     swap_grants "$failed" || return 1
     log "RESTORE ROLLED BACK db=$DB restored-copy-kept-as=$failed"
     say "the restored copy is kept as $failed (drop it when sure: sudo -u postgres dropdb $failed)"
@@ -1040,10 +1031,9 @@ cmd_rollback_restore() {
     local ph; ph="$(st_get phase)"
     case "$ph" in swapped|verified) ;; *) die "the restore stopped before the swap (phase $ph) — production was never replaced: abaad-backup recover";; esac
     say "Puts back $(st_get old) as $DB (the database before the restore of $(st_get from)). The restored copy is kept aside."
+    node_must_rest
     ask "ROLL BACK $DB"
-    STEP=lock; lock 0
-    STEP=node; leave_node
-    STEP=maintenance
+    STEP=lock; lock 0; node_must_rest
     app down || die "could not put the site into maintenance mode"
     app queue-stop || die "could not stop the queue"
     KEEP_DOWN=1
@@ -1082,9 +1072,8 @@ cmd_recover() {
             if [ -n "$stage" ] && dbexists "$stage"; then ident "$stage"; as_pg dropdb "$stage" </dev/null >/dev/null 2>&1 && say "dropped the unfinished staging copy $stage"; fi
             app queue-start || say "WARNING: could not start the queue"
             app up || say "WARNING: could not leave maintenance mode"
-            say "production was never replaced: the site and the queue are back as they were."
-            st_set node_needs ""; node_word
             safe_rm "$(STATE_FILE)" "$STATE_DIR" restore.state
+            say "production was never replaced: the site and the queue are back as they were."
             ;;
         swapped|verified|rolled-back)
             say "production WAS replaced (kept: $(st_get old)). The site and the queue stay off. Choose:"
@@ -1116,7 +1105,6 @@ cmd_resume() {
     app up || die "could not leave maintenance mode"
     app health || say "WARNING: the health check did not answer 200 — look at the site now"
     log "RESUME OK db=$DB after=$ph"
-    node_word
     safe_rm "$(STATE_FILE)" "$STATE_DIR" restore.state
     say "the site and the queue are on."
 }
@@ -1748,7 +1736,7 @@ cmd_server() {
     local code; code="$(curl -s -o /dev/null -w '%{http_code} %{time_total}s' --max-time 10 ${HEALTH_HOST:+-H "Host: $HEALTH_HOST"} "$HEALTH_URL" 2>/dev/null || echo 'no answer')"
     say "  site health:     $code  ($HEALTH_URL)"
     if command -v systemctl >/dev/null && [ "$TEST_MODE" != 1 ]; then
-        local u; for u in nginx php8.4-fpm postgresql "$QUEUE_UNIT" cron; do say "  service:         $u $(systemctl is-active "$u" 2>/dev/null)"; done
+        local u; for u in nginx postgresql cron $(if live; then echo abaad-web@3333 abaad-web@3334 abaad-worker abaad-watch; else echo php8.4-fpm "$QUEUE_UNIT"; fi); do say "  service:         $u $(systemctl is-active "$u" 2>/dev/null)"; done
     fi
 }
 

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { branch, decoded, library, markup, view } from './served-by-node';
 
 /**
  * صفحةُ صنف RIBBON وسلّتُه — المعرض، ونصُّ كرت الهدية، وهويّةُ البند.
@@ -27,7 +28,6 @@ type Lines = {
 };
 
 const JS = (f: string) => resolve(__dirname, '../../resources/js/store', f);
-const VIEW = (f: string) => resolve(__dirname, '../../resources/views/store/ribbon', f);
 
 const w = () => window as unknown as { RBGallery: Gallery; RBCardNote: CardNote; RBLines: Lines };
 
@@ -91,10 +91,10 @@ describe('معرضُ صفحة الصنف', () => {
     });
 
     it('موصولٌ في صفحة الصنف لا في الرفّ', () => {
-        const product = readFileSync(VIEW('product.blade.php'), 'utf8');
-        expect(product).toContain("resource_path('js/store/ribbon-gallery.js')");
-        expect(product).toContain('@if (count($gallery) > 1)');
-        expect(readFileSync(VIEW('_card.blade.php'), 'utf8')).not.toContain('rb-thumb');
+        const product = markup('store__ribbon__product');
+        expect(product).toContain(library('ribbon-gallery.js'));
+        expect(product).toContain('if ((F.count(v.gallery) > 1)) {');
+        expect(markup('store__ribbon___card')).not.toContain('rb-thumb');
     });
 });
 
@@ -123,19 +123,17 @@ describe('نصُّ كرت الهدية على صفحته — اختياريّ', 
     });
 
     it('صفحةُ الكرت تُضيفه إلى السلّة بنصّه أو بلاه', () => {
-        const file = readFileSync(VIEW('product.blade.php'), 'utf8');
+        const file = view('store__ribbon__product');
         /*
             ويُقرأ فرعُ صفحة الكرت وحده: ملاحظةُ المنتج (`ribbon-notes.js`) قد تردّ
             نصًّا غيرَ إنجليزيّ في صفحة صنفٍ عاديّ — ورسالةُ الكرت لا تُردّ أبدًا.
         */
-        const start = file.indexOf("@elseif ($product['gift_card'])");
-        const product = file.slice(start, file.indexOf('@else\n', start));
-        expect(start).toBeGreaterThan(-1);
+        const product = branch(file, '} else if (R.t(R.at(v.product, "gift_card"))) {');
         expect(product).not.toContain('if (text === null) return;');
         expect(product).not.toContain('RBNotes');
         // والإضافةُ تُسأل نتيجتَها: سلّةٌ بلغت حدَّها تُردّ ويُقال لمَ (`RB.addMany`)
         expect(product).toContain('var r = text ? RB.add(id, variant, qty, text) : RB.add(id, variant, qty);');
-        expect(file).not.toContain('data-rb-card-note-err');
+        expect(decoded(file)).not.toContain('data-rb-card-note-err');
     });
 
     it('وكرتان بلا رسالةٍ بندٌ واحد، وكرتٌ برسالةٍ بندٌ آخر', () => {
@@ -184,13 +182,13 @@ describe('بنودُ السلّة', () => {
     });
 
     it('السلّةُ تقرأ منه، وتعرض نصَّ الكرت وتعدّل البندَ بنصّه', () => {
-        const layout = readFileSync(VIEW('layout.blade.php'), 'utf8');
-        expect(layout).toContain("resource_path('js/store/ribbon-cart-lines.js')");
+        const layout = markup('store__ribbon__layout');
+        expect(layout).toContain(library('ribbon-cart-lines.js'));
         // والبندُ الواحدُ والبنودُ معًا من بابٍ واحد — كلُّها أو لا شيء (`RBLines.merge`)
         expect(layout).toContain('var r = RBLines.merge(read(), lines, LIMITS);');
         expect(layout).toContain('return addMany([line]);');
 
-        const cart = readFileSync(VIEW('cart.blade.php'), 'utf8');
+        const cart = markup('store__ribbon__cart');
         expect(cart).toContain('T.cartCardMessage');
         // والحذفُ على البند بنصّه وإضافاته معًا — إضافاتُه من هويّته (`RBLines.same`)
         expect(cart).toContain('RB.set(id, v, 0, note, addons)');

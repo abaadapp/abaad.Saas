@@ -100,7 +100,7 @@ class ApprovingPayrollAndEditingItsAdvancesAtOnceStaysConsistentTest extends Tes
         $line = PayrollLine::first();
 
         $other = PayrollRun::create(['business_id' => $this->business->id, 'number' => 'PR-2',
-            'period' => now()->subMonth()->startOfMonth()->toDateString()]);
+            'period' => now()->subMonthNoOverflow()->startOfMonth()->toDateString()]);
         $ol = PayrollLine::create(['payroll_run_id' => $other->id, 'user_id' => $this->emp->id, 'employee_name' => 'سالم',
             'basic' => 300, 'allowances' => 0, 'overtime' => 0, 'deductions' => 0, 'net' => 300]);
 

@@ -20,8 +20,9 @@ process.exit(bad)
 I
 look() { "$B/runtime/node" --no-warnings $V/bio.mjs "$1"; }
 echo "── as the server is now: the three tables are there and empty ──"
-step "the tables" b_ tables; step "the owner's backup tool" in_ tools; e0=$(b_ env); i0=$(b_ installed)
-step "another sum is refused" not b_ wrong; [ "$(b_ installed)" = "$i0" ]; ok $? "and nothing was changed"
+step "swap, as the server has" b_ swap; step "the tables" b_ tables; step "the owner's backup tool" in_ tools; e0=$(b_ env); i0=$(b_ installed)
+step "another sum is refused" not b_ wrong; step "a restore that waits: refused" not b_ pending; step "PHP is being removed: refused" not b_ removing; step "another work holds the server: refused" not b_ locked; step "a reading that says LOOK: refused" not b_ failedjob
+[ "$(b_ installed)" = "$i0" ]; ok $? "and nothing was changed"
 echo "── the install, from 300 MB (the server had 313 to 385) ──"
 in_ leave 300; s=$(in_ now); t=$(mark); step "the owner's command" b_ install || { in_ logs | tail -60 | cut -c1-300; exit 1; }; in_ low "$s"; ok $? "read"; quiet_shop; in_ one 5; ok $? "one owner for each"; [ "$(b_ installed)" != "$i0" ]; ok $? "the new package serves"
 step "closed for everyone after it" look closed; step "the tables are written down for a restore" b_ db; [ "$(b_ env)" = "$e0" ]; ok $? "the settings are as they were"
@@ -29,11 +30,13 @@ echo "── opened ──"
 t=$(mark); step "one address for all visitors: it does not open" not b_ open; step "still closed" look closed; step "opened for every shop" b_ open1; step "every shop has it, and each publishes its own" look first; quiet_shop
 echo "── closed at once, and opened again ──"
 t=$(mark); step "closed" b_ close; step "nobody has it" look closed; [ "$(b_ env)" = "$e0" ]; ok $? "the settings are as they were"; step "opened again" b_ open1; step "what the shop wrote is there" look open; quiet_shop
+echo "── everything at once: a cashier in every shop, the screens, and the customers of the pages ──"
+b_ seed > /dev/null; b_ shops > $V/shops.json; s=$(in_ now); t=$(mark); in_ leave 300; LINES_=30 step "the cashier does not wait for the pages" "$B/runtime/node" --no-warnings "$HERE/mix.mjs" $V/shops.json 40; in_ low "$s"; ok $? "nothing was killed for memory"; quiet_shop; in_ free; step "the readings after it" b_ readings
 echo "── the way back ──"
-b_ grant > /dev/null; s=$(in_ now); t=$(mark); step "the package before" b_ back; in_ low "$s"; [ "$(b_ installed)" = "$i0" ]; ok $? "it is the one before"; step "the page is gone from the screens" look closed; r=$(b_ granted); echo "      $r"; [ "$(tr -d ' ' <<< "$r")" = '["pos","dashboard"]' ]; ok $? "the two permissions of the page are out of the saved list, and the rest is as it was"; r=$(b_ rows); echo "      $r"; [ "$r" = "1 pages, 1 versions" ]; ok $? "and what the shop wrote is kept"; quiet_shop; in_ one 5; ok $? "one owner for each"
+b_ grant > /dev/null; s=$(in_ now); t=$(mark); step "the package before" b_ back; in_ low "$s"; [ "$(b_ installed)" = "$i0" ]; ok $? "it is the one before"; step "the page is gone from the screens" look closed; r=$(b_ granted); echo "      $r"; [ "$(tr -d ' ' <<< "$r")" = '["pos","dashboard"]' ]; ok $? "the two permissions of the page are out of the saved list, and the rest is as it was"; r=$(b_ rows); echo "      $r"; [[ "$r" =~ ^[4-9]" pages, " ]]; ok $? "and what the shops wrote is kept"; quiet_shop; in_ one 5; ok $? "one owner for each"
 echo "── under 250 MB ──"
 in_ leave 215; step "refused, three times asked" not b_ install; [ "$(b_ installed)" = "$i0" ]; ok $? "nothing was changed"; in_ free
 echo "── again, and it stays ──"
-in_ leave 300; t=$(mark); step "installed" b_ install; step "opened" b_ open1; step "the page of the shop is back" look open; quiet_shop; in_ free; sleep 60; step "the readings" b_ readings; step "PHP was not touched" b_ php; in_ sizes
+in_ leave 300; t=$(mark); step "installed" b_ install; step "opened" b_ open1; step "the page of the shop is back" look open; r=$(b_ granted); echo "      $r"; [ "$(tr -d ' ' <<< "$r")" = '["pos","bio","dashboard","bio.configure"]' ]; ok $? "and the list of permissions is as it was before the way back"; quiet_shop; in_ free; sleep 60; step "the readings" b_ readings; step "PHP was not touched" b_ php; in_ sizes
 count "all of it: nothing lost and nothing twice"
 echo "$([ $bad = 0 ] && echo PASS || echo FAIL)  $n checks, $bad failed, $((SECONDS - T0))s"

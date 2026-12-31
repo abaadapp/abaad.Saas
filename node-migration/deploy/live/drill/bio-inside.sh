@@ -2,10 +2,18 @@
 # داخلَ الآلة (bio.sh): أمرُ المالك نفسُه (launch.sh) بحزمةٍ حقيقيّة، على حالٍ كحال الخادم: الجداولُ مركَّبةٌ فارغة
 set -uo pipefail; [ -f /etc/abaad-drill-vm ] && [ "$(id -u)" = 0 ] || exit 1
 B=/home/drill/repo/.bio; H=/opt/abaad; cd /; S() { runuser -u postgres -- psql -X -At -d abaad -v ON_ERROR_STOP=1 "$@"; }
+[ "$1" != install ] || exec bash $B/launch.sh install $B/bio.txz "$(cat $B/sum)"
 export MIN_ADDRESSES="${ADDR:-10}" MAX_TOP="${TOP:-90}"
 case "$1" in
+  swap) fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile > /dev/null && swapon /swapfile && free -m | sed -n '1,3p' ;;
+  seed) S -f - < /home/drill/repo/node-migration/deploy/live/drill/mix-seed.sql ;;
+  shops) S -f - < /home/drill/repo/node-migration/deploy/live/drill/mix-shops.sql ;;
+  # ما يجب أن يوقفه
+  pending) mkdir -p /var/lib/abaad-backup; echo phase=verified > /var/lib/abaad-backup/restore.state; bash $B/launch.sh install $B/bio.txz "$(cat $B/sum)"; r=$?; rm -f /var/lib/abaad-backup/restore.state; exit $r ;;
+  removing) (exec -a 'bash php-exit.sh packages' sleep 40) & w=$!; sleep 0.5; bash $B/launch.sh install $B/bio.txz "$(cat $B/sum)"; r=$?; kill $w; exit $r ;;
+  locked) mkdir -p /root/abaad-node-deploy; flock -o /root/abaad-node-deploy/lock sleep 6 & sleep 0.5; bash $B/launch.sh install $B/bio.txz "$(cat $B/sum)"; r=$?; wait; exit $r ;;
+  failedjob) S -c "insert into failed_jobs (uuid, connection, queue, payload, exception, failed_at) values ('drill-failed', 'database', 'default', '{}', 'x', now())"; bash $B/launch.sh install $B/bio.txz "$(cat $B/sum)"; r=$?; S -c "delete from failed_jobs where uuid = 'drill-failed'"; exit $r ;;
   tables) { echo 'set role abaad;'; cat $B/up.sql; } | S -f - | tail -1; S -c "select count(*) || ' tables of the page, of ' || string_agg(distinct tableowner, ',') from pg_tables where tablename like 'bio\_%'" ;;
-  install) bash $B/launch.sh install $B/bio.txz "$(cat $B/sum)" ;;
   wrong) bash $B/launch.sh install $B/bio.txz "$(printf '0%.0s' {1..64})" ;;
   open1) ADDR=1; MIN_ADDRESSES=1 MAX_TOP=100 bash $B/launch.sh open ;;
   open | close | back | show) bash $B/launch.sh "$1" ;;

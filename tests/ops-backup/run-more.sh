@@ -253,3 +253,4 @@ rm -f "$W/log/daily-run.status"
 
 . "$ROOT/tests/ops-backup/run-console.sh"
 . "$ROOT/tests/ops-backup/run-docs.sh"
+. "$ROOT/tests/ops-backup/run-node.sh"

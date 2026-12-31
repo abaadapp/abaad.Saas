@@ -48,7 +48,7 @@ cd / || exit 1     # never act relative to the caller's directory
 [ "$(/usr/bin/id -u)" != 0 ] || export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"   # root: a fixed PATH, never the caller's
 CMD="${1:-help}"
 SETTABLE="PURGE_COPIES_DIR KEEP_PREDEPLOY PREDEPLOY_MAX_PER_DAY OUT APP_DIR LOG DAILY_STATUS TEST_STATUS STATE_DIR DB APP_USER KEEP_DAYS KEEP_MIN MIN_FREE_MB MIN_MEM_MB START_LOAD_PCT ABORT_LOAD_PCT WAIT_LOCK_SECS RESTORE_TEST_MAX_SECS WATCH_SECS DRAIN_SECS FILES_KEEP MIN_DISK_FREE_MB QUEUE_UNIT HEALTH_URL HEALTH_HOST SCAN_DIRS DOCS_STATUS DOCS_KEEP_DAYS DOCS_KEEP_MONTHS DOCS_PRUNE"
-TESTONLY="BACKUP_SCRIPT KEYDIR SERVER_KEY LEGACY_KEY OWNER_KEY OWNER_CERT SERVER_CERT DEPLOY_RUN_FILE DB_AS WORKBASE KEY_PASSIN CONFIRM HOOK FAIL_AT NODE_IS"
+TESTONLY="BACKUP_SCRIPT KEYDIR SERVER_KEY LEGACY_KEY OWNER_KEY OWNER_CERT SERVER_CERT DEPLOY_RUN_FILE DB_AS INSTALL_LOCK WORKBASE KEY_PASSIN CONFIRM HOOK FAIL_AT NODE_IS"
 TEST_ENV=""
 if [ "$(id -u)" != 0 ] && [ "${ABAAD_BACKUP_TEST:-0}" = 1 ]; then
     for v in $SETTABLE $TESTONLY; do [ -z "${!v+x}" ] || printf -v "TESTENV_$v" '%s' "${!v}"; TEST_ENV="$TEST_ENV $v"; done
@@ -69,6 +69,7 @@ OWNER_KEY=/root/.abaad-backup/backup-key.enc.pem       # the same key passphrase
 OWNER_CERT=/root/.abaad-backup/backup-cert.pem         # public: every backup is encrypted for it (the emergency key, kept OFF this server)
 SERVER_CERT=/root/.abaad-backup/server-cert.pem        # public: and for the server key, when installed
 DEPLOY_RUN_FILE=/var/log/abaad-deploy/DEPLOY-RUNNING
+INSTALL_LOCK=/run/abaad-node-install.lock   # an install of Node, its way back and its making of room in the memory hold it alone; everything here shares it
 APP_RUN_AS=www-data
 PHP_BIN=/usr/bin/php
 QUEUE_UNIT=abaad-queue
@@ -99,6 +100,7 @@ PURGE_COPIES_DIR=/var/abaad-purge-copies   # BUSINESS_PURGE_LOCAL_ROOT: a purged
 SCAN_DIRS="/root /var/backups /srv /home /tmp /dev/shm /var/www/abaad/storage"
 WORKBASE=/dev/shm
 TEST_MODE=0; KEY_PASSIN=""; CONFIRM=""; HOOK=""; FAIL_AT=""; NODE_IS=""
+[ "$(id -u)" = 0 ] || INSTALL_LOCK=""   # tests name their own
 
 bail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 if [ "$(id -u)" = 0 ]; then
@@ -169,10 +171,17 @@ artisan() { if [ "$DB_AS" = "-" ]; then "$PHP_BIN" "$APP_DIR/artisan" "$@"; else
 # After the move to Node alone (node-migration/deploy/live) there is no artisan and no queue unit: one command rests everything and wakes it
 LIVE_TOOL=/usr/local/lib/abaad-node/live.sh
 live() { [ "$TEST_MODE" != 1 ] && [ -L /opt/abaad/current ] && [ -f "$LIVE_TOOL" ]; }
+# After `full.sh back` Node stays up as a read-only shadow: it writes nothing, so it does not stand in a restore's way. Asked of the running
+# process itself AND of its settings; anything that cannot be read counts as serving
+shadow() {
+    local p; ! systemctl is-active --quiet abaad-node-background && [ ! -e "$1/config/background.env" ] && grep -qx 'ABAAD_NODE_READ_ONLY=1' "$1/config/node.env" 2>/dev/null || return 1
+    p="$(systemctl show -p MainPID --value abaad-node 2>/dev/null)"; [ "${p:-0}" -gt 1 ] 2>/dev/null || return 1
+    [ "$(tr '\0' '\n' 2>/dev/null <"${2:-/proc}/$p/environ" | grep -cx 'ABAAD_NODE_READ_ONLY=1')" = 1 ]
+}
 node_is() {  # live: Node alone · serving: Node serves, Laravel is the way back · installed: Laravel serves, Node's additions are in the database · none
     if [ "$TEST_MODE" = 1 ]; then echo "${NODE_IS:-none}"; return; fi
     if live; then echo live; elif [ ! -d /opt/abaad-node ]; then echo none
-    elif systemctl is-active --quiet abaad-node || systemctl is-active --quiet abaad-node-background; then echo serving; else echo installed; fi
+    elif { systemctl is-active --quiet abaad-node || systemctl is-active --quiet abaad-node-background; } && ! shadow /opt/abaad-node; then echo serving; else echo installed; fi
 }
 app() {  # down | up | queue-stop | queue-start | migrations | health
     if [ "$TEST_MODE" = 1 ]; then [ -n "$HOOK" ] || return 0; "$HOOK" "$1" </dev/null; return $?; fi
@@ -194,9 +203,26 @@ app() {  # down | up | queue-stop | queue-start | migrations | health
     esac
 }
 
+# ── never beside an install of Node ─────────────────────────────────────────
+# One lock for the whole server, the kernel's own (no gap between asking and taking): backups and restores SHARE it, an install of Node takes
+# it ALONE. $1 = how long to wait for an install to end; 0 = refuse at once.
+SHARED=""
+share() {
+    [ -z "$SHARED" ] && [ -n "$INSTALL_LOCK" ] || return 0
+    { exec 8>>"$INSTALL_LOCK"; } 2>/dev/null || die "cannot open $INSTALL_LOCK"
+    chmod 644 "$INSTALL_LOCK" 2>/dev/null || true   # empty; Laravel's deploy account asks it too
+    if ! flock -s -n 8; then
+        [ "$1" -gt 0 ] || die "an install of Node is running, or it is making room in the memory — nothing was changed; try again when it ends"
+        say "an install of Node is running: waiting for it (up to $1 s)…"
+        flock -s -w "$1" 8 || die "the install of Node did not end in $1 s — nothing was done"
+    fi
+    SHARED=1
+}
+
 # ── lock + state ────────────────────────────────────────────────────────────
 LOCKD=""; STATE=""
 lock() {  # one restore / restore-test / pre-deploy at a time. A lock whose process is gone is taken over.
+    case "$CMD" in restore|rollback-restore|recover|resume) share 0;; *) share "$WAIT_LOCK_SECS";; esac
     mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR"
     local l="$STATE_DIR/lock" waited=0 pid
     while ! mkdir "$l" 2>/dev/null; do
@@ -571,7 +597,7 @@ cmd_status() {
 }
 
 run_backup() {  # writes the new backup's path into NEWEST
-    STEP=create
+    STEP=create; share "$WAIT_LOCK_SECS"
     [ -f "$BACKUP_SCRIPT" ] || die "no backup script at $BACKUP_SCRIPT"
     local before after
     before="$({ ls -1 "$OUT"/abaad-*.dump.cms 2>/dev/null || true; } | sort | tail -1)"
@@ -624,6 +650,7 @@ cmd_prune() {  # root only (the daily run): never reachable from the deploy acco
 }
 
 cmd_verify_all() {  # every backup, one passphrase: proves each one this server's keys can open
+    share "$WAIT_LOCK_SECS"
     local f n=0 bad=0 dec="${1:-}"
     workdir; KEEP_OWNER_KEY=1
     exec 3< <(all_backups)
@@ -644,7 +671,7 @@ cmd_verify() {
     check_file
     say "OK checksum and encryption structure: $(basename "$F")"
     if [ "${2:-}" = --decrypt ]; then
-        workdir; decrypt
+        share "$WAIT_LOCK_SECS"; workdir; decrypt
         say "OK decrypts with the $KEYUSED key; the archive matches its manifest ($(wc -l < "$W/expected.counts" | tr -d ' ') tables)"
     fi
     log "VERIFY OK file=$(basename "$F")${2:+ decrypted}"
@@ -1103,7 +1130,7 @@ recips() {
     if [ -f "$SERVER_CERT" ]; then R+=(-recip "$SERVER_CERT" -keyopt rsa_padding_mode:oaep); fi
 }
 cmd_files() {
-    STEP=files
+    STEP=files; share "$WAIT_LOCK_SECS"
     local D; D="$(FILES_DIR)"; mkdir -p "$D" && chmod 700 "$D"
     mkdir "$D/.lock" 2>/dev/null || die "another files backup is running ($D/.lock)"
     FLOCK="$D/.lock"
@@ -1167,6 +1194,7 @@ files_pick() {
     die "no unattended key on this server opens $(basename "$FB").key.cms"
 }
 cmd_files_test() {  # decrypt in a stream and list it — nothing written
+    share "$WAIT_LOCK_SECS"
     files_pick "${1:-latest}"
     local got n
     got="$(openssl enc -d -aes-256-ctr -pbkdf2 -iter 10000 -pass "file:$W/k" -in "$FF" | tee >(tar -tf - 2>/dev/null | wc -l | tr -d ' ' > "$W/n") | sha_stream)"
@@ -1178,6 +1206,7 @@ cmd_files_test() {  # decrypt in a stream and list it — nothing written
     say "OK $(basename "$FF") decrypts, matches its manifest, $n entries"
 }
 cmd_files_extract() {  # a real restore of files goes through a NEW directory, never over the live ones
+    share "$WAIT_LOCK_SECS"
     files_pick "${1:-latest}"
     local dest; dest="$OUT/files-restore-$(date -u +%Y%m%d-%H%M%S)"
     mkdir -m 700 "$dest" || die "cannot create $dest"
@@ -1429,6 +1458,7 @@ docs_pick() {
     die "no unattended key on this server opens $(basename "$FB").key.cms"
 }
 cmd_docs_test() {  # decrypt in a stream, hash every member again, compare with the listing — nothing written
+    share "$WAIT_LOCK_SECS"
     STEP=docs-test
     command -v python3 >/dev/null 2>&1 || die "python3 is needed to hash the archive's members"
     docs_pick "${1:-latest}"
@@ -1441,6 +1471,7 @@ cmd_docs_test() {  # decrypt in a stream, hash every member again, compare with 
     say "OK $(basename "$FF") decrypts, matches its manifest, every one of its $(grep -vc '^-' "$FB.list" || true) files matches its recorded hash; consistency=$(mval "$FB.manifest" consistency) pair=$(mval "$FB.manifest" pair_db)"
 }
 cmd_docs_extract() {  # into a NEW root-only directory, never over the live documents
+    share "$WAIT_LOCK_SECS"
     STEP=docs-extract
     docs_pick "${1:-latest}"
     local dest; dest="$OUT/docs-restore-$(date -u +%Y%m%d-%H%M%S)"

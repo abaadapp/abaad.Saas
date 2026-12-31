@@ -41,7 +41,7 @@ cat > $W/all.mjs <<'I'
 import { pathToFileURL } from 'node:url'; const at = process.cwd() + '/app/console/', { SCHEDULE } = await import(pathToFileURL(at + 'schedule.js')); console.log(SCHEDULE.map((e) => e.command).join('\n')); process.exit(0)
 I
 node_() { (cd $H/current/app && runuser -u www-data -- env HOME=/tmp bash -c 'set -a; . /opt/abaad/config/node.env; . /opt/abaad/config/worker.env; B=/opt/abaad/current; PORT=3333; ABAAD_DATA_DIR=$B/data; ABAAD_LARAVEL_ENV=$B/data/laravel-ref/.env; ABAAD_PDF_CHROMIUM=$B/chromium/chrome-headless-shell; set +a; exec ../runtime/node "$@"' x "$@"); }
-cp $W/all.mjs /tmp/all.mjs; chmod 644 /tmp/all.mjs; node_ /tmp/all.mjs > $W/schedule 2>&1; [ "$(grep -c : $W/schedule)" = 36 ]; ok $? "36 entries are read" $W/schedule
+cp $W/all.mjs /tmp/all.mjs; chmod 644 /tmp/all.mjs; node_ /tmp/all.mjs > $W/schedule 2>&1; [ "$(grep -c : $W/schedule)" = 38 ]; ok $? "38 entries are read" $W/schedule
 while IFS= read -r c; do [ -n "$c" ] || continue; read -ra words <<< "$c"; node_ ace.js "${words[@]}" > "$W/cmd" 2>&1 < /dev/null; r=$?; if [ "${words[0]}" = purge:check ]; then [ $r != 0 ]; ok $? "$c: off by the owner's decision, and says so"; else [ $r = 0 ]; ok $? "$c" $W/cmd; fi; done < $W/schedule
 
 fi

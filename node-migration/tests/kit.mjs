@@ -128,6 +128,12 @@ export async function world({ connections = 1, settings = {} } = {}) {
   })
   /** A scheduled command by its name: w.command('2026-03-01 00:10:00', 'subscriptions:expire'). The hour is the shops' own */
   w.command = (now, ...args) => console_('test_entry.ts', args, now)
+  /** A hand that stays and runs one command after another, each at its hour: for a file that passes through many minutes */
+  w.hand = () => {
+    const p = spawn(process.execPath, ['--import=@poppinss/ts-exec', '--import=' + join(import.meta.dirname, 'outside.mjs'), 'app/console/test_hand.ts'], { cwd: SERVER, env }); after(() => p.kill('SIGKILL')); p.unref(); let text = '', wake = null, gone = false
+    p.stdout.on('data', (d) => { text += d; const m = /\n@@(.*)\n/.exec(text); if (m) { text = text.slice(m.index + m[0].length); wake?.(JSON.parse(m[1])) } }); let said = ''; p.stderr.on('data', (d) => { said += d }); p.on('exit', () => { gone = true; wake?.({ code: 1, out: said }) })
+    return (now, ...args) => new Promise((done) => { if (gone) return done({ code: 1, out: said }); wake = (r) => done({ ...r, out: r.out + said }); said = ''; p.stdin.write(JSON.stringify({ now, args }) + '\n') })
+  }
   /** The minutes of the schedule itself, one after another: what is due runs, what is not does not */
   w.minutes = (...at) => console_('test_day.ts', [JSON.stringify(at)], at[0])
   /** What the worker of the server would own with these settings, and what it would make up for when it starts at that hour */

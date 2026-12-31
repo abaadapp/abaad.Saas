@@ -19,6 +19,8 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `after-laravel.test.mjs` | the schedule when Node owns all of it, and what is made up for after an install |
 | `schedule-and-notices.test.mjs` | the commands of the night at an hour of your choice, the schedule and the worker of the server, and what an order or an invoice sends to the customer and the owner |
 | `automations.test.mjs` | automatic replies of WhatsApp and Instagram in two languages, from the signed notice to what leaves for Meta: text, buttons, the public answer, the ready templates |
+| `whatsapp-flows*.test.mjs` | automations of a shop's own events on WhatsApp, for a number of either kind: what is found, sent once, held back and why; who pays; who may; the switch (their ground is `flows-kit.mjs`) |
+| `whatsapp-two-ways.test.mjs` | linking a number for the API alone, or one that stays on the phone: the window of Meta, the history, the echoes, and each way it fails safely |
 | `campaigns.test.mjs` | a WhatsApp campaign to a set number of people: who gets it, who the next one reaches, and that a wrong number reaches nobody |
 | `refunds-and-payouts.test.mjs` | what Paymob says it gave back, whole, in parts, before the payment, or falsely; and its payouts to the bank: once each, held with a reason when the money is in doubt |
 | `links-page.test.mjs` | the links page: its document and what it refuses, its name and the old ones, who may touch it, the closed switch, two saves at once, backup, restore and the way back of its tables |
@@ -46,7 +48,7 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 
 ## Time, queue and mail
 
-`w.command('2027-02-01 06:00:00', 'subscriptions:expire')` runs one command at that hour of the shops and gives back its mail; `w.minutes(...)` passes minutes of the schedule; `w.queue(hour)` works the queue until nothing is due; `w.service('node:worker', { ABAAD_NODE_WORKER: 'alone' }, enough)` starts the real one and stops it. No mail leaves the machine.
+`w.command('2027-02-01 06:00:00', 'subscriptions:expire')` runs one command at that hour of the shops and gives back its mail; `w.minutes(...)` passes minutes of the schedule; `w.hand()` gives a process that stays and runs one command after another, for a file that passes through many minutes; `w.queue(hour)` works the queue until nothing is due; `w.service('node:worker', { ABAAD_NODE_WORKER: 'alone' }, enough)` starts the real one and stops it. No mail leaves the machine.
 
 ## Not covered yet
 

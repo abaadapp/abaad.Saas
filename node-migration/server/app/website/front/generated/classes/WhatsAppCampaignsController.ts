@@ -1,4 +1,4 @@
-// Written from Laravel once, changed by hand since: no generator is run over it again.
+// كُتب أوّلَ مرّةٍ مولَّدًا من Laravel، ثمّ عُدّل باليد (31 ديسمبر 2026: أتمتةُ أحداث واتساب) — فلا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { Controller } from './Controller.js'
 import { WhatsAppCampaign } from './WhatsAppCampaign.js'
@@ -13,6 +13,8 @@ import { Permissions } from './Permissions.js'
 import { WhatsAppOptOuts } from './WhatsAppOptOuts.js'
 import { WhatsAppCampaignAudience } from './WhatsAppCampaignAudience.js'
 import { R, F, Inertia, Rule } from '../../runtime/index.js'
+
+import { flowsOpen } from '../../../../flows/open.js'
 
 export class WhatsAppCampaignsController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Admin\\WhatsAppCampaignsController"
@@ -65,7 +67,7 @@ return (R.t(R.at($r, "ok")) ? R.call(F.back(), "with", ["toast", R.m(["msg", F._
   async index(): Promise<any> {
 let $business: any; 
 $business = (await this.business());
-return Inertia.render("Admin/Marketing/WhatsappCampaigns", R.m(["view", (await WhatsAppCampaigns.view($business, this.mayManage()))], ["automations", (await ChannelAutomations.available($business))], ["home", (await WhatsAppBusinessApp.home($business, R.call(F.request(), "query", ["app"])))]));
+return Inertia.render("Admin/Marketing/WhatsappCampaigns", R.m(["view", (await WhatsAppCampaigns.view($business, this.mayManage()))], ["automations", (await ChannelAutomations.available($business))], ["flows", (await flowsOpen(Number(R.prop($business, "id"))))], ["home", (await WhatsAppBusinessApp.home($business, R.call(F.request(), "query", ["app"])))]));
   }
 
   mayManage(): any {

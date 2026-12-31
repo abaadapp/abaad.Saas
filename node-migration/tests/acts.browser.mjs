@@ -88,3 +88,21 @@ describe('what is not theirs is not shown', () => {
   })
   test('the accounts: the accountant reads them, the seller is refused', async () => { assert.equal((await shows('accountant_a', '/admin/finance')).status, 200); assert.equal((await shows('sales_a', '/admin/finance')).status, 403) })
 })
+
+describe('an automation of an event on WhatsApp', () => {
+  test('begun from a ready one, changed, refused for its words, published, paused and taken away; in English on a telephone too', async () => {
+    await w.q("insert into whatsapp_connections (owner_type, business_id, waba_id, phone_number_id, display_phone_number, access_token, status, supports_inbox, coexistence, billing_exempt, connected_at, created_at, updated_at) values ('business', 1, '602', '6102', '+968 6000 0002', $1, 'active', true, true, true, now(), now(), now())", [w.sealed('t')])
+    w.outside.rules.unshift({ url: '/message_templates', answer: { json: { id: '1', status: 'PENDING', category: 'UTILITY' } } })
+    const ctx = await w.browserOf('admin_a'), p = await ctx.newPage(), bad = w.listen(p), of = 'select status, event, conditions from whatsapp_flows where business_id = 1'
+    await p.goto(w.base + '/admin/integrations/whatsapp/flows', { waitUntil: 'networkidle' }); await p.getByText('الرقم نفسه يعمل على هاتفك وفي أبعاد معًا', { exact: false }).waitFor(); await shot(p, 'flows-empty')
+    await p.getByTestId('recipe-ready').click(); await p.getByTestId('flow-preview-text').getByText('1024', { exact: false }).waitFor(); await p.getByTestId('flow-statuses').getByRole('button', { name: 'خرج للتوصيل' }).click(); await shot(p, 'flows-builder')
+    const body = p.getByTestId('flow-body'), text = await body.inputValue(); await body.fill('{الاسم}'); await p.getByTestId('flow-publish').click(); await p.getByTestId('error-body_ar').waitFor(); assert.deepEqual(await w.q(of), [])
+    await body.fill(text); await p.getByTestId('flow-publish').click(); await p.getByTestId('flow-list').waitFor(); await p.getByText('قيد مراجعة واتساب').first().waitFor(); await shot(p, 'flows-list')
+    assert.deepEqual(await w.q(of), [{ status: 'published', event: 'board_status', conditions: { statuses: ['جاهز', 'خرج للتوصيل'] } }])
+    await p.getByTestId('flow-flip').click(); await until('select status from whatsapp_flows', [], [{ status: 'paused' }])
+    const small = await w.browserOf('admin_a', { view: 'telephone', lang: 'en' }), q = await small.newPage(); await q.goto(w.base + '/admin/integrations/whatsapp/flows', { waitUntil: 'networkidle' }); await q.getByText('Paused').first().waitFor(); await shot(q, 'flows-telephone')
+    await q.getByTestId('flow-edit').click(); await q.getByTestId('flow-builder').waitFor(); assert.ok((await q.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 1, 'the builder scrolls sideways'); if (S) await q.screenshot({ path: `${S}/act-flows-builder-telephone.png`, fullPage: true }); await small.close()
+    await ctx.request.get(w.base + '/up'); await p.reload({ waitUntil: 'networkidle' }); await p.getByTestId('flow-delete').click(); await p.getByRole('dialog').getByRole('button', { name: /^(حذف|Delete)$/ }).click(); await until('select count(*)::int n from whatsapp_flows', [], [{ n: 0 }])
+    await p.goto(w.base + '/admin/integrations/whatsapp-business', { waitUntil: 'networkidle' }); await p.getByTestId('both-places').waitFor(); await shot(p, 'both-places'); assert.deepEqual(bad.filter((b) => !b.startsWith('302')), []); await ctx.close()
+  })
+})

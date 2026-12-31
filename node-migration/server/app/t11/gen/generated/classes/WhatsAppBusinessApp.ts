@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// كُتب أوّلَ مرّةٍ مولَّدًا من Laravel، ثمّ عُدّل باليد (31 ديسمبر 2026: أتمتةُ أحداث واتساب) — فلا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { WhatsAppFeature } from './WhatsAppFeature.js'
 import { WhatsAppEmbeddedSignup } from './WhatsAppEmbeddedSignup.js'
@@ -14,6 +14,8 @@ import { ChannelAutomations } from './ChannelAutomations.js'
 import { WhatsAppAutoReply } from './WhatsAppAutoReply.js'
 import { Branch } from './Branch.js'
 import { R, F } from '../../runtime/index.js'
+
+import { flowsOpen } from '../../../../flows/open.js'
 
 export class WhatsAppBusinessApp {
   static fqcn = "App\\Support\\WhatsAppBusinessApp"
@@ -49,7 +51,7 @@ return F.route((R.same(R.call($line, "kind", [], true), WhatsAppConnection.KIND_
 let $line: any, $linked: any; $mayManage = R.t($mayManage); 
 $line = (await WhatsAppBusinessApp.line($business));
 $linked = (($line != null) && !R.same(R.prop($line, "status"), WhatsAppConnection.INACTIVE));
-return R.m(["embedded", (await WhatsAppEmbeddedSignup.publicConfig())], ["link", (await WhatsAppLink.view($line))], ["health", (($line != null) ? (await WhatsAppLinkHealth.view($line)) : null)], ["billing", (await WhatsAppBillingLock.merchantLine($line))], ["sends", (($line != null) && ((await WhatsAppConnections.resolveConnection($business, $line)) != null))], ["available", (await WhatsAppBusinessApp.available($business))], ["may_manage", $mayManage], ["api_url", F.route("admin.integrations.whatsapp")], ["campaigns", (await WhatsAppCampaigns.available($business))], ["automations", (await ChannelAutomations.available($business))], ["auto_reply", (R.t($linked) ? (await WhatsAppAutoReply.settings(R.int(R.prop($business, "id")))) : null)], ["auto_reply_state", (R.t($linked) ? (await WhatsAppAutoReply.state($business, $line)) : null)], ["auto_reply_defaults", (R.t($linked) ? R.m(["ar", (await WhatsAppAutoReply.defaultText(R.int(R.prop($business, "id")), "ar"))], ["en", (await WhatsAppAutoReply.defaultText(R.int(R.prop($business, "id")), "en"))]) : null)], ["branches", (R.t($linked) ? R.call((await R.call(R.call(Branch.query().where("business_id", R.prop($business, "id")), "orderBy", ["name"]), "get", [R.l("id", "name")])), "all", []) : R.l())]);
+return R.m(["embedded", (await WhatsAppEmbeddedSignup.publicConfig())], ["link", (await WhatsAppLink.view($line))], ["health", (($line != null) ? (await WhatsAppLinkHealth.view($line)) : null)], ["billing", (await WhatsAppBillingLock.merchantLine($line))], ["sends", (($line != null) && ((await WhatsAppConnections.resolveConnection($business, $line)) != null))], ["available", (await WhatsAppBusinessApp.available($business))], ["may_manage", $mayManage], ["api_url", F.route("admin.integrations.whatsapp")], ["campaigns", (await WhatsAppCampaigns.available($business))], ["automations", (await ChannelAutomations.available($business))], ["flows", (await flowsOpen(Number(R.prop($business, "id"))))], ["auto_reply", (R.t($linked) ? (await WhatsAppAutoReply.settings(R.int(R.prop($business, "id")))) : null)], ["auto_reply_state", (R.t($linked) ? (await WhatsAppAutoReply.state($business, $line)) : null)], ["auto_reply_defaults", (R.t($linked) ? R.m(["ar", (await WhatsAppAutoReply.defaultText(R.int(R.prop($business, "id")), "ar"))], ["en", (await WhatsAppAutoReply.defaultText(R.int(R.prop($business, "id")), "en"))]) : null)], ["branches", (R.t($linked) ? R.call((await R.call(R.call(Branch.query().where("business_id", R.prop($business, "id")), "orderBy", ["name"]), "get", [R.l("id", "name")])), "all", []) : R.l())]);
   }
 
   static async visible($business: any): Promise<any> {

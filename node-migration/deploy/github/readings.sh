@@ -15,7 +15,7 @@ for u in $UNITS; do [ "$(systemctl is-active "$u" 2> /dev/null)" = active ] && [
 since=$(date -d "@$(stat -c %Z "$O" 2> /dev/null || echo 0)" +%Y%m%d%H%M%S)
 if [ -r "$ACCESS" ]; then n=$(tail -n 20000 "$ACCESS" | awk -v s="$since" 'BEGIN{split("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec",m," ");for(i in m)k[m[i]]=sprintf("%02d",i)} $9 ~ /^5[0-9][0-9]$/ {split(substr($4,2),d,"[/:]"); if (d[3] k[d[2]] d[1] d[4] d[5] d[6] >= s) {n++; print > "/dev/stderr"}} END{print n+0}' 2>> "$DETAIL"); [ "$n" = 0 ]; say $? "no request ended in a fault since the install"; else say 1 "the log of requests is not readable"; fi
 M=$(awk '/MemAvailable/{print int($2/1024)}' "${MEMINFO:-/proc/meminfo}")
-# المتاحُ فعلًا، لا المتوقّع. وهنا يُنبَّه إلى الخطر وحدَه (دون 150)؛ أمّا شرطُ التركيب فيسأله install.sh نفسُه عن المتاح فعلًا، مرّتين
+# المتاحُ فعلًا، لا المتوقّع. وهنا يُنبَّه إلى الخطر وحدَه (دون 100: والحارسُ يوقف Node دون 60)؛ أمّا شرطُ التركيب فيسأله install.sh نفسُه عن المتاح فعلًا، مرّتين
 [ "$M" -ge "${LOW_MB:-100}" ]; say $? "memory available now: $M MB (an install asks for $NEED_MB, by itself, twice)"
 F=$(df -m --output=avail "$O" | tail -1 | tr -d ' '); [ "$F" -ge "$NEED_DISK" ]; say $? "room on the disk for the next install"
 # المطابقة: كلُّ سطرٍ له حدٌّ يجب أن يكونه. وما سكت لا يُعدّ سليمًا

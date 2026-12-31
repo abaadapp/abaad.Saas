@@ -25,7 +25,8 @@ export async function pageOf(bid: number, on: Queryable = db, lock = false): Pro
 }
 /** أرقامُ المنتجات والتصنيفات ومساراتُ الصور من المتصفّح: ما ليس لهذا المتجر يسقط بلا كلمة، فلا يُعرف منه أنّه موجودٌ عند غيره. والمحذوفُ يبقى رقمُه: قد يُستعاد */
 async function ownedOnly(bid: number, doc: Document, on: Queryable): Promise<Document> {
-  for (const [holder, key] of images(doc)) if (!ownImage(bid, holder[key])) holder[key] = ''
+  // في الترويسة والمظهر يسقط الحقلُ كلُّه (اختياريٌّ لا يُكتب فارغًا)، وفي العناصر يفرغ
+  for (const [holder, key] of images(doc)) if (!ownImage(bid, holder[key])) { if (holder === doc.header || holder === doc.look) delete holder[key]; else holder[key] = '' }
   const of = (type: string) => doc.blocks.filter((b) => b.type === type)
   const mine = async (table: 'products' | 'categories', ids: number[]) => new Set(ids.length ? (await rows(`select id from ${table} where business_id = $1 and id = any($2::bigint[])`, [bid, ids], on)).map((r) => Number(r.id)) : [])
   const products = await mine('products', [...of('products').flatMap((b) => b.data.ids), ...of('product').flatMap((b) => b.data.product ?? [])]), categories = await mine('categories', of('menu').flatMap((b) => b.data.category_id ?? []))

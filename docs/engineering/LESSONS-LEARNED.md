@@ -2,6 +2,13 @@
 
 Faults that taught something, newest first. Read the titles before a task in the same area. An entry is five lines: what happened, root cause, repair, the test that holds it, the lesson. If the lesson is a rule, it goes to `.claude/rules/` and stands here as a pointer. No secret, no merchant, no weakness still open: this repository is public.
 
+## 2026-12-31: a new limit does not bind the copies already out
+- **Seen:** the night was written into the policy and the tool, and an older copy of the tool on another branch would still have released at noon once the switch was on. Found by the independent reader before the merge.
+- **Cause:** the policy is read from `node-production`, and the code from each session's own branch.
+- **Repair:** the permission has a new name that only the new code knows; the old name stays false.
+- **Held by:** `test_the_old_name_opens_nothing_for_an_old_copy_of_the_tool`.
+- **Lesson:** when a permission becomes narrower, ask what yesterday's code does with it.
+
 ## 2026-12-31: a PHP test guards a screen by its text
 - **Seen:** a change of the till's search row was green on Node and in the browser, and fell in `CI`: `TabletKeyboardTest` refuses the words `lg:flex-row` anywhere in `resources/js/Pages/Pos/Index.tsx`.
 - **Cause:** its rule (the cart stands beside the products on an upright tablet) is right and was kept; it reads the source, not the screen (DEC-002), and nobody ran it before the push.

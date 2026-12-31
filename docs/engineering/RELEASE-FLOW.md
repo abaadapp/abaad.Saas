@@ -17,7 +17,7 @@ Every session takes its own task the whole way. Development side by side; releas
 
 | Level | What | Release |
 |---|---|---|
-| low | a bounded repair, a look, a word; documents; an added test | by the session, once the owner has turned `auto_release` on. Until then his word |
+| low | a bounded repair, a look, a word; documents; an added test | by the session, **in the night only**, once the owner has turned `alone_at_night` on. Until then his word |
 | medium | a feature, a new screen or file, a route, much code, anything the policy does not know | built and tested freely; **his typed word before the merge** |
 | high | money, payments and refunds, permissions and security, the database's shape, deleting, backup, server, prices and plans, the rules themselves | **his typed word before anything that reaches production**, and an independent review |
 
@@ -30,6 +30,7 @@ Every session takes its own task the whole way. Development side by side; releas
 - It is the open requests to `node-production` with the label `release:queued`, in the order in which they got it. Nothing is stored beside GitHub, so nothing gets out of date, and nobody is thrown out when another comes.
 - One at a time: the next begins when the one before is installed, read on the server and tagged. A request behind `node-production` is first brought up to date and **checked again**.
 - One whose checks are red keeps its place and does not hold the others. One that could go and does not for five minutes lets the next pass, and keeps its place.
+- **The night.** What goes without his word is merged between 00:15 and 01:15 in Muscat (`night` in the policy), and at no other hour: an install may pass the shops to the way back for a minute or two. By day it is brought up to date and checked, then keeps its place, carries the label `release:night` and holds nobody. What has his word goes at any hour. The hour was chosen between the fixed work of 00:10 and of 01:30; a test compares it with the schedule.
 - **A failure halts it.** It opens when that same run becomes green while nothing was merged after it, or after a repair: `F go <PR> --repair --approved "…"`, which also gives it the label `release:repair`. The server goes back to the version before by itself (`node-migration/deploy/github/README.md`).
 - `deploy-node.yml` keeps the same order on its own side, for a merge made by hand: it queues without cancelling, does not install what a newer merge already carries, and refuses after a failure whatever is not a repair. The server's own lock is the last one.
 
@@ -43,5 +44,6 @@ The tag `v6.N` is made by `deploy-node.yml` on the installed commit, after the s
 
 ## What this does not guarantee
 
+- A session runs the `flow.py` of its own branch. A rule added later binds it only after it has taken the newest `node-production`; so a permission gets a new name when its meaning changes, which older copies do not know (`auto_release` stays false for good).
 - The level and his quoted word are a discipline, not a lock: every session writes to GitHub as the owner's account, and the question asked before `python3 scripts/flow/flow.py go` knows that spelling alone, so it is run as written here. The locks are the rules of the branch and the server's door.
 - Without «require status checks» and «up to date» on `node-production`, a merge by hand can still pass over the checks.

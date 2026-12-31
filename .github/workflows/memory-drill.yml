@@ -1,0 +1,37 @@
+name: Memory drill
+
+# التركيبُ والرجوعُ وتحريرُ الذاكرة والنسخُ والاستعادة، في آلةٍ بمواصفات الخادم. لا سرَّ فيه، ولا يتّصل بخادم أبعاد، ولا ينشر شيئًا. بياناتٌ اصطناعيّة.
+on:
+  push:
+    branches: ['fix/one-at-a-time']
+    paths: ['node-migration/deploy/**', 'ops/backup/**', '.github/workflows/memory-drill.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-drill
+  cancel-in-progress: true
+
+jobs:
+  drill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', extensions: 'pdo_pgsql, mbstring, intl, bcmath, gd, zip', coverage: none }
+      # الأدواتُ التي على الخادم اليوم: الأمرُ الواحدُ يُجرَّب فوقها
+      - run: |
+          get() { local c="$1"; shift; for f in "$@"; do mkdir -p ".old/${f%/*}"; curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$c/$f" -o ".old/$f"; done; }
+          get 87ed4a3537d2718ca6c6537de8ce303b2910c72f node-migration/deploy/github/{setup,entry,readings}.sh node-migration/deploy/server/next/install.sh
+          get 5626a1281cff0ffbcdcb89177ebbb3fbf0049d43 ops/backup/{abaad-backup,abaad-backup.sh,abaad-backup-daily.sh}
+      - run: composer install --no-dev --prefer-dist --no-interaction --no-progress --quiet
+      - run: |
+          sudo systemctl stop postgresql apache2 2> /dev/null || true
+          (sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils > /dev/null; sudo chmod 666 /dev/kvm) & a=$!
+          bash node-migration/deploy/live/drill/package.sh "$RUNNER_TEMP/pack"; wait $a
+      - run: bash node-migration/deploy/drill/memory/vm.sh "$PWD" "$RUNNER_TEMP/pack"

@@ -15,9 +15,8 @@ for u in $UNITS; do [ "$(systemctl is-active "$u" 2> /dev/null)" = active ] && [
 since=$(date -d "@$(stat -c %Z "$O" 2> /dev/null || echo 0)" +%Y%m%d%H%M%S)
 if [ -r "$ACCESS" ]; then n=$(tail -n 20000 "$ACCESS" | awk -v s="$since" 'BEGIN{split("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec",m," ");for(i in m)k[m[i]]=sprintf("%02d",i)} $9 ~ /^5[0-9][0-9]$/ {split(substr($4,2),d,"[/:]"); if (d[3] k[d[2]] d[1] d[4] d[5] d[6] >= s) {n++; print > "/dev/stderr"}} END{print n+0}' 2>> "$DETAIL"); [ "$n" = 0 ]; say $? "no request ended in a fault since the install"; else say 1 "the log of requests is not readable"; fi
 M=$(awk '/MemAvailable/{print int($2/1024)}' "${MEMINFO:-/proc/meminfo}")
-# وقبل التركيب تُفسح install.sh المكانَ بما خمل من عمليّة المهامّ: يُحسب ثلثاه. وما نزل عن 150 يُنبَّه إليه مهما كان
-g="${CGROUP:-/sys/fs/cgroup/system.slice}/abaad-node-background.service"; X=0; [ -e "$g/memory.reclaim" ] && X=$(awk '/^anon /{print int($2/1048576*2/3)}' "$g/memory.stat" 2> /dev/null); X=${X:-0}
-[ "$M" -ge 150 ] && [ $((M + X)) -ge "$NEED_MB" ]; say $? "memory available: $M MB, and $X more made by an install itself ($NEED_MB needed by it)"
+# المتاحُ فعلًا، لا المتوقّع. وهنا يُنبَّه إلى الخطر وحدَه (دون 150)؛ أمّا شرطُ التركيب فيسأله install.sh نفسُه عن المتاح فعلًا، مرّتين
+[ "$M" -ge "${LOW_MB:-150}" ]; say $? "memory available now: $M MB (an install asks for $NEED_MB, by itself, twice)"
 F=$(df -m --output=avail "$O" | tail -1 | tr -d ' '); [ "$F" -ge "$NEED_DISK" ]; say $? "room on the disk for the next install"
 # المطابقة: كلُّ سطرٍ له حدٌّ يجب أن يكونه. وما سكت لا يُعدّ سليمًا
 R=$($SQL -v ON_ERROR_STOP=1 -v days=1 < "$O/tools/reconcile.sql" 2>> "$DETAIL"); r=$?; echo "$R" >> "$DETAIL"

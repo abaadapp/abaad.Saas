@@ -165,7 +165,8 @@ check "E04 a document CHANGED after the database backup (file and its recorded h
     bash -c "[ $rc -eq 3 ] && grep -q ' missing=0 hash_mismatch=1 ' '$DOCS_STATUS'"
 cp "$W/held.pdf" "$P/documents/1/signed-agr.pdf"; rm -f "$W/held.pdf"
 Q abaadtest "update platform_documents set pdf_hash = '$(h256 "$P/documents/1/signed-agr.pdf")' where id = 1" >/dev/null
-cp "$W/out/$DBN2.sha256" "$W/dbsha.bak"; sed -i.x '1s/^./0/;1s/^0\(.\)/f\1/' "$W/out/$DBN2.sha256"; rm -f "$W/out/$DBN2.sha256.x"
+# the first digit always becomes ANOTHER one: writing "f" over it left one checksum in sixteen as it was, and the test failed for nothing
+cp "$W/out/$DBN2.sha256" "$W/dbsha.bak"; other=f; [ "$(head -c1 "$W/dbsha.bak")" != f ] || other=0; sed -i.x "1s/^./$other/" "$W/out/$DBN2.sha256"; rm -f "$W/out/$DBN2.sha256.x"
 n0="$(docs_n)"; out="$(T docs "$DBN2" 2>&1)"; rc=$?
 check "E05 a database backup that does not match its own sha256 is never paired with" bash -c "[ $rc -ne 0 ] && grep -q 'not pairing with a damaged backup' <<< '$out' && [ $(docs_n) -eq $n0 ]"
 cp "$W/dbsha.bak" "$W/out/$DBN2.sha256"; rm -f "$W/dbsha.bak"

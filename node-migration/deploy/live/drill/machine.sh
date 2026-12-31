@@ -46,6 +46,8 @@ POS_PRINTING_AUDIT_ENABLED=true
 IMAGES_BACKFILL=true
 IMAGES_BACKLOG=true
 X
+# العالمُ المصطنع بلا سجلّ ترحيلات، وفي الإنتاج سجلُّها كاملٌ بما في مجلّد Laravel: بدونه تقول artisan وأداةُ الاستعادة إنّها كلَّها معلّقة
+ls -1 "$R"/database/migrations/*.php | sed "s#.*/##; s/\\.php\$//; s/.*/insert into migrations (migration, batch) select '&', 1 where not exists (select 1 from migrations where migration = '&');/" | q > /dev/null
 chown -R www-data:www-data "$A"; chmod 640 "$A/.env"; ln -sfn "$A/storage/app/public" "$A/public/storage"
 as() { (cd "$A" && runuser -u www-data -- php artisan "$@"); }; as config:cache --quiet
 sed '/^\[Unit\]/,$!d' "$R/deploy/abaad-queue.service.example" > /etc/systemd/system/abaad-queue.service; systemctl daemon-reload; systemctl enable --now --quiet abaad-queue

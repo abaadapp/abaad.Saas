@@ -14,7 +14,7 @@ export const DAYS = ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri']
 export class Invalid extends Error {
   constructor(readonly path: string, message: string) { super(message) }
 }
-type Field = { first: () => unknown; read: (v: unknown, path: string) => unknown }
+type Field = { first: () => unknown; read: (v: unknown, path: string) => unknown; fields?: Record<string, Field>; item?: Field; max?: number }
 const bad = (path: string, message = 'قيمة غير مقبولة.'): never => { throw new Invalid(path, message) }
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 
@@ -24,6 +24,7 @@ const latin = (v: unknown) => (typeof v === 'string' ? v.replace(/[٠-٩]/g, (d)
 const whole = (v: string) => v.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
 
 const text = (max: number, first = ''): Field => ({
+  max,
   first: () => first,
   read: (v, path) => {
     if (typeof v !== 'string') return bad(path)
@@ -83,10 +84,12 @@ const stamp = (pattern: RegExp, whole: (v: string) => string): Field => ({
 const day = stamp(/^20\d\d-\d\d-\d\d$/, (v) => `${v}T00:00:00Z`)
 const minute = stamp(/^20\d\d-\d\d-\d\dT\d\d:\d\d$/, (v) => `${v}:00Z`)
 const list = (max: number, item: Field, message: string): Field => ({
+  max, item,
   first: () => [],
   read: (v, path) => (!Array.isArray(v) ? bad(path) : v.length > max ? bad(path, message) : v.map((x, i) => item.read(x, `${path}.${i}`))),
 })
 const object = (fields: Record<string, Field>): Field => ({
+  fields,
   first: () => Object.fromEntries(Object.entries(fields).map(([k, f]) => [k, f.first()])),
   read: (v, path) => {
     if (!isObject(v)) return bad(path)
@@ -179,7 +182,29 @@ export function read(value: unknown): Document {
  * وثيقةٌ محفوظةٌ تُقرأ للعرض: لا تُرفض كلُّها لعيبٍ في جزءٍ منها. نسخةٌ نُشرت قبل أن تتبدّل القائمة، أو عادت من نسخةٍ احتياطيّة: الجزءُ المعيبُ
  * يأخذ قيمَه الأولى، والعنصرُ المعيبُ يسقط وحدَه
  */
-export function salvage(value: unknown): Document {
+/**
+ * وثيقةٌ كتبها إصدارٌ أحدثُ من هذا (‎v‎): رُجع إلى هذا بعد أن عدّل التجّارُ صفحاتِهم. يُقرأ منها ما يُعرف ويُترك ما لا يُعرف، حقلًا حقلًا،
+ * فتبقى الصفحةُ مفتوحةً لزبائنها. ولا يُكتب فوقها هنا أبدًا (pages.ts saveDraft): ما فيها لصاحبها حين يعود الأحدث.
+ */
+export const newer = (value: unknown): boolean => isObject(value) && value.v !== undefined
+const soft = (f: Field, x: unknown): any => {
+  if (f.fields) return Object.fromEntries(Object.entries(f.fields).map(([k, g]) => [k, isObject(x) && Object.hasOwn(x, k) ? soft(g, x[k]) : g.first()]))
+  if (f.item) return Array.isArray(x) ? x.slice(0, f.max).map((y) => soft(f.item!, y)) : f.first()
+  try { return f.read(f.max && typeof x === 'string' ? [...x].slice(0, f.max).join('') : x, '') } catch { return f.first() }
+}
+function older(v: Record<string, unknown>, at: Date): Document {
+  const now = new Date(at.getTime() + 4 * 3600e3).toISOString().slice(0, 16), kept: Block[] = [], seen = new Set<string>()
+  for (const b of (Array.isArray(v.blocks) ? v.blocks : []).slice(0, LIMITS.blocks)) {
+    // ما له موعدُ ظهورٍ لا يظهر خارجَه
+    if (!isObject(b) || typeof b.id !== 'string' || seen.has(b.id) || (typeof b.from === 'string' && b.from > now) || (typeof b.until === 'string' && b.until <= now)) continue
+    const data = isObject(b.data) ? b.data : {}, card = b.type === 'product' && isId(data.product), type = card ? 'products' : b.type
+    if (typeof type !== 'string' || !Object.hasOwn(BLOCKS, type)) continue
+    try { const [one] = blocks.read([{ id: b.id, type, hidden: b.hidden === true, data: soft(BLOCKS[type], card ? { ids: [data.product] } : data) }], '') as Block[]; seen.add(one.id); kept.push(one) } catch { /* يسقط وحدَه */ }
+  }
+  return { header: soft(header, v.header), look: soft(look, v.look), page: soft(page, v.page), blocks: kept }
+}
+export function salvage(value: unknown, at = new Date()): Document {
+  if (newer(value)) return older(value as Record<string, unknown>, at)
   const v = isObject(value) ? value : {}, part = (f: Field, x: unknown): any => { try { return f.read(x ?? {}, '') } catch { return f.first() } }
   // كلُّ عنصرٍ يُقرأ مرّةً وحدَه، والمكرّرُ يسقط بمعرّفه: لا تُعاد قراءةُ ما قبله معه، وهي تُطلب مع كلّ فتح
   const kept: Block[] = [], seen = new Set<string>()

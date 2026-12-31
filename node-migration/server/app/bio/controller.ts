@@ -12,7 +12,7 @@ import { iso, log, type Row } from '../website/base.js'
 import { db } from '../t4/env.js'
 import { firstDraft, isKind, KINDS } from './templates.js'
 import { qrPng } from './qr.js'
-import { Invalid, salvage } from './document.js'
+import { Invalid, newer, salvage } from './document.js'
 import { available, HandleRefused } from './handles.js'
 import { CONFIGURE } from './launch.js'
 import { slug } from '../website/storefront.js'
@@ -20,7 +20,7 @@ import * as pages from './pages.js'
 import { draw, urlOf } from './public.js'
 
 const shown = (p: Row | null) => p && {
-  id: Number(p.id), handle: p.handle, url: urlOf(p.handle), draft: p.draft, revision: Number(p.draft_revision),
+  id: Number(p.id), handle: p.handle, url: urlOf(p.handle), draft: newer(p.draft) ? salvage(p.draft) : p.draft, revision: Number(p.draft_revision),
   published_revision: p.published_revision === null ? null : Number(p.published_revision), published_at: iso(p.published_at), paused: p.paused, changed: p.changed, stamp: Date.now(),
 }
 /** اسمٌ مقترحٌ من اسم المتجر بالإنجليزيّة أو اسمِ موقعه إن وُجد. والعربيُّ لا يُترجم: يكتبه صاحبُه */

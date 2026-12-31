@@ -3,7 +3,7 @@ import { transaction } from '../settings/rows.js'
 import { NOW, rows, type Row } from '../website/base.js'
 import { db } from '../t4/env.js'
 import type { Queryable } from '../settings/business.js'
-import { Invalid, read, salvage, type Document } from './document.js'
+import { Invalid, newer, read, salvage, type Document } from './document.js'
 import { first, rename } from './handles.js'
 import { firstDraft, isKind } from './templates.js'
 
@@ -42,7 +42,11 @@ export async function start(bid: number, asked: unknown, kind: unknown): Promise
     return (await pageOf(bid, tx))!
   })
 }
+/** صفحةٌ كتبها إصدارٌ أحدث: تُعرض ولا يُكتب فوقها، فلا يضيع منها ما لا يعرفه هذا */
+const HELD = 'صفحتك محفوظة كما هي وتعمل لزبائنك. التعديل متوقف مؤقتًا، وسيعود قريبًا.'
 export async function saveDraft(bid: number, given: unknown, revision: unknown): Promise<Row> {
+  const before = await pageOf(bid)
+  if (before && newer(before.draft)) throw new Invalid('draft', HELD)
   const doc = read(given)
   if (typeof revision !== 'number' || !Number.isSafeInteger(revision)) throw new Invalid('revision', 'قيمة غير مقبولة.')
   return transaction(async (tx) => {

@@ -14966,5 +14966,8 @@
     "في أبعاد": "In Abaad",
     "المحادثات والأتمتة والإشعارات عبر API": "Conversations, automations and notices through the API",
     "تصلك المحادثات، ويبدأ الإرسال حين تثبت جهة الرسوم": "Conversations arrive. Sending starts once it is proven who pays the charges.",
-    "يختار التاجر حدثًا من متجره ورسالته، فتخرج وحدها من رقمه هو وعلى حسابه عند Meta.": "The merchant chooses an event in their shop and a message. It is sent from their own number and charged to their own Meta account."
+    "يختار التاجر حدثًا من متجره ورسالته، فتخرج وحدها من رقمه هو وعلى حسابه عند Meta.": "The merchant chooses an event in their shop and a message. It is sent from their own number and charged to their own Meta account.",
+    "متى بعد الحدث؟": "How long after the event?",
+    "صنّف واتساب القالب تسويقًا ولم تؤكّد موافقة عملائك": "WhatsApp classified the template as marketing, and you have not confirmed your customers agreed",
+    "صنّفها واتساب تسويقًا — تُحسب بسعر التسويق. لتستمر اختر «عرض أو تسويق» في نوع الرسالة وأكّد موافقة عملائك.": "WhatsApp classified it as marketing and charges it at the marketing price. To continue, choose “Offer or marketing” as the message type and confirm your customers agreed."
 }

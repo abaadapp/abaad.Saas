@@ -122,8 +122,8 @@ export default function FlowBuilder({ view, initial, id, onClose }: { view: Flow
                     </Field>
                 )}
                 {event.clock === 'after' && (
-                    <Field label="وقت الإرسال" error={errors['timing.delay_minutes']}>
-                        <Select aria-label={t('وقت الإرسال')} value={d.timing.delay_minutes ?? 0} onChange={(e) => set({ timing: { delay_minutes: Number(e.target.value) } })} options={options(DELAYS, d.timing.delay_minutes)} />
+                    <Field label="متى بعد الحدث؟" error={errors['timing.delay_minutes']}>
+                        <Select aria-label={t('متى بعد الحدث؟')} value={d.timing.delay_minutes ?? 0} onChange={(e) => set({ timing: { delay_minutes: Number(e.target.value) } })} options={options(DELAYS, d.timing.delay_minutes)} />
                     </Field>
                 )}
                 {event.clock === 'before' && (

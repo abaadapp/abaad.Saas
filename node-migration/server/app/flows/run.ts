@@ -6,13 +6,13 @@
  */
 import { randomUUID } from 'node:crypto'
 import { type Ctx } from '../console/ctx.js'
-import { now, parse, stamp } from '../console/clock.js'
+import { day, now, parse, stamp } from '../console/clock.js'
 import { type Condition, EVENTS, type Lang } from './catalog.js'
 import { DETECT, type Found, LOOKBACK_MINUTES, moved, type Timing } from './detect.js'
 import { type Engine, type Line, type Row, withEngine } from './engine.js'
 import { compile, fill, fingerprint, META_LANGUAGE, type Values } from './text.js'
 
-const RUN_SECONDS = 45, PER_RUN = 120, STUCK_MINUTES = 10, TRIES = 3, MANY_FAILURES = 10
+const RUN_SECONDS = 45, PER_RUN = 150, PER_SHOP = 40, STUCK_MINUTES = 10, TRIES = 3, MANY_FAILURES = 10
 /** نافذةُ الخدمة 24 ساعة، وتُترك دقائقُ فلا يصل النداءُ بعد انغلاقها */
 const WINDOW_MINUTES = 24 * 60 - 5
 const OPTED_OUT_AT_META = '131050'
@@ -63,8 +63,12 @@ async function detect(x: Ctx, e: Engine, bid: number, flows: Row[]): Promise<num
   })
   for (const f of flows) {
     if (f.event === 'board_status') continue
+    // أحداثُ الساعة المختارة تُقرأ مرّةً في يومها لا كلَّ دقيقةٍ من ساعتها
+    const daily = EVENTS[f.event].clock === 'daily'
+    if (daily && (at.hour !== (f.timing.hour ?? 10) || (await x.one("select 1 from whatsapp_flow_marks where business_id = $1 and kind = 'daily' and subject_id = $2 and value = $3", [bid, f.id, day(at)])))) continue
     try {
       for (const one of await DETECT[f.event](x, { bid, from: from(f), now: at, timing: f.timing, threshold: Number(f.conditions.threshold ?? 0) })) if (passes(f.event === 'points_reached' ? { ...f.conditions, threshold: undefined } : f.conditions, one)) n += await write(x, e, f, one)
+      if (daily) await x.q("insert into whatsapp_flow_marks (business_id, kind, subject_id, value, updated_at) values ($1, 'daily', $2, $3, $4) on conflict (business_id, kind, subject_id) do update set value = excluded.value, updated_at = excluded.updated_at", [bid, f.id, day(at), stamp(at)])
     } catch (err) { x.report(err, { flow: f.id }) }
   }
   return n
@@ -97,6 +101,10 @@ async function told(x: Ctx, r: Row): Promise<boolean> {
   if (event && ref === 'order') return (await x.one(`select 1 from whatsapp_messages where business_id = $1 and order_id = $2 and event_type = $3 and ${out} limit 1`, [r.business_id, id, event])) !== null
   if (event && ref === 'prep') return (await x.one(`select 1 from whatsapp_messages m join customer_invoice_preparations p on p.customer_invoice_id = m.customer_invoice_id where m.business_id = $1 and p.id = $2 and m.event_type = $3 and m.${out} limit 1`, [r.business_id, id, event])) !== null
   if (ref === 'invoice') return (await x.one(`select 1 from whatsapp_messages where business_id = $1 and customer_invoice_id = $2 and event_type = $3 and ${out} and created_at >= $4 limit 1`, [r.business_id, id, r.event === 'invoice_issued' ? 'invoice_send' : r.event, stamp(now().startOf('day'))])) !== null
+  // طلبُ المحادثة يرسل رابطَه وتأكيدَ دفعه بنفسه
+  const chat = 'select 1 from whatsapp_order_sessions s join customer_payment_links l on l.id = s.payment_link_id where s.business_id = $1 and l.business_id = $1 and'
+  if (ref === 'link') return (await x.one(`${chat} l.id = $2 limit 1`, [r.business_id, id])) !== null
+  if (ref === 'payment' && (await x.one(`${chat} l.customer_payment_id = $2 limit 1`, [r.business_id, id]))) return true
   if (ref === 'payment') return (await x.one(`select 1 from whatsapp_messages m join customer_payment_links l on l.id = (m.metadata->>'payment_link_id')::bigint where m.business_id = $1 and l.business_id = $1 and l.customer_payment_id = $2 and m.event_type = 'invoice_paid' and m.${out} limit 1`, [r.business_id, id])) !== null
   return false
 }
@@ -122,7 +130,7 @@ const windowOpen = async (x: Ctx, bid: number, line: Line, phone: string): Promi
 type Shop = { business: any; senders: Map<string, { line: Line | null; why: string | null }> }
 async function send(x: Ctx, e: Engine, shop: Shop, f: Row | null, r: Row): Promise<'sent' | 'no' | 'later'> {
   const end = async (status: 'skipped' | 'failed', reason: string, more: Row = {}): Promise<'no'> => { await save(x, r.id, { status, reason: reason.slice(0, 60), ...more }); return 'no' }
-  if (!f || f.status !== 'published') return end('skipped', 'flow_stopped')
+  if (!f || f.status !== 'published' || f.event !== r.event || r.created_at < f.published_at) return end('skipped', 'flow_stopped')
   // المفتاحُ أُغلق ثمّ فُتح، أو توقّف المجدول: ما فات وقتُه بساعةٍ لا يخرج متأخّرًا
   if (r.due_at < stamp(now().minus({ minutes: LOOKBACK_MINUTES }))) return end('skipped', 'too_late')
   const phone = r.recipient_phone as string, gone = (await stands(x, e, r)) ?? ((await told(x, r)) ? 'already_notified' : null)
@@ -135,14 +143,15 @@ async function send(x: Ctx, e: Engine, shop: Shop, f: Row | null, r: Row): Promi
   const wanted: Lang = r.language === 'en' ? 'en' : 'ar', lang: Lang = wanted === 'en' ? (f.body_en ? 'en' : 'ar') : f.body_ar ? 'ar' : 'en', body = (lang === 'en' ? f.body_en : f.body_ar) as string
   const tpl = templateState(f, lang, line)
   // ما صنّفته Meta تسويقًا يُعامَل تسويقًا، ولو كتبه التاجرُ خدمة
-  const marketing = f.purpose === 'marketing' || tpl?.category === 'MARKETING'
+  // والنصُّ الحرُّ ليس قالبًا: يُسأل عن النافذة أوّلًا
+  const free = f.purpose !== 'marketing' && (await windowOpen(x, r.business_id, line, phone)), marketing = f.purpose === 'marketing' || (!free && tpl?.category === 'MARKETING')
   if (marketing && (await e.optedOut(r.business_id, phone))) return end('skipped', 'opted_out')
+  if (marketing && !f.consent_at) return end('skipped', 'consent_missing')
   if (marketing && e.quiet()) { const t = now(), eight = t.set({ hour: 8, minute: 0, second: 0 }); await save(x, r.id, { status: 'waiting', due_at: stamp(eight > t ? eight : eight.plus({ days: 1 })) }); return 'later' }
 
   const values = await valuesOf(e, shop.business, r, body, lang), text = fill(body, values)
   if (text === null) return end('skipped', 'missing_value')
   // النصُّ الحرُّ داخل نافذة 24 ساعة وحدها، وليس للتسويق؛ وما عداه بقالبٍ اعتمدته Meta
-  const free = !marketing && (await windowOpen(x, r.business_id, line, phone))
   if (!free && tpl?.status !== 'APPROVED') return end('skipped', !tpl ? 'template_missing' : tpl.status === 'REJECTED' ? 'template_rejected' : 'template_pending')
 
   const sent = free ? await e.text(line, phone, text) : await e.template(line, phone, tpl!.name, META_LANGUAGE[lang], compile(body).variables.map((k) => values[k].replace(/\s+/gu, ' ').trim().slice(0, 500)))
@@ -176,7 +185,7 @@ async function inChat(x: Ctx, r: Row, line: Line, text: string, wamid: string, n
   await x.q("update whatsapp_chats set last_message_at = $2, last_preview = $3, last_direction = 'out', updated_at = $2 where id = $1", [chat.id, at, text.slice(0, 120)])
 }
 /** عشرُ رسائلَ فشلت على التوالي: الأتمتةُ تقف ويُقال لصاحبها لماذا، فلا تهبط جودةُ رقمه */
-async function stopIfBroken(x: Ctx, f: Row): Promise<void> {
+export async function stopIfBroken(x: Pick<Ctx, 'q'>, f: Row): Promise<void> {
   const last = await x.q("select status, reason from whatsapp_flow_runs where flow_id = $1 and status in ('sent', 'delivered', 'read', 'failed') and updated_at >= $2 order by updated_at desc, id desc limit $3", [f.id, f.published_at, MANY_FAILURES])
   if (last.length < MANY_FAILURES || last.some((r) => r.status !== 'failed')) return
   await x.q("update whatsapp_flows set status = 'paused', stop_reason = 'many_failures', updated_at = $2 where id = $1 and status = 'published'", [f.id, stamp()])
@@ -196,19 +205,23 @@ export async function sweep(x: Ctx): Promise<{ found: number; sent: number }> {
       try { found += await detect(x, e, bid, (await x.q("select * from whatsapp_flows where business_id = $1 and status = 'published' order by id", [bid])).map(readFlow)) } catch (err) { x.report(err, { business: bid }) }
     }
     await x.q("update whatsapp_flow_runs set status = 'failed', reason = 'interrupted', updated_at = $1 where status = 'sending' and claimed_at < $2", [stamp(), stamp(now().minus({ minutes: STUCK_MINUTES }))])
-    const flows = new Map<number, Row | null>(), seen: number[] = [0]
+    // ما فات وقتُه يُغلق دفعةً واحدة: لا يُمرّ عليه سطرًا سطرًا، ولا يقف متجرٌ مغلقٌ في أوّل الطابور
+    await x.q("update whatsapp_flow_runs set status = 'skipped', reason = 'too_late', updated_at = $1 where status = 'waiting' and due_at < $2", [stamp(), stamp(now().minus({ minutes: LOOKBACK_MINUTES }))])
+    const seen: number[] = [0], full: number[] = [0], took = new Map<number, number>()
     while (sent < PER_RUN && Date.now() < until) {
-      const next = await x.one("select id, business_id from whatsapp_flow_runs where status = 'waiting' and due_at <= $1 and id <> all($2::bigint[]) order by due_at, id limit 1", [stamp(), seen])
+      const next = await x.one("select id, business_id from whatsapp_flow_runs where status = 'waiting' and due_at <= $1 and id <> all($2::bigint[]) and business_id <> all($3::bigint[]) order by due_at, id limit 1", [stamp(), seen, full])
       if (!next) break
       seen.push(next.id)
       const s = await shop(next.business_id)
-      if (!s) continue
+      if (!s) { full.push(next.business_id); continue }
+      // ولكلّ متجرٍ نصيبٌ من الدقيقة: دفعةُ متجرٍ كبيرٍ لا تؤخّر غيره
+      took.set(next.business_id, (took.get(next.business_id) ?? 0) + 1); if (took.get(next.business_id)! >= PER_SHOP) full.push(next.business_id)
       const r = await x.one("update whatsapp_flow_runs set status = 'sending', claimed_at = $2, tries = tries + 1, updated_at = $2 where id = $1 and status = 'waiting' returning *", [next.id, stamp()])
       if (!r) continue
       r.facts = json(r.facts); r.tries -= 1
-      const id = r.flow_id as number | null
-      if (id && !flows.has(id)) { const f = await x.one('select * from whatsapp_flows where id = $1 and business_id = $2', [id, r.business_id]); flows.set(id, f && readFlow(f)) }
-      try { if ((await send(x, e, s, id ? flows.get(id)! : null, r)) === 'sent') sent++ } catch (err) {
+      // تُقرأ لكلّ رسالة: من أوقفها أو بدّلها الآن يُسمع من الرسالة التالية
+      const f = r.flow_id ? await x.one('select * from whatsapp_flows where id = $1 and business_id = $2', [r.flow_id, r.business_id]) : null
+      try { if ((await send(x, e, s, f && readFlow(f), r)) === 'sent') sent++ } catch (err) {
         const ref = randomUUID().slice(0, 8); x.report(err, { run: r.id, ref })
         await x.q("update whatsapp_flow_runs set status = 'failed', reason = $2, updated_at = $3 where id = $1 and status = 'sending'", [r.id, `error:${ref}`, stamp()])
       }

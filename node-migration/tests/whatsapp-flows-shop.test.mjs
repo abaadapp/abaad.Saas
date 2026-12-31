@@ -21,8 +21,10 @@ describe('days, hours and points', () => {
     await hour('10:01:00'); await hour('10:02:00'); assert.deepEqual((await runs()).map((r) => [r.event, r.status]), [['customer_inactive', 'sent'], ['birthday', 'sent']].sort((a, b) => (a[0] === 'birthday' ? -1 : 1)))
   })
   test('points: each earning, and the line crossed once', async () => {
-    await published({ event: 'points_earned', body_ar: 'كسبت {النقاط} ورصيدك {رصيد_النقاط} نقطة.', body_en: '' }); await published({ event: 'points_reached', conditions: { threshold: 100 }, consent: true, body_ar: 'بلغ رصيدك {رصيد_النقاط} نقطة.', body_en: '' }); const who = await customer(), noon = `${plus(1)} 12:00:00`
-    for (const [p, b] of [[60, 60], [50, 110], [10, 120]]) await w.q("insert into point_transactions (business_id, customer_id, type, points, balance_after, created_at, updated_at) values (1, $1, 'earn', $2, $3, $4, $4)", [who, p, b, noon]); await hour('12:01:00')
+    await published({ event: 'points_earned', body_ar: 'كسبت {النقاط} ورصيدك {رصيد_النقاط} نقطة.', body_en: '' }); await published({ event: 'points_reached', conditions: { threshold: 100 }, consent: true, body_ar: 'بلغ رصيدك {رصيد_النقاط} نقطة.', body_en: '' }); const who = await customer(), noon = `${plus(1)} 12:00:00`, earn = (p, b, order, note = null, key = null) => w.q("insert into point_transactions (business_id, customer_id, order_id, type, points, balance_after, note, source_key, created_at, updated_at) values (1, $1, $2, 'earn', $3, $4, $5, $6, $7, $7)", [who, order, p, b, note, key, noon]), o = []; for (let i = 0; i < 3; i++) o.push((await sell(null)).id)
+    await w.q('delete from point_transactions'); for (const [i, [p, b]] of [[60, 60], [50, 110], [10, 120]].entries()) await earn(p, b, o[i])
+    // Points given back, a correction, and a file of customers are written as earned too: nobody is thanked for them
+    await earn(5, 125, o[0], 'ردّ نقاط', `till-return:${o[0]}:5-0`); await earn(7, 132, o[1], 'تصحيح فاتورة 1'); await earn(500, 632, null, 'ملف'); await hour('12:01:00')
     assert.deepEqual((await runs()).map((r) => [r.event, r.body]).sort(), [['points_earned', 'كسبت 10 ورصيدك 120 نقطة.'], ['points_earned', 'كسبت 50 ورصيدك 110 نقطة.'], ['points_earned', 'كسبت 60 ورصيدك 60 نقطة.'], ['points_reached', 'بلغ رصيدك 110 نقطة.']])
   })
 })

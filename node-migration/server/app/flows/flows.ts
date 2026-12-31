@@ -5,7 +5,7 @@ import { now, stamp } from '../console/clock.js'
 import { transaction } from '../settings/rows.js'
 import { rows, type Row } from '../website/base.js'
 import { CLOSED, type Condition, EVENTS, FULFILLMENT, GROUPS, type Lang, LIMITS, RECIPES, VARIABLES } from './catalog.js'
-import { BASELINE, isStatus, LOOKBACK_MINUTES } from './detect.js'
+import { BASELINE, baselineArgs, isStatus } from './detect.js'
 import { type Engine, type Line } from './engine.js'
 import { alwaysMarketing, readFlow, templateState } from './run.js'
 import { fingerprint, META_LANGUAGE, problem, template } from './text.js'
@@ -109,8 +109,10 @@ async function amend(id: number, change: (t: Row) => Row): Promise<void> {
 export async function templateNotice(waba: string, value: Row, bid: number | null): Promise<void> {
   const name = String(value.message_template_name ?? ''), lang = metaLang(String(value.message_template_language ?? ''))
   if (!waba || !lang || !name.startsWith('abaad_flow_')) return
+  // ‎template_category_update‎ يأتي بالفئة وحدها
+  const category = value.message_template_category ?? value.new_category
   for (const f of await rows(`select id from whatsapp_flows where templates->$1->>'name' = $2 and templates->$1->>'waba' = $3 and ($4::bigint is null or business_id = $4)`, [lang, name, waba, bid]))
-    await amend(Number(f.id), (t) => (t[lang]?.name === name ? { ...t, [lang]: told(t[lang], { status: value.event, category: value.message_template_category, reason: value.reason }) } : t))
+    await amend(Number(f.id), (t) => (t[lang]?.name === name ? { ...t, [lang]: told(t[lang], { status: value.event, category, reason: value.reason }) } : t))
 }
 /** يقرأ حالَ القوالب من Meta لمتجرٍ واحد. الإشعارُ يكفي عادةً؛ وهذه لمن فاته */
 export async function refresh(e: Engine, bid: number): Promise<{ ok: boolean }> {
@@ -131,7 +133,10 @@ export async function refresh(e: Engine, bid: number): Promise<{ ok: boolean }> 
 /** كلَّ ساعة: المتاجرُ التي لها قالبٌ تحت المراجعة */
 export async function refreshWaiting(x: Command, e: Engine): Promise<number> {
   let n = 0
-  for (const { business_id: bid } of await x.q("select distinct business_id from whatsapp_flows where templates::text ~ '\"status\":\"(PENDING|IN_APPEAL|PAUSED)\"' order by 1")) { if (!(await e.allows(bid))) continue; try { await refresh(e, bid); n++ } catch (err) { x.report(err, { business: bid }) } }
+  // وفي السادسة صباحًا المعتمدةُ أيضًا: قد تعيد Meta تصنيفَها أو توقفها
+  const all = now().hour === 6 ? "status = 'published'" : `templates::text ~ '"status":"(PENDING|IN_APPEAL|PAUSED)"'`
+  await x.q("delete from whatsapp_flow_marks where kind in ('order', 'prep') and value = any($1) and updated_at < $2", [CLOSED, stamp(now().minus({ days: 30 }))])
+  for (const { business_id: bid } of await x.q(`select distinct business_id from whatsapp_flows where ${all} order by 1`)) { if (!(await e.allows(bid))) continue; try { await refresh(e, bid); n++ } catch (err) { x.report(err, { business: bid }) } }
   return n
 }
 
@@ -153,10 +158,13 @@ export async function save(e: Engine, bid: number, user: number, body: Record<st
       ? await rows('update whatsapp_flows set name = $3, event = $4, purpose = $5, line = $6, conditions = $7, timing = $8, body_ar = $9, body_en = $10, templates = $11, status = $12, consent_at = $13, published_at = $14, updated_at = $15, stop_reason = null where business_id = $1 and id = $2 returning *', [bid, was.id, ...columns], tx)
       : await rows('insert into whatsapp_flows (business_id, created_by, name, event, purpose, line, conditions, timing, body_ar, body_en, templates, status, consent_at, published_at, updated_at, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15) returning *', [bid, user, ...columns], tx)
     if (!f) throw new Refused('id', 'gone')
+    if (was) await release(tx, bid, Number(was.id))
     return f
   })
   return { flow: readFlow(flow), published: publish }
 }
+/** ما كان ينتظر كُتب لأتمتةٍ بنصّها وحدثها القديمين: لا يخرج بعد تبديلها ولا بعد إيقافها */
+const release = (tx: any, bid: number, id: number): Promise<unknown> => tx.query("update whatsapp_flow_runs set status = 'skipped', reason = 'flow_stopped', updated_at = $3 where business_id = $1 and flow_id = $2 and status = 'waiting'", [bid, id, stamp()])
 async function ready(e: Engine, bid: number, v: Row, before: Row): Promise<Row> {
   const business = await e.business(bid), { line, why } = await e.sender(business, v.line)
   if (!line || why) throw new Refused('publish', why && e.says(why) ? e.says(why)! : !line ? 'اربط رقم متجرك في واتساب أولًا — الأتمتة تخرج من رقمك وحده.' : 'لا يرسل رقم متجرك الآن — راجع حال الربط في إعدادات واتساب.')
@@ -166,12 +174,12 @@ async function ready(e: Engine, bid: number, v: Row, before: Row): Promise<Row> 
 /** أوّلُ أتمتةِ لوحةٍ تُنشر تبدأ من حال اللوحة الآن. ومعها أخرى منشورةٌ فالعلاماتُ حيّة ولا تُمسّ: مسُّها يبتلع حركةَ هذه الدقيقة */
 async function baseline(tx: any, bid: number, except: number): Promise<void> {
   if ((await rows("select 1 from whatsapp_flows where business_id = $1 and status = 'published' and event = 'board_status' and id <> $2 limit 1", [bid, except], tx)).length) return
-  for (const sql of BASELINE) await tx.query(sql, [bid, stamp(), CLOSED, stamp(now().minus({ minutes: LOOKBACK_MINUTES }))])
+  for (const sql of BASELINE) await tx.query(sql, baselineArgs(sql, bid, now()))
 }
 export async function setStatus(e: Engine, bid: number, id: string, status: unknown): Promise<Row> {
   const f = await flowOf(bid, id); if (!f) throw new Refused('id', 'gone')
   if (status === 'paused') {
-    if (f.status === 'published') await rows("update whatsapp_flows set status = 'paused', updated_at = $3 where business_id = $1 and id = $2", [bid, f.id, stamp()])
+    if (f.status === 'published') await transaction(async (tx) => { await tx.query("update whatsapp_flows set status = 'paused', updated_at = $3 where business_id = $1 and id = $2", [bid, f.id, stamp()]); await release(tx, bid, Number(f.id)) })
     return { ...f, status: f.status === 'draft' ? 'draft' : 'paused' }
   }
   if (status !== 'published') throw new Refused('status', NOT_ASKED)
@@ -182,6 +190,7 @@ export async function setStatus(e: Engine, bid: number, id: string, status: unkn
   const templates = await ready(e, bid, v, f.templates), at = stamp()
   await transaction(async (tx) => {
     if (f.event === 'board_status') await baseline(tx, bid, Number(f.id))
+    await release(tx, bid, Number(f.id))
     // من جديد: ما حدث وهي موقوفةٌ لا يُراسَل عنه
     await tx.query("update whatsapp_flows set status = 'published', templates = $3, published_at = $4, stop_reason = null, updated_at = $4 where business_id = $1 and id = $2", [bid, f.id, JSON.stringify(templates), at])
   })
@@ -191,7 +200,7 @@ export async function setStatus(e: Engine, bid: number, id: string, status: unkn
 export async function remove(bid: number, id: string): Promise<Row | null> {
   const f = await flowOf(bid, id); if (!f) return null
   await transaction(async (tx) => {
-    await tx.query("update whatsapp_flow_runs set status = 'skipped', reason = 'flow_stopped', updated_at = $3 where business_id = $1 and flow_id = $2 and status = 'waiting'", [bid, f.id, stamp()])
+    await release(tx, bid, Number(f.id))
     await tx.query('delete from whatsapp_flows where business_id = $1 and id = $2', [bid, f.id])
   })
   return f
@@ -201,7 +210,7 @@ export async function remove(bid: number, id: string): Promise<Row | null> {
 export const REASONS: Record<string, string> = {
   no_recipient: 'لا رقم صالح للعميل', no_connection: 'لا رقم مربوط لمتجرك', own_number_off: 'متجرك لا يرسل من رقمه الآن', flow_stopped: 'أُوقفت الأتمتة قبل الإرسال', too_late: 'فات وقت الرسالة', customer_gone: 'حُذف العميل',
   cancelled: 'أُلغي قبل الإرسال', moved_on: 'تغيّرت الحالة أو الموعد قبل الإرسال', already_paid: 'سُدّدت الفاتورة', link_closed: 'انتهى رابط الدفع أو دُفع', bought_again: 'اشترى العميل من جديد', already_notified: 'وصله الإشعار الجاهز عن الشيء نفسه',
-  opted_out: 'أوقف العميل رسائلك التسويقية', missing_value: 'قيمة ناقصة في الرسالة', template_missing: 'لا قالب لهذه اللغة على هذا الرقم — أعد النشر', template_pending: 'القالب لم يعتمده واتساب بعد', template_rejected: 'رفض واتساب القالب',
+  opted_out: 'أوقف العميل رسائلك التسويقية', consent_missing: 'صنّف واتساب القالب تسويقًا ولم تؤكّد موافقة عملائك', missing_value: 'قيمة ناقصة في الرسالة', template_missing: 'لا قالب لهذه اللغة على هذا الرقم — أعد النشر', template_pending: 'القالب لم يعتمده واتساب بعد', template_rejected: 'رفض واتساب القالب',
   interrupted: 'انقطع الإرسال ولم يُعد كي لا يتكرر', network_error: 'انقطع الاتصال بواتساب — لم يُعد كي لا يتكرر', '131026': 'الرقم ليس على واتساب أو لا يستقبل', '131050': 'أوقف العميل رسائلك التسويقية', '131049': 'لم يسلّمها واتساب حفاظًا على تجربة العميل',
 }
 const why = (e: Engine | null, code: string | null, t: (s: string, r?: Record<string, unknown>) => string): string | null =>

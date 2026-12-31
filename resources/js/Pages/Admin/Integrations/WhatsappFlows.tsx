@@ -68,7 +68,7 @@ export function FlowsScreen({ view, campaigns = false, automations = false, home
                                             {(Object.entries(f.templates) as ['ar' | 'en', FlowTemplate | null][]).map(([l, tpl]) => <span key={l} className="inline-flex items-center gap-1">{t(l === 'ar' ? 'العربية' : 'الإنجليزية')}: <Badge variant={templateSays(tpl).variant}>{t(templateSays(tpl).label)}</Badge></span>)}
                                         </p>
                                     )}
-                                    {f.purpose === 'service' && Object.values(f.templates).some((x) => x?.category === 'MARKETING') && <p className="text-[12px] text-[#b45309]">{t('صنّفها واتساب تسويقًا — تُحسب بسعر التسويق وتُعامل معاملته.')}</p>}
+                                    {f.purpose === 'service' && Object.values(f.templates).some((x) => x?.category === 'MARKETING') && <p className="text-[12px] text-[#b45309]">{t('صنّفها واتساب تسويقًا — تُحسب بسعر التسويق. لتستمر اختر «عرض أو تسويق» في نوع الرسالة وأكّد موافقة عملائك.')}</p>}
                                     {f.stopped && <p className="text-[12px] text-[#b91c1c]">{f.stopped}</p>}
                                     <p className="text-[12px] text-[#6b7280] tabular-nums">{t('أُرسلت :n', { n: f.counts.sent })} · {t('وصلت :n', { n: f.counts.delivered })}{f.counts.failed > 0 && <> · <span className="text-[#b91c1c]">{t('فشلت :n', { n: f.counts.failed })}</span></>}{f.counts.waiting > 0 && <> · {t('تنتظر :n', { n: f.counts.waiting })}</>}</p>
                                 </div>

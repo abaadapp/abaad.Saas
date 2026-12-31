@@ -3,6 +3,7 @@ import { stamp } from '../console/clock.js'
 import { db } from '../t4/env.js'
 import { rows } from '../website/base.js'
 import { templateNotice } from './flows.js'
+import { stopIfBroken } from './run.js'
 
 /** ما زالت الجداولُ موجودةً بعد إغلاق المفتاح: حالُ ما خرج قبله يُكتب */
 let there = false
@@ -14,6 +15,8 @@ async function writeStatus(connection: number, wamid: string, status: string, co
   const at = stamp()
   if (status === 'failed') {
     await db.query("update whatsapp_flow_runs set status = 'failed', reason = $2, updated_at = $3 where id = $1 and status in ('sending', 'sent')", [r.id, (code || 'provider_failed').slice(0, 60), at])
+    const [f] = await rows("select f.* from whatsapp_flows f join whatsapp_flow_runs r on r.flow_id = f.id where r.id = $1 and f.status = 'published'", [r.id])
+    if (f) await stopIfBroken({ q: rows }, f)
     if (code === '131050') await db.query("insert into whatsapp_optouts (business_id, phone, source, created_at) values ($1, $2, 'meta', $3) on conflict do nothing", [r.business_id, r.recipient_phone, at])
     return
   }

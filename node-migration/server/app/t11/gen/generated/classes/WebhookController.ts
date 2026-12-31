@@ -176,6 +176,10 @@ if (R.same($field, WebhookController.TEMPLATE_STATUS)) {
 (await WhatsAppSender.accountChanged(R.s((R.at($entry, "id") ?? ""))));
 continue L4;
 }
+if ($field === "template_category_update") {
+(await templateChanged(R.s((R.at($entry, "id") ?? "")), toJs(R.arr((R.at($change, "value") ?? R.l()))), null));
+continue L4;
+}
 (await this.applyChange(R.arr((R.at($change, "value") ?? R.l())), null, $field));
 }
 }

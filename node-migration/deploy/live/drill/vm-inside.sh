@@ -24,7 +24,8 @@ case "$1" in
   now) date +%s%3N ;;
   cutover) fresh; $LIVE cutover-check && $LIVE cutover ;;
   # الحزمةُ تُبنى قبل ضبط الذاكرة: بناؤها عملُ GitHub لا الخادم
-  prepare) make "$2" "echo $2 > app/public/$2.txt"; echo "SHA=$SHA PK=$PK" > $W/ready-pack; [ -s "$PK" ] ;;
+  # الإقلاعُ يمحو ‎/tmp
+  prepare) [ -d $q/.git ] || packs; make "$2" "echo $2 > app/public/$2.txt"; echo "SHA=$SHA PK=$PK" > $W/ready-pack; [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] && [ -s "$PK" ] ;;
   install) . $W/ready-pack; door; r=$?; grep -E '^STOP|memory available|INSTALLED' $W/door; tail -4 $W/door; [ $r = 0 ] && [ "$(cur)" = "$SHA" ] ;;
   refused) . $W/ready-pack; b=$(cur); door && { grep 'memory available' $W/door; echo 'it was let in'; exit 1; }; grep -m1 '^STOP  memory available' $W/door || { tail -5 $W/door; exit 1; }; [ "$(grep -c '^STOP' $W/door)" = 1 ] && [ "$(cur)" = "$b" ] ;;
   back) b=$(cur); $LIVE back > $W/back; r=$?; tail -2 $W/back; [ $r = 0 ] && grep -q 'BACK-OK' $W/back && [ "$(cur)" != "$b" ] ;;

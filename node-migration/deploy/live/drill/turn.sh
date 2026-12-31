@@ -4,7 +4,7 @@ step() { local t="$1"; shift; in_ "$@" > $V/step 2>&1; local r=$?; ok $r "$t" $V
 at() { TZ=Asia/Muscat date -d "$1" +%s; }
 echo "── PHP and Laravel's code leave the machine ──"
 in_ free; step "no php on this machine, and none of Laravel's code" nophp; step "the real tools of backup and their hour" tools; step "one owner for each" one 60
-touch /tmp/load.stop; wait $LOAD; ok $? "until here: nothing lost and nothing twice" /tmp/load.result
+sleep 20; count "until here: nothing lost and nothing twice"
 N1=$(TZ=Asia/Muscat date -d "$(TZ=Asia/Muscat date +%Y-%m-01) +1 month" +%F); LAST=$(date -u -d "$N1 -1 day" +%F); OLDM=${LAST%-*}; echo "      the month that opens: $N1"
 step "a shop whose subscription ends that night, another a day later, and a salary" seed "$LAST" "$N1"
 echo "── the last minutes of the month, midnight, and the first of the new one: no jump ──"
@@ -14,7 +14,7 @@ echo "── the hours of the first day ──"
 for h in 00:10 01:30 02:00 02:30 03:00 03:30 03:40 04:30 05:00 05:30 06:00 06:10 06:20 06:30 07:00 07:30 08:00 08:30 09:00; do
   x=$(at "$N1 $h"); [ $((x - 75)) -le "$(in_ epoch)" ] || in_ clock $((x - 75)) > /dev/null; for _ in $(seq 40); do [ "$(in_ epoch)" -ge $((x + 6)) ] && break; sleep 3; done
 done; sleep 40
-in_ ran "$W0" > $V/ran; grep -v 'missed' $V/ran | cut -f1-5 | cut -c1-200 | grep -vE 'instagram:answer-pending|reconcile-|fulfil-paid' | sed 's/^/      /'
+in_ ran "$W0" > $V/ran; grep -v 'missed' $V/ran | tr '\t' ' ' | cut -c1-200 | grep -vE 'instagram:answer-pending|reconcile-|fulfil-paid' | sed 's/^/      /'
 [ -s $V/ran ] && ! awk -F'\t' '$3=="error"||($4!=""&&$4!="0")' $V/ran | grep .; ok $? "nothing of the schedule failed" $V/ran
 [ -z "$(awk -F'\t' '$3=="ran"{print $1 $2}' $V/ran | sort | uniq -d)" ]; ok $? "nothing ran twice for one hour" $V/ran
 while read -r d h c; do [ "$(awk -F'\t' -v k="$d $h" -v c="$c" '$1==k && $2==c && $3=="ran" && $4=="0"' $V/ran | wc -l)" = 1 ]; ok $? "$h  $c"; done <<L

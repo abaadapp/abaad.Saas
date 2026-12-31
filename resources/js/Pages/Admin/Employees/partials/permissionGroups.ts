@@ -90,7 +90,7 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
     {
         id: 'marketing',
         title: 'التسويق والموقع الإلكتروني',
-        keys: ['marketing', 'website', 'website.configure', 'order.websiteNotify'],
+        keys: ['marketing', 'website', 'website.configure', 'bio', 'bio.configure', 'order.websiteNotify'],
     },
     { id: 'settings', title: 'الإعدادات والتطبيقات التكاملية', keys: ['settings', 'integrations', 'books.close', 'business.export', 'accountingPolicy.toggle'] },
     {

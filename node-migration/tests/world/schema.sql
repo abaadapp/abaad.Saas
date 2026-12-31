@@ -175,6 +175,67 @@ CREATE SEQUENCE public.bank_statement_lines_id_seq
 
 ALTER SEQUENCE public.bank_statement_lines_id_seq OWNED BY public.bank_statement_lines.id;
 
+CREATE TABLE public.bio_handles (
+    id bigint NOT NULL,
+    business_id bigint NOT NULL,
+    handle character varying(40) NOT NULL,
+    created_at timestamp(0) without time zone,
+    updated_at timestamp(0) without time zone
+);
+
+CREATE SEQUENCE public.bio_handles_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.bio_handles_id_seq OWNED BY public.bio_handles.id;
+
+CREATE TABLE public.bio_pages (
+    id bigint NOT NULL,
+    business_id bigint NOT NULL,
+    handle character varying(40) NOT NULL,
+    draft json NOT NULL,
+    draft_revision integer DEFAULT 0 NOT NULL,
+    published_version_id bigint,
+    published_revision integer,
+    paused boolean DEFAULT false NOT NULL,
+    published_at timestamp(0) without time zone,
+    created_at timestamp(0) without time zone,
+    updated_at timestamp(0) without time zone
+);
+
+CREATE SEQUENCE public.bio_pages_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.bio_pages_id_seq OWNED BY public.bio_pages.id;
+
+CREATE TABLE public.bio_versions (
+    id bigint NOT NULL,
+    bio_page_id bigint NOT NULL,
+    business_id bigint NOT NULL,
+    number integer NOT NULL,
+    payload json NOT NULL,
+    created_by bigint,
+    published_at timestamp(0) without time zone,
+    created_at timestamp(0) without time zone,
+    updated_at timestamp(0) without time zone
+);
+
+CREATE SEQUENCE public.bio_versions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.bio_versions_id_seq OWNED BY public.bio_versions.id;
+
 CREATE TABLE public.boutique_classifications (
     id bigint NOT NULL,
     business_id bigint NOT NULL,
@@ -5791,6 +5852,12 @@ ALTER TABLE ONLY public.bank_accounts ALTER COLUMN id SET DEFAULT nextval('publi
 
 ALTER TABLE ONLY public.bank_statement_lines ALTER COLUMN id SET DEFAULT nextval('public.bank_statement_lines_id_seq'::regclass);
 
+ALTER TABLE ONLY public.bio_handles ALTER COLUMN id SET DEFAULT nextval('public.bio_handles_id_seq'::regclass);
+
+ALTER TABLE ONLY public.bio_pages ALTER COLUMN id SET DEFAULT nextval('public.bio_pages_id_seq'::regclass);
+
+ALTER TABLE ONLY public.bio_versions ALTER COLUMN id SET DEFAULT nextval('public.bio_versions_id_seq'::regclass);
+
 ALTER TABLE ONLY public.boutique_classifications ALTER COLUMN id SET DEFAULT nextval('public.boutique_classifications_id_seq'::regclass);
 
 ALTER TABLE ONLY public.boutique_component_dues ALTER COLUMN id SET DEFAULT nextval('public.boutique_component_dues_id_seq'::regclass);
@@ -6220,6 +6287,27 @@ ALTER TABLE ONLY public.bank_statement_lines
 
 ALTER TABLE ONLY public.boutique_invoice_lines
     ADD CONSTRAINT bil_item_piece_unique UNIQUE (customer_invoice_item_id, piece_key);
+
+ALTER TABLE ONLY public.bio_handles
+    ADD CONSTRAINT bio_handles_handle_unique UNIQUE (handle);
+
+ALTER TABLE ONLY public.bio_handles
+    ADD CONSTRAINT bio_handles_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.bio_pages
+    ADD CONSTRAINT bio_pages_business_id_unique UNIQUE (business_id);
+
+ALTER TABLE ONLY public.bio_pages
+    ADD CONSTRAINT bio_pages_handle_unique UNIQUE (handle);
+
+ALTER TABLE ONLY public.bio_pages
+    ADD CONSTRAINT bio_pages_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.bio_versions
+    ADD CONSTRAINT bio_versions_page_number_unique UNIQUE (bio_page_id, number);
+
+ALTER TABLE ONLY public.bio_versions
+    ADD CONSTRAINT bio_versions_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.boutique_invoice_returns
     ADD CONSTRAINT bir_note_line_unique UNIQUE (customer_credit_note_id, boutique_invoice_line_id);
@@ -7336,6 +7424,14 @@ CREATE INDEX bank_statement_lines_bank_account_id_index ON public.bank_statement
 CREATE INDEX bank_statement_lines_business_id_index ON public.bank_statement_lines USING btree (business_id);
 
 CREATE INDEX bank_statement_lines_transaction_id_index ON public.bank_statement_lines USING btree (transaction_id);
+
+CREATE INDEX bio_handles_business_id_index ON public.bio_handles USING btree (business_id);
+
+CREATE INDEX bio_pages_published_version_id_index ON public.bio_pages USING btree (published_version_id);
+
+CREATE INDEX bio_versions_business_id_index ON public.bio_versions USING btree (business_id);
+
+CREATE INDEX bio_versions_created_by_index ON public.bio_versions USING btree (created_by);
 
 CREATE INDEX boutique_classifications_boutique_id_effective_from_id_index ON public.boutique_classifications USING btree (boutique_id, effective_from, id);
 
@@ -8584,6 +8680,24 @@ ALTER TABLE ONLY public.bank_statement_lines
 
 ALTER TABLE ONLY public.bank_statement_lines
     ADD CONSTRAINT bank_statement_lines_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.bio_handles
+    ADD CONSTRAINT bio_handles_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.bio_pages
+    ADD CONSTRAINT bio_pages_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.bio_pages
+    ADD CONSTRAINT bio_pages_published_version_id_foreign FOREIGN KEY (published_version_id) REFERENCES public.bio_versions(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.bio_versions
+    ADD CONSTRAINT bio_versions_bio_page_id_foreign FOREIGN KEY (bio_page_id) REFERENCES public.bio_pages(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.bio_versions
+    ADD CONSTRAINT bio_versions_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.bio_versions
+    ADD CONSTRAINT bio_versions_created_by_foreign FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.boutique_classifications
     ADD CONSTRAINT boutique_classifications_boutique_id_foreign FOREIGN KEY (boutique_id) REFERENCES public.boutiques(id) ON DELETE CASCADE;

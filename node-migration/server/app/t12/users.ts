@@ -2,6 +2,7 @@
  * T12 — مستخدمو المنصّة (قراءة): UserController::index وblockedReason وImpersonationController::refusal وPermissions::homeFor وPosTerminal::supportBranchId.
  * كلّ دالّة تقابل دالّتها في Laravel بالاسم.
  */
+import { BIO, bioOpen } from '../bio/launch.js'
 import { db, K } from '../t4/env.js'
 import { allows } from '../t4/permissions.js'
 import { loadShop } from '../settings/business.js'
@@ -116,7 +117,7 @@ export async function realBusinessOptions() {
 
 const SECTION_LABELS: Record<string, string> = {
   dashboard: 'لوحة التحكم', customers: 'العملاء', products: 'المنتجات', orders: 'المبيعات', marketing: 'أدوات التسويق', inventory: 'المخزون', finance: 'المالية',
-  expenses: 'مصاريف شهرية', settings: 'الإعدادات', website: 'الموقع الإلكتروني', integrations: 'التطبيقات التكاملية', suppliers: 'الموردين', purchases: 'المشتريات',
+  expenses: 'مصاريف شهرية', settings: 'الإعدادات', website: 'الموقع الإلكتروني', bio: 'صفحة الروابط', integrations: 'التطبيقات التكاملية', suppliers: 'الموردين', purchases: 'المشتريات',
   employees: 'الرواتب والموظفين', pos: 'نقطة البيع', reports: 'التقارير', preparation: 'لوحة التجهيز',
 }
 
@@ -127,7 +128,7 @@ export async function permissionsFor(locale: string, u: any) {
   const flags = (K.UNPORTED_BUSINESS_FLAGS ??= {})
   const prev = flags[String(u.business_id)]
   flags[String(u.business_id)] = { inboxAvailable: false, boutiquesHold: u.business ? await holdsBoutiques(num(u.business_id), u.business) : false }
-  try { return (K.SECTIONS as string[]).map((s) => ({ label: tr(locale, SECTION_LABELS[s] ?? s), granted: allows(u, s) })) }
+  try { return (K.SECTIONS as string[]).filter((s) => s !== BIO || bioOpen(u.business_id)).map((s) => ({ label: tr(locale, SECTION_LABELS[s] ?? s), granted: allows(u, s) })) }
   finally { if (prev === undefined) delete flags[String(u.business_id)]; else flags[String(u.business_id)] = prev }
 }
 

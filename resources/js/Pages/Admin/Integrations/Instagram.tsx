@@ -8,6 +8,7 @@ import StatusPill from '@/Components/StatusPill';
 import { SettingsPage, SettingsSection } from '@/Components/Settings';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import { Button } from '@/Components/ui/button';
+import BioShortcut from '@/Pages/Admin/Bio/partials/BioShortcut';
 import BusinessAccountNotice from '@/Pages/Admin/Integrations/partials/BusinessAccountNotice';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
@@ -224,6 +225,7 @@ export default function IntegrationsInstagram() {
             <SettingsPage>
                 <InstagramTabs active="settings" automations={Boolean(instagram.automations)} />
                 <InstagramScreen view={instagram} />
+                <BioShortcut />
             </SettingsPage>
         </AdminLayout>
     );

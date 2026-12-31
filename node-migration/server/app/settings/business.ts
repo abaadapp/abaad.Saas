@@ -2,6 +2,7 @@
  * C4 — ما يُفتح للمتجر وما يُسقَّف: PlanFeatures وPlanLimits، ومعهما ما يقرآنه من Agreement وEntitlements وPricingPolicy وWhatsAppFeature.
  * تُقرأ صفوف المتجر مرّةً (`loadShop`) ثمّ تُسأل دوالُّ نقيّة. والحدودُ تُعدّ وقتَ السؤال لأنّها تتبدّل بالكتابة.
  */
+import { BIO, bioOpen } from '../bio/launch.js'
 import { ValidationException } from '../core/validation/index.js'
 import { trans } from '../core/validation/translator.js'
 import { db as pool } from '../t4/env.js'
@@ -189,7 +190,10 @@ export const inboxAvailable = (s: Shop | null): boolean =>
 export const flagsOf = (s: Shop | null): Flags => ({
   inboxAvailable: inboxAvailable(s),
   boutiquesHold: s?.boutiquesHold ?? false,
-  closed: closedSections(s?.agreement?.features),
+  closed: [
+    ...closedSections(s?.agreement?.features),
+    ...(bioOpen(s?.business.id ?? null) ? [] : [BIO]),
+  ],
 })
 
 /** ‎Addons\Modules::closes‎: أقسامٌ أغلقها اتفاقُ الشركة على كلّ من فيها — وبلا سطرٍ مفتوحة */

@@ -16,6 +16,8 @@ concurrency:
 jobs:
   drill:
     runs-on: ubuntu-24.04
+    # على حافّة الذاكرة تختلف مرّةٌ عن مرّة: ثلاثُ آلاتٍ معًا، ولا يُعدّ ناجحًا إلّا إن نجحت كلُّها
+    strategy: { fail-fast: false, matrix: { machine: [1, 2, 3] } }
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

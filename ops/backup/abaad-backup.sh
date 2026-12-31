@@ -63,6 +63,7 @@ STEP=node-install
 if [ "$(id -u)" = 0 ]; then INSTALL_LOCK=/run/abaad-node-install.lock; fi     # tests name their own
 if [ -n "${INSTALL_LOCK:-}" ]; then
     { exec 8>>"$INSTALL_LOCK"; } 2>/dev/null || fail "cannot open $INSTALL_LOCK"
+    chmod 644 "$INSTALL_LOCK" 2>/dev/null || true   # empty; Laravel's deploy account asks it too
     flock -s -w "${WAIT_LOCK_SECS:-900}" 8 || fail "an install of Node is still running after ${WAIT_LOCK_SECS:-900} s — no backup was made"
 fi
 

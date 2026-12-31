@@ -18,12 +18,12 @@ show() { bash "$O/full.sh" show; }
 up() { for _ in $(seq 60); do [ "$(curl -s --noproxy '*' -o /dev/null -m 10 -w '%{http_code}' "$URL/login")" = 200 ] && return 0; sleep 1; done; return 1; }
 # ── واحدٌ في كلّ مرّة ──
 # قفلٌ واحدٌ من النواة: التركيبُ والرجوعُ وتحريرُ الذاكرة يأخذونه وحدَهم، وكلُّ نسخٍ واستعادةٍ (abaad-backup) يشتركون فيه. وهنا ما لا يراه القفل:
-# استعادةٌ تمّت ولم يُستأنف بعدها، وأداةُ نسخٍ أقدمُ لا تعرف القفل
+# استعادةٌ تمّت ولم يُستأنف بعدها، وأداةُ نسخٍ أقدمُ لا تعرف القفل. ومجلّدُ .lock بلا نسخٍ يجري بقيّةُ نسخةٍ قُتلت: لا يمنع
 busy() {
   local s="${BACKUP_STATE:-/var/lib/abaad-backup}" b="${BACKUPS:-/var/backups/abaad}" p
   [ ! -s "$s/restore.state" ] || { echo "a restore of the database is not finished (abaad-backup resume, or recover)"; return 0; }
   p=$(cat "$s/lock/pid" 2> /dev/null); [ -z "$p" ] || ! kill -0 "$p" 2> /dev/null || { echo "abaad-backup is running ($(cat "$s/lock/what" 2> /dev/null))"; return 0; }
-  for p in "$b/.lock" "$b/files/.lock" "$b/docs/.lock"; do [ ! -d "$p" ] || { echo "a backup is running ($p)"; return 0; }; done; return 1; }
+  for p in "$b/.lock" "$b/files/.lock" "$b/docs/.lock"; do [ ! -d "$p" ] || ! pgrep -f "${BACKUP_RUNS:-abaad-backup}" > /dev/null || { echo "a backup is running ($p)"; return 0; }; done; return 1; }
 # ── الذاكرةُ قبل التركيب ──
 # ما خمل من ذاكرة Node ينتقل إلى swap بأمر النواة نفسِها (memory.reclaim)، ويعود منه ما يُستعمل ساعةَ يُستعمل. لا تُوقَف خدمةٌ ولا يُخفض حدّ:
 # check يسأل بعدها عن NEED_MB كما كان. وعمليّةُ المهامّ أوّلًا، فلا أحدَ ينتظرها؛ ثمّ الشاشاتُ إن لم تكفِ (أوّلُ طلبٍ بعدها أبطأ).
@@ -131,7 +131,7 @@ if [ "$1" = go ] || [ "$1" = back ] || [ "$1" = room ]; then
   if [ -z "${HELD:-}" ]; then
     trap '' HUP INT; V="$LOG.$(date +%Y%m%d-%H%M%S)-$$"; : > "$V"; X="${LOCK:-/run/abaad-node-install.lock}"; W=-n
     # القفلُ مشترَكٌ الآن: نسخةٌ تُصنع. يُنتظر آخرُها عشرَ دقائق (إلّا استعادةً: تُردّ حالًا)
-    if [ "$1" != room ] && ! flock -n -o "$X" true && flock -s -n -o "$X" true; then b=$(busy); case "$b" in *restore*) echo "STOP  $b. Nothing was changed"; exit 1 ;; esac; echo "a backup is running: waiting for it to end"; W="-w ${WAIT_BACKUP:-600}"; fi
+    if [ "$1" != room ] && ! flock -n -o "$X" true && flock -s -n -o "$X" true; then b=$(busy); case "$b" in *"a restore of"*|*"(restore "*|*"(resume "*|*"(recover "*|*"(rollback"*) echo "STOP  $b. Nothing was changed"; exit 1 ;; esac; echo "a backup is running: waiting for it to end"; W="-w ${WAIT_BACKUP:-600}"; fi
     HELD=1 setsid flock $W -o -E 99 "$X" bash "$P/$(basename "$0")" "$1" > "$V" 2>&1 < /dev/null & w=$!
     tail -n +1 -f --pid="$w" "$V" 2>/dev/null; wait "$w"; r=$?; [ $r = 99 ] && echo "STOP  an install, or a backup or a restore, is running. Nothing was changed"; exit $r; fi
   [ "$1" = room ] || mend; fi
@@ -154,6 +154,8 @@ case "$1" in
       db_go || { echo "NOT INSTALLED. Everyone is on Node with the package before"; exit 1; }; change "$I" "$OLD" || exit 1
     fi; say "INSTALLED-OK $TO. The way back: bash $P/install.sh back" ;;
   back)
+    # بين الاستعادة وresume لا يخدم Node أحدًا ولا تجري مهامُّه: في النسخة أعمالٌ قد نُفّذت، ولا تُعاد بلا كلمة المالك
+    b=$(busy); case "$b" in *"a restore of"*|*"(restore "*|*"(resume "*|*"(recover "*|*"(rollback"*) echo "STOP  $b. Nothing was changed"; exit 1 ;; esac
     on "$FROM" && { echo "BACK already: $FROM"; show; exit 0; }
     if [ "$(ver "$O")" = "$FROM" ]; then bash "$O/full.sh" back > /dev/null 2>&1; serve || exit 1; else
     [ "$(ver "$O")" = "$TO" ] && [ "$(ver "$OLD")" = "$FROM" ] || { echo "STOP  the package before is not at $OLD"; exit 1; }

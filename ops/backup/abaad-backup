@@ -210,6 +210,7 @@ SHARED=""
 share() {
     [ -z "$SHARED" ] && [ -n "$INSTALL_LOCK" ] || return 0
     { exec 8>>"$INSTALL_LOCK"; } 2>/dev/null || die "cannot open $INSTALL_LOCK"
+    chmod 644 "$INSTALL_LOCK" 2>/dev/null || true   # empty; Laravel's deploy account asks it too
     if ! flock -s -n 8; then
         [ "$1" -gt 0 ] || die "an install of Node is running, or it is making room in the memory — nothing was changed; try again when it ends"
         say "an install of Node is running: waiting for it (up to $1 s)…"

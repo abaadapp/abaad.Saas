@@ -45,3 +45,4 @@ touch "$SH/o/config/background.env"; sh_ BG=down && r+="owns-the-queue "; rm "$S
 printf 'A=1\0' > "$SH/proc/4242/environ"; sh_ BG=down && r+="the-process-writes "
 printf 'ABAAD_NODE_READ_ONLY=1\0' > "$SH/proc/4242/environ"; echo ABAAD_DB_POOL=5 > "$SH/o/config/node.env"; sh_ BG=down && r+="set-to-serve "
 check "N08 …and in every other state, or when it cannot be read, Node counts as serving (${r:-none slipped})" test -z "$r"
+rm -f "$L"; (umask 077; INSTALL_LOCK="$L" T create >/dev/null 2>&1); check "N09 the lock can be asked by the account that deploys Laravel" test "$(stat -c %a "$L" 2>/dev/null)" = 644

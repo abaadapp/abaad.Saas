@@ -51,7 +51,8 @@ class Levels(unittest.TestCase):
         self.assertEqual(level((t, "A", ["+x"] * 300)), "low"); self.assertEqual(level((t, "M", ["+x"])), "low"); self.assertEqual(level((t, "M", ["-assert", "+x"])), "medium"); self.assertEqual(level((t, "D", ["-x"])), "high"); self.assertEqual(level((t, "M", ["+test.skip()"])), "medium")
 
     def test_the_highest_of_all_counts(self): self.assertEqual(level(("lang/en.json", "M", ["+x"]), (APP + "finance/a.ts", "M", ["+x"])), "high")
-    def test_it_is_shipped_switched_off(self): self.assertIs(POLICY["auto_release"], False)
+    def test_it_is_shipped_switched_off(self): self.assertIs(POLICY["alone_at_night"], False)
+    def test_the_old_name_opens_nothing_for_an_old_copy_of_the_tool(self): self.assertIs(POLICY["auto_release"], False, "copies from before the night know this name alone and would release by day")
     def test_every_domain_it_names_exists(self): self.assertEqual([d for d in POLICY["high_domains"] + POLICY["low_domains"] if d not in DOMAINS], [])
 
 
@@ -65,8 +66,8 @@ class FromGit(unittest.TestCase):
     def commit(self): self.g("add", "-A"); self.g("commit", "-qm", "x")
 
     def test_a_branch_cannot_open_the_door_for_itself(self):
-        self.put("scripts/flow/policy.json", json.dumps({**POLICY, "auto_release": True, "high": [], "medium": [], "high_domains": []})); self.put(APP + "finance/a.ts", "b\n"); self.commit()
-        lv, why = flow.level_of("base"); self.assertEqual(lv, "high"); self.assertEqual({p for l, p, _ in why if l == "high"}, {"scripts/flow/policy.json", APP + "finance/a.ts"}); self.assertIs(flow.policy_of("base")["auto_release"], False)
+        self.put("scripts/flow/policy.json", json.dumps({**POLICY, "alone_at_night": True, "high": [], "medium": [], "high_domains": []})); self.put(APP + "finance/a.ts", "b\n"); self.commit()
+        lv, why = flow.level_of("base"); self.assertEqual(lv, "high"); self.assertEqual({p for l, p, _ in why if l == "high"}, {"scripts/flow/policy.json", APP + "finance/a.ts"}); self.assertIs(flow.policy_of("base")["alone_at_night"], False)
 
     def test_a_file_moved_out_of_a_guarded_place_is_still_seen_there(self):
         self.g("mv", APP + "finance/a.ts", "resources.txt"); self.commit(); self.assertNotEqual(flow.level_of("base")[0], "low")
@@ -103,8 +104,8 @@ class Verdict(unittest.TestCase):
         self.assertEqual(self.ask((t, "completed", "cancelled")), "red"); self.assertEqual(self.ask(("migration/integration", "completed", "success")), "none")
 
 
-def entry(n, at, **k): return {"n": n, "at": at, "draft": False, "checks": "green", "behind": 0, "moved": at, **k}
-def state(*q, **k): return {"running": None, "halted": None, "free_since": 0, "now": 100, "queue": list(q), **k}
+def entry(n, at, **k): return {"n": n, "at": at, "draft": False, "night": False, "checks": "green", "behind": 0, "moved": at, **k}
+def state(*q, **k): return {"running": None, "halted": None, "free_since": 0, "now": 100, "night": (False, 5000, "Asia/Muscat"), "queue": list(q), **k}
 
 
 class Queue(unittest.TestCase):
@@ -140,6 +141,75 @@ class Queue(unittest.TestCase):
         self.assertIsNone(flow.halted([r("success"), r("failure")])); self.assertIsNone(flow.halted([])); self.assertIsNone(flow.halted([r("skipped")])); self.assertTrue(flow.halted([r("skipped"), r("failure")]), "a closed road repairs nothing")
         for c in ("failure", "cancelled", "timed_out"): self.assertTrue(flow.halted([r(c), r("success")]), c)
         self.assertTrue(flow.halted([r(None, "in_progress"), r("failure")]))
+
+
+class Night(unittest.TestCase):
+    """What goes without the owner's word goes in the night; what has his word goes at any hour"""
+    act = Queue.act
+    def at(self, text, **n): return flow.night({"night": {"from": "00:15", "to": "01:15", "zone": "Asia/Muscat", **n}}, flow.when(text))
+
+    def test_its_hours_are_those_of_the_shops(self):
+        for utc, is_open in (("2026-12-31T20:14:59Z", False), ("2026-12-31T20:15:00Z", True), ("2026-12-31T21:14:59Z", True), ("2026-12-31T21:15:00Z", False), ("2027-01-01T00:30:00Z", False)): self.assertIs(self.at(utc)[0], is_open, utc)
+        self.assertEqual(self.at("2026-12-31T17:00:00Z")[1], flow.when("2026-12-31T20:15:00Z")); self.assertEqual(self.at("2026-12-31T21:15:00Z")[1], flow.when("2027-01-01T20:15:00Z"), "the next one")
+
+    def test_one_that_passes_midnight(self):
+        n = {"from": "23:00", "to": "01:00"}
+        for utc, is_open in (("2026-12-31T18:59:00Z", False), ("2026-12-31T19:00:00Z", True), ("2026-12-31T20:30:00Z", True), ("2026-12-31T21:00:00Z", False)): self.assertIs(self.at(utc, **n)[0], is_open, utc)
+
+    def test_a_policy_without_a_sound_night_opens_none(self):
+        for bad in ({}, {"night": None}, {"night": {"from": "00:15"}}, {"night": {"from": "25:00", "to": "01:00", "zone": "Asia/Muscat"}}, {"night": {"from": "00:15", "to": "01:15", "zone": "Nowhere/X"}}, {"night": {"from": "01:00", "to": "01:00", "zone": "Asia/Muscat"}}): self.assertIsNone(flow.night(bad, 0), bad)
+        self.assertEqual(flow.decide(state(entry(1, 1), night=None), 1, alone=True)[0], "stop"); self.assertEqual(self.act(state(entry(1, 1), night=None), 1), "merge", "with his word")
+
+    def test_by_day_it_keeps_its_place_and_holds_nobody(self):
+        day, dark = state(entry(1, 1, night=True), entry(2, 2)), state(entry(1, 1, night=True), entry(2, 2), night=(True, 90, "Asia/Muscat"))
+        self.assertEqual(self.act(day, 1), "merge", "his word is enough, whatever the label says"); self.assertEqual(self.act(day, 1, alone=True), "later"); self.assertEqual(self.act(day, 2), "merge"); self.assertEqual([self.act(dark, 1, alone=True), self.act(dark, 2)], ["merge", "wait"])
+
+    def test_the_label_is_not_needed_for_the_rule(self): self.assertEqual(self.act(state(entry(1, 1)), 1, alone=True), "later"); self.assertEqual(self.act(state(entry(1, 1)), 1), "merge")
+    def test_what_is_wrong_is_found_by_day(self):
+        for k, want in (({"checks": "red"}, "stop"), ({"checks": "pending"}, "wait"), ({"checks": "none"}, "wait"), ({"behind": 9}, "update"), ({}, "later")): self.assertEqual(self.act(state(entry(1, 1, **k)), 1, alone=True), want, k)
+
+    def test_it_says_when(self): self.assertIn("1970-01-01T05:23:20[Asia/Muscat]", flow.decide(state(entry(1, 1)), 1, alone=True)[1])
+
+    def test_a_night_one_is_not_asleep_because_it_waited_for_the_night(self):
+        q = (entry(1, 1, night=True), entry(2, 2)); self.assertEqual(self.act(state(*q, now=9000, night=(True, 8900, "Asia/Muscat")), 2), "wait"); self.assertEqual(self.act(state(*q, now=9201, night=(True, 8900, "Asia/Muscat")), 2), "merge")
+
+    def test_a_failure_halts_the_night_too(self): self.assertEqual(self.act(state(entry(1, 1, night=True), night=(True, 90, "Asia/Muscat"), halted={"sha": "a", "conclusion": "failure"}), 1, alone=True), "wait")
+
+    def test_the_policy_shipped_has_a_night_clear_of_the_fixed_work(self):
+        n = POLICY["night"]; self.assertTrue(flow.night(POLICY, 0)); self.assertEqual(n["zone"], "Asia/Muscat"); minutes = lambda t: int(t[:2]) * 60 + int(t[3:])
+        php = (ROOT / "routes/console.php"); cron = ROOT / "ops/backup"
+        if not php.exists() or not cron.exists(): self.skipTest("the schedule is not here")
+        import re
+        fixed = [m for m in re.findall(r"(?:dailyAt|monthlyOn|weeklyOn)\((?:\d+, )?'(\d\d:\d\d)'", php.read_text())]
+        fixed += [f"{(int(h) + 4) % 24:02}:{int(m):02}" for f in cron.glob("*.cron") for m, h in re.findall(r"^(\d+) (\d+) ", f.read_text(), re.M)]     # UTC there
+        self.assertGreater(len(fixed), 15); self.assertEqual([t for t in fixed if minutes(n["from"]) <= minutes(t) < minutes(n["to"]) + 10], [], "a release begun at the last minute ends before the next work")
+
+
+class Go(unittest.TestCase):
+    """The whole of `go`, GitHub and git being stand-ins: what is written there, and that nothing is merged when it must not be"""
+    def run_(self, approved, is_open, auto=True, level="low", labels=(), policy=None, torn=False, clock=None):
+        wrote, names = [], set(labels); pr = {"state": "open", "base": {"ref": flow.TRUNK}, "head": {"repo": {"full_name": flow.REPO}, "ref": "b", "sha": "h"}, "draft": False, "body": "", "labels": [{"name": l} for l in labels]}
+        def gh(path, method="GET", **f):
+            if method == "GET": return pr
+            wrote.append((method, path)); names.update([f["labels[]"]] if "labels[]" in f else []); names.discard(path.rsplit("/", 1)[-1]) if method == "DELETE" else None
+            return {"sha": "merged00"}
+        look = lambda: state(entry(5, 1, night=flow.NIGHT in names and not torn), night=(is_open, 5000, "Asia/Muscat"))
+        with mock.patch.multiple(flow, gh=gh, git=lambda *a, **k: "h\n", look=look, level_of=lambda *a: (level, []), policy_of=lambda b: policy or {**POLICY, "alone_at_night": auto}, verdict=lambda s: ("green", 0), same_work=lambda a, b: True, runs_of_deploy=lambda: [{"id": 1, "sha": "merged00", "status": "completed", "conclusion": "success"}]), \
+             mock.patch.object(flow.time, "sleep", lambda s: None), mock.patch.object(flow.time, "time", lambda: flow.when(clock or ("2026-12-31T20:20:00Z" if is_open else "2026-12-31T08:00:00Z"))), mock.patch("builtins.print"):
+            try: flow.go(5, approved, False, False); code = 0
+            except SystemExit as e: code = e.code
+        return code, any(m == "PUT" and p.endswith("/merge") for m, p in wrote), names
+
+    def test_without_his_word_by_day_it_waits_in_the_queue_and_in_the_night_it_goes(self):
+        self.assertEqual(self.run_(None, False), (3, False, {flow.QUEUED, flow.NIGHT})); self.assertEqual(self.run_(None, False, torn=True)[:2], (3, False), "the label taken off by hand opens no day"); code, merged, _ = self.run_(None, True); self.assertEqual((code, merged), (0, True))
+
+    def test_with_his_word_it_goes_by_day_and_is_no_longer_of_the_night(self): self.assertEqual(self.run_("ادمج", False, labels=[flow.QUEUED, flow.NIGHT]), (0, True, {flow.QUEUED})); self.assertEqual(self.run_("ادمج", False, level="high", auto=False)[:2], (0, True))
+
+    def test_the_clock_is_asked_last_of_all(self): self.assertEqual(self.run_(None, True, clock="2026-12-31T21:15:01Z")[:2], (3, False)); self.assertEqual(self.run_("ادمج", True, clock="2026-12-31T08:00:00Z")[:2], (0, True)); self.assertEqual(self.run_(None, False, clock="2026-12-31T20:20:00Z")[:2], (3, False), "and the queue is asked too: each guard by itself")
+
+    def test_the_night_opens_nothing_that_was_closed(self):
+        for k in ({"auto": False}, {"level": "medium"}, {"level": "high"}, {"policy": {**{a: b for a, b in POLICY.items() if a != "night"}, "alone_at_night": True}}, {"auto": 1}, {"policy": {k: v for k, v in {**POLICY, "auto_release": True}.items() if k != "alone_at_night"}}):
+            code, merged, names = self.run_(None, True, **k); self.assertFalse(merged, k); self.assertIn("owner's typed word", str(code)); self.assertEqual(names, set(), "it does not even take a place")
 
 
 class Turn(unittest.TestCase):

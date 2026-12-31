@@ -76,6 +76,9 @@ for l in sys.stdin:
   samesnap) diff /var/tmp/snap.$2 /var/tmp/snap.$3 > /var/tmp/snap.diff; r=$?; head -12 /var/tmp/snap.diff | cut -c1-200; [ $r = 0 ] ;;
   # حدُّ الأداة لا يُمسّ: يُنتظر حتى يهدأ الجهاز
   calm) for _ in $(seq 90); do awk '{exit !($1 < 0.55)}' /proc/loadavg && break; sleep 5; done; cut -d' ' -f1 /proc/loadavg; awk '{exit !($1 < 0.55)}' /proc/loadavg ;;
+  # الأمرُ الذي يلصقه المالك (exit-day.sh)، والأداتان حيث يضعهما
+  day) shift; install -d -m 700 /root/abaad-tools; install -m 600 "$HERE/../php-exit.sh" "$HERE/../exit-day.sh" /root/abaad-tools/; rm -f /var/backups/abaad/abaad-drill.dump.cms; bash /root/abaad-tools/exit-day.sh "$@" ;;
+  paused) mkdir -p /etc/abaad; case "$2" in on) touch /etc/abaad/node-deploy-paused ;; off) rm /etc/abaad/node-deploy-paused ;; is) [ -e /etc/abaad/node-deploy-paused ] ;; esac ;;
   gone) echo "commands: $(compgen -c | grep -E '^php|^composer' | sort -u | tr '\n' ' ')"; ls -A $A | tr '\n' ' '; echo; [ -z "$(dpkg-query -W -f='${db:Status-Abbrev}\n' 'php*' 2> /dev/null | grep '^ii')" ] && [ ! -e /usr/bin/php ] && [ ! -e /etc/php ] && [ ! -e /usr/local/bin/composer ] && ! pgrep php && [ "$(ls -A $A | sort | tr '\n' ' ')" = '.env public storage ' ] && [ ! -e $A/public/index.php ] && { ! dpkg-query -W bpfcc-tools > /dev/null 2>&1 || [ -e /usr/sbin/phpcalls-bpfcc ]; } ;;
   image) [ "$(curl -sk -o /dev/null -w '%{http_code} %{content_type}' --resolve app.abaadapp.om:443:127.0.0.1 https://app.abaadapp.om/storage/products/one.webp)" = '200 image/webp' ] ;;
   # الرجوعُ الأقدم بعد عودة PHP: الطريقةُ القديمة وفيها جدولُ Laravel، ثمّ Laravel يخدم وحده

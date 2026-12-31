@@ -9,6 +9,15 @@ printf '#!/bin/bash\nfor a; do l=$a; done; case " $* " in *" -fN "* | *" -O exit
 mac() { printf 'yes\ndrill-password-only\ndrill-password-only\n' | SSH_BIN=$V/mac-ssh PGBIN=/usr/lib/postgresql/16/bin ABAAD_BACKUP_DEST=$V/mac ABAAD_MIN_MB=100 bash "$R/node-migration/deploy/mac-backup/abaad-mac-backup.sh" run > $V/step 2>&1; ok $? "the copy on the owner's machine: $1" $V/step; grep -E '^(OK|BAD|LOOK|      Node|BACKUP-OK)' $V/step | cut -c1-200 | sed 's/^/      /'; grep -q 'القفلُ المشترك بيد النسخ' $V/step && grep -q '^BACKUP-OK' $V/step && ! grep -q '^BAD' $V/step && [ -n "$(grep 'حزمُ PHP المحفوظة للرجوع' $V/step)" ]; ok $? "it holds what runs now, and the way back"; rm -rf "${V:?}/mac"; }
 in_ free; echo "── as the server is now: PHP 8.3 and 8.4 are installed, and at rest ──"
 step "PHP is at rest, both of them" aswas; step "the real tools of backup" tools; step "a real backup" tool create; step "an image of a product" image
+if [ "$PART" = day ]; then
+  echo "── the owner's command, from end to end, while a shop sells ──"
+  step "the packages are kept" exit keep; in_ snap before > /dev/null; in_ prepare one; insist one; step "and back: there is a package before" back; step "the machine is quiet" calm
+  LINES_=40 step "it is ready: read, not touched" day ready; in_ snap a > /dev/null; step "nothing differs" samesnap before a
+  in_ paused on; in_ day go 1 > $V/step 2>&1; [ $? != 0 ] && grep -q '^STOP  deploys are paused by someone else' $V/step; ok $? "somebody else holds the deploys: it does not begin" $V/step; in_ paused is; ok $? "and what he wrote stays"; in_ paused off; step "the machine is quiet" calm
+  t=$(mark); (sleep 25; in_ paused is; echo $? > $V/held) & LINES_=70 step "ready, a backup, the code, the packages, a watch" day go 1; wait %+ 2> /dev/null; grep -q '^EXIT-OK' $V/step && grep -q '^WATCH-OK' $V/step; ok $? "it says so" $V/step; [ "$(cat $V/held)" = 0 ]; ok $? "no deploy could enter meanwhile"; ! in_ paused is; ok $? "and they may again after it"
+  step "nothing of PHP or Laravel is left; .env, storage and public are" gone; quiet_shop; papers; count "nothing lost and nothing twice"
+  step "all of it comes back" exit undo; in_ snap after > /dev/null; step "nothing differs" samesnap before after; step "one owner for each" one 5
+  echo "$([ $bad = 0 ] && echo PASS || echo FAIL)  $n checks, $bad failed, $((SECONDS - T0))s"; return; fi
 echo "── what is to go: read, not touched ──"
 LINES_=90 step "the plan is read" exit plan; cp $V/step $V/plan; grep -qE '^OK    only these [0-9]+ are taken out' $V/plan; ok $? "nothing but PHP would be taken out"; grep -q '^php8.3-cli ' $V/plan && grep -q '^php8.4-cli ' $V/plan; ok $? "both are in it"
 step "the packages are not taken before the code is away" refuse packages 'the code is away'

@@ -8,6 +8,8 @@ run-name: ABAAD Verify for ${{ github.base_ref || github.ref_name }}
 # المنهج: docs/engineering/RELEASE-FLOW.md
 
 on:
+  push:
+    branches: [claude/gracious-planck-fcf3tp]
   pull_request:
     branches: [node-production]
 

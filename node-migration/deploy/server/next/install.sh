@@ -153,14 +153,18 @@ case "$1" in
   check) check "$TO" "$FROM"; [ $bad = 0 ] && echo "READY" || { echo "NOT READY, nothing was changed"; exit 1; } ;;
   go)
     on "$TO" && { echo "INSTALLED already: $TO"; show; exit 0; }
-    ease || { echo "NOT READY, nothing was changed"; exit 1; }
-    check "$TO" "$FROM"; [ $bad = 0 ] || { echo "NOT READY, nothing was changed"; exit 1; }
+    # ما لم ينتقل في مرّةٍ ينتقل في التالية (277 ثمّ 355 في التمرين): يُفسَح ثلاثًا قبل أن يُردّ للذاكرة وحدَها. والحدُّ هو هو، ولم يُمسّ شيءٌ بعد
+    t=$(mktemp) || exit 1; for i in 1 2 3; do
+      ease || { echo "NOT READY, nothing was changed"; exit 1; }
+      bad=0; check "$TO" "$FROM" > "$t"; { [ $bad != 0 ] && [ "$i" -lt 3 ] && [ "$(grep -c '^STOP' "$t")" = 1 ] && grep -q '^STOP  memory available' "$t"; } || break
+      say "not enough yet ($(sed -n 's/^STOP  memory available: //p' "$t")): room is made again"; sleep 10; done; cat "$t"; rm -f "$t"
+    [ $bad = 0 ] || { echo "NOT READY, nothing was changed"; exit 1; }
     if [ "$(ver "$O")" = "$TO" ]; then bash "$O/full.sh" back > /dev/null 2>&1; serve || { say "EVERYONE IS ON LARAVEL, nothing is lost. Send this screen"; exit 1; }
     else
       if [ -d "$NEW" ] && [ "$(ver "$NEW")" = "$TO" ] && (cd "$NEW" && nice -n 19 sha256sum -c --quiet SHA256SUMS); then I="$NEW"; else say "copying beside the live one; everyone keeps working"; build || { rm -rf "$N"; say "STOP  the files do not match. Nothing was changed"; exit 1; }; I="$N"; fi
       say "FILES-OK"
       # والحدُّ يُسأل مرّةً أخرى عن المتاح فعلًا، والنسخُ قد تمّ ولم يُمسّ شيءٌ بعد
-      ease || { rm -rf "$N"; echo "NOT INSTALLED, nothing was changed"; exit 1; }; M=$(avail); [ "$M" -ge $((NEED_MB + EATS_MB)) ] || { rm -rf "$N"; say "STOP  memory available: $M MB of the $((NEED_MB + EATS_MB)) needed just before the change ($NEED_MB, and $EATS_MB that the change itself takes). Nothing was changed"; exit 1; }; say "memory available just before the change: $M MB ($NEED_MB and $EATS_MB needed)"
+      for i in 1 2 3; do ease || { rm -rf "$N"; echo "NOT INSTALLED, nothing was changed"; exit 1; }; M=$(avail); [ "$M" -lt $((NEED_MB + EATS_MB)) ] && [ "$i" -lt 3 ] || break; sleep 10; done; [ "$M" -ge $((NEED_MB + EATS_MB)) ] || { rm -rf "$N"; say "STOP  memory available: $M MB of the $((NEED_MB + EATS_MB)) needed just before the change ($NEED_MB, and $EATS_MB that the change itself takes). Nothing was changed"; exit 1; }; say "memory available just before the change: $M MB ($NEED_MB and $EATS_MB needed)"
       db_go || { echo "NOT INSTALLED. Everyone is on Node with the package before"; exit 1; }; change "$I" "$OLD" || exit 1
     fi; say "INSTALLED-OK $TO. The way back: bash $P/install.sh back" ;;
   back)

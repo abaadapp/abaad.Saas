@@ -27,7 +27,9 @@ case "$1" in
     [ $r1 != 0 ] && grep -q "owner's key" <<< "$out" && [ $r2 = 0 ] && [ "$old" != "$mid" ] && [ "$old" = "$back" ] && [ $r3 = 0 ] ;;
   # (وما نقلته تجربةٌ سابقةٌ إلى swap يعود أوّلًا: وإلّا حُسب مرّتين، فلا يبقى بعد إعادة تشغيل Node ما يبقى على الخادم)
   # ما يشغل الذاكرةَ على الخادم وليس في الآلة: ذاكرةٌ مقفلةٌ لا تنتقل إلى swap، حتى يبقى المتاحُ قريبًا من الرقم
-  leave) systemctl stop hog 2> /dev/null; sleep 2; swapoff -a && swapon -a; sleep 2; n=$(($(avail) - $2)); [ $n -gt 4 ] && systemd-run --quiet --collect --unit=hog -p OOMScoreAdjust=-1000 -p LimitMEMLOCK=infinity python3 -c "import ctypes, time; x = bytearray(b'\\x01') * ($n * 1048576); ctypes.CDLL(None).mlockall(1); time.sleep(1e6)"; sleep 4; echo "available: $(avail) MB (asked $2)" ;;
+  # الرقمُ يُضبط حتّى يكون هو المطلوب (±5) لا قريبًا منه: طُلب 232 مرّةً فكان 215
+  leave) systemctl stop hog 2> /dev/null; sleep 2; swapoff -a && swapon -a; sleep 2; n=$(($(avail) - $2))
+    for _ in 1 2 3 4 5 6; do systemctl stop hog 2> /dev/null; sleep 1; [ $n -gt 4 ] && systemd-run --quiet --collect --unit=hog -p OOMScoreAdjust=-1000 -p LimitMEMLOCK=infinity python3 -c "import ctypes, time; x = bytearray(b'\\x01') * ($n * 1048576); ctypes.CDLL(None).mlockall(1); time.sleep(1e6)"; sleep 5; d=$(($(avail) - $2)); [ ${d#-} -gt 5 ] || break; n=$((n + d)); done; echo "available: $(avail) MB (asked $2, $n MB taken)" ;;
   free) systemctl stop hog 2> /dev/null; swapon -a; sleep 2; echo "available: $(avail) MB" ;;
   watch) systemd-run --quiet --unit=meter bash -c 'while sleep 0.5; do echo "$(date +%s%3N) $(awk "/^MemAvailable/{print int(\$2/1024)}" /proc/meminfo) $(awk -F"[= ]" "/^full/{print \$3}" /proc/pressure/memory) $(awk "/^oom_kill /{print \$2}" /proc/vmstat) $(awk "/^SwapFree/{f=\$2}/^SwapTotal/{t=\$2}END{print int((t-f)/1024)}" /proc/meminfo)"; done >> /var/tmp/meter' ;;
   low) awk -v s="$2" '$1>=s{n++; if(m==""||$2<m) m=$2; if($3>p) p=$3; k=$4; if($5>w) w=$5} END{printf "lowest available %d MB, swap in use at most %d MB, memory pressure %.1f%%, killed by the system %d\n", m, w, p, k; exit (k>0)}' /var/tmp/meter ;;

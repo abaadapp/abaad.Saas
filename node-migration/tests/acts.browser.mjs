@@ -66,6 +66,8 @@ describe('the search of the till', () => {
       await p.setViewportSize({ width, height: 1024 }); await p.goto(w.base + '/pos', { waitUntil: 'networkidle' })
       const wrong = await p.evaluate(() => {
         const col = document.querySelector('[data-testid=pos-columns] > section'), box = col.getBoundingClientRect(), row = col.querySelector('input[type=search]').parentElement.parentElement
+        const cart = document.querySelector('[data-testid=pos-columns] > aside').getBoundingClientRect(), beside = cart.right <= box.left + 1 || cart.left >= box.right - 1
+        if (beside !== innerWidth >= 768) return ['the cart is ' + (beside ? 'beside' : 'under') + ' the products']
         return [...row.querySelectorAll('input, button')].flatMap((e) => {
           const r = e.getBoundingClientRect(), n = e.placeholder || e.innerText, top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
           return [r.left < box.left - 1 || r.right > box.right + 1 ? `${n} leaves its column` : '', top && (e === top || e.contains(top)) ? '' : `${n} is covered`, e.type === 'search' && r.width < 200 ? `the search has ${Math.round(r.width)}px` : ''].filter(Boolean)

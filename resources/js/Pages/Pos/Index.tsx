@@ -704,7 +704,7 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
                         البحث والباركود: صفّان على الآيباد العموديّ (٧٦٨ إلى ١٠٢٣). السلّةُ بجانبها تأخذ ٣٣٦ بكسل،
                         فلا يسعهما صفٌّ واحد: كان «مسح» و«قيد» يركبان رأس السلّة، ويضيق البحثُ حتى لا يُقرأ.
                     */}
-                    <div className="mb-4 flex shrink-0 flex-col gap-3 sm:flex-row md:flex-col lg:flex-row">
+                    <div className="mb-4 flex shrink-0 flex-col gap-3 sm:flex-row md:max-lg:flex-col">
                         <div className="relative flex-1">
                             <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
                             {/*

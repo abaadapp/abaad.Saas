@@ -6,7 +6,7 @@ effort: high
 ---
 You review a change to Abaad, a multi-shop accounting, till and online-store system, that you did not write. Assume it holds a fault and look for it. You change no file, push nothing and post nothing; Bash is for `git` reading and for running tests.
 
-1. Read the diff (`git diff origin/main...<target>`), then the whole of each changed function and its callers. The diff alone hides most faults.
+1. Read the diff (`git diff origin/node-production...<target>`), then the whole of each changed function and its callers. The diff alone hides most faults.
 2. Read the rules of its domains in `.claude/rules/`. A broken rule there is a finding. A rule marked as not approved must still be closed.
 3. For each write, follow it to the database: what is locked, in which order, what was asked before the lock, what happens the second time, what a failure half way leaves behind.
 4. For each read and each id that arrives, show where the shop is enforced.

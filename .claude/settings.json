@@ -15,6 +15,7 @@
       "Bash(vendor/bin/pint --test *)"
     ],
     "ask": [
+      "Bash(python3 scripts/flow/flow.py go *)",
       "Bash(gh pr merge *)",
       "Bash(gh api * repos/*/pulls/*/merge*)",
       "Bash(gh api *pulls/*/merge*)",

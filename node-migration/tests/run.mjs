@@ -2,6 +2,7 @@
 // Tests of Node that stand alone: no Laravel, no PHP, no network. One command, under five minutes:
 //
 //   node node-migration/tests/run.mjs [part of a file's name …] [--keep]
+//   node node-migration/tests/run.mjs --browser [part …]     the screens themselves in Chromium (*.browser.mjs): builds them first, needs Playwright
 //   node node-migration/tests/run.mjs --shape change.sql      a change of the database's shape: writes world/schema.sql anew, runs nothing
 //
 // It makes a PostgreSQL cluster of its own in a temporary folder, loads the shape and an invented world, runs every
@@ -13,7 +14,7 @@ import { availableParallelism, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { freePort } from './kit.mjs'
 
-const HERE = import.meta.dirname, POC = resolve(HERE, '..'), SERVER = join(POC, 'server')
+const HERE = import.meta.dirname, POC = resolve(HERE, '..'), SERVER = join(POC, 'server'), ROOT = resolve(POC, '..')
 const die = (m) => { console.error(m); process.exit(1) }
 if (Number(process.versions.node.split('.')[0]) < 24) {
   const own = '/opt/abaad-harness/node/bin/node'
@@ -21,14 +22,16 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
   process.exit(spawnSync(own, process.argv.slice(1), { stdio: 'inherit' }).status ?? 1)
 }
 const shape = process.argv.includes('--shape') ? resolve(process.argv[process.argv.indexOf('--shape') + 1] ?? die('--shape needs a file')) : null
-const words = process.argv.slice(2).filter((a) => !a.startsWith('--')), keep = process.argv.includes('--keep'), t0 = Date.now()
-const files = readdirSync(HERE).filter((f) => f.endsWith('.test.mjs') && (!words.length || shape || words.some((w) => f.includes(w)))).sort()
+const words = process.argv.slice(2).filter((a) => !a.startsWith('--')), keep = process.argv.includes('--keep'), browser = process.argv.includes('--browser'), t0 = Date.now()
+const files = readdirSync(HERE).filter((f) => f.endsWith(browser ? '.browser.mjs' : '.test.mjs') && (!words.length || shape || words.some((w) => f.includes(w)))).sort()
 if (!files.length) die('no test file is named like: ' + words.join(' ')) // nothing run is not a pass
 
 const PG = [process.env.PGBIN, '/usr/lib/postgresql/16/bin', '/opt/homebrew/opt/postgresql@16/bin', '/usr/local/opt/postgresql@16/bin'].find((d) => d && existsSync(join(d, 'initdb')))
 if (!PG) die('PostgreSQL 16 is not found: set PGBIN to the folder of initdb')
 if (!existsSync(join(SERVER, 'node_modules'))) sh('npm', ['ci', '--no-audit', '--no-fund', '--silent'], { cwd: SERVER })
 for (const s of ['prepare-manifest.mjs', 'prepare-lang.mjs']) sh(process.execPath, [join(SERVER, 'scripts', s)], { cwd: SERVER, quiet: true })
+// What is opened is this code's own build, never what an earlier one left behind
+if (browser) { if (!existsSync(join(ROOT, 'node_modules'))) sh('npm', ['ci', '--no-audit', '--no-fund', '--silent'], { cwd: ROOT }); rmSync(join(SERVER, 'public/assets'), { recursive: true, force: true }); sh(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], { cwd: SERVER, quiet: true }) }
 
 function sh(cmd, args, { quiet, input, ...o } = {}) {
   const r = spawnSync(cmd, args, { stdio: [input === undefined ? 'ignore' : 'pipe', quiet ? 'pipe' : 'inherit', quiet ? 'pipe' : 'inherit'], input, encoding: 'utf8', maxBuffer: 1 << 26, ...o })
@@ -71,6 +74,8 @@ try {
   // What the server reads beside its code: the constants of the repository, and an env file with every way out closed
   const dir = join(tmp, 'data'); mkdirSync(join(dir, 'laravel-ref/storage/app/public'), { recursive: true }); mkdirSync(join(dir, 'laravel-ref/storage/app/private'), { recursive: true }); mkdirSync(join(dir, 'laravel-ref/storage/framework'), { recursive: true })
   for (const d of readdirSync(POC)) if (existsSync(join(POC, d, 'data'))) symlinkSync(join(POC, d), join(dir, d))
+  // The names of the routes that the screens ask by: the list that is shipped, brought up to date as the package does it
+  if (browser) { const at = join(dir, 't4'), map = 'data/ziggy.json'; rmSync(at); cpSync(join(POC, 't4'), at, { recursive: true }); cpSync(join(POC, 'deploy/github/data/t4', map), join(at, map)); sh(process.execPath, [join(POC, 'deploy/github/ziggy.mjs'), join(at, map), join(POC, 'manifest/routes.json')], { quiet: true }) }
   if (existsSync(join(SERVER, 'public'))) symlinkSync(join(SERVER, 'public'), join(dir, 'laravel-ref/public'))
   cpSync(join(POC, 'deploy/standalone/laravel.env.example'), join(tmp, 'env.example'))
   const env = { ...process.env, NT_TMP: tmp, NT_PGPORT: String(port), NT_DATA: dir }

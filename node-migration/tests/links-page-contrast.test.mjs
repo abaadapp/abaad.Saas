@@ -44,3 +44,11 @@ test('every design, its own colour, a very light one and a very dark one', { ski
   } finally { await chrome.close() }
   assert.deepEqual(weak, [])
 })
+
+// A screen asks for an address by its name: a name the server does not hand to the browser is a button that does nothing
+test('every route of the page is in the list the browser is given', async () => {
+  const given = await (await fetch(w.base + '/admin/bio', { headers: { Cookie: a.cookie(), Accept: 'text/html' } })).text()
+  const names = [...(await import('node:fs')).readFileSync(resolve(import.meta.dirname, '../server/start/routes_bio.ts'), 'utf8').matchAll(/'(admin\.bio\.[a-z]+)'/g)].map((m) => m[1])
+  assert.ok(names.length > 10)
+  assert.deepEqual(names.filter((n) => !given.includes(n)), [])
+})

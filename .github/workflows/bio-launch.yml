@@ -9,7 +9,7 @@ permissions:
   actions: read
 concurrency: { group: bio-launch, cancel-in-progress: true }
 env:
-  RELEASE: 88b0ba87a5f69cc079a5c184e970dc591ef0865e
+  RELEASE: dc7873cee0163b09635009847c9548af52b9c9f7
   LIVE: 72813645228192fd861063531e5ecc8cea7cf349
   LIVE_RUN: 52953632132
 jobs:

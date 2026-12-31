@@ -10,6 +10,8 @@ case "$1" in
   open1) ADDR=1; MIN_ADDRESSES=1 MAX_TOP=100 bash $B/launch.sh open ;;
   open | close | back | show) bash $B/launch.sh "$1" ;;
   env) stat -c '%U:%G %a' "$(readlink -f $H/current/data/laravel-ref/.env)"; sed 's/^BIO_OPEN=true$//' "$(readlink -f $H/current/data/laravel-ref/.env)" | grep . | sha256sum | cut -c1-16 ;;
+  grant) S -c "update users set permissions = '[\"pos\",\"bio\",\"dashboard\",\"bio.configure\"]' where email = 'accountant_a@poc.test'; update users set permissions = '[\"pos\"]' where email = 'cashier_a@poc.test'" ;;
+  granted) S -c "select permissions from users where email = 'accountant_a@poc.test'" ;;
   rows) S -c "select (select count(*) from bio_pages) || ' pages, ' || (select count(*) from bio_versions) || ' versions'" ;;
   installed) cat $H/current/SOURCE_COMMIT ;;
   db) ls $H/db ;;

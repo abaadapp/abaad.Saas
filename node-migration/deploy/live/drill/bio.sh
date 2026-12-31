@@ -30,7 +30,7 @@ t=$(mark); step "one address for all visitors: it does not open" not b_ open; st
 echo "── closed at once, and opened again ──"
 t=$(mark); step "closed" b_ close; step "nobody has it" look closed; [ "$(b_ env)" = "$e0" ]; ok $? "the settings are as they were"; step "opened again" b_ open1; step "what the shop wrote is there" look open; quiet_shop
 echo "── the way back ──"
-s=$(in_ now); t=$(mark); step "the package before" b_ back; in_ low "$s"; [ "$(b_ installed)" = "$i0" ]; ok $? "it is the one before"; step "the page is gone from the screens" look closed; r=$(b_ rows); echo "      $r"; [ "$r" = "1 pages, 1 versions" ]; ok $? "and what the shop wrote is kept"; quiet_shop; in_ one 5; ok $? "one owner for each"
+b_ grant > /dev/null; s=$(in_ now); t=$(mark); step "the package before" b_ back; in_ low "$s"; [ "$(b_ installed)" = "$i0" ]; ok $? "it is the one before"; step "the page is gone from the screens" look closed; r=$(b_ granted); echo "      $r"; [ "$(tr -d ' ' <<< "$r")" = '["pos","dashboard"]' ]; ok $? "the two permissions of the page are out of the saved list, and the rest is as it was"; r=$(b_ rows); echo "      $r"; [ "$r" = "1 pages, 1 versions" ]; ok $? "and what the shop wrote is kept"; quiet_shop; in_ one 5; ok $? "one owner for each"
 echo "── under 250 MB ──"
 in_ leave 215; step "refused, three times asked" not b_ install; [ "$(b_ installed)" = "$i0" ]; ok $? "nothing was changed"; in_ free
 echo "── again, and it stays ──"

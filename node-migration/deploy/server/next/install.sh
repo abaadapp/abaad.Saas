@@ -12,6 +12,8 @@ P="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; R="${ABAAD_OPT:-/opt}"; O="$R
 OFF="${UNIT_STOP:-systemctl stop abaad-node}"; ON="${UNIT_START:-systemctl start abaad-node}"; FROM=$(cat "$P/FROM" 2> /dev/null); TO=$(cat "$P/files/SOURCE_COMMIT" 2> /dev/null); OLD="$R/abaad-node.${FROM:0:4}"; NEW="$R/abaad-node.${TO:0:4}"
 # شرطُ الذاكرة في full.sh (350) قيس قبل أوّل تحويل. والخادمُ يعمل بالحمل نفسِه منذئذٍ وفيه نحو 300: فالحدُّ هنا 250، ويُفحص قبل أن يُمسّ شيء
 export NEED_MB="${NEED_MB:-250}"
+# وما يأكله التبديلُ نفسُه (Laravel يخدم وتُسأل أوامرُه): قيس 74. يُطلب فوق الحدّ قبل أن يُمسّ شيء، فلا يبدأ ما لا يُكمَل
+EATS_MB="${EATS_MB:-75}"
 say() { echo "$*"; echo "$(date -u '+%F %T') $*" >> "$LOG" 2>/dev/null; }
 ver() { cat "$1/SOURCE_COMMIT" 2>/dev/null || echo none; }
 show() { bash "$O/full.sh" show; }
@@ -28,9 +30,9 @@ busy() {
 # ما خمل من ذاكرة Node ينتقل إلى swap بأمر النواة نفسِها (memory.reclaim)، ويعود منه ما يُستعمل ساعةَ يُستعمل. لا تُوقَف خدمةٌ ولا يُخفض حدّ:
 # check يسأل بعدها عن NEED_MB كما كان. وعمليّةُ المهامّ أوّلًا، فلا أحدَ ينتظرها؛ ثمّ الشاشاتُ إن لم تكفِ (أوّلُ طلبٍ بعدها أبطأ).
 avail() { awk '/^MemAvailable/{print int($2/1024)}' "${MEMINFO:-/proc/meminfo}"; }
-# والهدفُ فوق الحدّ بـ60: على معالجٍ واحدٍ تحبس النواةُ في قوائمه نحو 44 م.ب. محرَّرةً لا تعدّها متاحة. تُفرَّغ هنا، وقد تمتلئ قبل أن يُسأل.
+# والهدفُ فوق الحدّ بما يأكله التبديلُ وبـ20: على معالجٍ واحدٍ تحبس النواةُ في قوائمه نحو 44 م.ب. محرَّرةً لا تعدّها متاحة. تُفرَّغ هنا، وقد تمتلئ قبل أن يُسأل.
 room() ( # [كم عُشرًا من ذاكرة الشاشات على الأكثر: 6] في قوسين: ما بُدّل لهذه اللحظة يعود بالخروج، مهما كان سببُه. يخرج 3 إن نقل شيئًا
-  want=$((NEED_MB + 60)); was=$(avail); [ "$was" -lt "$want" ] || exit 0
+  want=$((NEED_MB + EATS_MB + 20)); was=$(avail); [ "$was" -lt "$want" ] || exit 0
   b=$(busy) && { say "memory available: $was MB, and nothing is moved: $b"; exit 0; }
   lists="${LISTS:-/proc/sys/vm/percpu_pagelist_high_fraction}"; cap=""; g=""; had=$(cat "$lists" 2> /dev/null)
   trap '[ -z "$had" ] || echo "$had" > "$lists"; [ -z "$cap" ] || echo "$cap" > "$g/memory.swap.max"' EXIT
@@ -114,9 +116,15 @@ swap() {
   rm -rf "$1/config"; cp -a "$O/config" "$1/config" && rm -f "$1/config/background.env"; cp -an "$O/app/public/assets/." "$1/app/public/assets/" 2>/dev/null
   $OFF; sleep 1; mv "$O" "$2" && mv "$1" "$O" && $ON && up; }
 # وfull.sh يسأل عن الحدّ نفسِه وLaravel يخدم: يُفسَح له هنا أيضًا، وإلّا رُدّ الرجوعُ إلى السابقة في ذاكرةٍ ضيّقة (كشفه التمرين)
-# وLaravel يأخذ حصّتَه بعد أن انتقل الناسُ إليه: ما قيس قبل التبديل ليس ما بقي (306 صارت 232 في التمرين، فبقي الجميعُ عليه). فيُنتظر هنا حتّى يتوفّر الحدُّ فعلًا،
-# دقيقةً على الأكثر. وNode الآن ظلٌّ لا ينتظره أحدٌ ويُعاد تشغيلُه بعد لحظة: تُنقل تسعةُ أعشاره
-serve() { local i; for i in 1 2 3 4 5 6; do room 9; [ "$(avail)" -lt "$NEED_MB" ] || break; sleep 10; done; bash "$O/full.sh" go; }
+# وLaravel يأخذ حصّتَه بعد أن انتقل الناسُ إليه: 306 قبل التبديل صارت 232 في التمرين، فرُدّ Node وبقي الجميعُ على Laravel. فإن رُدّ للذاكرة وحدَها
+# (ولم يُمسّ شيءٌ بعد) تُفسَح ويُسأل عن الحدّ نفسِه من جديد، ستَّ مرّاتٍ على الأكثر وLaravel يخدم. وNode الآن ظلٌّ لا ينتظره أحدٌ ويُعاد تشغيلُه: تُنقل تسعةُ أعشاره
+serve() {
+  local i r t; t=$(mktemp) || return 1
+  for i in 1 2 3 4 5 6; do
+    room 9; bash "$O/full.sh" go 2>&1 | tee "$t"; r=${PIPESTATUS[0]}
+    [ "$r" != 0 ] && [ "$(grep -c '^STOP' "$t")" = 1 ] && [ "$(grep -c '^STOP  memory available' "$t")" = 1 ] && [ "$i" -lt 6 ] || break
+    say "Laravel serves, and there is no room for Node yet: asked again in 10 s ($i of 5)"; sleep 10; done
+  rm -f "$t"; return "$r"; }
 # change <الداخل> <اسمُ الخارج>
 change() {
   local was; was=$(ver "$O"); say "CHANGE $was -> $(ver "$1"). Laravel serves for a minute or two"
@@ -152,7 +160,7 @@ case "$1" in
       if [ -d "$NEW" ] && [ "$(ver "$NEW")" = "$TO" ] && (cd "$NEW" && nice -n 19 sha256sum -c --quiet SHA256SUMS); then I="$NEW"; else say "copying beside the live one; everyone keeps working"; build || { rm -rf "$N"; say "STOP  the files do not match. Nothing was changed"; exit 1; }; I="$N"; fi
       say "FILES-OK"
       # والحدُّ يُسأل مرّةً أخرى عن المتاح فعلًا، والنسخُ قد تمّ ولم يُمسّ شيءٌ بعد
-      ease || { rm -rf "$N"; echo "NOT INSTALLED, nothing was changed"; exit 1; }; M=$(avail); [ "$M" -ge "$NEED_MB" ] || { rm -rf "$N"; say "STOP  memory available: $M MB of the $NEED_MB needed, just before the change. Nothing was changed"; exit 1; }; say "memory available just before the change: $M MB ($NEED_MB needed)"
+      ease || { rm -rf "$N"; echo "NOT INSTALLED, nothing was changed"; exit 1; }; M=$(avail); [ "$M" -ge $((NEED_MB + EATS_MB)) ] || { rm -rf "$N"; say "STOP  memory available: $M MB of the $((NEED_MB + EATS_MB)) needed just before the change ($NEED_MB, and $EATS_MB that the change itself takes). Nothing was changed"; exit 1; }; say "memory available just before the change: $M MB ($NEED_MB and $EATS_MB needed)"
       db_go || { echo "NOT INSTALLED. Everyone is on Node with the package before"; exit 1; }; change "$I" "$OLD" || exit 1
     fi; say "INSTALLED-OK $TO. The way back: bash $P/install.sh back" ;;
   back)

@@ -1,4 +1,5 @@
 /** C12 — SuperAdmin\\UserController (الكتابة) · ImpersonationController::startUser. القراءةُ في T12 ‏(users.index وusers.show) */
+import { forgetUser } from '../../push/push.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import * as Rules from '../../core/validation/generated/super_admin_user_controller.js'
 import { hashPassword } from '../../settings/password.js'
@@ -60,6 +61,7 @@ export default class UsersController {
       if (Number(u.id) === x.user!.id) return back(x.__('لا يمكنك حذف حسابك الخاص'), 'danger')
       if (await lastWayIntoThePanel(x, u)) return back(x.__('لا يمكن حذف آخر مدير منصة'), 'danger')
       await x.save('users', u, { deleted_at: stamp() })
+      await forgetUser(x.plain, Number(u.id))
       await x.log('deleted', 'حذف المستخدم: ' + u.name, { subject_id: u.id, subject_type: 'user' })
       return back(x.__('تم حذف المستخدم — يمكن استعادته'))
     })

@@ -32,7 +32,7 @@ const test: Handler = async (x, _r, ctx) => {
   const d = (await ready(x.plain)) ? await deviceOf(x.plain, x.user!.id, device(ctx)) : null
   if (!d) return no(x.__('الإشعارات غير مفعّلة على هذا الجهاز.'), 409)
   const keys = await x.tx(() => keysOrNew(x.plain))
-  const said = await send(x.plain, keys, d, { title: x.__('أبعاد'), body: x.__('الإشعارات تعمل على هذا الجهاز.'), tag: 'test', url: '/super-admin/crm/conversations' })
+  const said = await send(x.plain, keys, d, { title: x.__('أبعاد'), body: x.__('الإشعارات تعمل على هذا الجهاز.'), tag: 'test', url: '/super-admin/crm/conversations' }, 4000)
   return said === 'sent' ? { json: { ok: true } } : no(x.__('لم يصل الإشعار. أوقف الإشعارات ثم فعّلها من جديد.'), 502)
 }
 const destroy: Handler = async (x, _r, ctx) => {

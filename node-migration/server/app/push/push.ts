@@ -23,10 +23,9 @@ export const deviceIn = (cookies: string | undefined): string | undefined => {
 export const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 
 /** الجدولُ يُركَّب بيدٍ (deploy/push): قبله لا زرَّ ولا إشعار، وكلُّ ما سواه يعمل. يُسأل قبل الاستعمال: خطأٌ داخل معاملةٍ يُجهضها */
-let there = false
+// ولا يُحفظ الجواب: لو أُزيل الجدولُ (back.sql) والخادمُ يعمل بقي الخروجُ وتغييرُ كلمة المرور سالمَين
 export async function ready(on: On): Promise<boolean> {
-  if (!there) there = (await on.query("select to_regclass('push_subscriptions') is not null as there")).rows[0].there
-  return there
+  return (await on.query("select to_regclass('push_subscriptions') is not null as there")).rows[0].there
 }
 
 async function read(on: On): Promise<Keys | null> {
@@ -45,7 +44,9 @@ export async function keysOrNew(on: On): Promise<Keys> {
   return made
 }
 
+/** يُنادى داخل معاملة */
 export async function save(on: On, userId: number, device: string, s: Omit<Device, 'id'>): Promise<void> {
+  await on.query("select pg_advisory_xact_lock(hashtext('push_subscriptions'))") // نافذتان تكتبان الجهازَ نفسَه معًا
   // الجهازُ الواحد صفٌّ واحد: عنوانُه الجديد يحلّ محلَّ القديم، ومن دخل منه بعد غيره يأخذه
   await on.query('delete from push_subscriptions where device_hash = $1 or endpoint_hash = $2', [sha(device), sha(s.endpoint)])
   await on.query(
@@ -61,26 +62,30 @@ export async function deviceOf(on: On, userId: number, device: string | undefine
 export async function forgetDevice(on: On, device: string | undefined): Promise<void> {
   if (device && (await ready(on))) await on.query('delete from push_subscriptions where device_hash = $1', [sha(device)])
 }
+/** دخل من هذا الجهاز غيرُ صاحب إشعاراته: لا يقرأ على شاشته ما ليس له */
+export async function handedTo(on: On, device: string | undefined, userId: number): Promise<void> {
+  if (device && (await ready(on))) await on.query('delete from push_subscriptions where device_hash = $1 and user_id <> $2', [sha(device), userId])
+}
 /** أُنهيت جلساتُه (كلمةُ مرورٍ تغيّرت، أو أُوقف): تسكت أجهزتُه معها، إلّا الذي يبقى داخلًا منه */
 export async function forgetUser(on: On, userId: number, except?: string): Promise<void> {
   if (await ready(on)) await on.query('delete from push_subscriptions where user_id = $1 and device_hash <> $2', [userId, except ? sha(except) : ''])
 }
 
 /** يعيد: وصل، أو زال الجهاز (404 و410: يُمحى)، أو تعذّر */
-export async function send(on: On, keys: Keys, d: Device, note: Note): Promise<'sent' | 'gone' | 'failed'> {
+export async function send(on: On, keys: Keys, d: Device, note: Note, wait = 8000): Promise<'sent' | 'gone' | 'failed'> {
   let status = 0
   try {
     const r = await fetch(d.endpoint, {
       method: 'POST',
       redirect: 'manual',
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(wait),
       headers: {
         'Authorization': authorization(d.endpoint, keys, SUBJECT),
         'Content-Encoding': 'aes128gcm',
         'Content-Type': 'application/octet-stream',
         'TTL': '86400',
         'Urgency': 'high',
-        'Topic': note.tag, // هاتفٌ مغلق يجد آخرَ رسالةٍ من كلّ محادثة، لا سيلًا
+        'Topic': createHash('sha256').update(note.tag).digest('base64url').slice(0, 32), // هاتفٌ مغلق يجد آخرَ رسالةٍ من كلّ محادثة، لا سيلًا. وبطول 32: ما طولُه ليس طولَ base64url قد تردّه Apple
       },
       body: new Uint8Array(encrypt(JSON.stringify(note), d.p256dh, d.auth)),
     })
@@ -96,6 +101,8 @@ export async function send(on: On, keys: Keys, d: Device, note: Note): Promise<'
   return 'failed'
 }
 
+/** آخرُ رسالةٍ في كلّ محادثةٍ تُرسَل الآن: إعادةُ القديمة لا تحلّ محلَّ الأحدث */
+const latest = new Map<string, symbol>()
 const ROLES = { support: ['super_admin'], crm: ['super_admin', 'platform_sales'] }
 const PAGE = { support: '/super-admin/conversations?conversation=', crm: '/super-admin/crm/conversations?lead=' }
 async function tell(kind: 'support' | 'crm', id: number, body: string | null): Promise<void> {
@@ -116,13 +123,15 @@ async function tell(kind: 'support' | 'crm', id: number, body: string | null): P
   )
   const text = [...(body ?? '').replace(/\s+/g, ' ').trim()]
   const note = { title: rows[0]?.who ?? 'أبعاد', body: text.length > 140 ? text.slice(0, 139).join('') + '…' : text.join('') || 'رسالة جديدة', tag: `${kind}-${id}`, url: PAGE[kind] + id }
+  const mine = Symbol(note.tag)
+  latest.set(note.tag, mine)
   await Promise.all(
     (devices as Device[]).map(async (d) => {
       if ((await send(db, keys, d, note)) !== 'failed') return
       await new Promise((r) => setTimeout(r, 3000).unref())
-      await send(db, keys, d, note)
+      if (latest.get(note.tag) === mine) await send(db, keys, d, note)
     })
-  )
+  ).finally(() => latest.get(note.tag) === mine && latest.delete(note.tag))
 }
 /** بعد تثبيت الرسالة. يعود فورًا، ولا يرمي */
 export function announce(kind: 'support' | 'crm', id: unknown, body: unknown): void {

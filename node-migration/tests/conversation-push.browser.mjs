@@ -31,8 +31,8 @@ for (const [view, lang, url] of [['telephone', 'ar', '/super-admin/crm/conversat
   const reg = workers.find((r) => r.scopeURL.endsWith('/brand/abaad/')); assert.ok(reg, 'the worker is registered')
   assert.equal(await page.evaluate(() => navigator.serviceWorker.controller), null, 'the worker holds no page')
   // The small headless browser refuses every notification, whatever is granted: there the last step is not proven, and says so
-  const may = await page.evaluate(async () => (await navigator.permissions.query({ name: 'notifications' })).state)
-  if (may !== 'granted') t.diagnostic('NOT RUN: this browser shows no notification (' + may + '); set CHROME to a full Chromium')
+  const refused = await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration('/brand/abaad/'); try { await r.showNotification('probe', { tag: 'probe' }); for (const x of await r.getNotifications()) x.close(); return null } catch (e) { return e.message } })
+  if (refused) t.diagnostic(`NOT RUN: what the phone shows (${refused.split('.')[0]}); set CHROME to a full Chromium`)
   else {
   await cdp.send('ServiceWorker.deliverPushMessage', { origin: w.base, registrationId: reg.registrationId, data: JSON.stringify({ title: 'سالم', body: 'كم السعر؟', tag: 'crm-1', url }) })
   const seen = async () => page.evaluate(async () => (await (await navigator.serviceWorker.getRegistration('/brand/abaad/')).getNotifications()).map((x) => [x.title, x.body, x.tag]))

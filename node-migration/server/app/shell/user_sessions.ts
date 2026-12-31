@@ -13,9 +13,9 @@ export async function endSessions(on: Queryable, user: { id: number | string; ro
 export async function endOtherSessions(on: Queryable, user: { id: number | string; role: string }, sid: string, cookies?: string): Promise<void> {
   const id = Number(user.id)
   await on.query('delete from sessions where user_id = $1 and id <> $2', [id, sid])
-  await forgetUser(on, id, deviceIn(cookies))
   if (user.role === 'super_admin') await endSupportSessions(on, id)
   await on.query('update users set remember_token = $2 where id = $1', [id, randomToken()])
+  await forgetUser(on, id, deviceIn(cookies))
 }
 /** الحِملُ base64 لنصٍّ JSON؛ والحيّةُ وحدها. وما لا يُقرأ يُترك: البصمةُ تقطعه في أوّل طلب */
 async function endSupportSessions(on: Queryable, admin: number): Promise<void> {

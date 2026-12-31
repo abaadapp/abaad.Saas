@@ -72,6 +72,6 @@ export const randomToken = (n = 60): string => {
  */
 export async function endUserSessions(db: Queryable, userId: number): Promise<void> {
   await db.query('delete from sessions where user_id = $1', [userId])
-  await forgetUser(db, userId)
   await db.query('update users set remember_token = $2 where id = $1', [userId, randomToken()])
+  await forgetUser(db, userId)
 }

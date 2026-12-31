@@ -5,7 +5,7 @@ import { beforeEach, describe, test } from 'node:test'
 import { world } from './kit.mjs'
 import { authorization, encrypt, goodKeys, knownService, makeKeys } from '../server/app/push/web_push.ts'
 
-const w = await world(), admin = await w.as('super'), sales = await w.as('psales'), shop = await w.as('admin_a')
+const w = await world({ connections: 4 }), admin = await w.as('super'), sales = await w.as('psales'), shop = await w.as('admin_a')
 const NOTICES = '7101', SALES = '7102'
 for (const [id, purpose, inbox] of [[NOTICES, 'notifications', true], [SALES, 'crm_sales', false]])
   await w.q("insert into whatsapp_connections (owner_type, business_id, waba_id, phone_number_id, display_phone_number, access_token, status, purpose, supports_inbox, connected_at, created_at, updated_at) values ('platform', null, '701', $1, '+968', $2, 'active', $3, $4, now(), now(), now())", [id, w.sealed('t'), purpose, inbox])
@@ -25,7 +25,8 @@ const on = async (who, name) => { await who.get('/super-admin/push', asks); cons
 const rang = () => w.outside.calls.filter((c) => c.url.includes('fcm.googleapis.com')).map((c) => c.url.split('/').pop()).sort()
 /** Pushes leave after the answer: wait for as many as expected, then a little for one too many */
 const rings = async (want) => { for (let i = 0; i < 60 && rang().length < want.length; i++) await new Promise((r) => setTimeout(r, 50)); await new Promise((r) => setTimeout(r, 250)); assert.deepEqual(rang(), want) }
-beforeEach(async () => { await w.q('delete from push_subscriptions'); w.outside.calls.length = 0; w.outside.rules = [{ url: 'fcm.googleapis.com', answer: { status: 201 } }] })
+// The limit of requests in a minute is counted in `cache`: each test begins its own minute
+beforeEach(async () => { await w.q('delete from push_subscriptions'); await w.q('delete from cache'); w.outside.calls.length = 0; w.outside.rules = [{ url: 'fcm.googleapis.com', answer: { status: 201 } }] })
 
 test('before the table is there: no button, a message arrives as always, and people still sign out', async () => {
   await w.q('alter table push_subscriptions rename to push_away')
@@ -73,6 +74,24 @@ describe('the device', () => {
   test('signing out silences it', async () => {
     const other = await w.as('psales'); await on(other, 'leaving'); await on(admin, 'admin'); await other.post('/logout')
     assert.deepEqual((await w.q('select user_id from push_subscriptions')).map((r) => r.user_id), [1])
+  })
+  test('somebody else signs in on the device: the notifications of the one before end; he himself keeps them', async () => {
+    const lent = await w.as('psales'); await on(lent, 'lent'); const left = async () => (await w.q('select user_id from push_subscriptions')).length
+    const enters = async (who) => { const cookie = lent.cookie().split('; ').filter((c) => c.startsWith('abaad_push=')).join('')
+      const page = await fetch(w.base + '/login', { headers: { Cookie: cookie } }), jar = page.headers.getSetCookie().map((c) => c.split(';')[0]), token = decodeURIComponent(jar.find((c) => c.startsWith('XSRF-TOKEN=')).slice(11))
+      const r = await fetch(w.base + '/login', { method: 'POST', redirect: 'manual', headers: { Cookie: [...jar, cookie].join('; '), 'X-XSRF-TOKEN': token, 'Content-Type': 'application/json', Accept: 'text/html' }, body: JSON.stringify({ email: who + '@poc.test', password: 'test-only' }) }); assert.equal(r.status, 302); assert.ok(!r.headers.get('location').endsWith('/login')) }
+    await enters('psales'); assert.equal(await left(), 1); await enters('admin_a'); assert.equal(await left(), 0)
+  })
+  test('an account deleted and brought back does not ring its old phone', async () => {
+    await on(sales, 'sales'); assert.equal((await admin.del('/super-admin/users/2')).status < 400, true); assert.deepEqual(await w.q('select id from push_subscriptions'), [])
+    await w.q('update users set deleted_at = null where id = 2')
+  })
+  test('two windows of one device at once: one row, no error', async () => {
+    await on(admin, 'first'); const all = await Promise.all(['a', 'b', 'c', 'd'].map((x) => admin.post('/super-admin/push', phone(x)))); assert.deepEqual(all.map((r) => r.status), [200, 200, 200, 200]); await w.one('select id from push_subscriptions')
+  })
+  test('a failed one is not sent again over a newer one', async () => {
+    await on(admin, 'admin'); let first = true; w.outside.rules = [{ url: 'fcm.googleapis.com', answer: () => { const status = first ? 503 : 201; first = false; return { status } } }]
+    await writes(SALES, LEAD, 'قديمة'); await rings(['admin']); await writes(SALES, LEAD, 'جديدة'); await rings(['admin', 'admin']); await new Promise((r) => setTimeout(r, 3300)); assert.equal(rang().length, 2)
   })
   test('an address the phone service no longer knows is forgotten; one that fails is tried again and kept', async () => {
     await on(admin, 'admin'); w.outside.rules = [{ url: 'fcm.googleapis.com', answer: { status: 503 } }]; await writes(SALES, LEAD, 'x')

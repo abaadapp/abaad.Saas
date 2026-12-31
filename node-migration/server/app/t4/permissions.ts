@@ -3,6 +3,7 @@
  * الجداول نفسها (MAP, ACTION_ROLES, …) ليست منسوخة باليد: مُصدَّرة من PHP إلى constants.json.
  * غير منقول (يؤخذ من Laravel مدخلًا ويُذكر في التقرير): WhatsAppInbox::available ، Boutiques::holds.
  */
+import { BIO, bioOpen, shutByLaunch } from '../bio/launch.js'
 import { permissionList } from '../shell/permission_list.js'
 import { closedSections } from '../settings/business.js'
 import { tr } from '../t5/lang.js'
@@ -25,10 +26,17 @@ function roleAllows(role: string | null, section: string): boolean {
 export function allows(u: LaravelUser, section: string): boolean {
   if (isSuper(u)) return true
   const list = manual(u)
-  const allowed = list ? list.includes(section) : roleAllows(u.role, section)
+  const allowed = list ? list.includes(section) || inheritsSection(u, section) : roleAllows(u.role, section)
   if (allowed && section === 'dashboard' && hidesSales(u)) return false
   if (allowed && closedSections(u.agreement_features).includes(section)) return false // ‎Addons\Modules::closes‎
+  if (allowed && section === BIO && !bioOpen(u.business_id)) return false
   return allowed
+}
+
+/** قائمةٌ يدويّةٌ حُفظت قبل أن يوجد هذا القسم: يرثه من كان له الفعلُ المذكور */
+function inheritsSection(u: LaravelUser, section: string): boolean {
+  const rule = K.INHERITED_SECTIONS[section]
+  return rule !== undefined && savedBefore(u.permissions_known ?? null, rule.since) && rule.actions.some((a: string) => may(u, a))
 }
 
 export const productsOnly = (u: LaravelUser) => !['orders', 'inventory', 'expenses', 'finance', 'reports'].some((s) => allows(u, s))
@@ -61,6 +69,7 @@ function inheritsFromSections(u: LaravelUser, action: string): boolean {
 export function may(u: LaravelUser, action: string): boolean {
   if (isSuper(u)) return true
   if (K.INBOX_ACTIONS.includes(action)) return inboxMay(u, action)
+  if (shutByLaunch(bioOpen(u.business_id) ? [] : [BIO], action)) return false
   const list = manual(u)
   const granted = list ? list.includes(action) : (K.ACTION_ROLES[action] ?? []).includes(u.role)
   return granted || inheritsFromSections(u, action)

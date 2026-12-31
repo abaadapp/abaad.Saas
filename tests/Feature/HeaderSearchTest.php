@@ -345,7 +345,9 @@ class HeaderSearchTest extends TestCase
      */
     public function test_every_page_the_directory_offers_has_a_route(): void
     {
-        $known = collect(Route::getRoutes())->map(fn ($r) => $r->getName())->filter()->flip();
+        // الشاشاتُ يخدمها Node وحده: سجلُّ مساراته هو الحكم
+        $known = collect(json_decode(file_get_contents(base_path('node-migration/manifest/routes.json')), true)['routes'])->pluck('name')->filter()->flip();
+        $this->assertGreaterThan(900, $known->count(), 'لم يُقرأ سجلُّ مسارات Node');
         $dead = [];
 
         $sources = [

@@ -29,7 +29,7 @@ busy() {
 # check يسأل بعدها عن NEED_MB كما كان. وعمليّةُ المهامّ أوّلًا، فلا أحدَ ينتظرها؛ ثمّ الشاشاتُ إن لم تكفِ (أوّلُ طلبٍ بعدها أبطأ).
 avail() { awk '/^MemAvailable/{print int($2/1024)}' "${MEMINFO:-/proc/meminfo}"; }
 # والهدفُ فوق الحدّ بـ60: على معالجٍ واحدٍ تحبس النواةُ في قوائمه نحو 44 م.ب. محرَّرةً لا تعدّها متاحة. تُفرَّغ هنا، وقد تمتلئ قبل أن يُسأل.
-room() ( # في قوسين: ما بُدّل لهذه اللحظة يعود بالخروج، مهما كان سببُه. يخرج 3 إن نقل شيئًا
+room() ( # [كم عُشرًا من ذاكرة الشاشات على الأكثر: 6] في قوسين: ما بُدّل لهذه اللحظة يعود بالخروج، مهما كان سببُه. يخرج 3 إن نقل شيئًا
   want=$((NEED_MB + 60)); was=$(avail); [ "$was" -lt "$want" ] || exit 0
   b=$(busy) && { say "memory available: $was MB, and nothing is moved: $b"; exit 0; }
   lists="${LISTS:-/proc/sys/vm/percpu_pagelist_high_fraction}"; cap=""; g=""; had=$(cat "$lists" 2> /dev/null)
@@ -46,7 +46,7 @@ room() ( # في قوسين: ما بُدّل لهذه اللحظة يعود با�
   # والشاشاتُ بعشرين عشرين حتى يُبلغ المطلوب، وثلاثةُ أخماسها على الأكثر. سقفُها في swap يُرفع لهذه اللحظة ثمّ يعود
   g="${CGROUP:-/sys/fs/cgroup/system.slice}/abaad-node.service"
   if [ "$(avail)" -lt "$want" ] && [ -w "$g/memory.reclaim" ]; then
-    cap=$(cat "$g/memory.swap.max"); echo 240M > "$g/memory.swap.max"; n=$(($(anon "$g") * 3 / 5)); k=0
+    cap=$(cat "$g/memory.swap.max"); echo 240M > "$g/memory.swap.max"; n=$(($(anon "$g") * ${1:-6} / 10)); k=0
     while [ $((k + 20)) -le "$n" ]; do move "$g" 20; k=$((k + 20)); settle 4 && break; done; fi
   say "memory available: $was MB -> $(avail) MB. The idle part of Node moved to swap; nothing was stopped"; exit 3; )
 # هل يعمل كلُّ شيءٍ بعد التحرير؟ الشاشاتُ تجيب (والثالثةُ دون خمس ثوانٍ)، وعمليّةُ المهامّ هي نفسُها لم تسقط، وتسأل الطابورَ بعد التحرير
@@ -114,7 +114,9 @@ swap() {
   rm -rf "$1/config"; cp -a "$O/config" "$1/config" && rm -f "$1/config/background.env"; cp -an "$O/app/public/assets/." "$1/app/public/assets/" 2>/dev/null
   $OFF; sleep 1; mv "$O" "$2" && mv "$1" "$O" && $ON && up; }
 # وfull.sh يسأل عن الحدّ نفسِه وLaravel يخدم: يُفسَح له هنا أيضًا، وإلّا رُدّ الرجوعُ إلى السابقة في ذاكرةٍ ضيّقة (كشفه التمرين)
-serve() { room; bash "$O/full.sh" go; }
+# وLaravel يأخذ حصّتَه بعد أن انتقل الناسُ إليه: ما قيس قبل التبديل ليس ما بقي (306 صارت 232 في التمرين، فبقي الجميعُ عليه). فيُنتظر هنا حتّى يتوفّر الحدُّ فعلًا،
+# دقيقةً على الأكثر. وNode الآن ظلٌّ لا ينتظره أحدٌ ويُعاد تشغيلُه بعد لحظة: تُنقل تسعةُ أعشاره
+serve() { local i; for i in 1 2 3 4 5 6; do room 9; [ "$(avail)" -lt "$NEED_MB" ] || break; sleep 10; done; bash "$O/full.sh" go; }
 # change <الداخل> <اسمُ الخارج>
 change() {
   local was; was=$(ver "$O"); say "CHANGE $was -> $(ver "$1"). Laravel serves for a minute or two"

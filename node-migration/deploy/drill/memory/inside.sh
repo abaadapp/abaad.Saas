@@ -28,15 +28,19 @@ case "$1" in
   # (وما نقلته تجربةٌ سابقةٌ إلى swap يعود أوّلًا: وإلّا حُسب مرّتين، فلا يبقى بعد إعادة تشغيل Node ما يبقى على الخادم)
   # ما يشغل الذاكرةَ على الخادم وليس في الآلة: ذاكرةٌ مقفلةٌ لا تنتقل إلى swap، حتى يبقى المتاحُ قريبًا من الرقم
   leave) systemctl stop hog 2> /dev/null; sleep 2; swapoff -a && swapon -a; sleep 2; n=$(($(avail) - $2)); [ $n -gt 4 ] && systemd-run --quiet --collect --unit=hog -p OOMScoreAdjust=-1000 -p LimitMEMLOCK=infinity python3 -c "import ctypes, time; x = bytearray(b'\\x01') * ($n * 1048576); ctypes.CDLL(None).mlockall(1); time.sleep(1e6)"; sleep 4; echo "available: $(avail) MB (asked $2)" ;;
-  free) systemctl stop hog 2> /dev/null; sleep 2; echo "available: $(avail) MB" ;;
+  free) systemctl stop hog 2> /dev/null; swapon -a; sleep 2; echo "available: $(avail) MB" ;;
   watch) systemd-run --quiet --unit=meter bash -c 'while sleep 0.5; do echo "$(date +%s%3N) $(awk "/^MemAvailable/{print int(\$2/1024)}" /proc/meminfo) $(awk -F"[= ]" "/^full/{print \$3}" /proc/pressure/memory) $(awk "/^oom_kill /{print \$2}" /proc/vmstat) $(awk "/^SwapFree/{f=\$2}/^SwapTotal/{t=\$2}END{print int((t-f)/1024)}" /proc/meminfo)"; done >> /var/tmp/meter' ;;
   low) awk -v s="$2" '$1>=s{n++; if(m==""||$2<m) m=$2; if($3>p) p=$3; k=$4; if($5>w) w=$5} END{printf "lowest available %d MB, swap in use at most %d MB, memory pressure %.1f%%, killed by the system %d\n", m, w, p, k; exit (k>0)}' /var/tmp/meter ;;
   now) date +%s%3N ;;
   pack) pack "$2" && [ -s "$W/$2.txz" ] ;;
   # من باب GitHub نفسِه، ومعه النسخةُ الاحتياطيّةُ الحقيقيّة
   install) . "$W/pack-$2"; env REMOTE_URL=$q bash /usr/local/sbin/abaad-node-deploy "deploy $SHA $(sha256sum < "$PK" | cut -c1-64)" < "$PK" > "$W/out-$2" 2>&1; r=$?; grep -E 'memory available|^STOP|Node answers|waiting|BACKUP-OK|INSTALLED-OK|NOT-INST|NOT READY' "$W/out-$2"; [ $r = 0 ] && [ "$(cat $O/SOURCE_COMMIT)" = "$SHA" ] ;;
+  # الذاكرةُ على الحافّة: يُركَّب كاملًا أو يُرفض قبل أن يُمسّ شيء. ولا ثالثَ: لا يبدأ ثمّ يترك الناسَ على Laravel
+  edge) . "$W/pack-$2"; b=$(cat $O/SOURCE_COMMIT); env REMOTE_URL=$q bash /usr/local/sbin/abaad-node-deploy "deploy $SHA $(sha256sum < "$PK" | cut -c1-64)" < "$PK" > "$W/out-$2" 2>&1; r=$?; grep -E 'memory available|^STOP|^CHANGE|NOT READY|NOT-INST|INSTALLED-OK|FAILED|EVERYONE' "$W/out-$2"; now=$(cat $O/SOURCE_COMMIT); if [ $r = 0 ]; then echo "it was installed"; [ "$now" = "$SHA" ]; else echo "it was refused"; [ "$now" = "$b" ] && ! grep -q '^CHANGE' "$W/out-$2"; fi ;;
+  # بلا swap لا يُفسَح شيء: الحدُّ وحدَه يقرّر
+  noswap) swapoff -a; echo "available: $(avail) MB, without swap" ;;
   # رُفض، وما يخدم كما هو
-  refused) . "$W/pack-$2"; b=$(cat $O/SOURCE_COMMIT); env REMOTE_URL=$q bash /usr/local/sbin/abaad-node-deploy "deploy $SHA $(sha256sum < "$PK" | cut -c1-64)" < "$PK" > "$W/out-$2" 2>&1; r=$?; grep -E 'memory available|^STOP|NOT READY|NOT-INST' "$W/out-$2"; [ $r != 0 ] && grep -qE "${3:-^STOP  memory available}" "$W/out-$2" && [ "$(cat $O/SOURCE_COMMIT)" = "$b" ] ;;
+  refused) . "$W/pack-$2"; b=$(cat $O/SOURCE_COMMIT); env REMOTE_URL=$q bash /usr/local/sbin/abaad-node-deploy "deploy $SHA $(sha256sum < "$PK" | cut -c1-64)" < "$PK" > "$W/out-$2" 2>&1; r=$?; grep -E 'memory available|^STOP|NOT READY|NOT-INST' "$W/out-$2"; [ $r != 0 ] && grep -qE "${3:-^STOP  memory available}" "$W/out-$2" && ! grep -q "^CHANGE" "$W/out-$2" && [ "$(cat $O/SOURCE_COMMIT)" = "$b" ] ;;
   back) . "$W/pack-$2"; b=$(cat $O/SOURCE_COMMIT); bash "$WK/$SHA/install.sh" back > $W/back 2>&1; r=$?; grep -E 'memory available|^STOP|FAILED|NODE SERVES|EVERYONE|BACK-OK' $W/back; [ $r = 0 ] && grep -q '^BACK-OK' $W/back && [ "$(cat $O/SOURCE_COMMIT)" != "$b" ] ;;
   one) for _ in $(seq "${2:-1}"); do bash $O/full.sh show > $W/show; [ "$(grep -c -e '^screens: *node' -e '^ONE OWNER FOR EACH: yes' $W/show)" = 2 ] && exit 0; sleep 1; done; cat $W/show; exit 1 ;;
   room) bash /usr/local/lib/abaad-node/install.sh room ;;

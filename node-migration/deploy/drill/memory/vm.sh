@@ -36,8 +36,10 @@ echo "── a whole install through the door, from 232 MB, with its real backup
 step "a package is made" pack one; in_ leave 232; s=$(in_ now); t=$(mark); step "it is installed" install one; in_ low "$s"; ok $? "nothing was killed for memory"; sleep 5; echo "      faults seen by the shop: $(faults "$t")"; step "one owner for each" one 10; sleep 70; step "the background works after it" works "$s"; step "three quiet minutes, the memory minute by minute" calm; step "the readings, asked once" readings
 echo "── and the whole way back, from 232 MB ──"
 in_ leave 232; s=$(in_ now); t=$(mark); step "back to the package before" back one; in_ low "$s"; ok $? "nothing was killed for memory"; sleep 5; echo "      faults seen by the shop: $(faults "$t")"; step "one owner for each" one 10; sleep 70; step "the background works after it" works "$s"
+echo "── on the edge ──"
+step "another package" pack edge; in_ leave 90; s=$(in_ now); t=$(mark); step "installed whole, or refused before anything is touched" edge edge; in_ low "$s"; ok $? "nothing was killed for memory"; echo "      faults seen by the shop: $(faults "$t")"; step "Node serves, one owner for each" one 10; in_ free; sleep 70; step "the background works after it" works "$s"
 echo "── room that cannot be made: the 250 are asked for as they are ──"
-step "another package" pack two; in_ leave 90; s=$(in_ now); step "refused, and what serves goes on" refused two; in_ low "$s"; ok $? "nothing was killed for memory"; step "one owner for each" one 5
+step "another package" pack two; in_ leave 200; in_ noswap; s=$(in_ now); step "refused, and what serves goes on" refused two; in_ low "$s"; ok $? "nothing was killed for memory"; step "one owner for each" one 5
 echo "── one at a time ──"
 in_ free; step "a backup asked for during an install waits for it, and a restore is refused" beside two; step "one owner for each" one 10
 step "and during a backup: no making of room, and the way back waits" duringbackup two; step "one owner for each" one 10

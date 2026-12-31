@@ -36,7 +36,7 @@ exit
 # 0c1a5ff8f877ead4cffb3a55c67ab3f2579f3e88964d12cacd684f549234da82  node-migration/deploy/github/setup.sh
 # cde1c94a92c29977c9a007b16596f49dbaa68d09387586e920d1e67327874ad2  node-migration/deploy/github/entry.sh
 # 8439d81ee3a3bac17b434173dc8527b862e5820e55b27296b748bb8c523b7626  node-migration/deploy/github/readings.sh
-# 983e4fddb3787d4643555a32f2fd10d4ad88a389a50e568a71519551d4c43996  node-migration/deploy/server/next/install.sh
+# 24b655af193f9feb5048a5b72668f3c4beb75e4c7be693a0d7c61fc2e9495505  node-migration/deploy/server/next/install.sh
 # ce55eab247c6f8c3ad0b0258343976dc156bf3e871b540323a7b71f1c1fa8b64  node-migration/deploy/live/live.sh
 # a81b75410388e2b53bef0dd7423c1d545b0789e315725be56ab7791c12a697fb  node-migration/deploy/live/web.sh
 # 433773716882056b8fa0d1cf352195d3c38d3ecf93eff27b666a9b7e142e3d88  node-migration/deploy/live/worker.sh

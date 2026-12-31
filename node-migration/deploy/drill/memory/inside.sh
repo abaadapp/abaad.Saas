@@ -54,17 +54,18 @@ case "$1" in
   duringbackup) . "$W/pack-$2"; (flock -s /run/abaad-node-install.lock sleep 12) & sleep 0.5; bash /usr/local/lib/abaad-node/install.sh room > $W/rm 2>&1; a=$?; tail -1 $W/rm; t=$(date +%s); bash "$WK/$SHA/install.sh" back > $W/back 2>&1; b=$?; grep -E 'waiting|BACK-OK' $W/back; w=$(($(date +%s) - t)); wait; [ $a != 0 ] && grep -q 'a backup or a restore, is running' $W/rm && [ $b = 0 ] && [ $w -ge 10 ] ;;
   # ── النسخةُ وسلامتُها وNode ──
   backup) rows > $W/rows.before; abaad-backup create | tail -1; ls -la /var/backups/abaad | tail -3 | cut -c20-; abaad-backup verify latest --decrypt; r=$?; [ $r = 0 ] ;;
-  restoretest) abaad-backup restore-test latest > $W/rt 2>&1; r=$?; tail -4 $W/rt | cut -c1-260; [ $r = 0 ] && grep -q 'invariants=clean' $W/rt ;;
+  # الأداةُ لا تبدأ والحملُ فوق 1: يُنتظر أن يهدأ (دقيقتين على الأكثر)، ويُطلب مرّةً واحدة
+  restoretest) for _ in $(seq 24); do awk '{exit !($1 < 0.8)}' /proc/loadavg && break; sleep 5; done; echo "load $(cut -d' ' -f1 /proc/loadavg)"; abaad-backup restore-test latest > $W/rt 2>&1; r=$?; tail -4 $W/rt | cut -c1-260; [ $r = 0 ] && grep -q 'invariants=clean' $W/rt ;;
   daily) abaad-backup-daily.sh > $W/daily 2>&1; r=$?; tail -2 $W/daily | cut -c1-200; cat /var/log/abaad-backup.status ;;
   stamp) ls /var/backups/abaad/abaad-*.dump.cms | tail -1 | sed 's/.*abaad-\(.*\)\.dump.cms/\1/' ;;
   restorerefused) type_ "RESTORE abaad FROM $2" "abaad-backup restore $2" > $W/rs 2>&1; grep FAIL $W/rs | cut -c1-220; grep -q 'Node serves the shops' $W/rs && [ ! -s /var/lib/abaad-backup/restore.state ] ;;
   fullback) bash $O/full.sh back | tail -1; bash $O/full.sh show > $W/show; head -2 $W/show; grep -q '^screens: *laravel' $W/show && grep -q 'ONE OWNER FOR EACH: yes' $W/show ;;
   restore) type_ "RESTORE abaad FROM $2" "abaad-backup restore $2" > $W/rs 2>&1; grep -aE '6/6|FAIL|migrations' $W/rs | cut -c1-240; grep -aq '6/6 DONE' $W/rs ;;
   # وبين الاستعادة وresume: لا تركيبَ ولا تحريرَ ذاكرة
-  pending) bash /usr/local/lib/abaad-node/install.sh room > $W/rm 2>&1; cat $W/rm; . $W/pack-two; bash "$WK/$SHA/install.sh" back > $W/back 2>&1; r=$?; grep -E 'STOP|BACK' $W/back; [ $r != 0 ] && [ -s /var/lib/abaad-backup/restore.state ] && ! systemctl is-active -q abaad-node-background && ! systemctl is-active -q abaad-queue && bash $O/full.sh show | grep '^screens: *laravel' ;;
+  pending) bash /usr/local/lib/abaad-node/install.sh room > $W/rm 2>&1; cat $W/rm; . $W/pack-two; bash "$WK/$SHA/install.sh" back > $W/back 2>&1; r=$?; grep -E 'STOP|BACK' $W/back; [ $r != 0 ] && [ -s /var/lib/abaad-backup/restore.state ] && ! systemctl is-active -q abaad-node-background && ! systemctl is-active -q abaad-queue && bash $O/full.sh show > $W/show && grep '^screens: *laravel' $W/show ;;
   resume) type_ "RESUME abaad" "abaad-backup resume" > $W/rs 2>&1; grep -aE 'FAIL|are on|pending' $W/rs | cut -c1-240; grep -aq 'the site and the queue are on' $W/rs ;;
   samerows) rows > $W/rows.after; diff $W/rows.before $W/rows.after > $W/rows.diff; r=$?; echo "$(wc -l < $W/rows.after) tables compared, $(grep -c '^>' $W/rows.diff) differ"; head -6 $W/rows.diff; [ $r = 0 ] && [ "$(wc -l < $W/rows.after)" -gt 100 ] ;;
-  fullgo) NEED_MB=250 bash $O/full.sh go | grep -E 'STOP|FULL|FAILED|memory' ; bash $O/full.sh show | grep -q '^screens: *node' ;;
+  fullgo) NEED_MB=250 bash $O/full.sh go | grep -E 'STOP|FULL|FAILED|memory' ; bash $O/full.sh show > $W/show; head -1 $W/show; grep -q '^screens: *node' $W/show ;;
   opens) install -m 600 /home/drill/backup-key.pem $W/ok.pem; f=$(ls /var/backups/abaad/abaad-*.dump.cms | tail -1); openssl cms -decrypt -inform DER -in "$f" -inkey $W/ok.pem -binary 2> /dev/null | pg_restore -l 2> /dev/null | grep -c 'TABLE DATA'; rm -f $W/ok.pem ;;
   logs) for f in $W/out-* $W/back $W/rs $W/cr $W/rt; do echo "## $f"; tail -25 "$f" 2> /dev/null; done; journalctl -b -u 'abaad-*' --no-pager -o short-iso | grep -v '"event":"\(job\|schedule\)"' | tail -40; journalctl -k --no-pager | grep -iE 'oom|killed' | tail -10 ;;
   *) exit 2 ;;

@@ -124,7 +124,7 @@ mv "$W/held.pdf" "$P/signup-requests/R1/QT-P-0001-r1.pdf"
 sleep 1; T docs "$DBN2" >/dev/null 2>&1; GOODDOC="$(docs_new)"
 
 # ── a damaged archive ────────────────────────────────────────────────────────────────────────────────────────
-cp "$GOODDOC" "$W/doc.bak"; printf '\x00' | dd of="$GOODDOC" bs=1 seek=40 conv=notrunc 2>/dev/null
+cp "$GOODDOC" "$W/doc.bak"; damage "$GOODDOC" 40
 out="$(T docs-test latest 2>&1)"; rc=$?
 check "D16 a damaged documents archive is refused (checksum)" bash -c "[ $rc -ne 0 ] && grep -q 'does not match its .sha256' <<< '$out'"
 cp "${GOODDOC%.tar.enc}.sha256" "$W/sha.bak"
@@ -183,7 +183,7 @@ out="$(T restore-test "$st2" 2>&1)"; rc=$?; chk="$(T check 2>&1)"
 check "E07 the archive is gone and its listing is still there: archive-missing, and an alert — a sound listing proves nothing" \
     bash -c "grep -q 'docs_pair=archive-missing' '$W/log/test.status' && [ -s '$GB.list' ] && grep -q 'could not prove the documents archive.*docs_pair=archive-missing' <<< '$chk'"
 mv "$W/gone.enc" "$GOODDOC"
-cp "$GOODDOC" "$W/doc.bak"; printf '\x00' | dd of="$GOODDOC" bs=1 seek=40 conv=notrunc 2>/dev/null
+cp "$GOODDOC" "$W/doc.bak"; damage "$GOODDOC" 40
 out="$(T restore-test "$st2" 2>&1)"
 check "E08 the archive is damaged, its listing intact: archive-damaged" bash -c "grep -q 'docs_pair=archive-damaged' '$W/log/test.status'"
 cp "$GB.sha256" "$W/sha.bak"

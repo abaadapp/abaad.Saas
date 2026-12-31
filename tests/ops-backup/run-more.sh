@@ -166,7 +166,7 @@ out="$(T files-extract latest 2>&1)"; rc=$?; DEST="$(ls -d "$W"/out/files-restor
 check "T71 files-extract: into a NEW root-only directory, contents equal, the merchants' JSON backups left out, .env kept" \
     bash -c "[ $rc -eq 0 ] && cmp -s '$DEST/storage/app/public/logos/a.png' '$W/app/storage/app/public/logos/a.png' && cmp -s '$DEST/storage/app/private/attachments/b.pdf' '$W/app/storage/app/private/attachments/b.pdf' && [ ! -e '$DEST/storage/app/private/backups' ] && [ -f '$DEST/.env' ]"
 rm -rf "$DEST"
-cp "$FB" "$W/fb.bak"; printf '\x00' | dd of="$FB" bs=1 seek=40 conv=notrunc 2>/dev/null
+cp "$FB" "$W/fb.bak"; damage "$FB" 40
 out="$(T files-test latest 2>&1)"; rc=$?
 check "T72 a damaged files archive is refused" bash -c "[ $rc -ne 0 ] && grep -q 'does not match' <<< '$out'"
 cp "$W/fb.bak" "$FB"; rm -f "$W/fb.bak"

@@ -16,6 +16,8 @@ trap cleanup EXIT
 ok()   { PASS=$((PASS + 1)); printf 'PASS  %s\n' "$1"; }
 bad()  { FAILS=$((FAILS + 1)); printf 'FAIL  %s — %s\n' "$1" "$2"; }
 check() { local name="$1"; shift; if "$@"; then ok "$name"; else bad "$name" "condition false: $*"; fi; }
+# flips every bit of one byte: it is always another byte (a fixed \x00 was no damage at all whenever the byte was already 0)
+damage() { local b; b="$(od -An -tu1 -j"$2" -N1 "$1" | tr -d ' ')"; printf "\\$(printf '%03o' $((b ^ 255)))" | dd of="$1" bs=1 seek="$2" conv=notrunc 2>/dev/null; }
 # removes ONE synthetic backup and its two side files — refuses anything outside the test's own out/ directory
 rmb() { local f="${1:-}"; case "$f" in "$W"/out/abaad-*.dump.cms) rm -f -- "$f" "$f.sha256" "$f.manifest";; *) echo "rmb: refused '$f'" >&2; return 1;; esac; }
 
@@ -148,9 +150,7 @@ out="$(KEY_PASSIN="pass:wrong" T restore-test latest 2>&1)"; rc=$?
 check "T15 the wrong passphrase: refused" bash -c "[ $rc -ne 0 ] && grep -q 'passphrase does not open' <<< '$out'"
 check "T16 a failed decrypt leaves nothing decrypted" no_plain
 cp "$B2" "$W/out/abaad-29990101-000000.dump.cms"; cp "$B2.sha256" "$W/out/abaad-29990101-000000.dump.cms.sha256"; cp "$B2.manifest" "$W/out/abaad-29990101-000000.dump.cms.manifest"
-# the damage flips every bit of byte 300 — writing a fixed \x00 was no damage at all whenever that byte was already 0 (1 run in 256)
-byte="$(od -An -tu1 -j300 -N1 "$W/out/abaad-29990101-000000.dump.cms" | tr -d ' ')"
-printf "\\$(printf '%03o' $((byte ^ 255)))" | dd of="$W/out/abaad-29990101-000000.dump.cms" bs=1 seek=300 conv=notrunc 2>/dev/null
+damage "$W/out/abaad-29990101-000000.dump.cms" 300
 out="$(T verify 29990101 2>&1)"; rc=$?
 check "T17 a damaged backup fails its checksum" bash -c "[ $rc -ne 0 ] && grep -q 'does not match its .sha256' <<< '$out'"
 printf '%s  x\n' "$(shasum -a 256 "$W/out/abaad-29990101-000000.dump.cms" | cut -d' ' -f1)" > "$W/out/abaad-29990101-000000.dump.cms.sha256"
@@ -161,7 +161,8 @@ out="$(MIN_FREE_MB=999999999 T restore-test latest 2>&1)"; rc=$?
 check "T19 not enough disk: refused before creating anything" bash -c "[ $rc -ne 0 ] && grep -q 'not enough free disk' <<< '$out'"
 check "T20 …and nothing is left decrypted" no_plain
 if [ -r /proc/loadavg ]; then
-    out="$(START_LOAD_PCT=0 T restore-test latest 2>&1)"; rc=$?
+    # a limit below zero: with 0 a machine at rest (load 0.00) is not "busy", the tool rightly starts, and the test failed for nothing
+    out="$(START_LOAD_PCT=-1 T restore-test latest 2>&1)"; rc=$?
     check "T21 a busy server: restore-test does not start (protects production)" bash -c "[ $rc -ne 0 ] && grep -q 'server is busy' <<< '$out'"
 else ok "T21 (load guard runs on Linux only — skipped here)"; fi
 # a dropped SSH session in the middle: SIGHUP must clean everything

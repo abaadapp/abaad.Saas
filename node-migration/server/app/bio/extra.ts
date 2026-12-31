@@ -11,7 +11,8 @@ const PRESS = `.photo{position:relative}.photo img{position:absolute;inset:0}.sh
 .shelf li:has(a){border-radius:var(--r1);transition:transform .15s}.shelf li:has(a):active{transform:scale(.98)}
 .table li:has(.st){align-items:center;min-height:44px}
 .go{display:flex;justify-content:center;align-items:center;min-height:44px;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
-.pills a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 14px;border-radius:999px;background:var(--tile)}
+.pills a{position:relative;display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--tile)}.pills a::after{content:"";position:absolute;inset:-8px 0}.sideways .logo{width:68px;height:68px}.sideways .pills{gap:4px;font-size:12px}.sideways .pills>*{padding-inline:9px}
+.head img.logo{background:transparent}
 .logolink{display:grid;border-radius:var(--avatar);position:relative}`
 /** عناصرُ ما بعد الأحد عشر */
 const BLOCKS = `.prose h2,.pic figcaption{margin:0}.prose h2{font-size:17px;margin-bottom:6px}.prose p{white-space:pre-line}.mid{text-align:center}

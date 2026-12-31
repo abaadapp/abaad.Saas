@@ -23,7 +23,7 @@ h1{font-size:30px;font-weight:400}
 .buy a span{background:transparent;color:var(--ink);border:1px solid color-mix(in srgb,var(--ink) 28%,transparent);border-radius:0;padding:7px 24px}
 .row{justify-content:center;min-height:58px;border-block:1px solid var(--line);font-weight:400}
 .row b,.row>svg{display:none}.row .text{flex:0 1 auto;text-align:center}
-.row.fill,.row.outline{background:transparent;color:var(--ink);border-block:1px solid color-mix(in srgb,var(--ink) 40%,transparent)}
+.row.outline{background:transparent;color:var(--ink);border-block:1px solid color-mix(in srgb,var(--ink) 40%,transparent)}
 .table li{border-bottom:1px solid var(--line);padding:12px 2px}.map>svg{display:none}.card.map div{border-block:1px solid var(--line);padding:12px 4px}
 .nets a{background:transparent;border:0;text-decoration:underline;text-underline-offset:5px;font-weight:400}`,
   magazine: `
@@ -50,7 +50,7 @@ h1{font-size:44px;line-height:1.25;font-weight:700}.address{margin-top:6px}
   boutique: `
 .wrap,.main,.side{gap:16px}
 .head{border:0;box-shadow:0 18px 40px -28px rgba(60,30,40,.45);padding:24px}
-.head.sideways{flex-direction:row;align-items:center;text-align:start}.head.sideways .who{align-items:flex-start}.head.sideways .pills{justify-content:flex-start}
+.head.sideways{flex-direction:row;align-items:flex-start;text-align:start}.head.sideways .who{align-items:flex-start}.head.sideways .pills{justify-content:flex-start}
 h1{font-size:22px}
 .card,.row{border:0;box-shadow:0 18px 40px -30px rgba(60,30,40,.45)}
 .shop{padding:20px 0 6px}.shop h2{padding:0 20px;font-size:19px}
@@ -86,7 +86,7 @@ h1{font-size:30px}
 .wrap,.main,.side{gap:8px}.wrap{padding-top:28px}
 ${BARE('.head,.card,.row,.nets a')}
 .head{padding:0 6px 18px;border-bottom:1px solid var(--line);border-radius:0}
-.head.sideways{flex-direction:row;text-align:start;gap:14px;align-items:center}.head.sideways .who{align-items:flex-start}.head.sideways .pills{justify-content:flex-start}
+.head.sideways{flex-direction:row;text-align:start;gap:14px;align-items:flex-start}.head.sideways .who{align-items:flex-start}.head.sideways .pills{justify-content:flex-start}
 .head .logo{width:60px;height:60px;box-shadow:none;font-size:24px}
 h1{font-size:21px;font-weight:700}
 .head .pills span,.head .pills a{padding-inline:0 10px;background:transparent;font-weight:400}
@@ -108,7 +108,7 @@ h1{font-size:21px;font-weight:700}
 .main>.card.map{display:flex;flex-direction:column;justify-content:space-between}.main>.map>svg{flex:1;height:auto;min-height:70px}.main>.map div{flex-wrap:wrap;gap:0;padding:6px 14px}
 .main>.nets{background:var(--card);border-radius:var(--r2);padding:14px}
 .head,.card,.row{border:0}
-.head.sideways{flex-direction:row;text-align:start;gap:16px;align-items:center;padding:22px}.head.sideways .who{align-items:flex-start}.head.sideways .pills{justify-content:flex-start}
+.head.sideways{flex-direction:row;text-align:start;gap:16px;align-items:flex-start;padding:22px}.head.sideways .who{align-items:flex-start}.head.sideways .pills{justify-content:flex-start}
 h1{font-size:25px}
 .shop{padding:12px}.shelf:not(.list,.strip){gap:10px}
 .shelf:not(.list,.strip) li{background:var(--tile);border-radius:var(--r1);padding:6px 6px 8px}.shelf:not(.list,.strip) .photo{aspect-ratio:1}`,
@@ -173,9 +173,9 @@ h1{font-size:30px;font-weight:600}
   services: `
 .wrap{gap:12px}
 .head{background:var(--accent);color:var(--on-accent);border:0;padding:32px 22px}
-.head.sideways{flex-direction:row;text-align:start;align-items:center;gap:16px}.head.sideways .who{align-items:flex-start}.head.sideways .pills{justify-content:flex-start}
+.head.sideways{flex-direction:row;text-align:start;align-items:flex-start;gap:16px}.head.sideways .who{align-items:flex-start}.head.sideways .pills{justify-content:flex-start}
 .head .address,.head .bio{color:inherit;opacity:.82}
-.head .logo{background:var(--card);color:var(--ink);box-shadow:none}
+.head .logo{box-shadow:none}.head span.logo{background:var(--card);color:var(--ink)}
 .head .pills span,.head .pills a{background:color-mix(in srgb,currentColor 14%,transparent);color:inherit}
 .head .icons a{border-color:color-mix(in srgb,currentColor 34%,transparent)}
 h1{font-size:24px}
@@ -186,7 +186,7 @@ h1{font-size:24px}
 .table h2{font-size:17px}.table li{padding:11px 0;border-top:1px solid var(--line)}`,
   market: `
 .wrap,.main,.side{gap:8px}.wrap{padding:10px 8px 24px}
-.head{padding:16px}.head.sideways{flex-direction:row;text-align:start;gap:12px;align-items:center}.head.sideways .who{align-items:flex-start;gap:6px}.head.sideways .pills{justify-content:flex-start}
+.head{padding:16px}.head.sideways{flex-direction:row;text-align:start;gap:12px;align-items:flex-start}.head.sideways .who{align-items:flex-start;gap:6px}.head.sideways .pills{justify-content:flex-start}
 .head .logo{width:58px;height:58px;font-size:24px}
 h1{font-size:19px}.head .bio{font-size:13px}
 .card.shop{padding:12px 8px 8px}.shop h2{font-size:15px}

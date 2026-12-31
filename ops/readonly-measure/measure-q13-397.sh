@@ -149,7 +149,7 @@ select count(*) as lines, count(*) filter (where discount > 0) as discounted_lin
 -- ============================================================ #397
 \echo
 \echo ===== 3. #397  DRY-RUN EQUIVALENT (boutique:backfill-invoice-dues :biz --date=today), from SQL =====
-\echo mirrors BoutiqueInvoiceDues::proposed + the plan's skip rules; rule as_recorded, no agreed price, no VAT split (see section 1: no policy row = that is exact)
+\echo mirrors BoutiqueInvoiceDues::proposed + the skip rules of the plan; rule as_recorded, no agreed price, no VAT split (see section 1: no policy row = that is exact)
 
 \if :t_bil
 create temp table bil_inv as select distinct customer_invoice_id from boutique_invoice_lines where business_id = :biz;
@@ -220,7 +220,7 @@ select w.code, count(*) as lines, round(sum(jl.debit), 3) as debit, round(sum(jl
 -- ------------------------------------------------------------ rates and cards
 \echo
 \echo ===== 4. #397  COMMISSION RATES AND CARD EDIT DATES vs INVOICE DATES =====
-\echo the plan reads the rate from the card TODAY. invoices_before_card_edit = invoices in the plan dated before the card's last edit (the command would refuse --apply for them).
+\echo the plan reads the rate from the card TODAY. invoices_before_card_edit = invoices in the plan dated before the last edit of the card (the command would refuse --apply for them).
 \if :t_act
 create temp table act_last as select subject_id as boutique_id, max(created_at) as last_log from activity_logs
  where business_id = :biz and subject_type = 'boutique' group by subject_id;

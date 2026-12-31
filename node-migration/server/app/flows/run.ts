@@ -52,13 +52,15 @@ async function write(x: Ctx, e: Engine, f: Row, found: Found): Promise<number> {
     JSON.stringify({ ref: found.ref, id: found.id, name: found.name, values: found.values, expect: found.expect ?? {} }), phone ? 'waiting' : 'skipped', phone ? null : 'no_recipient', f.purpose === 'marketing', due, at])
   return count
 }
+/** الأقدمُ أوّلًا: القاعدةُ لا تضمن ترتيبًا لم يُطلب، والرسائلُ تخرج كما وقعت أحداثُها */
+const inOrder = (all: Found[]): Found[] => all.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id - b.id))
 async function detect(x: Ctx, e: Engine, bid: number, flows: Row[]): Promise<number> {
   let n = 0
   const at = now(), low = stamp(at.minus({ minutes: LOOKBACK_MINUTES })), from = (f: Row) => (f.published_at > low ? f.published_at : low)
   const board = flows.filter((f) => f.event === 'board_status')
   if (board.length) await x.tx(async () => {
     const { found, mark } = await moved(x, bid, at)
-    for (const f of board) for (const one of found) if (one.at >= from(f) && passes(f.conditions, one)) n += await write(x, e, f, one)
+    for (const f of board) for (const one of inOrder(found)) if (one.at >= from(f) && passes(f.conditions, one)) n += await write(x, e, f, one)
     await mark()
   })
   for (const f of flows) {
@@ -67,7 +69,7 @@ async function detect(x: Ctx, e: Engine, bid: number, flows: Row[]): Promise<num
     const daily = EVENTS[f.event].clock === 'daily'
     if (daily && (at.hour !== (f.timing.hour ?? 10) || (await x.one("select 1 from whatsapp_flow_marks where business_id = $1 and kind = 'daily' and subject_id = $2 and value = $3", [bid, f.id, day(at)])))) continue
     try {
-      for (const one of await DETECT[f.event](x, { bid, from: from(f), now: at, timing: f.timing, threshold: Number(f.conditions.threshold ?? 0) })) if (passes(f.event === 'points_reached' ? { ...f.conditions, threshold: undefined } : f.conditions, one)) n += await write(x, e, f, one)
+      for (const one of inOrder(await DETECT[f.event](x, { bid, from: from(f), now: at, timing: f.timing, threshold: Number(f.conditions.threshold ?? 0) }))) if (passes(f.event === 'points_reached' ? { ...f.conditions, threshold: undefined } : f.conditions, one)) n += await write(x, e, f, one)
       if (daily) await x.q("insert into whatsapp_flow_marks (business_id, kind, subject_id, value, updated_at) values ($1, 'daily', $2, $3, $4) on conflict (business_id, kind, subject_id) do update set value = excluded.value, updated_at = excluded.updated_at", [bid, f.id, day(at), stamp(at)])
     } catch (err) { x.report(err, { flow: f.id }) }
   }

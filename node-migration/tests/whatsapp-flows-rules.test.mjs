@@ -28,6 +28,12 @@ describe('what is not sent', () => {
     const l = (await w.one("insert into customer_payment_links (business_id, customer_id, reference, short_url, amount, currency, status, meta, created_at, updated_at) values (1, $1, 'chat' || $2::text, 'https://pay.test/2', 1, 'OMR', 'pending', '{}', $3, $3) returning id", [who, next(), at()])).id
     await w.q(`do $$ begin set local session_replication_role = replica; insert into whatsapp_order_sessions (business_id, chat_id, customer_phone, state, payment_link_id, created_at, updated_at) values (1, ${chat}, '96891110099', 'x', ${l}, now(), now()); end $$`); await sweep(); assert.equal(sent().length, 0); assert.equal((await runs())[0].reason, 'already_notified')
   })
+  test('what happened first is told first, whatever order the database gives', async () => {
+    await published({}); const [a, b, c] = [await fromSite(await customer()), await fromSite(await customer()), await fromSite(await customer())]
+    // The rows are written again from the last to the first: read without an order, they come out so
+    await w.q('update orders set created_at = $1 where id = $2', [at(2), a.id]); for (const o of [c, b]) await w.q('update orders set notes = $1 where id = $2', ['x', o.id]); await sweep(3)
+    assert.deepEqual(sent().map((m) => m.body.template.components[0].parameters[1].text), [b.number, c.number, a.number])
+  })
   test('one shop with a crowd does not hold the others', async () => {
     await link('api', 2); const mine = await published({}), theirs = (await save({}, neighbour)).row; assert.equal(theirs.business_id, 2); const row = (f, i, when) => w.q("insert into whatsapp_flow_runs (business_id, flow_id, flow_name, event, source_key, recipient_phone, facts, status, due_at, created_at) values ($1, $2, 'x', 'website_order', $3, '96891110098', '{\"ref\":\"none\",\"id\":0,\"values\":{\"order_number\":\"1\"},\"expect\":{}}', 'waiting', $4, now() + interval '5 hours')", [f.business_id, f.id, 'k' + i, when])
     for (let i = 0; i < 45; i++) await row(mine, i, at(-20)); await row(theirs, 1, at(-1)); await sweep(); const by = await w.q('select business_id b, count(*)::int n from whatsapp_flow_runs where status = $1 group by 1 order by 1', ['sent']); assert.deepEqual(by, [{ b: 1, n: 40 }, { b: 2, n: 1 }]); await sweep(); assert.equal(sent().length, 46)

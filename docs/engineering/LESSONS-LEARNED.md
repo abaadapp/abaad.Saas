@@ -2,6 +2,13 @@
 
 Faults that taught something, newest first. Read the titles before a task in the same area. An entry is five lines: what happened, root cause, repair, the test that holds it, the lesson. If the lesson is a rule, it goes to `.claude/rules/` and stands here as a pointer. No secret, no merchant, no weakness still open: this repository is public.
 
+## 2026-12-31: a PHP test guards a screen by its text
+- **Seen:** a change of the till's search row was green on Node and in the browser, and fell in `CI`: `TabletKeyboardTest` refuses the words `lg:flex-row` anywhere in `resources/js/Pages/Pos/Index.tsx`.
+- **Cause:** its rule (the cart stands beside the products on an upright tablet) is right and was kept; it reads the source, not the screen (DEC-002), and nobody ran it before the push.
+- **Repair:** the same layout in other words; the test untouched.
+- **Held by:** the rule itself is now measured in Chromium too, `node-migration/tests/acts.browser.mjs`.
+- **Lesson:** before pushing a screen, `grep -rl <its path> tests/Feature tests/Unit` and run what names it. The screens are still guarded there.
+
 ## 2026-12-31: Node was tested only after its merge
 - **Seen:** a request to `node-production` ran 17 shards of Laravel and not one test of Node; those ran inside the deploy, after the merge.
 - **Cause:** `CI` was written for `main`. When production moved to another branch, nobody asked again what stands before the merge.

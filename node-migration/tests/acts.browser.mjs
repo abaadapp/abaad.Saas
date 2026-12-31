@@ -57,6 +57,28 @@ describe('the head of the till', () => {
     assert.deepEqual(bad, []); await ctx.close()
   })
 })
+describe('the search of the till', () => {
+  // Beside the cart, from 768 on, it had less room than its row asked for: two of its buttons lay over the head of the cart
+  for (const lang of ['ar', 'en']) test(`${lang}: the field, the barcode and the buttons stay in their own column, whole and within reach`, async () => {
+    const ctx = await w.browserOf('admin_a', { view: 'telephone' }), p = await ctx.newPage(), bad = w.listen(p); await w.till(p)
+    if (lang === 'en') { await p.goto(w.base + '/pos/orders', { waitUntil: 'networkidle' }); await p.getByLabel('تغيير اللغة').tap(); await p.getByRole('menuitem', { name: 'English' }).tap(); await p.waitForFunction(() => document.documentElement.lang === 'en') }
+    for (const width of [360, 744, 768, 834, 1023, 1024, 1180, 1366]) {
+      await p.setViewportSize({ width, height: 1024 }); await p.goto(w.base + '/pos', { waitUntil: 'networkidle' })
+      const wrong = await p.evaluate(() => {
+        const col = document.querySelector('[data-testid=pos-columns] > section'), box = col.getBoundingClientRect(), row = col.querySelector('input[type=search]').parentElement.parentElement
+        const cart = document.querySelector('[data-testid=pos-columns] > aside').getBoundingClientRect(), beside = cart.right <= box.left + 1 || cart.left >= box.right - 1
+        if (beside !== innerWidth >= 768) return ['the cart is ' + (beside ? 'beside' : 'under') + ' the products']
+        return [...row.querySelectorAll('input, button')].flatMap((e) => {
+          const r = e.getBoundingClientRect(), n = e.placeholder || e.innerText, top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+          return [r.left < box.left - 1 || r.right > box.right + 1 ? `${n} leaves its column` : '', top && (e === top || e.contains(top)) ? '' : `${n} is covered`, e.type === 'search' && r.width < 200 ? `the search has ${Math.round(r.width)}px` : ''].filter(Boolean)
+        })
+      })
+      assert.deepEqual(wrong, [], String(width)); if (width === 768) await shot(p, 'till-search-' + lang)
+    }
+    await p.setViewportSize({ width: 768, height: 1024 }); await p.getByTestId('pos-movement').tap(); await p.getByRole('dialog').waitFor()
+    assert.deepEqual(bad, []); await ctx.close()
+  })
+})
 describe('what is not theirs is not shown', () => {
   const shows = async (who, url) => { const ctx = await w.browserOf(who), p = await ctx.newPage(), r = await p.goto(w.base + url, { waitUntil: 'networkidle' }), text = await p.content(); await ctx.close(); return { status: r.status(), text } }
   test("another shop's customer: the owner sees the name, the neighbour neither page nor name", async () => {

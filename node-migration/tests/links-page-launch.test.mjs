@@ -28,6 +28,13 @@ describe('what must be well', () => {
   })
 })
 
+test('what it runs takes its own lock: nothing of ours tells live.sh that it is held already', () => {
+  const live = readFileSync(join(import.meta.dirname, '../deploy/live/live.sh'), 'utf8'), names = [...live.matchAll(/\[ -z "\$\{(\w+):-\}" \]; then trap/g)].map((m) => m[1]); assert.deepEqual(names, ['HELD'])
+  const d = mkdtempSync(join(tmpdir(), 'abaad-lock-')), code = source.replace(/^\[ .*\|\| stop .*$/gm, '').replace(/^H=.*$/m, `W=${d}; L=${d}/live.sh; H=${d}`).replace(/^(site\(\) \{)/m, 'bash "$L"; exit 0\n$1')
+  writeFileSync(join(d, 'live.sh'), 'echo "live.sh sees: ${HELD-nothing}"'); writeFileSync(join(d, 'launch.sh'), code)
+  for (const env of [{}, { HELD: '1' }]) { const r = spawnSync('bash', [join(d, 'launch.sh'), 'open'], { encoding: 'utf8', env: { ...process.env, ...env } }); assert.match(r.stdout + r.stderr, /live\.sh sees: nothing/) }
+})
+
 describe('the two permissions of the page in the saved lists', async () => {
   const w = await world({ connections: 2 }), dir = mkdtempSync(join(tmpdir(), 'abaad-grants-')), at = new URL('postgres://x'), db = (await w.one('select current_database() as n')).n; void at
   const run = (verb) => bash(`W=${dir}; q() { psql -X -q -At -h 127.0.0.1 -p ${process.env.NT_PGPORT} -U abaad_test -d ${db} -v ON_ERROR_STOP=1 "$@"; }\n${from('WITHOUT="', 'close_() {')}\n${verb}`, { PGPASSWORD: 'x' })

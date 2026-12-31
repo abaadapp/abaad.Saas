@@ -6,15 +6,16 @@
 #   bash launch.sh back                            يغلقها ويعيد الحزمةَ السابقة
 #   bash launch.sh show                            قراءةٌ وحدها
 set -uo pipefail
-umask 077; cd /
+umask 077; cd /; unset HELD
 H="${ABAAD_HOME:-/opt/abaad}"; L="${LIVE_TOOL:-/usr/local/lib/abaad-node/live.sh}"; W=/root/abaad-node-deploy; HOST=app.abaadapp.om; DOOR="${DOOR:-/usr/local/sbin/abaad-node-deploy}"; ACCESS="${ACCESS_LOG:-/var/log/nginx/access.log}"; PROXY="${PROXY_CONF:-/etc/nginx/abaad/abaad-live-proxy.conf}"
 stop() { echo "STOP  $*"; exit 1; }
 [ "$(id -u)" = 0 ] || stop "root only"
 [ -L "$H/current" ] && [ -f "$L" ] || stop "Node alone does not serve here (live.sh)"
 # واحدٌ على الخادم في كلّ مرّة: القفلُ نفسُه الذي يأخذه بابُ GitHub وخروجُ PHP (php-exit.sh). والعملُ في جلسةٍ وحدَه، فإغلاقُ النافذة لا يقطعه. والإغلاقُ (close) لا ينتظر أحدًا
 case "${1:-}" in install | open | back)
-  if [ -z "${HELD:-}" ]; then
-    trap '' HUP INT; mkdir -p "$W"; V="$W/bio-$1.$(date -u +%Y%m%d-%H%M%S)"; : > "$V"; HELD=1 setsid flock -n -o -E 99 "$W/lock" bash "$(readlink -f "${BASH_SOURCE[0]}")" "$@" > "$V" 2>&1 < /dev/null & w=$!
+  # باسمٍ يخصّه: HELD اسمُ قفل live.sh، ولو ورثه لَظنّ قفلَه مأخوذًا، فيوقف الحارسُ النسخةَ الجديدة وهي تقوم (كشفه التمرين)
+  if [ -z "${BIO_HELD:-}" ]; then
+    trap '' HUP INT; mkdir -p "$W"; V="$W/bio-$1.$(date -u +%Y%m%d-%H%M%S)"; : > "$V"; BIO_HELD=1 setsid flock -n -o -E 99 "$W/lock" bash "$(readlink -f "${BASH_SOURCE[0]}")" "$@" > "$V" 2>&1 < /dev/null & w=$!
     tail -n +1 -f -s 0.3 --pid="$w" "$V" 2> /dev/null; wait "$w"; r=$?; [ $r != 99 ] || echo "STOP  another work is running on this server (an install, or the removal of PHP). Nothing was changed"; exit $r; fi ;; esac
 site() { curl -sk --noproxy '*' -o /dev/null -m 20 --resolve "$HOST:443:127.0.0.1" -w '%{http_code}' "https://$HOST$1"; }
 well() { [ "$(site /health)" = 200 ] && [ "$(site /login)" = 200 ] && [ "$(site /admin/orders)" = 302 ] && [ "$(site /l/no-such-page-here)" = 404 ] && grep -q '^ONE OWNER FOR EACH: yes' <<< "$(bash "$L" show)"; }

@@ -1,6 +1,6 @@
 {
     "generated_from": "laravel-ref (git archive HEAD + laravel-patches)",
-    "count": 1043,
+    "count": 1044,
     "routes": [
         {
             "key": "GET /",
@@ -1448,6 +1448,49 @@
                 "dispatches_job": false,
                 "calls_http": false,
                 "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/bio/image",
+            "method": "POST",
+            "uri": "/admin/bio/image",
+            "name": "admin.bio.image",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "may:bio.configure"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "may:bio.configure"
+            ],
+            "action": "Node: BioController.image",
+            "source": "node-migration/server/app/bio/controller.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": true,
                 "renders_pdf": false,
                 "sends_mail": false
             },

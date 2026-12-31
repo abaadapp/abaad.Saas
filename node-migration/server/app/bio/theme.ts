@@ -21,13 +21,13 @@ export const contrast = (a: string, b: string): number => { const [x, y] = [ligh
 /** أوّلُ لونٍ يُقرأ فوق الخلفيّة. والأسودُ الخالصُ آخرًا: بينه وبين الأبيض لا لونَ يفلت من 4.5، وبين ‎#111111‎ والأبيض يفلت رماديٌّ وسط */
 export const readable = (on: string, ...wanted: string[]): string => [...wanted, '#ffffff', '#111111', '#000000'].find((c) => contrast(c, on) >= READABLE)!
 
-const CORNERS: Record<string, [string, string, string]> = { sharp: ['4px', '6px', '8px'], mid: ['11px', '16px', '22px'], soft: ['18px', '30px', '30px'] }
-const AVATAR: Record<string, string> = { circle: '50%', soft: '22px', square: '6px' }
+const CORNERS: Record<string, [string, string, string]> = { sharp: ['4px', '6px', '8px'], mid: ['11px', '16px', '22px'], soft: ['18px', '30px', '30px'], none: ['0px', '0px', '0px'], pill: ['999px', '999px', '30px'] }
+const AVATAR: Record<string, string> = { circle: '50%', soft: '22px', square: '6px', free: '0' }
 
 /** متغيّراتُ الصفحة. كلُّها من قوائمَ مغلقةٍ أو لونٍ سداسيٍّ مفحوص، فلا نصَّ من التاجر في الأنماط */
 export function variables(look: Record<string, any>, header: Record<string, any>): Record<string, string> {
   const l = LOOK[look.key], ground = look.background ?? l.ground, accent = look.accent ?? l.accent, [r0, r1, r2] = CORNERS[look.corners]
-  return {
+  const all: Record<string, string> = {
     ground, card: l.card, ink: l.ink, soft: l.soft, line: l.line, tile: l.tile, accent,
     'on-accent': readable(accent, l.accent === accent && l.night ? '#111111' : '#ffffff'),
     // ما يُكتب على الخلفيّة نفسِها: السجلُّ والوسمُ وزرُّ الإطار
@@ -35,6 +35,14 @@ export function variables(look: Record<string, any>, header: Record<string, any>
     open: l.night ? '#7fd6a8' : '#17784b', shut: l.night ? '#f0b7a8' : '#a33a1f',
     r0, r1, r2, avatar: AVATAR[header.avatar],
   }
+  // لونُ نصٍّ أو بطاقةٍ اختاره صاحبُ الصفحة: ما يُشتقّ منهما يُشتقّ من جديد. ما اختاره يُحترم ولو ضعف تباينُه، والمحرّرُ ينبّهه
+  if (look.ink || look.card) {
+    const card = look.card ?? l.card, ink = look.ink ?? readable(card, l.ink), mix = (n: number) => `color-mix(in srgb,${ink} ${n}%,${card})`, dark = contrast(card, '#ffffff') >= READABLE
+    Object.assign(all, { card, ink, soft: mix(72), line: mix(13), tile: mix(6), open: dark ? '#7fd6a8' : '#17784b', shut: dark ? '#f0b7a8' : '#a33a1f' })
+  }
+  // لونُ الزرّ ونصُّه
+  if (look.btn || look.btn_ink) { const btn = look.btn ?? accent; Object.assign(all, { btn, 'btn-ink': look.btn_ink ?? readable(btn, '#ffffff') }) }
+  return all
 }
 
 // ───── الخطوط ─────

@@ -4,6 +4,7 @@
  */
 import { createHash } from 'node:crypto'
 import { e } from '../website/html.js'
+import { extraCss } from './extra.js'
 import { fontFaces, variables } from './theme.js'
 import type { Item, Shown, View } from './view.js'
 
@@ -16,6 +17,8 @@ const ICON: Record<string, string> = {
   instagram: 'M4 9a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM16.5 7.5h.01',
   call: 'M6 4h3l1.5 4-2 1.5a12 12 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A16 16 0 0 1 4 6a2 2 0 0 1 2-2Z',
   out: 'M17 17L7 7M7 15V7h8',
+  email: 'M4 6h16v12H4zM4 7l8 6 8-6',
+  play: 'M9 7l8 5-8 5z',
 }
 const icon = (name: string, size: number, more = '') => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"${more}><path d="${ICON[name]}"/></svg>`
 const MARK = 'M152.16,67.8h-53.97c-3.17,0-6.06,1.8-7.47,4.64L12.16,231.65c-1.49,3.01-1.02,6.62,1.19,9.15l37.9,43.56c2.33,2.68,6.11,3.58,9.41,2.25,15.99-6.43,66.03-22.25,128.68.44,3.25,1.18,6.88.2,9.13-2.42l39.1-45.67c2.18-2.55,2.62-6.16,1.12-9.15l-79.08-157.42c-1.41-2.81-4.29-4.59-7.44-4.59ZM49.91,242.96L121.96,93.4c1.11-2.31,4.4-2.32,5.53-.02l73.39,149.77c1.26,2.58-1.37,5.32-4,4.18-64.55-28.09-122.64-8.85-143.01-.2-2.61,1.11-5.2-1.61-3.97-4.17Z'
@@ -119,36 +122,56 @@ function product(v: View, p: Item, order: boolean): string {
   return `<li${p.available ? '' : ' class="gone"'}><div class="photo">${photo}</div><div class="what"><h3>${e(p.name)}</h3><div class="buy">${price(p)}${end}</div></div></li>`
 }
 const row = (cls: string, name: string, d: Record<string, any>, at: string) => `<a class="row${cls}" href="${e(d.url)}"${at}><b>${icon(name, 21)}</b><span class="text">${e(d.text)}</span>${icon('out', 18)}</a>`
-const table = (at: string, title: string, side: string, lines: string[], note = '') => `<section class="card table"${at}>${title === '' && side === '' ? '' : `<header><h2>${e(title)}</h2>${side}</header>`}<ul>${lines.join('')}</ul>${note === '' ? '' : `<p class="note">${e(note)}</p>`}</section>`
+const table = (at: string, title: string, side: string, lines: string[], note = '', tail = '') => `<section class="card table"${at}>${title === '' && side === '' ? '' : `<header><h2>${e(title)}</h2>${side}</header>`}<ul>${lines.join('')}</ul>${note === '' ? '' : `<p class="note">${e(note)}</p>`}${tail}</section>`
+/** سطرٌ يُضغط كلُّه: الاسمُ هو الرابط، وأنماطُه تمدّه على السطر */
+const pressed = (url: string | null | undefined, name: string, label: string) => (url ? `<a class="st" href="${e(url)}" aria-label="${e(label)}">${e(name)}</a>` : e(name))
+const heading = (title: string) => (title === '' ? '' : `<h2>${e(title)}</h2>`)
+const img = (src: string, alt: string) => `<img src="${e(src)}" alt="${e(alt)}" loading="lazy" decoding="async">`
+const linked = (url: string | null, label: string, inside: string) => (url ? `<a class="zoom" href="${e(url)}" aria-label="${e(label)}">${inside}</a>` : inside)
 function block(v: View, b: Shown, at: string): string {
   const d = b.data
   switch (b.type) {
-    case 'whatsapp': return row(v.look.button === 'line' ? ' outline' : ' fill', 'whatsapp', d, at)
+    case 'whatsapp': return row(v.look.button === 'line' ? ' outline' : v.look.button === 'fill' ? ' fill' : ` fill ${v.look.button}`, 'whatsapp', d, at)
     case 'link': return row('', 'link', d, at)
     case 'products': return `<section class="card shop"${at}>${d.title === '' ? '' : `<h2>${e(d.title)}</h2>`}<ul class="shelf ${d.view}"${d.view === 'strip' ? ` tabindex="0" aria-label="${e(d.title || v.t('المنتجات'))}"` : ''}>${d.items.map((p: Item) => product(v, p, d.order)).join('')}</ul></section>`
-    case 'menu': return table(at, d.title, '', d.items.map((p: Item) => `<li><span>${e(p.name)}</span>${p.available ? price(p) : gone(v)}</li>`))
+    case 'menu': return table(at, d.title, '', d.items.map((p: Item) => `<li><span>${pressed(v.press ? p.order : null, p.name, `${v.t('اطلب')} ${p.name}`)}</span>${p.available ? price(p) : gone(v)}</li>`))
     case 'offer': { const inside = `<strong>${e(d.text)}</strong>${d.note === '' ? '' : `<span>${e(d.note)}</span>`}`; return d.url === null ? `<p class="offer"${at}>${inside}</p>` : `<a class="offer" href="${e(d.url)}"${at}>${inside}</a>` }
     case 'social': return `<nav class="nets" aria-label="${e(v.t('حسابات التواصل'))}"${at}>${d.accounts.map((a: any) => `<a href="${e(a.url)}" title="${e(a.handle)}">${e(a.name)}</a>`).join('')}</nav>`
     case 'map': return `<section class="card map"${at}><svg aria-hidden="true" viewBox="0 0 360 116" preserveAspectRatio="xMidYMid slice"><path d="M-10 82C70 60 120 92 190 66S310 20 380 34M70-10l36 140M236-10l-22 140M-10 26l380 74" fill="none" stroke="var(--card)" stroke-width="9"/><circle cx="182" cy="58" r="13" fill="var(--accent)"/><circle cx="182" cy="58" r="4.5" fill="var(--on-accent)"/></svg><div><span class="text">${e(d.title)}</span><a href="${e(d.url)}">${e(v.t('الاتجاهات'))}</a></div></section>`
-    case 'hours': return table(at, d.title, `<span${d.state.open ? ' class="on"' : ''}>${e(d.state.short)}</span>`, d.rows.map((r: any) => `<li><span>${e(r.days)}</span><span class="num">${r.periods.length ? r.periods.map((p: string) => e(p)).join('<br>') : e(v.t('مغلق'))}</span></li>`), d.note)
-    case 'delivery': return table(at, d.title, '', d.areas.map((a: any) => `<li><span>${e(a.name)}${a.duration === '' ? '' : `<small>${e(a.duration)}</small>`}</span><span class="num">${e(a.fee)}</span></li>`))
+    case 'hours': return table(at, d.title, `<span${d.state.open ? ' class="on"' : ''}>${e(d.state.short)}</span>`, d.rows.map((r: any) => `<li><span>${e(r.days)}</span><span class="num">${r.periods.length ? r.periods.map((p: string) => e(p)).join('<br>') : e(v.t('مغلق'))}</span></li>`), d.note, v.hoursGo ? `<a class="go" href="${e(v.hoursGo)}">${e(v.t(v.hoursGo.startsWith('tel:') ? 'اتصل بنا' : 'الاتجاهات'))}</a>` : '')
+    case 'delivery': return table(at, d.title, '', d.areas.map((a: any) => `<li><span>${pressed(a.url, a.name, v.t('اسأل عن التوصيل إلى :area', { area: a.name }))}${a.duration === '' ? '' : `<small>${e(a.duration)}</small>`}</span><span class="num">${e(a.fee)}</span></li>`))
     case 'registration': return `<p class="reg"${at}>${e(d.text)}</p>`
+    case 'text': return `<section class="card prose${d.align === 'center' ? ' mid' : ''}"${at}>${heading(d.title)}${d.body === '' ? '' : `<p>${e(d.body)}</p>`}</section>`
+    case 'image': return `<figure class="card pic"${at}>${linked(d.url, d.alt || v.t('افتح الرابط'), img(d.image, d.alt))}${d.caption === '' ? '' : `<figcaption>${e(d.caption)}</figcaption>`}</figure>`
+    case 'gallery': return `<section class="card shop"${at}>${heading(d.title)}<ul class="mosaic">${d.images.map((x: any) => `<li>${linked(x.url, x.alt || v.t('افتح الرابط'), img(x.image, x.alt))}</li>`).join('')}</ul></section>`
+    case 'video': return `<a class="card video" href="${e(d.url)}"${at}><span class="frame">${d.image ? img(d.image, '') : ''}<i>${icon('play', 24)}</i></span><span class="text">${e(d.title)}</span></a>`
+    case 'items': return `<section class="card shop"${at}>${heading(d.title)}<ul class="shelf ${d.view}">${d.items.map((x: any) => `<li><div class="photo">${x.image ? img(x.image, '') : icon('bag', 34)}</div><div class="what"><h3>${e(x.name)}</h3>${x.note === '' ? '' : `<p class="sub">${e(x.note)}</p>`}<div class="buy">${x.price === null ? '' : `<span class="num">${e(x.price)}</span>`}${x.url ? `<a href="${e(x.url)}" aria-label="${e(`${v.t(x.url.startsWith('https://wa.me/') ? 'اطلب' : 'التفاصيل')} ${x.name}`)}"><span>${e(v.t(x.url.startsWith('https://wa.me/') ? 'اطلب' : 'التفاصيل'))}</span></a>` : ''}</div></div></li>`).join('')}</ul></section>`
+    case 'contact': return table(at, d.title, '', [d.tel ? `<li><a class="st" href="${e(d.tel)}">${e(v.t('اتصال'))}</a><span class="num"><bdi dir="ltr">${e(d.phone)}</bdi></span></li>` : '', d.mail ? `<li><a class="st" href="${e(d.mail)}">${e(v.t('البريد'))}</a><span><bdi dir="ltr">${e(d.email)}</bdi></span></li>` : ''])
     default: return `<hr${d.shape === 'line' ? '' : ` class="${d.shape}"`}${at}>`
   }
 }
+/** رابطُ الصفحة بلغةٍ: لغتُها الأولى هي العنوانُ نفسُه */
+const inLanguage = (v: View, url: string, lang: string) => (v.langs && lang !== v.langs.first ? `${url}?lang=${lang}` : url)
 function head(v: View, o: Options): string {
-  const h = v.header, logo = h.logo === null ? `<span class="logo" aria-hidden="true">${e([...h.name][0] ?? '')}</span>` : `<img class="logo" src="${e(h.logo)}" width="84" height="84" alt="">`
-  const pills = [h.state && `<span><i${h.state.open ? ' class="on"' : ''}></i>${e(h.state.text)}</span>`, h.place !== '' && `<span>${e(h.place)}</span>`].filter(Boolean).join('')
-  return `<header class="head${h.shape === 'side' ? ' sideways' : ''}"${o.preview ? ' data-block="head"' : ''}>${h.shape === 'cover' ? '<div class="cover"></div>' : ''}${logo}<div class="who"><div><h1>${e(h.name)}</h1><p class="address"><bdi dir="ltr">${e(o.url.replace(/^https?:\/\//, ''))}</bdi></p></div>${h.bio === '' ? '' : `<p class="bio">${e(h.bio)}</p>`}${pills === '' ? '' : `<div class="pills">${pills}</div>`}${h.links.length ? `<nav class="icons" aria-label="${e(v.t('تواصل'))}">${h.links.map((l) => `<a href="${e(l.url)}" aria-label="${e(l.label)}">${icon(l.icon, 20)}</a>`).join('')}</nav>` : ''}</div></header>`
+  const h = v.header, hidden = (part: string) => v.hide?.includes(part) === true
+  const picture = h.logo === null ? `<span class="logo" aria-hidden="true">${e([...h.name][0] ?? '')}</span>` : `<img class="logo" src="${e(h.logo)}" width="84" height="84" alt="">`
+  const logo = hidden('logo') ? '' : v.logoUrl ? `<a class="logolink" href="${e(v.logoUrl)}" aria-label="${e(h.name)}">${picture}</a>` : picture
+  const place = h.place === '' || hidden('place') ? false : v.placeUrl ? `<a href="${e(v.placeUrl)}">${icon('map', 14)}${e(h.place)}</a>` : `<span>${e(h.place)}</span>`
+  const pills = [h.state && !hidden('state') && `<span><i${h.state.open ? ' class="on"' : ''}></i>${e(h.state.text)}</span>`, place].filter(Boolean).join('')
+  const cover = h.shape !== 'cover' ? '' : v.cover ? `<img class="cover" src="${e(v.cover)}" alt="">` : '<div class="cover"></div>'
+  const other = v.locale === 'en' ? 'ar' : 'en', language = v.langs ? `<a class="lang" href="${e(`${o.url}?lang=${other}`)}" hreflang="${other}" lang="${other}">${other === 'en' ? 'English' : 'العربية'}</a>` : ''
+  const address = hidden('address') ? '' : `<p class="address"><bdi dir="ltr">${e(o.url.replace(/^https?:\/\//, ''))}</bdi></p>`
+  return `<header class="head${h.shape === 'side' ? ' sideways' : ''}"${o.preview ? ' data-block="head"' : ''}>${cover}${language}${logo}<div class="who"><div><h1${hidden('name') ? ' class="sr"' : ''}>${e(h.name)}</h1>${address}</div>${h.bio === '' || hidden('bio') ? '' : `<p class="bio">${e(h.bio)}</p>`}${pills === '' ? '' : `<div class="pills">${pills}</div>`}${h.links.length ? `<nav class="icons" aria-label="${e(v.t('تواصل'))}">${h.links.map((l) => `<a href="${e(l.url)}" aria-label="${e(l.label)}">${icon(l.icon, 20)}</a>`).join('')}</nav>` : ''}</div></header>`
 }
 /** الصفحةُ وسياسةُ محتواها: لا نصَّ برمجيًّا فيها أصلًا، والأنماطُ ببصمتها، ولا يؤطّرها إلّا موقعُنا (معاينةُ المحرّر) */
 export function render(v: View, o: Options): { html: string; policy: string } {
   const vars = Object.entries(variables(v.look, v.header)).map(([k, x]) => `--${k}:${x}`).join(';')
-  const css = `${fontFaces(v.look)}:root{${vars};color-scheme:${v.look.key === 'layl' ? 'dark' : 'light'}}${CSS}${o.preview ? PICKING : ''}`
+  const css = `${fontFaces(v.look)}:root{${vars};color-scheme:${v.look.key === 'layl' ? 'dark' : 'light'}}${CSS}${extraCss(v)}${o.preview ? PICKING : ''}`
   const put = (b: Shown, cls: string) => block(v, b, o.preview ? ` data-block="${e(b.id)}"` : '').replace(/^<(\w+)(?: class="([^"]*)")?/, (_, tag, own) => { const all = [own, cls].filter(Boolean).join(' '); return `<${tag}${all === '' ? '' : ` class="${all}"`}` })
   const aside = v.blocks.filter((b) => ASIDE.includes(b.type)).map((b) => put(b, 'wide')).join(''), body = v.blocks.map((b) => put(b, ASIDE.includes(b.type) ? 'near' : '')).join('')
   const s = v.share, meta = (k: string, name: string, x: string | null) => (x ? `<meta ${k}="${name}" content="${e(x)}">` : '')
-  const html = `<!DOCTYPE html><html lang="${v.locale}" dir="${v.locale === 'en' ? 'ltr' : 'rtl'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(s.title)}</title>${meta('name', 'description', s.description)}${o.preview ? '<meta name="robots" content="noindex,nofollow">' : `<link rel="canonical" href="${e(o.url)}">`}${meta('property', 'og:type', 'website')}${meta('property', 'og:title', s.title)}${meta('property', 'og:description', s.description)}${meta('property', 'og:url', o.url)}${meta('property', 'og:image', s.image)}${meta('property', 'og:locale', v.locale === 'en' ? 'en_US' : 'ar_OM')}${meta('name', 'twitter:card', 'summary')}<meta name="theme-color" content="${variables(v.look, v.header).ground}">${s.image ? `<link rel="icon" href="${e(s.image)}">` : ''}<style>${css}</style></head><body class="${v.locale === 'en' ? 'ltr' : 'rtl'}"><div class="wrap"><div class="side">${head(v, o)}${aside}</div><main class="main">${body}${v.badge ? `<p class="badge"><svg aria-hidden="true" width="14" height="14" viewBox="11 67 230 220" fill="currentColor"><path d="${MARK}"/></svg>${e(v.t('صُنعت بأبعاد'))}</p>` : ''}</main></div></body></html>`
+  const canonical = inLanguage(v, o.url, v.locale), languages = v.langs ? ['ar', 'en'].map((l) => `<link rel="alternate" hreflang="${l}" href="${e(inLanguage(v, o.url, l))}">`).join('') + `<link rel="alternate" hreflang="x-default" href="${e(o.url)}">` : ''
+  const html = `<!DOCTYPE html><html lang="${v.locale}" dir="${v.locale === 'en' ? 'ltr' : 'rtl'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(s.title)}</title>${meta('name', 'description', s.description)}${o.preview ? '<meta name="robots" content="noindex,nofollow">' : `<link rel="canonical" href="${e(canonical)}">${languages}`}${meta('property', 'og:type', 'website')}${meta('property', 'og:title', s.title)}${meta('property', 'og:description', s.description)}${meta('property', 'og:url', canonical)}${meta('property', 'og:image', s.image)}${meta('property', 'og:locale', v.locale === 'en' ? 'en_US' : 'ar_OM')}${meta('name', 'twitter:card', 'summary')}<meta name="theme-color" content="${variables(v.look, v.header).ground}">${s.image ? `<link rel="icon" href="${e(s.image)}">` : ''}<style>${css}</style></head><body class="${v.locale === 'en' ? 'ltr' : 'rtl'}"><div class="wrap"><div class="side">${head(v, o)}${aside}</div><main class="main">${body}${v.badge ? `<p class="badge"><svg aria-hidden="true" width="14" height="14" viewBox="11 67 230 220" fill="currentColor"><path d="${MARK}"/></svg>${e(v.t('صُنعت بأبعاد'))}</p>` : ''}</main></div></body></html>`
   // المعاينةُ لا تُفتح روابطُها: لا وجهةَ فيها أصلًا. وأنماطُها تتبدّل مع كلّ حفظٍ بلا إعادة تحميل، فلا بصمةَ لها
   if (o.preview) return { html: html.replace(/(<a\b[^>]*?) href="[^"]*"/g, '$1'), policy: `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'` }
   const hash = createHash('sha256').update(css).digest('base64')

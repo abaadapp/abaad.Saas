@@ -18,4 +18,5 @@ registerFromManifest({
   'admin.bio.start': [C, 'start'],
   'admin.bio.draft': [C, 'draft'],
   'admin.bio.handle': [C, 'handle'],
+  'admin.bio.image': [C, 'image'],
 })

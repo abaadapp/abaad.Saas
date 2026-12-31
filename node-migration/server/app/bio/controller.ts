@@ -10,6 +10,8 @@ import { Abort, merchant, type Ctx, type Handler } from '../settings/http.js'
 import { may } from '../settings/permissions.js'
 import { iso, log, type Row } from '../website/base.js'
 import { db } from '../t4/env.js'
+import { isDesign } from './designs.js'
+import { ImageRefused, upload } from './media.js'
 import { firstDraft, isKind, KINDS } from './templates.js'
 import { qrPng } from './qr.js'
 import { Invalid, salvage } from './document.js'
@@ -31,7 +33,7 @@ const bodyOf = (c: Ctx): Record<string, unknown> => {
 }
 const writes = (work: (c: Ctx, body: Record<string, unknown>) => Promise<Row>, draws = false): Handler => async (c) => {
   if (!may(c.user, CONFIGURE)) throw new Abort(403, c.t('ليس لديك صلاحية لهذا الإجراء.'))
-  try { const p = await work(c, bodyOf(c)), d = draws ? await drawn(c, p) : null; return { json: { page: shown(p), ...(d ? { html: d.html, empty: d.empty } : {}) } } } catch (e) {
+  try { const body = bodyOf(c), p = await work(c, body), d = draws ? await drawn(c, p, body.lang) : null; return { json: { page: shown(p), ...(d ? { html: d.html, empty: d.empty } : {}) } } } catch (e) {
     const refuse = (field: string, message: string) => ValidationException.withMessages({ [field]: c.t(message) }, c.locale)
     if (e instanceof Invalid) throw refuse(e.path, e.message)
     if (e instanceof HandleRefused) throw refuse('handle', e.message)
@@ -43,7 +45,8 @@ const writes = (work: (c: Ctx, body: Record<string, unknown>) => Promise<Row>, d
   }
 }
 /** بعد كلّ حفظ: رسمُ المسودة كما حُفظت، وما فيها من عناصرَ فارغة. والرسمُ رسمُ الصفحة العامّة نفسُه */
-const drawn = async (c: Ctx, p: Row) => { const d = await draw(c.bid, p.handle, salvage(p.draft), { preview: true }); return { html: d.html, policy: d.policy, empty: d.empty } }
+const tongue = (v: unknown) => (v === 'ar' || v === 'en' ? v : undefined)
+const drawn = async (c: Ctx, p: Row, lang?: unknown) => { const d = await draw(c.bid, p.handle, salvage(p.draft), { preview: true, lang: tongue(lang) }); return { html: d.html, policy: d.policy, empty: d.empty } }
 const door = (handler: Handler) => (ctx: HttpContext) => merchant(ctx, handler).catch((e) => { if (!(e instanceof Sent)) throw e })
 
 export default class BioController {
@@ -55,16 +58,26 @@ export default class BioController {
   preview = door(async (c) => {
     const p = await pages.pageOf(c.bid)
     if (!p) throw new Abort(404)
-    const { html, policy } = await drawn(c, p)
+    const { html, policy } = await drawn(c, p, c.http.request.qs().lang)
     c.http.response.header('content-type', 'text/html; charset=utf-8').header('content-security-policy', policy).send(html)
     throw new Sent()
   })
   /** شاشةُ البداية: الصفحةُ التي ستُنشأ لهذا النوع، مرسومةً من بيانات المتجر، وأنواعُ ما بقي فارغًا فيها */
   template = door(async (c) => {
-    const { kind, handle } = c.http.request.qs()
-    if (!isKind(kind)) throw new Abort(404)
-    const draft = await firstDraft(c.bid, kind), d = await draw(c.bid, (await available(c.bid, handle, db)).handle ?? '…', draft, { preview: true })
-    return { json: { html: d.html, empty: draft.blocks.filter((b) => d.empty.includes(b.id)).map((b) => b.type) } }
+    const { kind, handle, design, lang } = c.http.request.qs()
+    if (!isKind(kind) || (design !== undefined && !isDesign(design))) throw new Abort(404)
+    const draft = await firstDraft(c.bid, kind, design as string | undefined), mine = await pages.pageOf(c.bid)
+    const d = await draw(c.bid, mine?.handle ?? (await available(c.bid, handle, db)).handle ?? '…', draft, { preview: true, lang: tongue(lang) })
+    // ومعه الوثيقةُ نفسُها: لمن يطبّق التصميم على صفحةٍ قائمة
+    return { json: { html: d.html, empty: draft.blocks.filter((b) => d.empty.includes(b.id)).map((b) => b.type), draft } }
+  })
+  image = door(async (c, request) => {
+    if (!may(c.user, CONFIGURE)) throw new Abort(403, c.t('ليس لديك صلاحية لهذا الإجراء.'))
+    await request.validate({ image: ['required', 'file', 'max:4096'] }, { 'image.required': c.t('اختر صورة لترفعها.'), 'image.uploaded': c.t('تعذّر رفع الصورة.'), 'image.file': c.t('تعذّر رفع الصورة.'), 'image.max': c.t('أقصى حجمٍ للصورة ٤ ميغابايت') })
+    try { return { json: await upload(c.bid, request.file('image')!, request.input('purpose')) } } catch (e) {
+      if (e instanceof ImageRefused) throw ValidationException.withMessages({ image: c.t(e.message) }, c.locale)
+      throw e
+    }
   })
   available = door(async (c) => ({ json: await available(c.bid, c.http.request.qs().handle, db) }))
   qr = door(async (c) => {
@@ -96,7 +109,7 @@ export default class BioController {
     return { json: await products(c.bid, c.locale, typeof q === 'string' ? q.slice(0, 80) : '', list) }
   })
   start = door(writes(async (c, body) => {
-    const p = await pages.start(c.bid, body.handle, body.kind)
+    const p = await pages.start(c.bid, body.handle, body.kind, body.design)
     await log(c, 'bio', `أنشأ «صفحتي»: ${p.handle}`)
     return p
   }))

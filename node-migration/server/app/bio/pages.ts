@@ -3,8 +3,10 @@ import { transaction } from '../settings/rows.js'
 import { NOW, rows, type Row } from '../website/base.js'
 import { db } from '../t4/env.js'
 import type { Queryable } from '../settings/business.js'
-import { Invalid, read, salvage, type Document } from './document.js'
+import { images, Invalid, read, salvage, VERSION, type Document } from './document.js'
+import { mine as ownImage } from './media.js'
 import { first, rename } from './handles.js'
+import { isDesign } from './designs.js'
 import { firstDraft, isKind } from './templates.js'
 
 export class AlreadyStarted extends Error {}
@@ -21,8 +23,9 @@ export async function pageOf(bid: number, on: Queryable = db, lock = false): Pro
   const [p] = await rows(`select ${COLUMNS} from bio_pages p left join bio_versions v on v.id = p.published_version_id and v.bio_page_id = p.id where p.business_id = $1`, [bid], on)
   return p ? { ...p, draft: typeof p.draft === 'string' ? JSON.parse(p.draft) : p.draft } : null
 }
-/** أرقامُ المنتجات والتصنيفات من المتصفّح: ما ليس لهذا المتجر يسقط بلا كلمة، فلا يُعرف منه أنّه موجودٌ عند غيره. والمحذوفُ يبقى رقمُه: قد يُستعاد */
+/** أرقامُ المنتجات والتصنيفات ومساراتُ الصور من المتصفّح: ما ليس لهذا المتجر يسقط بلا كلمة، فلا يُعرف منه أنّه موجودٌ عند غيره. والمحذوفُ يبقى رقمُه: قد يُستعاد */
 async function ownedOnly(bid: number, doc: Document, on: Queryable): Promise<Document> {
+  for (const [holder, key] of images(doc)) if (!ownImage(bid, holder[key])) holder[key] = ''
   const of = (type: string) => doc.blocks.filter((b) => b.type === type)
   const mine = async (table: 'products' | 'categories', ids: number[]) => new Set(ids.length ? (await rows(`select id from ${table} where business_id = $1 and id = any($2::bigint[])`, [bid, ids], on)).map((r) => Number(r.id)) : [])
   const products = await mine('products', of('products').flatMap((b) => b.data.ids)), categories = await mine('categories', of('menu').flatMap((b) => b.data.category_id ?? []))
@@ -30,9 +33,10 @@ async function ownedOnly(bid: number, doc: Document, on: Queryable): Promise<Doc
   for (const b of of('menu')) if (!categories.has(b.data.category_id)) b.data.category_id = null
   return doc
 }
-export async function start(bid: number, asked: unknown, kind: unknown): Promise<Row> {
+export async function start(bid: number, asked: unknown, kind: unknown, design?: unknown): Promise<Row> {
   if (!isKind(kind)) throw new Invalid('kind', 'اختر نوع نشاطك.')
-  const draft = await firstDraft(bid, kind)
+  if (design !== undefined && !isDesign(design)) throw new Invalid('design', 'قيمة غير مقبولة.')
+  const draft = await firstDraft(bid, kind, design)
   return transaction(async (tx) => {
     // ضغطتان معًا: الثانيةُ تنتظر ثمّ تجد الصفحة
     await tx.query("select pg_advisory_xact_lock(hashtextextended('bio-page:' || $1::text, 0))", [bid])
@@ -48,7 +52,8 @@ export async function saveDraft(bid: number, given: unknown, revision: unknown):
   return transaction(async (tx) => {
     const p = await pageOf(bid, tx, true)
     if (!p) throw new NotStarted()
-    const clean = JSON.stringify(await ownedOnly(bid, doc, tx))
+    // أوّلُ حفظٍ على وثيقةٍ من قبلُ يرفعها إلى شكل اليوم؛ والمنشورُ كما هو حتى يُنشر من جديد
+    const clean = JSON.stringify(await ownedOnly(bid, { ...doc, v: VERSION }, tx))
     // حُفظ وضاع الجوابُ في الطريق فأُعيد الطلبُ نفسُه: هو صاحبُ ما في القاعدة، لا متأخّرٌ عن غيره
     if (Number(p.draft_revision) === revision + 1 && JSON.stringify(p.draft) === clean) return p
     if (Number(p.draft_revision) !== revision) throw new Stale(Number(p.draft_revision))

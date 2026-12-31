@@ -88,7 +88,7 @@ describe('the document', () => {
     const wrong = {
       'look.font': { ...d, look: { ...d.look, font: 'plex' } }, 'look.key': { ...d, look: { ...d.look, key: 'other' } }, 'look.accent': { ...d, look: { ...d.look, accent: 'red;}' } }, extra: { ...d, extra: 1 }, 'page.locale': { ...d, page: { ...d.page, locale: 'fr' } },
       'look.font_ar': { ...d, look: { ...d.look, font_ar: 'inter' } }, 'look.font_en': { ...d, look: { ...d.look, font_en: 'cairo' } }, 'header.name': { ...d, header: { ...d.header, name: 'x'.repeat(81) } },
-      'blocks.0.type': { ...d, blocks: [{ id: 'b1', type: 'video', data: {} }] }, 'blocks.1.id': { ...d, blocks: [{ id: 'b1', type: 'divider' }, { id: 'b1', type: 'divider' }] }, blocks: { ...d, blocks: Array.from({ length: 41 }, (_, i) => ({ id: 'b' + i, type: 'divider' })) }, draft: 'text',
+      'blocks.0.type': { ...d, blocks: [{ id: 'b1', type: 'iframe', data: {} }] }, 'blocks.1.id': { ...d, blocks: [{ id: 'b1', type: 'divider' }, { id: 'b1', type: 'divider' }] }, blocks: { ...d, blocks: Array.from({ length: 41 }, (_, i) => ({ id: 'b' + i, type: 'divider' })) }, draft: 'text',
     }
     for (const [field, draft] of Object.entries(wrong)) { const r = await save(a, draft, p.revision); assert.equal(r.status, 422, field); assert.deepEqual(Object.keys(r.json.errors), [field]) }
     assert.equal((await page(a)).revision, p.revision)

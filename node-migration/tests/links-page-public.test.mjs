@@ -82,7 +82,7 @@ describe('products, as they are now', () => {
     assert.match(items(await show(pick().slice(1)))[1].order, /^https:\/\/wa\.me\/96890000001\?/)
   })
   test('a list of prices: the category of the shop, in the language of the page', async () => {
-    const html = await show([block('menu', { title: 'Menu', category_id: cat })], { page: { ...draft.page, locale: 'en' } }), rows = [...html.matchAll(/<li><span>(.*?)<\/span><span class="(?:num|state)">(.*?)<\/span><\/li>/g)].map((m) => [m[1], m[2]])
+    const html = await show([block('menu', { title: 'Menu', category_id: cat })], { page: { ...draft.page, locale: 'en' } }), rows = [...html.matchAll(/<li><span>(.*?)<\/span><span class="(?:num|state)">(.*?)<\/span><\/li>/g)].map((m) => [m[1].replace(/<[^>]+>/g, ''), m[2]])
     assert.ok(rows.some(([n, p]) => n === 'Ethiopia coffee' && p === '4.500 OMR')); assert.ok(rows.some(([, p]) => p === 'Sold out')); assert.equal(rows.length, 4); assert.match(html, /<html lang="en" dir="ltr">/)
   })
 })

@@ -13,8 +13,8 @@ import { view } from './view.js'
 
 export const urlOf = (handle: string) => `${laravelBase}/l/${handle}`
 /** الرسمُ نفسُه لنسخةٍ منشورةٍ وللمسودة في معاينة المحرّر (الدفعة الثالثة): ‎draw(bid, handle, draft, { preview: true })‎ */
-export async function draw(bid: number, handle: string, doc: Document, o: { preview: boolean; at?: Date }) {
-  const v = await view(bid, doc, o.at)
+export async function draw(bid: number, handle: string, doc: Document, o: { preview: boolean; at?: Date; lang?: string }) {
+  const v = await view(bid, doc, o.at, o.lang)
   return { ...render(v, { url: urlOf(handle), preview: o.preview }), empty: v.empty }
 }
 /** أيُخدَم هذا المتجر؟ مُطلَقٌ له، ونشطٌ، واشتراكُه غيرُ مقفل. ولا يُسأل عن باقته: الصفحةُ لكلّ الباقات */
@@ -27,11 +27,11 @@ const published = (where: string, name: string): Promise<Row | null> =>
   row(`select p.business_id, p.handle, v.payload from bio_pages p join bio_versions v on v.id = p.published_version_id and v.bio_page_id = p.id and v.business_id = p.business_id where ${where} and not p.paused`, [name])
 
 type Page = { handle: string; moved: true } | { handle: string; html: string; policy: string }
-async function page(name: string): Promise<Page | null> {
+async function page(name: string, lang: string): Promise<Page | null> {
   const here = await published('p.handle = $1', name), found = here ?? (await published('p.business_id = (select business_id from bio_handles where handle = $1)', name))
   if (found === null || !(await serving(Number(found.business_id)))) return null
   if (here === null) return { handle: found.handle, moved: true }
-  const { html, policy } = await draw(Number(found.business_id), found.handle, salvage(typeof found.payload === 'string' ? JSON.parse(found.payload) : found.payload), { preview: false })
+  const { html, policy } = await draw(Number(found.business_id), found.handle, salvage(typeof found.payload === 'string' ? JSON.parse(found.payload) : found.payload), { preview: false, lang })
   return { handle: found.handle, html, policy }
 }
 /**
@@ -40,14 +40,15 @@ async function page(name: string): Promise<Page | null> {
  */
 const drawing = new Map<string, Promise<Page | null>>(), waiting: (() => void)[] = []
 let busy = 0
-async function turn(name: string): Promise<Page | null> {
+async function turn(name: string, lang: string): Promise<Page | null> {
   if (busy >= 2) await new Promise<void>((go) => waiting.push(go)); else busy++
-  try { return await page(name) } finally { const next = waiting.shift(); if (next) next(); else busy-- }
+  try { return await page(name, lang) } finally { const next = waiting.shift(); if (next) next(); else busy-- }
 }
-const once = (name: string): Promise<Page | null> => {
-  const now = drawing.get(name)
+/** الرسمُ المشتركُ لاسمٍ ولغة: من طلب الإنجليزيّةَ لا يأخذ العربيّة */
+const once = (name: string, lang: string): Promise<Page | null> => {
+  const key = `${name} ${lang}`, now = drawing.get(key)
   if (now) return now
-  const made = turn(name).finally(() => drawing.delete(name)); drawing.set(name, made); return made
+  const made = turn(name, lang).finally(() => drawing.delete(key)); drawing.set(key, made); return made
 }
 
 export default class PublicBio {
@@ -60,7 +61,8 @@ export default class PublicBio {
     if (wait !== null) return tooMany(ctx, { limit: max, retryAfter: wait }, 'ar')
     const asked = String(ctx.params.handle), name = asked.toLowerCase()
     // العنوانُ يُنسخ ويُكتب بحروفٍ كبيرة، والاسمُ القديمُ مطبوعٌ في مكانٍ ما: كلاهما يصل. مؤقّتًا، فقد يرجع التاجرُ إلى اسمه القديم
-    const page = await once(name)
+    const { lang } = request.qs()
+    const page = await once(name, lang === 'ar' || lang === 'en' ? lang : '')
     if (page === null) return missing()
     if ('moved' in page || page.handle !== asked) {
       const at = request.url(true).indexOf('?')

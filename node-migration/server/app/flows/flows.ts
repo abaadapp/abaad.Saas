@@ -8,7 +8,9 @@ import { CLOSED, type Condition, EVENTS, FULFILLMENT, GROUPS, type Lang, LIMITS,
 import { BASELINE, baselineArgs, isStatus } from './detect.js'
 import { type Engine, type Line } from './engine.js'
 import { alwaysMarketing, readFlow, templateState } from './run.js'
-import { fingerprint, META_LANGUAGE, problem, template } from './text.js'
+import { fingerprint, META_LANGUAGE, problem, template, wordsOf } from './text.js'
+import { type Custom, LIMIT, marketingAlways, OPS, reachesCustomer, type Rule, SOURCES, TRIGGERS, variablesOf } from './sources.js'
+import { start } from './watch.js'
 
 /** ما رُدّ من مدخلات التاجر: الحقلُ وجملتُه (تُترجم عند الباب) */
 export class Refused extends Error {
@@ -47,25 +49,71 @@ async function conditionsOf(bid: number, event: string, raw: unknown): Promise<R
   if (has('threshold')) out.threshold = whole(c.threshold, 1, 1000000, 'conditions.threshold', 'عدد النقاط')
   return out
 }
-function timingOf(event: string, raw: unknown): Row {
-  const t = obj(raw), e = EVENTS[event]
+const pick = <T extends string>(v: unknown, of: object, field: string, says: string): T => { if (typeof v !== 'string' || !Object.hasOwn(of, v)) throw new Refused(field, says); return v as T }
+/** «اختر بنفسك»: كلُّ مفتاحٍ من قائمة sources.ts، وكلُّ قيمةٍ على نوع حقلها. وما لا يخصّ الاختيارَ يسقط */
+async function customOf(e: Engine, bid: number, raw: unknown): Promise<Custom> {
+  const c = obj(raw), source = pick<string>(c.source, SOURCES, 'conditions.source', 'اختر القسم.'), s = SOURCES[source], trigger = pick<Custom['trigger']>(c.trigger, TRIGGERS, 'conditions.trigger', 'اختر ما الذي يحدث.')
+  const out: Custom = { source, trigger, rules: [], to: c.to === 'person' && s.person ? 'person' : 'numbers', numbers: [] }
+  if (trigger === 'changed' || trigger === 'date') {
+    out.field = pick(c.field, s.fields, 'conditions.field', trigger === 'date' ? 'اختر التاريخ.' : 'اختر الحقل الذي تتغيّر قيمته.')
+    if (trigger === 'date' && !['date', 'datetime'].includes(s.fields[out.field].kind)) throw new Refused('conditions.field', 'اختر التاريخ.')
+  }
+  const rules = Array.isArray(c.rules) ? c.rules : []
+  if (rules.length > LIMIT.rules) throw new Refused('conditions.rules', ':label بين :min و:max.', { label: 'عدد الشروط', min: 0, max: LIMIT.rules })
+  for (const one of rules) {
+    const r = obj(one), field = pick<string>(r.field, s.fields, 'conditions.rules', 'أكمل الشرط أو احذفه.'), kind = s.fields[field].kind, op = r.op as string, bad = () => new Refused('conditions.rules', 'أكمل الشرط أو احذفه.')
+    if (!OPS[kind].includes(op)) throw bad()
+    const rule: Rule = { field, op }
+    if (['is', 'not', 'has'].includes(op)) { rule.value = text(r.value, 120); if (!rule.value) throw bad() }
+    if (['gte', 'lte', 'eq'].includes(op)) { const n = typeof r.value === 'string' && /^-?\d{1,9}(\.\d{1,3})?$/.test(r.value.trim()) ? Number(r.value) : r.value; if (typeof n !== 'number' || !Number.isFinite(n) || Math.abs(n) > 999999999) throw new Refused('conditions.rules', 'اكتب رقمًا صحيحًا في الشرط.'); rule.value = n }
+    if (['in', 'out'].includes(op)) {
+      const list = Array.isArray(r.value) ? [...new Set(r.value)].slice(0, 200) : []; if (!list.length) throw bad()
+      if (kind === 'choice') { if (!list.every((v) => typeof v === 'string' && Object.hasOwn(s.fields[field].choices!, v))) throw bad(); rule.value = list as string[] } else {
+        const ids = list.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0), own = (await rows('select id from branches where business_id = $1 and id = any($2::bigint[]) and deleted_at is null order by id', [bid, ids])).map((b) => Number(b.id))
+        if (own.length !== list.length) throw new Refused('conditions.rules', 'اختر فرعًا من فروعك.'); rule.value = own
+      }
+    }
+    out.rules.push(rule)
+  }
+  if (out.to === 'numbers') {
+    const list = (Array.isArray(c.numbers) ? c.numbers : []).filter((v) => typeof v === 'string' && v.trim() !== ''), good = list.map((v) => e.phone(v))
+    if (good.some((v) => !v)) throw new Refused('conditions.numbers', 'رقم غير صحيح — اكتبه مع رمز الدولة.')
+    if (good.length > LIMIT.numbers) throw new Refused('conditions.numbers', ':label بين :min و:max.', { label: 'عدد الأرقام', min: 1, max: LIMIT.numbers })
+    out.numbers = [...new Set(good as string[])]
+  }
+  return out
+}
+function timingOf(event: string, raw: unknown, conditions?: Row): Row { // الأيّامُ قبل الساعة: بها يُعرف أتسويقٌ هي
+  const t = obj(raw)
+  if (event === 'custom') {
+    if (conditions!.trigger !== 'date') return { delay_minutes: given(t.delay_minutes) ? whole(t.delay_minutes, 0, LIMITS.delay, 'timing.delay_minutes', 'دقائق التأخير') : 0 }
+    const n = typeof t.days === 'string' && /^-?\d{1,3}$/.test(t.days.trim()) ? Number(t.days) : (t.days ?? 0)
+    if (typeof n !== 'number' || !Number.isInteger(n) || Math.abs(n) > LIMIT.days) throw new Refused('timing.days', ':label بين :min و:max.', { label: 'عدد الأيام', min: 0, max: LIMIT.days })
+    const loud = marketingAlways(conditions as Custom, n)
+    return { hour: given(t.hour) ? whole(t.hour, loud ? 8 : 0, loud ? 21 : 23, 'timing.hour', 'ساعة الإرسال') : 10, days: n }
+  }
+  const e = EVENTS[event]
   if (e.clock === 'after') return { delay_minutes: given(t.delay_minutes) ? whole(t.delay_minutes, 0, LIMITS.delay, 'timing.delay_minutes', 'دقائق التأخير') : 0 }
   if (e.clock === 'before') return { before_minutes: given(t.before_minutes) ? whole(t.before_minutes, LIMITS.before.min, LIMITS.before.max, 'timing.before_minutes', 'دقائق التذكير') : 120 }
   // التسويقُ لا يخرج ليلًا، فلا تُختار له ساعةٌ لا يخرج فيها
   const hour = given(t.hour) ? whole(t.hour, e.marketing ? 8 : 0, e.marketing ? 21 : 23, 'timing.hour', 'ساعة الإرسال') : 10
   return { hour, ...(e.days ? { days: given(t.days) ? whole(t.days, e.days.min, e.days.max, 'timing.days', 'عدد الأيام') : e.days.default } : {}) }
 }
-async function clean(bid: number, body: Record<string, unknown>): Promise<Row> {
+async function clean(e: Engine, bid: number, body: Record<string, unknown>): Promise<Row> {
   const name = text(body.name, LIMITS.name), event = body.event as string
   if (!name) throw new Refused('name', 'اكتب اسم الأتمتة.')
-  if (typeof event !== 'string' || !Object.hasOwn(EVENTS, event)) throw new Refused('event', 'اختر الحدث.')
+  if (typeof event !== 'string' || (event !== 'custom' && !Object.hasOwn(EVENTS, event))) throw new Refused('event', 'اختر الحدث.')
   if (given(body.line) && !['api', 'business_app'].includes(body.line as string)) throw new Refused('line', NOT_ASKED)
+  const conditions = event === 'custom' ? await customOf(e, bid, body.conditions) : await conditionsOf(bid, event, body.conditions)
+  // إلى مورّدٍ أو موظّفٍ أو رقمٍ يخصّ صاحب المتجر: إشعارُ عملٍ لا تسويق
+  const may = event !== 'custom' || reachesCustomer(conditions as Custom)
+  const timing = timingOf(event, body.timing, conditions as Row)
   const v = {
-    name, event, purpose: alwaysMarketing(event) || body.purpose === 'marketing' ? 'marketing' : 'service', line: given(body.line) ? body.line : null,
-    conditions: await conditionsOf(bid, event, body.conditions), timing: timingOf(event, body.timing),
+    name, event, purpose: may && (alwaysMarketing(event, conditions, timing.days) || body.purpose === 'marketing') ? 'marketing' : 'service', line: given(body.line) ? body.line : null,
+    conditions: conditions as Row, timing,
     body_ar: typeof body.body_ar === 'string' ? body.body_ar.trim() : '', body_en: typeof body.body_en === 'string' ? body.body_en.trim() : '',
   }
-  for (const lang of LANGS) { const why = problem(v[`body_${lang}`], event); if (why) throw new Refused(`body_${lang}`, why.text, why.replace) }
+  for (const lang of LANGS) { const why = problem(v[`body_${lang}`], wordsOf(event, conditions)); if (why) throw new Refused(`body_${lang}`, why.text, why.replace) }
   return v
 }
 /** ما يمنع النشر — وما يمنع الحفظَ ردّه ‎clean‎ */
@@ -73,6 +121,8 @@ function publishable(v: Row, consent: boolean): void {
   if (!v.body_ar && !v.body_en) throw new Refused('body_ar', 'اكتب نص الرسالة بلغة واحدة على الأقل.')
   if (v.event === 'board_status' && !v.conditions.statuses) throw new Refused('conditions.statuses', 'اختر حالة واحدة على الأقل.')
   if (v.event === 'points_reached' && !v.conditions.threshold) throw new Refused('conditions.threshold', 'اكتب عدد النقاط الذي تُرسل عنده.')
+  if (v.event === 'custom' && v.conditions.trigger === 'becomes' && !v.conditions.rules.length) throw new Refused('conditions.rules', 'أضف شرطًا واحدًا على الأقل.')
+  if (v.event === 'custom' && v.conditions.to === 'numbers' && !v.conditions.numbers.length) throw new Refused('conditions.numbers', 'اكتب رقمًا واحدًا على الأقل تصله الرسالة.')
   if (v.purpose === 'marketing' && !consent) throw new Refused('consent', 'أكّد أن عملاءك وافقوا على تلقي رسائلك التسويقية.')
 }
 export const flowOf = async (bid: number, id: string | number): Promise<Row | null> => { const [f] = /^\d{1,15}$/.test(String(id)) ? await rows('select * from whatsapp_flows where business_id = $1 and id = $2', [bid, id]) : []; return f ? readFlow(f) : null }
@@ -85,7 +135,7 @@ async function submit(e: Engine, business: any, bid: number, v: Row, line: Line,
     const body = v[`body_${lang}`]; if (!body) continue
     const kept = templateState({ ...v, templates: before }, lang, line)
     if (kept && !['REJECTED', 'DELETED', 'DISABLED'].includes(kept.status)) { out[lang] = kept; continue }
-    const name = `abaad_flow_${bid}_${randomBytes(5).toString('hex')}`, r = await e.submit(line, template(name, body, lang, v.purpose, e.storeName(business, lang)))
+    const name = `abaad_flow_${bid}_${randomBytes(5).toString('hex')}`, r = await e.submit(line, template(name, body, lang, v.purpose, e.storeName(business, lang), wordsOf(v.event, v.conditions)))
     if (!r.ok) throw new Refused(`body_${lang}`, 'رفض واتساب القالب: :why', { why: r.message ?? r.code ?? '' })
     out[lang] = { name, meta_id: r.id, waba: line.waba, hash: fingerprint(body, v.purpose), status: (r.status ?? 'PENDING').slice(0, 24), category: (r.category ?? (v.purpose === 'marketing' ? 'MARKETING' : 'UTILITY')).slice(0, 20), reason: null, at: stamp() }
   }
@@ -145,7 +195,7 @@ export async function refreshWaiting(x: Command, e: Engine): Promise<number> {
 export async function save(e: Engine, bid: number, user: number, body: Record<string, unknown>, id: string | null): Promise<{ flow: Row; published: boolean }> {
   const was = id === null ? null : await flowOf(bid, id)
   if (id !== null && !was) throw new Refused('id', 'gone')
-  const v = await clean(bid, body), publish = body.publish === true
+  const v = await clean(e, bid, body), publish = body.publish === true
   if (publish) publishable(v, body.consent === true)
   let templates: Row = was?.templates ?? {}
   if (publish) templates = await ready(e, bid, v, templates)
@@ -159,6 +209,7 @@ export async function save(e: Engine, bid: number, user: number, body: Record<st
       : await rows('insert into whatsapp_flows (business_id, created_by, name, event, purpose, line, conditions, timing, body_ar, body_en, templates, status, consent_at, published_at, updated_at, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15) returning *', [bid, user, ...columns], tx)
     if (!f) throw new Refused('id', 'gone')
     if (was) await release(tx, bid, Number(was.id))
+    if (publish && v.event === 'custom') await begin(tx, f)
     return f
   })
   return { flow: readFlow(flow), published: publish }
@@ -176,6 +227,8 @@ async function baseline(tx: any, bid: number, except: number): Promise<void> {
   if ((await rows("select 1 from whatsapp_flows where business_id = $1 and status = 'published' and event = 'board_status' and id <> $2 limit 1", [bid, except], tx)).length) return
   for (const sql of BASELINE) await tx.query(sql, baselineArgs(sql, bid, now()))
 }
+/** «اختر بنفسك» يبدأ من حال النظام ساعةَ نشره */
+const begin = (tx: any, f: Row): Promise<void> => start({ q: (sql, args) => rows(sql, args as any[], tx) }, f, readFlow(f).conditions as Custom, now())
 export async function setStatus(e: Engine, bid: number, id: string, status: unknown): Promise<Row> {
   const f = await flowOf(bid, id); if (!f) throw new Refused('id', 'gone')
   if (status === 'paused') {
@@ -186,13 +239,14 @@ export async function setStatus(e: Engine, bid: number, id: string, status: unkn
   if (f.status === 'published') return f
   publishable(f, f.consent_at !== null)
   const v = { ...f, body_ar: f.body_ar ?? '', body_en: f.body_en ?? '' }
-  for (const lang of LANGS) { const why = problem((v as Row)[`body_${lang}`], f.event); if (why) throw new Refused(`body_${lang}`, why.text, why.replace) }
+  for (const lang of LANGS) { const why = problem((v as Row)[`body_${lang}`], wordsOf(f.event, f.conditions)); if (why) throw new Refused(`body_${lang}`, why.text, why.replace) }
   const templates = await ready(e, bid, v, f.templates), at = stamp()
   await transaction(async (tx) => {
     if (f.event === 'board_status') await baseline(tx, bid, Number(f.id))
     await release(tx, bid, Number(f.id))
     // من جديد: ما حدث وهي موقوفةٌ لا يُراسَل عنه
     await tx.query("update whatsapp_flows set status = 'published', templates = $3, published_at = $4, stop_reason = null, updated_at = $4 where business_id = $1 and id = $2", [bid, f.id, JSON.stringify(templates), at])
+    if (f.event === 'custom') await begin(tx, f)
   })
   return (await flowOf(bid, id))!
 }
@@ -201,6 +255,7 @@ export async function remove(bid: number, id: string): Promise<Row | null> {
   const f = await flowOf(bid, id); if (!f) return null
   await transaction(async (tx) => {
     await release(tx, bid, Number(f.id))
+    await tx.query('delete from whatsapp_flow_marks where business_id = $1 and kind = $2', [bid, `c${f.id}`])
     await tx.query('delete from whatsapp_flows where business_id = $1 and id = $2', [bid, f.id])
   })
   return f
@@ -211,6 +266,7 @@ export const REASONS: Record<string, string> = {
   no_recipient: 'لا رقم صالح للعميل', no_connection: 'لا رقم مربوط لمتجرك', own_number_off: 'متجرك لا يرسل من رقمه الآن', flow_stopped: 'أُوقفت الأتمتة قبل الإرسال', too_late: 'فات وقت الرسالة', customer_gone: 'حُذف العميل',
   cancelled: 'أُلغي قبل الإرسال', moved_on: 'تغيّرت الحالة أو الموعد قبل الإرسال', already_paid: 'سُدّدت الفاتورة', link_closed: 'انتهى رابط الدفع أو دُفع', bought_again: 'اشترى العميل من جديد', already_notified: 'وصله الإشعار الجاهز عن الشيء نفسه',
   opted_out: 'أوقف العميل رسائلك التسويقية', consent_missing: 'صنّف واتساب القالب تسويقًا ولم تؤكّد موافقة عملائك', missing_value: 'قيمة ناقصة في الرسالة', template_missing: 'لا قالب لهذه اللغة على هذا الرقم — أعد النشر', template_pending: 'القالب لم يعتمده واتساب بعد', template_rejected: 'رفض واتساب القالب',
+  quality_low: 'جودة رقمك منخفضة عند واتساب، فتوقف التسويق حفاظًا عليه',
   interrupted: 'انقطع الإرسال ولم يُعد كي لا يتكرر', network_error: 'انقطع الاتصال بواتساب — لم يُعد كي لا يتكرر', '131026': 'الرقم ليس على واتساب أو لا يستقبل', '131050': 'أوقف العميل رسائلك التسويقية', '131049': 'لم يسلّمها واتساب حفاظًا على تجربة العميل',
 }
 const why = (e: Engine | null, code: string | null, t: (s: string, r?: Record<string, unknown>) => string): string | null =>
@@ -226,18 +282,27 @@ export async function view(e: Engine, bid: number, mayManage: boolean, t: (s: st
     lines: lines.map((l) => ({ kind: l.kind, number: l.number })), sender: { kind: sender.line?.kind ?? null, number: sender.line?.number ?? null, blocked: sender.why && why(e, sender.why, (s) => (s.startsWith('رمز') ? t('لا يرسل رقم متجرك الآن — راجع حال الربط في إعدادات واتساب.') : t(s))) },
     flows: flows.map((f) => ({
       id: Number(f.id), name: f.name, event: f.event, purpose: f.purpose, line: f.line, conditions: f.conditions, timing: f.timing, body_ar: f.body_ar ?? '', body_en: f.body_en ?? '', status: f.status,
-      stopped: f.stop_reason === 'many_failures' ? t('توقفت وحدها بعد 10 رسائل فاشلة متتالية — راجع السجل ثم شغّلها.') : null,
+      stopped: f.stop_reason === 'many_failures' ? t('توقفت وحدها بعد 10 رسائل فاشلة متتالية — راجع السجل ثم شغّلها.') : f.stop_reason === 'too_many' ? t('توقفت وحدها ولم تُرسل: انطبقت على سجلات كثيرة دفعة واحدة — ضيّق شروطها ثم شغّلها.') : null,
       templates: Object.fromEntries(LANGS.filter((l) => f[`body_${l}`]).map((l) => { const s = templateState(f, l, lineOf(f)); return [l, s ? { status: s.status, category: s.category, reason: s.reason } : null] })),
       counts: { sent: of(f.id, 'sent', 'delivered', 'read'), delivered: of(f.id, 'delivered', 'read'), failed: of(f.id, 'failed'), skipped: of(f.id, 'skipped'), waiting: of(f.id, 'waiting', 'sending') },
     })),
-    events: Object.entries(EVENTS).map(([key, v]) => ({ key, ...v, marketing: v.marketing === true })), groups: GROUPS, variables: VARIABLES, recipes: RECIPES, limits: LIMITS,
+    events: Object.entries(EVENTS).map(([key, v]) => ({ key, ...v, marketing: v.marketing === true })), custom: CUSTOM, groups: GROUPS, variables: VARIABLES, recipes: RECIPES, limits: LIMITS,
     branches: (await rows('select id, name from branches where business_id = $1 and deleted_at is null order by id', [bid])).map((b) => ({ id: Number(b.id), name: b.name })),
   }
 }
+/** أقسامُ النظام كما تعرضها الشاشة: بلا كلمةٍ من SQL */
+const CUSTOM = {
+  triggers: TRIGGERS, ops: OPS, limits: LIMIT,
+  sources: Object.entries(SOURCES).map(([key, s]) => ({
+    key, label: s.label, person: s.person?.label ?? null, customer: s.person?.customer === true, marketing: s.marketing === true, comeback: s.comeback === true, variables: variablesOf(key),
+    fields: Object.entries(s.fields).map(([k, v]) => ({ key: k, label: v.label, kind: v.kind, choices: v.choices ?? null })),
+  })),
+}
 const PAGE = 30, SHOWN: Record<string, string[]> = { sent: ['sent', 'delivered', 'read'], failed: ['failed'], skipped: ['skipped'], waiting: ['waiting', 'sending'] }
-export async function log(e: Engine, bid: number, q: Row, t: (s: string, r?: Record<string, unknown>) => string): Promise<Row> {
+/** ما وصل صاحبَ المتجر أو فريقَه أو مورّدَه يقرؤه صاحبُ الحساب وحده: لا يصل راتبٌ ولا تكلفةٌ إلى من لا يراهما في قسمهما */
+export async function log(e: Engine, bid: number, q: Row, owner: boolean, t: (s: string, r?: Record<string, unknown>) => string): Promise<Row> {
   const flow = /^\d{1,15}$/.test(String(q.flow ?? '')) ? q.flow : null, before = /^\d{1,15}$/.test(String(q.before ?? '')) ? q.before : null, states = Object.hasOwn(SHOWN, String(q.status ?? '')) ? SHOWN[q.status] : null
-  const got = await rows(`select r.id, r.flow_name, r.event, r.label, r.recipient_phone, r.status, r.reason, r.via, r.body, r.due_at, r.sent_at, r.delivered_at, r.read_at, r.created_at, c.name as customer from whatsapp_flow_runs r left join customers c on c.id = r.customer_id and c.business_id = r.business_id
+  const got = await rows(`select r.id, r.customer_id, r.flow_name, r.event, r.label, r.recipient_phone, r.status, r.reason, r.via, r.body, r.due_at, r.sent_at, r.delivered_at, r.read_at, r.created_at, c.name as customer from whatsapp_flow_runs r left join customers c on c.id = r.customer_id and c.business_id = r.business_id
     where r.business_id = $1 and ($2::bigint is null or r.flow_id = $2) and ($3::bigint is null or r.id < $3) and ($4::text[] is null or r.status = any($4)) order by r.id desc limit $5`, [bid, flow, before, states, PAGE + 1])
-  return { items: got.slice(0, PAGE).map((r) => ({ ...r, id: Number(r.id), why: why(e, r.reason, t), reason: undefined })), more: got.length > PAGE }
+  return { items: got.slice(0, PAGE).map((r) => ({ ...r, ...(!owner && r.event === 'custom' && r.customer_id === null ? { body: null, label: null } : {}), customer_id: undefined, id: Number(r.id), why: why(e, r.reason, t), reason: undefined })), more: got.length > PAGE }
 }

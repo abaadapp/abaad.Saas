@@ -13,7 +13,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { useTranslate } from '@/lib/i18n';
 import FlowBuilder from '@/Pages/Admin/Integrations/partials/FlowBuilder';
 import FlowLog from '@/Pages/Admin/Integrations/partials/FlowLog';
-import { blank, fromRecipe, fromRow, type FlowDraft, type FlowRow, type FlowsView, type FlowTemplate } from '@/Pages/Admin/Integrations/partials/flows';
+import { blank, CUSTOM, customStart, fromRecipe, fromRow, type FlowDraft, type FlowRow, type FlowsView, type FlowTemplate } from '@/Pages/Admin/Integrations/partials/flows';
 import type { PageProps } from '@/types';
 
 const STATUS: Record<FlowRow['status'], { label: string; variant: 'success' | 'neutral' | 'warning' }> = { published: { label: 'تعمل', variant: 'success' }, paused: { label: 'موقوفة', variant: 'warning' }, draft: { label: 'مسوّدة', variant: 'neutral' } };
@@ -26,7 +26,7 @@ export function FlowsScreen({ view, campaigns = false, automations = false, home
     const t = useTranslate();
     const [ask, dialog] = useConfirm();
     const [editing, setEditing] = useState<{ draft: FlowDraft; id: number | null } | null>(null);
-    const eventOf = (key: string) => view.events.find((e) => e.key === key)!;
+    const eventOf = (key: string) => (key === 'custom' ? CUSTOM : view.events.find((e) => e.key === key)!);
 
     if (editing) return <FlowBuilder key={editing.id ?? 'new'} view={view} initial={editing.draft} id={editing.id} onClose={() => setEditing(null)} />;
 
@@ -62,7 +62,7 @@ export function FlowsScreen({ view, campaigns = false, automations = false, home
                             <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 py-3" data-testid={`flow-${f.id}`}>
                                 <div className="min-w-0 space-y-1">
                                     <p className="flex flex-wrap items-center gap-2 font-bold text-[#111]">{f.name}<Badge variant={STATUS[f.status].variant}>{t(STATUS[f.status].label)}</Badge></p>
-                                    <p className="text-[12px] text-[#6b7280]">{t(eventOf(f.event)?.label ?? f.event)}{f.conditions.statuses && <> · {f.conditions.statuses.map((s) => t(s)).join('، ')}</>}</p>
+                                    <p className="text-[12px] text-[#6b7280]">{f.event === 'custom' ? `${t(view.custom.sources.find((s) => s.key === f.conditions.source)?.label ?? '')} · ${t(view.custom.triggers[f.conditions.trigger!] ?? '')}` : t(eventOf(f.event)?.label ?? f.event)}{f.conditions.statuses && <> · {f.conditions.statuses.map((s) => t(s)).join('، ')}</>}</p>
                                     {f.status !== 'draft' && (
                                         <p className="flex flex-wrap items-center gap-1.5 text-[12px] text-[#6b7280]">
                                             {(Object.entries(f.templates) as ['ar' | 'en', FlowTemplate | null][]).map(([l, tpl]) => <span key={l} className="inline-flex items-center gap-1">{t(l === 'ar' ? 'العربية' : 'الإنجليزية')}: <Badge variant={templateSays(tpl).variant}>{t(templateSays(tpl).label)}</Badge></span>)}
@@ -88,6 +88,11 @@ export function FlowsScreen({ view, campaigns = false, automations = false, home
             <Panel title="قوالب تبدأ منها" icon={LayoutTemplate} testId="flow-recipes">
                 <p className="mb-4 text-[13px] text-[#6b7280]">{t('اختر قالبًا وعدّل ما تريد قبل تشغيله.')}</p>
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    <button type="button" disabled={! view.may_manage || full} onClick={() => setEditing({ draft: { ...blank(CUSTOM), conditions: customStart(view) }, id: null })} data-testid="recipe-custom"
+                        className="rounded-[14px] border border-[#111] p-4 text-start disabled:opacity-50">
+                        <span className="block text-[14px] font-semibold text-[#111]">{t(CUSTOM.label)}</span>
+                        <span className="mt-1 block text-[12px] leading-relaxed text-[#6b7280]">{t('المخزون، المصروفات، الورديات، الموردون، الموظفون… بشروطك، ولمن تريد.')}</span>
+                    </button>
                     {view.recipes.map((r) => (
                         <button key={r.key} type="button" disabled={! view.may_manage || full} onClick={() => setEditing({ draft: fromRecipe(r, eventOf(r.event), t), id: null })} data-testid={`recipe-${r.key}`}
                             className="rounded-[14px] border border-[var(--ui-border,#e8e8e8)] p-4 text-start hover:border-[#111] disabled:opacity-50">

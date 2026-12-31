@@ -8,6 +8,7 @@
 import type { Ctx } from '../console/ctx.js'
 import { addDays, type DateTime, day, parse, stamp } from '../console/clock.js'
 import { CLOSED, STATUSES } from './catalog.js'
+import { EARNED } from './earned.js'
 
 export const LOOKBACK_MINUTES = 60
 /** عملاءُ أكثرُ من هذا في ثانيةٍ واحدة استيرادٌ لا إضافة */
@@ -106,9 +107,6 @@ async function due(x: Ctx, a: Ask, ahead: number): Promise<Found[]> {
   // المتبقّي يُحسب ساعةَ الإرسال بقاعدة النظام نفسها (CustomerInvoice::outstanding): المسدّدةُ تُتخطّى هناك
   return (await x.q(`${INVOICE} and i.due_at = $2`, [a.bid, the])).map((r) => ({ ...invoice(r, `invoice:${r.id}:due:${the}:${ahead}`, at), expect: { owes: true } }))
 }
-/** كسبٌ بشراءٍ أو سداد. وتكتب ‎earn‎ أيضًا لما رُدّ من نقاطٍ مستبدلةٍ عند الإرجاع والإلغاء، ولتصحيح الفواتير، ولأرصدة ملفٍّ مستورد: لا شيءَ منها كسب */
-const EARNED = `(t.order_id is not null and t.source_key is null and coalesce(t.note, '') not like 'تصحيح%' or t.source_key like 'link:%')
-      and not exists (select 1 from point_transactions e where e.order_id = t.order_id and e.type = 'earn' and e.id < t.id)`
 async function points(x: Ctx, a: Ask, keep: (r: Row) => boolean, tag: string): Promise<Found[]> {
   return (await x.q(`select t.id, t.points, t.balance_after, t.created_at, ${CUSTOMER} from point_transactions t join customers c on c.id = t.customer_id and c.business_id = t.business_id and c.deleted_at is null
     where t.business_id = $1 and t.type = 'earn' and t.points > 0 and t.created_at >= $2 and t.id > $3 and ${EARNED}`, [a.bid, a.from, await floor(x, 'point_transactions', a.from)])).filter(keep)

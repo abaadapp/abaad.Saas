@@ -29,7 +29,7 @@ const kept = (work: (c: Ctx, e: Engine) => Promise<{ flow: Record<string, any>; 
 
 export default class FlowsController {
   index = door(async (c, e) => ({ page: 'Admin/Integrations/WhatsappFlows', props: { view: await flows.view(e, c.bid, isOwner(c.user), c.t), ...(await e.tabs(c.bid, c.http.request.qs().app)) } }))
-  runs = door(async (c, e) => ({ json: await flows.log(e, c.bid, c.http.request.qs(), c.t) }))
+  runs = door(async (c, e) => ({ json: await flows.log(e, c.bid, c.http.request.qs(), isOwner(c.user), c.t) }))
   store = kept((c, e) => flows.save(e, c.bid, c.user.id, bodyOf(c), null))
   update = kept((c, e) => flows.save(e, c.bid, c.user.id, bodyOf(c), String(c.http.params.flow)))
   status = door(async (c, e) => {

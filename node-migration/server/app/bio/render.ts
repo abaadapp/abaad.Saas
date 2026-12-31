@@ -125,7 +125,8 @@ const price = (p: Item) => (p.price === null ? '' : `<span class="num">${e(p.pri
 const gone = (v: View) => `<span class="state">${v.locale === 'en' ? 'Sold out' : 'نفد'}</span>`
 function product(v: View, p: Item, order: boolean): string {
   const end = !p.available ? gone(v) : order && p.order !== null ? `<a href="${e(p.order)}" aria-label="${e(`${v.t('اطلب')} ${p.name}`)}"><span>${e(v.t('اطلب'))}</span></a>` : ''
-  const photo = p.image === null ? icon('bag', 34) : `<img src="${e(p.image)}" alt="" loading="lazy" decoding="async">`
+  // أبعادٌ للمتصفّح قبل أن تصل الصورة (الإطارُ يقاسها بأنماطه). والقديمةُ وسمُها كما كان
+  const photo = p.image === null ? icon('bag', 34) : `<img src="${e(p.image)}" alt=""${v.press ? ' width="640" height="640"' : ''} loading="lazy" decoding="async">`
   return `<li${p.available ? '' : ' class="gone"'}><div class="photo">${photo}</div><div class="what"><h3>${e(p.name)}</h3><div class="buy">${price(p)}${end}</div></div></li>`
 }
 const row = (cls: string, name: string, d: Record<string, any>, at: string) => `<a class="row${cls}" href="${e(d.url)}"${at}><b>${icon(name, 21)}</b><span class="text">${e(d.text)}</span>${icon('out', 18)}</a>`

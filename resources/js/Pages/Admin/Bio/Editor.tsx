@@ -9,6 +9,7 @@ import PageHeader from '@/Components/PageHeader';
 import Tabs from '@/Components/Tabs';
 import Toggle from '@/Components/Toggle';
 import { Button } from '@/Components/ui/button';
+import { SelectBox } from '@/Components/ui/device-free';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { Input } from '@/Components/ui/input';
 import { useTranslate } from '@/lib/i18n';
@@ -272,7 +273,7 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories,
             <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-[#f2f2f0]"><Sign className="size-[18px]" /></span>
             <div className="min-w-0 flex-1">
                 <h2 className="truncate text-[15px] font-bold leading-tight text-[#111]">{title}</h2>
-                <p className="truncate text-[12px] text-[#62666d]">{hint}</p>
+                <p className="line-clamp-2 text-[12px] leading-snug text-[#62666d]">{hint}</p>
             </div>
             {block && mayConfigure && (
                 <>
@@ -342,9 +343,9 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories,
                                         {placed.pictures.map((p, i) => (
                                             <div key={p.path} className="flex items-center gap-2">
                                                 <img src={choices.storage + p.path} alt="" className="size-10 shrink-0 rounded-[8px] bg-white object-cover" />
-                                                <select aria-label={t('مكان الصورة :n', { n: i + 1 })} value={p.place} onChange={(e) => replace(i, e.target.value as Place)} className="h-10 min-w-0 flex-1 rounded-[10px] border border-[#e8e8e8] bg-white px-2 text-[13px] touch:h-11">
+                                                <SelectBox aria-label={t('مكان الصورة :n', { n: i + 1 })} value={p.place} onChange={(e) => replace(i, e.target.value as Place)} className="h-10 min-w-0 flex-1 rounded-[10px] border border-[#e8e8e8] bg-white px-3 text-[13px] text-[#111] touch:h-11">
                                                     {Object.entries(PLACE_NAMES).map(([k, name]) => <option key={k} value={k}>{t(name)}</option>)}
-                                                </select>
+                                                </SelectBox>
                                             </div>
                                         ))}
                                         <Button type="button" size="sm" variant="ghost" onClick={() => setPlaced(null)}>{t('تم')}</Button>
@@ -383,6 +384,8 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories,
                 <h1 className="text-[16px] font-bold text-[#111]">{t('صفحتي')}</h1>
                 <Standing page={meta} pending={draft.saving !== 'saved'} />
                 <p role="status" className={cn('me-auto flex items-center gap-1 text-[13px]', tone)}><Mark aria-hidden className={cn('size-3.5', Mark === Loader2 && 'animate-spin')} />{t(says)}</p>
+                {/* على الجوال صفّان: الاسمُ وحالُه، ثمّ الأزرار، والنشرُ في طرفها */}
+                <div className={beside ? 'contents' : 'flex w-full items-center gap-2'}>
                 {two && (
                     <div role="group" aria-label={t('لغة الكتابة والمعاينة')} dir="ltr" className="flex rounded-[10px] border border-[#e0e0de] p-0.5">
                         {(['ar', 'en'] as const).map((l) => <button key={l} type="button" aria-pressed={speaking === l} aria-label={t(l === 'ar' ? 'العربية' : 'الإنجليزية')} onClick={() => speak(l)} className={cn('h-8 min-w-10 rounded-[8px] px-2 text-[13px] font-bold touch:h-10', speaking === l ? 'bg-[#111] text-white' : 'text-[#111]')}>{l === 'ar' ? 'ع' : 'EN'}</button>)}
@@ -391,7 +394,8 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories,
                 {mayConfigure && <Button type="button" variant="outline" size={beside ? 'md' : 'icon'} aria-label={t('التصاميم')} title={t('التصاميم')} onClick={() => { forgetTemplates(); setDesigning(true); }}>{beside ? t('التصاميم') : <LayoutTemplate />}</Button>}
                 <Button type="button" variant="ghost" size="icon" aria-label={t('تراجع')} title={t('تراجع')} disabled={!draft.canUndo || !mayConfigure} onClick={draft.undo}><Undo2 className="rtl:-scale-x-100" /></Button>
                 {beside && <Button type="button" variant="outline" onClick={() => setSharing({ just: false })}><QrCode />{t('الرابط وQR')}</Button>}
-                {mayConfigure && <Button type="button" loading={busy} onClick={() => void publish()}>{t(meta.published_at && meta.changed ? 'انشر التعديلات' : 'نشر')}</Button>}
+                {mayConfigure && <Button type="button" loading={busy} className={beside ? undefined : 'ms-auto min-w-28'} onClick={() => void publish()}>{t(meta.published_at && meta.changed ? 'انشر التعديلات' : 'نشر')}</Button>}
+                </div>
             </header>
             {refused && (
                 <div role="alert" className="flex shrink-0 items-center gap-2 border-b border-[#fecaca] bg-[#fef2f2] px-4 py-2.5 text-[13px] text-[#991b1b]">

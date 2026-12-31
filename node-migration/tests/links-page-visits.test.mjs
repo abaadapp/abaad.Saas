@@ -1,6 +1,9 @@
 // صفحتي: what is counted, what is not, where a pressed link leads, how little is written, and who may read it.
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { today, world } from './kit.mjs'
 
@@ -59,6 +62,14 @@ describe('a pressed link', () => {
     const from = { 'X-Forwarded-For': '198.51.100.99' }, all = await Promise.all(Array.from({ length: 320 }, () => press('/l/sidra/link/gone/0', from)))
     assert.equal(all.filter((s) => s === 429).length, 20); assert.equal((await get('/l/sidra', from)).status, 200)
   })
+  test('a file sent to it is not written on the disk, whoever sends it and whatever it answers', async () => {
+    const mine = 'left-behind-' + Math.random().toString(36).slice(2), from = { 'X-Forwarded-For': '198.51.100.98' }
+    const send = (path) => { const f = new FormData(); f.append('f', new Blob([mine + 'x'.repeat(50_000)]), 'a.bin'); return get(path, from, { method: 'POST', body: f }).then((r) => r.status, () => 'cut') }
+    for (const path of ['/l/sidra/link/li/0', '/l/nobody/link/li/0', '/l/sidra', '/l/a/b/c/d/e']) assert.notEqual(await send(path), 204, path)
+    await sleep(300)
+    const left = readdirSync(tmpdir(), { withFileTypes: true }).filter((e) => e.isFile()).filter((e) => { try { const p = join(tmpdir(), e.name); return statSync(p).size >= 50_000 && readFileSync(p).includes(mine) } catch { return false } })
+    assert.deepEqual(left.map((e) => e.name), [])
+  })
   test('in a real browser: the press sends the ping and reaches the destination', async (t) => {
     let chromium; try { chromium = createRequire('/x')('playwright').chromium } catch { return t.skip('no playwright on this machine') }
     await clear(); const browser = await chromium.launch()
@@ -81,6 +92,12 @@ describe('what is counted', () => {
     await open('/l/sidra', { Purpose: 'prefetch' }); await open('/l/sidra', { 'Sec-Purpose': 'prefetch;prerender' }); await get('/l/sidra', {}, { method: 'HEAD' })
     await a.get('/admin/bio/preview', { status: 200 }); await written(); assert.deepEqual(await counts(), {})
     await open('/l/sidra', { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14; CUBOT P80) AppleWebKit/537.36 Mobile Safari/537.36 Instagram 350.0' }); await written(); assert.equal((await counts()).view, 1)
+  })
+  test('one address that changes its name without end is a thousand visitors at most, and stops nobody else from being counted', async () => {
+    await clear(); const many = { 'X-Forwarded-For': '198.51.100.97' }
+    for (let i = 0; i < 1100; i += 50) await Promise.all(Array.from({ length: 50 }, (_, j) => open('/l/jar', { ...many, 'User-Agent': `${PC} n${i + j}` })))
+    await open('/l/jar', { 'X-Forwarded-For': '198.51.100.96' }); await open('/l/sidra', { 'X-Forwarded-For': '198.51.100.96' }); await written()
+    const jar = await counts(2); assert.equal(jar.view, 1101); assert.equal(jar.visitor, 1001); assert.equal((await counts()).visitor, 1)
   })
   test('the day and hour of Muscat, one visitor once a day, where they came from and what they hold', async () => {
     await clear()

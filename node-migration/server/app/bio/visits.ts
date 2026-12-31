@@ -12,6 +12,8 @@ export type Who = { ip: string; headers: Record<string, string | string[] | unde
 export type Count = { bid: number; day: string; kind: string; key: string; n: number }
 /** حدودُ الذاكرة: ما بعدها لا يُزاد عليه جديد */
 const MAX_KEYS = 50_000, MAX_SEEN = 100_000
+/** ولمتجرٍ وحدَه، ولعنوانٍ وحدَه (يبدّل اسمَ متصفّحه): لا يوقف أحدٌ عدَّ زوّار غيره */
+const SHOP_SEEN = 20_000, IP_SEEN = 1_000
 /** ولمتجرٍ في اليوم: ما زاد من مفاتيح الضغط يُجمع في «أخرى»، في الذاكرة وفي الجدول */
 export const SHOP_KEYS = 300
 
@@ -93,13 +95,17 @@ export async function flush(): Promise<void> {
   await writing
 }
 
-let salt = randomBytes(32), seenDay = '', seen = new Set<string>()
+let salt = randomBytes(32), seenDay = '', seen = new Set<string>(), many = new Map<string, number>()
 /** أأوّلُ مرّةٍ لهذا الزائر اليوم؟ بصمةٌ في الذاكرة وحدها */
 function fresh(day: string, what: string, bid: number, w: Who): boolean {
-  if (day !== seenDay) { seenDay = day; salt = randomBytes(32); seen = new Set() }
-  const mark = createHash('sha256').update(salt).update(`${what}|${bid}|${w.ip}|${head(w, 'user-agent')}`).digest('base64').slice(0, 16)
+  if (day !== seenDay) { seenDay = day; salt = randomBytes(32); seen = new Set(); many = new Map() }
+  const print = (t: string) => createHash('sha256').update(salt).update(t).digest('base64').slice(0, 16)
+  const mark = print(`${what}|${bid}|${w.ip}|${head(w, 'user-agent')}`)
   if (seen.has(mark) || seen.size >= MAX_SEEN) return false
-  seen.add(mark)
+  // شبكةُ IPv6 لبيتٍ واحدٍ (‎/64‎) عنوانٌ واحد
+  const shop = `shop ${bid}`, ip = print(`ip|${w.ip.split(':').slice(0, 4).join(':')}`), ofShop = many.get(shop) ?? 0, ofIp = many.get(ip) ?? 0
+  if (ofShop >= SHOP_SEEN || ofIp >= IP_SEEN) return false
+  seen.add(mark); many.set(shop, ofShop + 1); many.set(ip, ofIp + 1)
   return true
 }
 export function visit(bid: number, w: Who, query: Record<string, unknown>, own: string, at = new Date()): void {

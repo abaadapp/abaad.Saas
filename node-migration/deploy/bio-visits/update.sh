@@ -26,28 +26,38 @@ healthy() {
 q() { runuser -u postgres -- psql -X -q -At -d "${DB_NAME:-abaad}" -v ON_ERROR_STOP=1 "$@"; }
 pages() { local h n=0 o=0; while read -r h; do [ -n "$h" ] || continue; n=$((n + 1)); [ "$(site "/l/$h")" = 200 ] && o=$((o + 1)); done <<< "$(q -c "select p.handle from bio_pages p join businesses b on b.id = p.business_id where p.published_version_id is not null and not p.paused and b.ends_at > current_date and b.status = 'نشط' order by p.updated_at desc limit 5")"; echo "$o/$n"; }
 # unpack <حزمة>: يفكّها ويعطي مجلّدها
-unpack() { local x; x=$(mktemp -d "$W/page.XXXXXX") && tar --no-same-owner -xJf "$HERE/$1.txz" -C "$x" && chmod -R u=rwX,go=rX "$x" && [ -f "$x/abaad-node-update/db/done.sql" ] && echo "$x/abaad-node-update"; }
+unpack() { local x; x=$(mktemp -d "$W/page.XXXXXX") && tar --no-same-owner -xJf "$HERE/$1.txz" -C "$x" && chmod -R u=rwX,go=rX "$x" && [ -f "$x/abaad-node-update/db/done.sql" ] && echo "$x/abaad-node-update" || { rm -rf "$x"; return 1; }; }
+of_main() { tar -xJOf "$HERE/main.txz" "abaad-node-update/$1" 2> /dev/null | head -c 12; }
+# ما يعمل الآن حقًّا، لا ما يُظنّ
+serving() { local n; n=$(id_of "$H/current"); echo "what serves now: $n$([ "$n" = "${1:-}" ] && echo ' (the new one, NOT the one before)'), worker: $(systemctl is-active abaad-worker)"; }
+# الرجوع: العاملُ في وسط عملٍ طويلٍ يردّه، فيُسأل ثلاثًا
+return_() { local i; for i in 1 2 3; do bash "$L" back && return 0; [ $i = 3 ] || { echo "the way back was refused: asked again in a minute"; sleep 60; }; done; return 1; }
 # put <اسم> <مجلّد>
 put() {
   local r i to now; to=$(id_of "$2/files"); [ "$(id_of "$H/current")" != "$to" ] || { echo "INSTALLED already: $1 $to"; return 0; }
   # رُدّ للذاكرة وحدها: يُسأل من جديد بعد نصف دقيقة، ثلاثًا. والحدُّ حدُّ live.sh
   for i in 1 2 3; do bash "$L" check "$2" > "$W/page.check"; r=$?; [ $r != 0 ] && [ "$(grep -c '^STOP' "$W/page.check")" = 1 ] && grep -q '^STOP  memory available' "$W/page.check" && [ $i -lt 3 ] || break; grep '^STOP' "$W/page.check"; echo "asked again in 30 s"; sleep 30; done
   [ $r = 0 ] || { grep '^STOP' "$W/page.check"; echo "$1: not ready, and nothing of it was changed"; return 1; }
-  bash "$L" go "$2" || { echo "$1: not installed; what served before serves"; return 1; }
+  bash "$L" go "$2" || { echo "$1: not installed"; serving "$to"; return 1; }
   sleep "${SETTLE:-45}"; now=$(pages); echo "published pages that open: $now"; if healthy && [ "${now%/*}" = "${now#*/}" ]; then echo "$1 IS IN: $to"; return 0; fi
-  echo "$1: a check fails that passed before, or a published page does not open: the release before comes back"; bash "$L" back; return 1; }
+  echo "$1: a check fails that passed before, or a published page does not open: the release before comes back"; return_ || echo "STOP  THE RELEASE BEFORE DID NOT COME BACK. Run now: bash $L back"; serving "$to"; return 1; }
 case "$1" in
   check) healthy; r=$?; echo "published pages that open: $(pages)"; exit $r ;;
   install)
     (cd "$HERE" && sha256sum -c --quiet SUMS) || stop "the files are not the ones that were tested. Nothing was changed"
     echo "── the server, before anything"; healthy || stop "not every check passed. Nothing was changed"; OPEN=$(pages); echo "published pages that open: $OPEN"; [ "${OPEN%/*}" = "${OPEN#*/}" ] || stop "a published page does not open before we begin. Nothing was changed"
-    A=$(unpack bridge) && B=$(unpack main) || stop "the packages are not readable. Nothing was changed"; NOW=$(id_of "$H/current"); FROM=$(head -c 12 "$A/FROM"); MID=$(id_of "$A/files")
+    trap 'rm -rf "${A:+${A%/*}}" "${B:+${B%/*}}"' EXIT; A=$(unpack bridge) && B=$(unpack main) || stop "the packages are not readable. Nothing was changed"; NOW=$(id_of "$H/current"); FROM=$(head -c 12 "$A/FROM"); MID=$(id_of "$A/files")
     [ "$(head -c 12 "$B/FROM")" = "$MID" ] || stop "the two packages do not follow each other. Nothing was changed"; [ "$NOW" = "$FROM" ] || [ "$NOW" = "$MID" ] || [ "$NOW" = "$(id_of "$B/files")" ] || stop "the server has $NOW, and this is for $FROM. Nothing was changed"
     echo "── a backup, opened again and compared"; abaad-backup create | grep -E '^OK|FAIL'; [ "${PIPESTATUS[0]}" = 0 ] && abaad-backup verify latest --decrypt | grep -E 'OK|FAIL'; [ "${PIPESTATUS[0]}" = 0 ] || stop "the backup. Nothing was changed"
-    if [ "$NOW" = "$FROM" ]; then echo "── one of two: the release to go back to"; put "the first" "$A" || stop "the shops work as before. Send this screen"; fi
-    echo "── two of two: the new page"; put "the new page" "$B" || stop "the shops work with the release before it. Send this screen"
-    rm -rf "${A%/*}" "${B%/*}"; echo "PAGE-UPDATED $(id_of "$H/current"). Published pages stay as they are until their shops change them. The way back: bash $ME back" ;;
+    if [ "$NOW" = "$FROM" ]; then echo "── one of two: the release to go back to"; put "the first" "$A" || stop "it did not go in. Send this screen"; fi
+    echo "── two of two: the new page"; put "the new page" "$B" || stop "the new page did not go in. Send this screen"
+    echo "PAGE-UPDATED $(id_of "$H/current"). Published pages stay as they are until their shops change them. The way back: bash $ME back" ;;
   back)
-    grep -q "BIO_VISITS\|bio_visits" "$H/current/app/app/bio/visits.js" 2> /dev/null || stop "the new page is not what serves: nothing to take back"
-    bash "$L" back || exit 1; healthy || stop "look at the lines above"; echo "published pages that open: $(pages)"; echo "PAGE-BACK $(id_of "$H/current"). What the shops wrote is kept" ;;
+    # الراجعُ إليه هو الوسيطُ لا غيرُه: بعد إصدارٍ آخر فوق هذا، السابقُ سواه
+    NEW=$(of_main files/SOURCE_COMMIT); MID=$(of_main FROM); [ -n "$NEW" ] && [ "$(id_of "$H/current")" = "$NEW" ] || stop "the new page as it was installed is not what serves: this way back is not for now. Nothing was changed"
+    [ "$(id_of "$H/previous")" = "$MID" ] || stop "the release before is not the one that goes with this page. Nothing was changed"
+    return_ || { serving "$NEW"; stop "it did not go back. Send this screen"; }
+    # السابقُ للوسيط الآن هو الجديد، ويعرف ما كُتب به: لا يُمنع الرجوعُ إليه
+    for f in "$H"/db/*-"$MID"/may_return.sql; do [ ! -f "$f" ] || echo "select '';" > "$f"; done
+    healthy || stop "look at the lines above"; echo "published pages that open: $(pages)"; echo "PAGE-BACK $(id_of "$H/current"). What the shops wrote is kept" ;;
 esac

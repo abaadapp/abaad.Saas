@@ -12,6 +12,8 @@ export type Who = { ip: string; headers: Record<string, string | string[] | unde
 export type Count = { bid: number; day: string; kind: string; key: string; n: number }
 /** حدودُ الذاكرة: ما بعدها لا يُزاد عليه جديد */
 const MAX_KEYS = 50_000, MAX_SEEN = 100_000
+/** ولمتجرٍ في اليوم: ما زاد من مفاتيح الضغط يُجمع في «أخرى»، في الذاكرة وفي الجدول */
+export const SHOP_KEYS = 300
 
 const head = (w: Who, name: string) => String(w.headers[name] ?? '')
 /** فاصلُ الكتابة. ‎BIO_VISITS_EVERY‎ بالثواني للاختبار */
@@ -46,9 +48,11 @@ export function source(w: Who, query: Record<string, unknown>, own: string): str
 let pending = new Map<string, Map<string, number>>(), keys = 0
 let timer: NodeJS.Timeout | null = null, writing: Promise<void> | null = null
 function add(bid: number, day: string, kind: string, key: string, n = 1): void {
-  const shop = `${bid}|${day}`, at = `${kind}|${key}`
+  const shop = `${bid}|${day}`
   let m = pending.get(shop)
   if (!m) pending.set(shop, (m = new Map()))
+  let at = `${kind}|${key}`
+  if (kind === 'press' && !m.has(at) && m.size >= SHOP_KEYS) at = 'press|other'
   const had = m.get(at)
   if (had === undefined && ++keys > MAX_KEYS) return
   m.set(at, (had ?? 0) + n)
@@ -67,7 +71,12 @@ async function write(): Promise<void> {
   for (const [shop, m] of take) {
     const [bid, day] = shop.split('|'), rows = [...m].map(([at, n]) => [...at.split('|'), n] as [string, string, number])
     try {
-      await db.query(`insert into bio_visits (business_id, day, kind, key, count) select $1, $2, x.kind, x.key, x.n from unnest($3::text[], $4::text[], $5::bigint[]) as x(kind, key, n)
+      await db.query(`insert into bio_visits (business_id, day, kind, key, count)
+        with x as (select * from unnest($3::text[], $4::text[], $5::bigint[]) as x(kind, key, n)),
+          had as (select key from bio_visits where business_id = $1::bigint and day = $2::date and kind = 'press'),
+          r as (select kind, key, n, kind = 'press' and key <> 'other' and not exists (select 1 from had where had.key = x.key) as new from x),
+          m as (select kind, n, case when new and (select count(*) from had) + row_number() over (partition by new order by n desc) > ${SHOP_KEYS} then 'other' else key end as key from r)
+        select $1::bigint, $2::date, kind, key, sum(n) from m group by kind, key
         on conflict (business_id, day, kind, key) do update set count = bio_visits.count + excluded.count`, [Number(bid), day, rows.map((r) => r[0]), rows.map((r) => r[1]), rows.map((r) => r[2])])
     } catch (e) {
       // لا جدول بعد، أو متجرٌ حُذف: يُترك. وما عداهما (القاعدةُ لا تجيب) يعود إلى الذاكرة للمرّة القادمة

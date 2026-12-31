@@ -18,7 +18,13 @@ import { IMAGE } from './document.js'
 export class ImageRefused extends Error {}
 const SIDES: Record<string, number> = { logo: 512, cover: 1280, photo: 960 }
 export const MOST = 40, MOST_BYTES = 8 * 1024 * 1024
-const KEEP = 7 * 86400e3, FULL = 3600e3, QUALITY = 78, MAX_PIXELS = 50_000_000
+const KEEP = 7 * 86400e3, FULL = 3600e3, QUALITY = 78
+/**
+ * سقفُ ما يُفكّ، من رأس الملفّ قبل فكّه: ملفٌّ صغيرٌ قد يفرد مئاتِ الميغابايتات. والمتشابكُ (PNG وJPEG التقدّميّ) و16 بت تُمسك الصورةَ كلَّها
+ * في الذاكرة فحدُّها أدنى. قيست: أسوأُ المقبول دون 120 م.ب فوق الخادم
+ */
+export const PIXELS = { plain: 25e6, png: 12e6, progressive: 12e6, deep: 4e6, side: 12_000 }
+const TOO_BIG = 'أبعاد هذه الصورة كبيرة على الخادم. صغّرها إلى نحو 3000 بكسل واحفظها JPG عاديًّا ثم ارفعها.'
 
 /** أصورةٌ لهذا المتجر؟ من اسمها وحده: لا يُرسم ولا يُحفظ ما يشير إلى مجلّد غيره */
 export const mine = (bid: number, path: unknown): path is string => typeof path === 'string' && IMAGE.test(path) && path.startsWith(`bio/${bid}/`)
@@ -46,7 +52,13 @@ export async function upload(bid: number, file: UploadedFile, purpose: unknown):
   const side = SIDES[String(purpose)] ?? SIDES.photo
   return alone(async () => {
     const sharp = (await import('sharp')).default
-    const made = await sharp(given, { limitInputPixels: MAX_PIXELS, failOn: 'none' }).rotate().resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true }).webp({ quality: QUALITY, alphaQuality: 90 }).toBuffer({ resolveWithObject: true }).catch(() => null)
+    // الرأسُ وحدَه: لا تُفكّ نقطةٌ قبل أن تُعرف الأبعاد
+    const about = await sharp(given, { limitInputPixels: false }).metadata().catch(() => null)
+    if (!about?.width || !about.height) throw new ImageRefused(REFUSED)
+    const deep = about.depth !== 'uchar', heavy = !!about.isProgressive
+    const most = type === 'png' ? (heavy || deep ? PIXELS.deep : PIXELS.png) : type === 'jpg' && heavy ? PIXELS.progressive : PIXELS.plain
+    if (about.width > PIXELS.side || about.height > PIXELS.side || about.width * about.height > most) throw new ImageRefused(TOO_BIG)
+    const made = await sharp(given, { limitInputPixels: PIXELS.plain, failOn: 'none' }).rotate().resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true }).webp({ quality: QUALITY, alphaQuality: 90 }).toBuffer({ resolveWithObject: true }).catch(() => null)
     if (!made) throw new ImageRefused(REFUSED)
     const path = `bio/${bid}/${createHash('sha1').update(made.data).digest('hex')}.webp`, to = publicPath(path)
     let held = await sweep(bid)
@@ -60,6 +72,12 @@ export async function upload(bid: number, file: UploadedFile, purpose: unknown):
     }
     return { path, url: absolute(`/storage/${path}`)!, w: made.info.width, h: made.info.height, bytes: made.data.length, usage: held }
   })
+}
+
+/** صورٌ كانت تذكرها وثيقةٌ: تبدأ أيّامُها السبعةُ من الآن لا من يوم رُفعت، فمن أزالها اليوم يستردّها بالتراجع */
+export async function touch(bid: number, documents: unknown[]): Promise<void> {
+  const now = new Date()
+  for (const path of new Set(documents.flatMap((d) => JSON.stringify(d ?? null).match(/bio\/\d{1,12}\/[a-f0-9]{40}\.webp/g) ?? []))) if (mine(bid, path)) await utimes(publicPath(path), now, now).catch(() => {})
 }
 
 /** ما يحويه مجلّدُ المتجر الآن */

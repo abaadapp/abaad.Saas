@@ -4,7 +4,7 @@ import { NOW, rows, type Row } from '../website/base.js'
 import { db } from '../t4/env.js'
 import type { Queryable } from '../settings/business.js'
 import { images, Invalid, read, salvage, VERSION, type Document } from './document.js'
-import { mine as ownImage } from './media.js'
+import { mine as ownImage, touch } from './media.js'
 import { first, rename } from './handles.js'
 import { isDesign } from './designs.js'
 import { firstDraft, isKind } from './templates.js'
@@ -59,6 +59,7 @@ export async function saveDraft(bid: number, given: unknown, revision: unknown):
     // حُفظ وضاع الجوابُ في الطريق فأُعيد الطلبُ نفسُه: هو صاحبُ ما في القاعدة، لا متأخّرٌ عن غيره
     if (Number(p.draft_revision) === revision + 1 && JSON.stringify(p.draft) === clean) return p
     if (Number(p.draft_revision) !== revision) throw new Stale(Number(p.draft_revision))
+    await touch(bid, [p.draft])
     await tx.query(`update bio_pages set draft = $2, draft_revision = draft_revision + 1, updated_at = ${NOW} where business_id = $1`, [bid, clean])
     return (await pageOf(bid, tx))!
   })
@@ -90,7 +91,8 @@ export async function publish(bid: number, userId: number, revision: unknown): P
     const [v] = await rows(`insert into bio_versions (bio_page_id, business_id, number, payload, created_by, published_at, created_at, updated_at)
         select p.id, p.business_id, coalesce((select max(number) from bio_versions x where x.bio_page_id = p.id), 0) + 1, p.draft, $2, ${NOW}, ${NOW}, ${NOW} from bio_pages p where p.business_id = $1 returning id, number`, [bid, userId], tx)
     await tx.query(`update bio_pages set published_version_id = $2, published_revision = draft_revision, published_at = ${NOW}, updated_at = ${NOW} where business_id = $1`, [bid, v.id])
-    await tx.query('delete from bio_versions where business_id = $1 and id <> $2 and id not in (select id from bio_versions where business_id = $1 order by number desc limit $3)', [bid, v.id, KEPT])
+    const dropped = await rows('delete from bio_versions where business_id = $1 and id <> $2 and id not in (select id from bio_versions where business_id = $1 order by number desc limit $3) returning payload', [bid, v.id, KEPT], tx)
+    await touch(bid, dropped.map((r) => r.payload))
     return { page: (await pageOf(bid, tx))!, number: Number(v.number) }
   })
 }

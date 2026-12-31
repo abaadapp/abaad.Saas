@@ -3,7 +3,10 @@
  * ‎ping‎ إلى عنوانٍ لنا ‎/l/{handle}/{to}/{block}/{n}‎ يرسله المتصفّحُ من نفسِه بلا JavaScript. وفايرفوكس لا يرسله فلا يُعدّ ضغطُه.
  * والعنصرُ يُطلب من الوثيقة المنشورة برقمه، ولا يُقرأ من الطلب عنوانٌ أبدًا
  */
+import { availability, SHOWN } from '../website/catalog.js'
+import { rows } from '../website/base.js'
 import type { Document } from './document.js'
+import { muscat } from './hours.js'
 import type { View } from './view.js'
 
 /** الأيقوناتُ فوق الصفحة ليست عنصرًا: ‎_‎ لا يكون معرّفَ عنصر */
@@ -48,7 +51,9 @@ const OF: Record<string, string> = { item: 'items', card: 'product', photo: 'gal
 
 /** ما يُعدّ به هذا الضغط إن كان في الصفحة المنشورة، وإلّا ‎null‎. ثابتٌ ولو رُتّبت الحساباتُ أو المنتجاتُ من جديد */
 export function pressed(doc: Document, to: string, block: string, n: string): string | null {
-  const shown = doc.blocks.filter((b) => !b.hidden)
+  const now = muscat(new Date()), stamp = `${now.date}T${String(Math.floor(now.minute / 60)).padStart(2, '0')}:${String(now.minute % 60).padStart(2, '0')}`
+  // المخفيُّ وما لم يأتِ وقتُه أو انقضى ليس على الصفحة
+  const shown = doc.blocks.filter((b) => !b.hidden && !(b.from && b.from > stamp) && !(b.until && b.until <= stamp))
   if (block === HEAD) {
     const h = doc.header, wanted: string[] = h.icons?.length ? h.icons : ['instagram', 'map', 'call'].filter((k) => h[k])
     const place = !!h.map_url || shown.some((b) => b.type === 'map')
@@ -67,4 +72,21 @@ export function pressed(doc: Document, to: string, block: string, n: string): st
     return a ? `social:${block}:${a.network}` : null
   }
   return PLACES[to] && Number(n) < PLACES[to](b.data) ? `${to}:${block}:${Number(n)}` : null
+}
+
+/** سقفُ ما ترسمه قائمةُ أسعارٍ واحدة (view.ts) */
+const MENU_SHOWN = 200
+/**
+ * ضغطُ «اطلب» رقمُ منتجٍ من الطلب، ولا يُعرف من الوثيقة وحدها أيّ منتجاتِ التصنيف على الصفحة: يُسأل عن هذا المنتج بعينه أظاهرٌ ومتاحٌ هو.
+ * استعلامان بلا رسم، ولا يُحفظ شيءٌ لرقمٍ مختلَق. وبطاقةُ منتجٍ من المخزون لا تُعدّ إلّا ومنتجُها معروض
+ */
+export async function onSale(bid: number, doc: Document, key: string): Promise<boolean> {
+  const [to, block, n] = key.split(':'), b = doc.blocks.find((x) => x.id === block)
+  const id = to === 'order' ? Number(n) : to === 'card' ? Number(b?.data.product ?? 0) : null
+  if (id === null || (to === 'card' && !id)) return true
+  const menu = b?.type === 'menu'
+  const found = await rows(menu
+    ? `select 1 from (select id from products p where business_id = $1 and ${SHOWN} and category_id = $3 order by name, id limit ${MENU_SHOWN}) m where id = $2`
+    : `select 1 from products p where business_id = $1 and ${SHOWN} and id = $2`, menu ? [bid, id, b!.data.category_id] : [bid, id])
+  return found.length > 0 && (to === 'card' || (await availability(bid, [id])).has(id))
 }

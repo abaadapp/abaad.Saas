@@ -138,7 +138,8 @@ export async function view(bid: number, given: Document, at = new Date(), asked?
       case 'product': {
         const stock = d.product ? by.get(d.product) : undefined, held = stock ? item(stock) : null
         const name = d.name || held?.name || '', written = held ? held.price : price(d.price), image = pic(d.image) ?? held?.image ?? null
-        if (name === '' || (d.product && !held && d.name === '')) return null
+        // اختير من المخزون ولم يعد معروضًا: لا يُباع باسمٍ كُتب فوقه
+        if (name === '' || (d.product && !held)) return null
         const url = link(d.url) ?? (held && !held.available ? null : ask('السلام عليكم، أريد طلب: :name', { name: written ? `${name} — ${written}` : name }))
         return { view: 'one', title: '', items: [{ name, note: '', price: written, image, url, button: d.button ?? '', ad: d.ad === true, gone: !!held && !held.available, focus: d.focus }] }
       }
@@ -168,7 +169,7 @@ export async function view(bid: number, given: Document, at = new Date(), asked?
   const shown = (): Shown[] => {
     if (!holes) return all.filter((b) => b.data) as Shown[]
     const made = new Map(all.map((b) => [b.id, b]))
-    return doc.blocks.filter((b) => !b.hidden).flatMap((b) => { const x = made.get(b.id); return x?.data ? [x as Shown] : x && x.data === false ? [] : [{ id: b.id, type: 'hole', data: { of: b.type, why: due(b) || 'empty' } }] })
+    return doc.blocks.filter((b) => !b.hidden).flatMap((b) => { const x = made.get(b.id); return x?.data ? [x as Shown] : x && x.data === false ? [] : [{ id: b.id, type: 'hole', data: { of: b.type, why: due(b) || (b.type === 'product' && b.data.product && !by.has(b.data.product) ? 'gone' : 'empty') } }] })
   }
   const h = doc.header, hours = all.find((b) => b.type === 'hours' && b.data) as Shown | undefined, map = all.find((b) => b.type === 'map' && b.data) as Shown | undefined
   // هاتفُ الصفحة ورقمُ حسابها وخريطتُها: ما كتبه في ترويستها، وإلّا ما في المتجر

@@ -193,6 +193,7 @@ function ProductCard({ d, id, set, bi, url, price, picture }: { d: Data; id: (k:
                     ))}
                 </div>
             )}
+            {!!d.product && picked.data && (picked.data.items[0]?.state ?? 'off') === 'off' && <p role="alert" className="rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[12px] text-[#92400e]">{t('منتجه لم يعد معروضًا في متجرك: لا يراه زبونك')}</p>}
             {bi('اسم المنتج', 'name', 80, d.product ? { hint: 'اتركه فارغًا ليبقى اسمه في أبعاد' } : {})}
             {!d.product && price}
             {picture}

@@ -1,6 +1,7 @@
 // The main button of the page can be read in every design, whatever colour the merchant gives it: computed in a real
 // browser, the colour of its words against what is painted behind them. Where no browser is installed it says so.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
@@ -45,10 +46,12 @@ test('every design, its own colour, a very light one and a very dark one', { ski
   assert.deepEqual(weak, [])
 })
 
-// A screen asks for an address by its name: a name the server does not hand to the browser is a button that does nothing
-test('every route of the page is in the list the browser is given', async () => {
-  const given = await (await fetch(w.base + '/admin/bio', { headers: { Cookie: a.cookie(), Accept: 'text/html' } })).text()
-  const names = [...(await import('node:fs')).readFileSync(resolve(import.meta.dirname, '../server/start/routes_bio.ts'), 'utf8').matchAll(/'(admin\.bio\.[a-z]+)'/g)].map((m) => m[1])
+// A screen asks for an address by its name: a name the server does not hand to the browser is a button that does nothing.
+// Read from where the list is made, not from a drawn page: a clean checkout has no built screens
+test('every route of the page is in the list the browser is given', () => {
+  const read = (path) => readFileSync(resolve(import.meta.dirname, '..', path), 'utf8')
+  const names = [...read('server/start/routes_bio.ts').matchAll(/'(admin\.bio\.[a-z]+)'/g)].map((m) => m[1])
   assert.ok(names.length > 10)
-  assert.deepEqual(names.filter((n) => !given.includes(n)), [])
+  const given = JSON.parse(read('t4/data/ziggy.json')).routes, known = new Set(JSON.parse(read('manifest/routes.json')).routes.map((r) => r.name))
+  assert.deepEqual(names.filter((n) => !given[n] || !known.has(n)), [])
 })

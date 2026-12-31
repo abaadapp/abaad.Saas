@@ -6,7 +6,7 @@ import { blockReason } from '../t4/tenancy.js'
 import { row, type Row } from '../website/base.js'
 import { limitOf, tooMany } from '../website/throttle.js'
 import { salvage, type Document } from './document.js'
-import { pings, pressed, withPings } from './go.js'
+import { onSale, pings, pressed, withPings } from './go.js'
 import { bioOpen, bioOpenToAny } from './launch.js'
 import { overLimit } from './limit.js'
 import { isOwner } from './owner.js'
@@ -50,7 +50,9 @@ async function page(name: string, lang: string): Promise<Page | null> {
 /** ما ضُغط، من الصفحة المنشورة وحدها ولا رسمَ لها */
 async function element(name: string, to: string, block: string, n: string): Promise<{ bid: number; key: string | null } | null> {
   const found = await lookup(name)
-  return found && { bid: found.bid, key: pressed(found.doc(), to, block, n) }
+  if (!found) return null
+  const doc = found.doc(), key = pressed(doc, to, block, n)
+  return { bid: found.bid, key: key !== null && (await onSale(found.bid, doc, key)) ? key : null }
 }
 /**
  * زبائنُ قصّةٍ واحدةٍ يصلون معًا، والصفحةُ لهم واحدة: من جاء وهي تُرسم ينتظرها ولا يطلب رسمًا آخر. ولا تُحفظ بعد أن تُرسل: سعرٌ يتبدّل يظهر في الفتحة التالية.

@@ -438,7 +438,7 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories,
             </div>
 
             <Dialog open={designing} onOpenChange={setDesigning}>
-                <DialogContent className="max-h-[90dvh] max-w-[calc(100vw-1.5rem)] overflow-y-auto sm:max-w-[920px]">
+                <DialogContent className="max-w-[calc(100vw-1.5rem)] sm:max-w-[920px]">
                     <DialogHeader>
                         <DialogTitle>{t('التصاميم')}</DialogTitle>
                         <DialogDescription>{t('لا يتغير المنشور قبل أن تضغط نشر.')}</DialogDescription>

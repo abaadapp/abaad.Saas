@@ -149,7 +149,7 @@ function linkRow(v: View, d: Record<string, any>, at: string): string {
 }
 const label = (v: View, x: any): string => x.button || v.t(x.url?.startsWith('https://wa.me/') ? 'اطلب' : 'التفاصيل')
 const HOLE: Record<string, string> = { whatsapp: 'زر واتساب', products: 'المنتجات', menu: 'قائمة الأسعار', offer: 'شريط عرض', link: 'رابط', social: 'حسابات التواصل', map: 'موقع المحل', hours: 'ساعات العمل', delivery: 'مناطق التوصيل', registration: 'السجل التجاري', text: 'نص', image: 'صورة', gallery: 'معرض صور', video: 'فيديو', items: 'أصنافي', contact: 'تواصل معنا', product: 'بطاقة منتج', divider: 'فاصل' }
-const WHY_HOLE: Record<string, string> = { empty: 'فارغ: لا يراه زبونك حتى تكمله', waiting: 'ينتظر موعده: لا يراه زبونك الآن', ended: 'انتهى وقته: لا يراه زبونك' }
+const WHY_HOLE: Record<string, string> = { empty: 'فارغ: لا يراه زبونك حتى تكمله', waiting: 'ينتظر موعده: لا يراه زبونك الآن', ended: 'انتهى وقته: لا يراه زبونك', gone: 'منتجه لم يعد معروضًا في متجرك: لا يراه زبونك' }
 function block(v: View, b: Shown, at: string): string {
   const d = b.data
   switch (b.type) {

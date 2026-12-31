@@ -34,7 +34,7 @@ ${BARE('.head,.card')}
 .head img.cover{margin:0 -4px;height:360px}
 .head div.cover{margin:0 -4px;height:10px;background:var(--accent)}
 .head .logo{margin-top:-2px}
-h1{font-size:44px;line-height:1.25;font-weight:700}.address{margin-top:6px}
+h1{font-size:44px;line-height:1.4;font-weight:700;padding-bottom:.18em}.address{margin-top:6px}
 .head .bio{text-align:start;font-size:17px;max-width:34ch}
 .card{padding:0}
 .shop,.table{border-top:1px solid var(--ink);padding-top:14px}

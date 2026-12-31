@@ -13,6 +13,7 @@ const PRESS = `.photo{position:relative}.photo img{position:absolute;inset:0}.sh
 .go{display:flex;justify-content:center;align-items:center;min-height:44px;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .pills a{position:relative;display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--tile)}.pills a::after{content:"";position:absolute;inset:-8px 0}.sideways .logo{width:68px;height:68px}.sideways .pills{gap:4px;font-size:12px}.sideways .pills>*{padding-inline:9px}
 .head img.logo{background:transparent}
+.pills{max-width:100%}.pills>*{max-width:100%;min-width:0;overflow-wrap:anywhere;text-align:center}.buy{flex-wrap:wrap}.buy .num{white-space:nowrap}
 .logolink{display:grid;border-radius:var(--avatar);position:relative}`
 /** عناصرُ ما بعد الأحد عشر */
 const BLOCKS = `.prose h2,.pic figcaption{margin:0}.prose h2{font-size:17px;margin-bottom:6px}.prose p{white-space:pre-line}.mid{text-align:center}
@@ -26,7 +27,7 @@ const LINKS = `.row .text small{display:block;font-size:13px;font-weight:400;opa
 .row b.own{overflow:hidden;padding:0}.row b.own img{width:100%;height:100%;object-fit:cover}
 .row.big{flex-direction:column;align-items:stretch;gap:0;padding:8px}.row.big>img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:var(--r0)}.row.big .line{display:flex;align-items:center;gap:12px;min-height:52px;padding:4px 4px 0}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.row.tile{flex-direction:column;justify-content:center;gap:10px;aspect-ratio:1;padding:12px;text-align:center;overflow:hidden}.row.tile>img{width:100%;flex:1;min-height:0;object-fit:cover;border-radius:var(--r0)}.row.tile .text{flex:none;max-width:100%}`
+.row.tile{flex-direction:column;justify-content:center;gap:10px;min-height:164px;padding:14px 12px;text-align:center}.row.tile>img{width:100%;flex:1;min-height:0;object-fit:cover;border-radius:var(--r0)}.row.tile .text{flex:none;max-width:100%}`
 const PRODUCT = '.shelf.one{grid-template-columns:minmax(0,1fr)}.shelf.one .photo{aspect-ratio:4/3}.shelf.one h3{font-size:17px}.ad{font-size:11px;color:var(--soft);text-align:end}'
 const HEADLINE = '.headline{font-size:14px;font-weight:600;color:var(--accent-on-ground);margin-top:2px}'
 const HOLES = '.hole{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:64px;padding:12px;border:1.5px dashed color-mix(in srgb,currentColor 35%,transparent);border-radius:var(--r1);text-align:center;font-size:13px}.hole span{opacity:.65}'

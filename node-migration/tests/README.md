@@ -25,6 +25,10 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `refunds-and-payouts.test.mjs` | what Paymob says it gave back, whole, in parts, before the payment, or falsely; and its payouts to the bank: once each, held with a reason when the money is in doubt |
 | `links-page.test.mjs` | the links page: its document and what it refuses, its name and the old ones, who may touch it, the closed switch, two saves at once, backup, restore and the way back of its tables |
 | `links-page-public.test.mjs` | the links page as a customer opens it: what is served and what is 404, the old name, prices and stock of this moment, the eleven blocks, hours after midnight, readable colours, our own fonts |
+| `links-page-old.test.mjs` | a page of the old document is drawn byte for byte as before (the fixture in `fixtures/`) |
+| `links-page-freedom.test.mjs` | «صفحتي» made the merchant's own: two languages, header, badges, more blocks, set times, the fourteen designs, and every new press counted |
+| `links-page-pictures.test.mjs` | the upload: what is taken and refused, kept small as WebP, whose it is, 40 pictures and 8 MB, what is removed after seven days |
+| `links-page-contrast.test.mjs` | in a browser: the main button readable in every design and colour; every route of the page known to the browser |
 | `links-page-managers.test.mjs` | a manager with a list saved before the links page: what he inherits, what he does not, and how the owner takes it back |
 | `links-page-publish.test.mjs` | the start screen from the shop's own data, publishing the saved draft only, pausing, earlier versions, the QR code, and who may do each |
 | `links-page-switch.test.mjs` | the plan's own commands that open the page for one shop and close it, on an env file with and without a last newline |

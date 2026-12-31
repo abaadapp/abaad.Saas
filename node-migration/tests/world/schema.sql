@@ -236,6 +236,14 @@ CREATE SEQUENCE public.bio_versions_id_seq
 
 ALTER SEQUENCE public.bio_versions_id_seq OWNED BY public.bio_versions.id;
 
+CREATE TABLE public.bio_visits (
+    business_id bigint NOT NULL,
+    day date NOT NULL,
+    kind character varying(16) NOT NULL,
+    key character varying(64) DEFAULT ''::character varying NOT NULL,
+    count bigint DEFAULT 0 NOT NULL
+);
+
 CREATE TABLE public.boutique_classifications (
     id bigint NOT NULL,
     business_id bigint NOT NULL,
@@ -6389,6 +6397,9 @@ ALTER TABLE ONLY public.bio_versions
 ALTER TABLE ONLY public.bio_versions
     ADD CONSTRAINT bio_versions_pkey PRIMARY KEY (id);
 
+ALTER TABLE ONLY public.bio_visits
+    ADD CONSTRAINT bio_visits_pkey PRIMARY KEY (business_id, day, kind, key);
+
 ALTER TABLE ONLY public.boutique_invoice_returns
     ADD CONSTRAINT bir_note_line_unique UNIQUE (customer_credit_note_id, boutique_invoice_line_id);
 
@@ -8804,6 +8815,9 @@ ALTER TABLE ONLY public.bio_versions
 
 ALTER TABLE ONLY public.bio_versions
     ADD CONSTRAINT bio_versions_created_by_foreign FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.bio_visits
+    ADD CONSTRAINT bio_visits_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.boutique_classifications
     ADD CONSTRAINT boutique_classifications_boutique_id_foreign FOREIGN KEY (boutique_id) REFERENCES public.boutiques(id) ON DELETE CASCADE;

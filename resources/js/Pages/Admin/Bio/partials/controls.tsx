@@ -1,6 +1,6 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
-import Field from '@/Components/Field';
+import { Label } from '@/Components/ui/label';
 import { ColorBox } from '@/Components/ui/device-free';
 import { Input, Textarea } from '@/Components/ui/input';
 import { useTranslate } from '@/lib/i18n';
@@ -24,14 +24,35 @@ export function useWide(query: string): boolean {
     return wide;
 }
 
-export function Text({ label, value, onChange, error, hint, area, ltr, max, id, onBlur, placeholder }: { label: string; value: string; onChange: (v: string) => void; error?: string; hint?: string; area?: boolean; ltr?: boolean; max: number; id: string; onBlur?: () => void; placeholder?: string }) {
+/** لغةُ الكتابة والمعاينة: مفتاحٌ صغيرٌ بجانبهما */
+export const Lang = createContext<'ar' | 'en'>('ar');
+
+export function Text({ label, value, onChange, error, hint, area, ltr, max, id, onBlur, placeholder, mark }: { label: string; value: string; onChange: (v: string) => void; error?: string; hint?: string; area?: boolean; ltr?: boolean; max: number; id: string; onBlur?: () => void; placeholder?: string; mark?: string }) {
+    const t = useTranslate();
     const Box = area ? Textarea : Input;
 
     return (
-        <Field label={label} htmlFor={id} error={error} hint={hint}>
+        <div className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+                <Label htmlFor={id}>{t(label)}</Label>
+                <span className="flex items-baseline gap-2">
+                    {mark && <span className="rounded-full bg-[#fffbeb] px-2 text-[11px] font-semibold text-[#92400e]">{t(mark)}</span>}
+                    <span aria-hidden dir="ltr" className="text-[11px] tabular-nums text-[#85888d]">{[...(value ?? '')].length}/{max}</span>
+                </span>
+            </div>
             <Box id={id} value={value} maxLength={max} dir={ltr ? 'ltr' : undefined} placeholder={placeholder} aria-invalid={!!error} onBlur={onBlur} onChange={(e: { target: { value: string } }) => onChange(e.target.value)} />
-        </Field>
+            {error ? <p className="text-[12px] text-[#b91c1c]">{error}</p> : hint && <p className="text-[12px] text-[#62666d]">{t(hint)}</p>}
+        </div>
     );
+}
+
+/** حقلٌ بلغتين: العربيُّ أصلٌ، والإنجليزيُّ اختياريٌّ يقوم العربيُّ مقامَه إن تُرك */
+export function Bi({ field, data, set, error, placeholder, ...rest }: { field: string; data: Record<string, any>; set: (data: Record<string, any>, key?: string) => void; error?: (field: string) => string | undefined; label: string; max: number; id: string; area?: boolean; hint?: string; placeholder?: string }) {
+    const lang = useContext(Lang);
+    const t = useTranslate();
+    const key = lang === 'en' ? `${field}_en` : field;
+
+    return <Text {...rest} id={lang === 'en' ? `${rest.id}-en` : rest.id} value={data[key] ?? ''} ltr={lang === 'en'} error={error?.(key)} mark={lang === 'en' && data[field] && !data[`${field}_en`] ? 'بلا إنجليزية' : undefined} placeholder={lang === 'en' ? data[field] || 'English' : placeholder && t(placeholder)} onChange={(v) => set({ [key]: v }, key)} />;
 }
 
 export function Choice({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {

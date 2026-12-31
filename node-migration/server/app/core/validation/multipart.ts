@@ -123,8 +123,9 @@ export function parseMultipart(
     const stop = end < 0 ? cutBoundary(body, at, next) : end
     const crlf = stop < body.length && stop > at && body[stop - 1] === 13
     const data = body.subarray(at, crlf ? stop - 1 : stop)
+    // والملفُّ يُقفَز كما تُقفَز القيمة: قراءتُه سطرًا سطرًا حتى الحدّ التالي كانت تصنع من ملفٍّ صغيرٍ كثيرِ الأسطر مئاتِ الميغابايتات
+    at += data.length
     if (filename === null) {
-      at += data.length
       const value = fromBytes(data)
       if (name.toUpperCase() === 'MAX_FILE_SIZE') formMax = Number.parseInt(value, 10) || 0
       registerVariable(fields, name, value)

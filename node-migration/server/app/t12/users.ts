@@ -117,7 +117,7 @@ export async function realBusinessOptions() {
 
 const SECTION_LABELS: Record<string, string> = {
   dashboard: 'لوحة التحكم', customers: 'العملاء', products: 'المنتجات', orders: 'المبيعات', marketing: 'أدوات التسويق', inventory: 'المخزون', finance: 'المالية',
-  expenses: 'مصاريف شهرية', settings: 'الإعدادات', website: 'الموقع الإلكتروني', bio: 'صفحة الروابط', integrations: 'التطبيقات التكاملية', suppliers: 'الموردين', purchases: 'المشتريات',
+  expenses: 'مصاريف شهرية', settings: 'الإعدادات', website: 'الموقع الإلكتروني', bio: 'صفحتي', integrations: 'التطبيقات التكاملية', suppliers: 'الموردين', purchases: 'المشتريات',
   employees: 'الرواتب والموظفين', pos: 'نقطة البيع', reports: 'التقارير', preparation: 'لوحة التجهيز',
 }
 

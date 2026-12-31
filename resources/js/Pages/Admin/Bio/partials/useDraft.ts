@@ -59,6 +59,8 @@ export function useDraft(page: SavedPage, firstEmpty: string[], leaving: string)
     const timer = useRef(0);
     const stopped = useRef(false);
     const invalid = useRef(false);
+    /** لغةُ المعاينة حين تكون الصفحةُ بلغتين */
+    const tongue = useRef<string | undefined>(undefined);
     /** أُرسل ولم يُعرف أوصل أم لا: يُعاد هو بعينه قبل ما كُتب بعده، وإلّا بدا حفظُه هو حفظَ غيره */
     const lost = useRef<Doc | null>(null);
     const lastEmpty = useRef(firstEmpty);
@@ -95,7 +97,7 @@ export function useDraft(page: SavedPage, firstEmpty: string[], leaving: string)
             let r: Response;
 
             try {
-                r = await send('PUT', 'admin.bio.draft', { draft: going, revision: synced.current.revision }, keep);
+                r = await send('PUT', 'admin.bio.draft', { draft: going, revision: synced.current.revision, ...(tongue.current ? { lang: tongue.current } : {}) }, keep);
             } catch {
                 lost.current = going;
                 setSaving('offline');
@@ -250,10 +252,11 @@ export function useDraft(page: SavedPage, firstEmpty: string[], leaving: string)
         return state.current;
     }, [save]);
     const at = useCallback(() => synced.current.revision, []);
+    const current = useCallback(() => now.current, []);
 
     /** تبدّل شيءٌ خارج المسودة (اسمُ الرابط) ويظهر في الرسم */
     const redraw = useCallback(async () => {
-        const r = await fetch(route('admin.bio.preview'), { credentials: 'same-origin' }).catch(() => null);
+        const r = await fetch(route('admin.bio.preview') + (tongue.current ? `?lang=${tongue.current}` : ''), { credentials: 'same-origin' }).catch(() => null);
         if (r?.ok) setHtml(await r.text());
     }, []);
 
@@ -279,5 +282,11 @@ export function useDraft(page: SavedPage, firstEmpty: string[], leaving: string)
         busy.current = wait;
     }, []);
 
-    return { doc, commit, undo, canUndo: steps > 0, save, saving, errors, html, empty, revision, theirs, rejoin, redraw, meta, learn, settle, clash, at };
+    const speak = useCallback(async (lang: string | undefined) => {
+        tongue.current = lang;
+        await save();
+        await redraw();
+    }, [save, redraw]);
+
+    return { speak, current, doc, commit, undo, canUndo: steps > 0, save, saving, errors, html, empty, revision, theirs, rejoin, redraw, meta, learn, settle, clash, at };
 }

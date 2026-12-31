@@ -14,11 +14,13 @@ import { isDesign } from './designs.js'
 import { ImageRefused, upload, usage } from './media.js'
 import { firstDraft, isKind, KINDS } from './templates.js'
 import { qrPng } from './qr.js'
+import { report } from './report.js'
 import { Invalid, salvage } from './document.js'
 import { available, HandleRefused } from './handles.js'
 import { CONFIGURE } from './launch.js'
 import { slug } from '../website/storefront.js'
 import * as pages from './pages.js'
+import { ownerCookie } from './owner.js'
 import { draw, urlOf } from './public.js'
 
 const shown = (p: Row | null) => p && {
@@ -52,6 +54,8 @@ const door = (handler: Handler) => (ctx: HttpContext) => merchant(ctx, handler).
 export default class BioController {
   index = door(async (c) => {
     const p = await pages.pageOf(c.bid)
+    // من فتح المحرّر لا تُعدّ زيارتُه لصفحته (owner.ts)
+    c.http.response.append('set-cookie', ownerCookie(c.bid))
     return { page: 'Admin/Bio/Editor', props: { page: shown(p), kinds: p ? [] : Object.keys(KINDS), suggested: p ? null : suggestion(c), empty: p ? (await drawn(c, p)).empty : [], mayConfigure: may(c.user, CONFIGURE), choices: choices(), categories: await categories(c.bid, c.locale), images: await usage(c.bid) } }
   })
   /** ما يُفتح في إطار المعاينة: المسودةُ المحفوظة */
@@ -85,8 +89,14 @@ export default class BioController {
     if (!p) throw new Abort(404)
     c.http.response.header('content-type', 'image/png').header('cache-control', 'no-cache, private')
     if (c.http.request.qs().download !== undefined) c.http.response.header('content-disposition', `attachment; filename="abaad-${p.handle}-qr.png"`)
-    c.http.response.send(await qrPng(urlOf(p.handle)))
+    // العلامةُ تفرّق المسحَ عن غيره في الإحصاءات. والمطبوعُ قبلها يفتح كما كان، ويُعدّ «مباشرًا»
+    c.http.response.send(await qrPng(`${urlOf(p.handle)}?s=qr`))
     throw new Sent()
+  })
+  stats = door(async (c) => {
+    const p = await pages.pageOf(c.bid)
+    if (!p) throw new Abort(404)
+    return { json: await report(c.bid, p, c.locale, c.t) }
   })
   versions = door(async (c) => ({ json: { items: (await pages.versions(c.bid)).map((v) => ({ id: Number(v.id), number: Number(v.number), published_at: iso(v.published_at), by: v.by, live: v.live })) } }))
   version = door(async (c) => {

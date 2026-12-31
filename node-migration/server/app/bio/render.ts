@@ -205,5 +205,5 @@ export function render(v: View, o: Options): { html: string; policy: string } {
   // المعاينةُ لا تُفتح روابطُها: لا وجهةَ فيها أصلًا. وأنماطُها تتبدّل مع كلّ حفظٍ بلا إعادة تحميل، فلا بصمةَ لها
   if (o.preview) return { html: html.replace(/(<a\b[^>]*?) href="[^"]*"/g, '$1'), policy: `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'` }
   const hash = createHash('sha256').update(css).digest('base64')
-  return { html, policy: `default-src 'none'; style-src 'sha256-${hash}'; img-src 'self' https: data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'` }
+  return { html, policy: `default-src 'none'; connect-src 'self'; style-src 'sha256-${hash}'; img-src 'self' https: data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'` }
 }

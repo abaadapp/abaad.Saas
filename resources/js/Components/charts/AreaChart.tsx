@@ -15,6 +15,10 @@ interface AreaChartProps {
     format?: (value: number) => string;
     className?: string;
     height?: number;
+    /** عرضُ الرسم بوحداته: في عمودٍ ضيّق يُمرَّر عرضُه، وإلّا صغرت كتابتُه حتى لا تُقرأ */
+    width?: number;
+    /** لونُ الخطّ وتعبئتِه */
+    color?: string;
 }
 
 /** GUTTER: حصّة أرقام المحور الرأسي. EDGE: هامش الطرف الآخر */
@@ -59,6 +63,8 @@ export default function AreaChart({
     format = (v) => String(v),
     className,
     height = 260,
+    width = 720,
+    color = '#7c3aed',
 }: AreaChartProps) {
     const t = useTranslate();
     const gradientId = useId();
@@ -78,7 +84,6 @@ export default function AreaChart({
     const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
     const padStart = rtl ? PAD.edge : PAD.gutter;
 
-    const width = 720;
     const innerW = width - PAD.gutter - PAD.edge;
     const innerH = height - PAD.top - PAD.bottom;
     const plotStart = padStart;
@@ -137,14 +142,14 @@ export default function AreaChart({
         <div className={cn('w-full overflow-x-auto no-scrollbar', className)}>
             <svg
                 viewBox={`0 0 ${width} ${height}`}
-                className="w-full min-w-[520px]"
+                className={cn('w-full', width >= 520 && 'min-w-[520px]')}
                 role="img"
                 onMouseLeave={() => setHover(null)}
             >
                 <defs>
                     <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#7c3aed" stopOpacity="0.16" />
-                        <stop offset="100%" stopColor="#7c3aed" stopOpacity="0" />
+                        <stop offset="0%" style={{ stopColor: color }} stopOpacity="0.16" />
+                        <stop offset="100%" style={{ stopColor: color }} stopOpacity="0" />
                     </linearGradient>
                 </defs>
 
@@ -170,7 +175,7 @@ export default function AreaChart({
                         transition={{ duration: 0.7, ease: 'easeOut' }}
                         d={linePath}
                         fill="none"
-                        stroke="#7c3aed"
+                        style={{ stroke: color }}
                         strokeWidth="2"
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -194,7 +199,7 @@ export default function AreaChart({
                             cx={points[hover].x}
                             cy={points[hover].y ?? baseline}
                             r="5"
-                            fill={points[hover].y === null ? '#c4b5fd' : '#7c3aed'}
+                            style={{ fill: color, opacity: points[hover].y === null ? 0.4 : 1 }}
                             stroke="#ffffff"
                             strokeWidth="2"
                         />
@@ -294,11 +299,12 @@ export default function AreaChart({
                         >
                             <div
                                 dir="ltr"
+                                style={hover === i ? { color } : undefined}
                                 className={cn(
                                     'truncate text-[9px] leading-[14px]',
                                     align,
                                     hover === i
-                                        ? 'font-bold text-[#7c3aed]'
+                                        ? 'font-bold'
                                         /* ما لم يأتِ بعدُ باهتٌ على المحور: موجودٌ ليُقرأ
                                            الموضع، لا ليُقرأ على أنه قياس */
                                         : p.value === null

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { usePage } from '@inertiajs/react';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { type Tool, TOOLS } from './BlockList';
@@ -29,12 +30,15 @@ interface Props {
     name?: string;
     /** في العرض الكامل وحدَه يميل الجهاز؛ وفي التعديل يقف مستقيمًا */
     tilt?: boolean;
+    /** عددُ الضغطات على كلّ عنصر: يُكتب فوقه */
+    presses?: Record<string, number>;
     /** جزءُ الترويسة المختار */
     part?: string | null;
 }
 /** معاينةُ المسودة: صفحةُ الخادم نفسُها في إطار. الضغطُ فيها اختيارٌ لا انتقال */
-export default function Preview({ html, device, selected, order, onPick, onTool, name, part, tilt }: Props) {
+export default function Preview({ html, device, selected, order, onPick, onTool, name, part, tilt, presses }: Props) {
     const t = useTranslate();
+    const { dir } = usePage<{ dir: 'rtl' | 'ltr' }>().props;
     const box = useRef<HTMLDivElement>(null);
     const frame = useRef<HTMLIFrameElement>(null);
     const [size, setSize] = useState({ w: 0, h: 0 });
@@ -115,6 +119,25 @@ export default function Preview({ html, device, selected, order, onPick, onTool,
         const r = el.getBoundingClientRect();
         if (r.top < 0 || r.bottom > view.innerHeight) view.scrollTo?.({ top: view.scrollY + r.top - Math.max(40, (view.innerHeight - r.height) / 2), behavior: 'smooth' });
     }, [selected, ready]);
+
+    useEffect(() => {
+        const doc = frame.current?.contentDocument;
+
+        if (!ready || !doc) return;
+        doc.querySelectorAll('[data-presses]').forEach((e) => e.remove());
+        Object.entries(presses ?? {}).forEach(([id, n]) => {
+            const el = visible(doc, id);
+
+            if (!el) return;
+            const tag = el.appendChild(doc.createElement('span'));
+            tag.dataset.presses = '';
+            // بلغة اللوحة لا بلغة الصفحة
+            tag.dir = dir;
+            tag.textContent = t(':n ضغطة', { n });
+            tag.style.cssText = 'position:absolute;top:-8px;inset-inline-start:8px;padding:0 9px;border-radius:999px;background:#111;color:#fff;font-size:12px;font-weight:600;line-height:20px';
+            el.style.position = 'relative';
+        });
+    }, [presses, html, ready, t, dir]);
 
     const i = selected ? order.indexOf(selected) : -1;
 

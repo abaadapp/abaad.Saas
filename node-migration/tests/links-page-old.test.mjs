@@ -13,6 +13,8 @@ await w.q("delete from settings where business_id = 1 and key in ('store_whatsap
 const cat = (await w.one("insert into categories (business_id, name, name_en, created_at, updated_at) values (1, 'مشروبات قديمة', 'Drinks', now(), now()) returning id")).id
 const product = async (name, price, quantity, more = {}) => (await w.one('insert into products (business_id, name, name_en, price, cost, quantity, alert_qty, discount, active, published, tracks_stock, category_id, created_at, updated_at) values (1, $1, $2, $3, 1, $4, 0, $5, true, true, true, $6, now(), now()) returning id', [name, name + ' en', price, quantity, more.discount ?? 0, cat])).id
 const ids = [await product('قهوة إثيوبيا', '4.500', 9), await product('بن مخفّض', '10.000', 9, { discount: 15 }), await product('كبسولات نافدة', '3.000', 0)]
+// A server whose visit table was not installed: the drawing is that of before, with nothing added for counting
+await w.q('drop table bio_visits')
 const a = await w.as('admin_a')
 await a.post('/admin/bio', { handle: 'old-page', kind: 'shop' }, { headers: { Accept: 'application/json' }, status: 200 })
 const b = (id, type, data) => ({ id, type, hidden: false, data })

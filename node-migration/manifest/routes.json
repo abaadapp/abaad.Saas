@@ -1,6 +1,6 @@
 {
     "generated_from": "laravel-ref (git archive HEAD + laravel-patches)",
-    "count": 1044,
+    "count": 1046,
     "routes": [
         {
             "key": "GET /",
@@ -1216,6 +1216,47 @@
                 "ability"
             ],
             "action": "Node: BioController.qr",
+            "source": "node-migration/server/app/bio/controller.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": false,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "GET /admin/bio/stats",
+            "method": "GET",
+            "uri": "/admin/bio/stats",
+            "name": "admin.bio.stats",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability"
+            ],
+            "action": "Node: BioController.stats",
             "source": "node-migration/server/app/bio/controller.ts",
             "parameters": [],
             "inertia_components": [],
@@ -34518,6 +34559,76 @@
                     "soft_deletes": false,
                     "binding_field": null,
                     "where": "[A-Za-z0-9-]{1,40}"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": false,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /l/{handle}/{to}/{block}/{n}",
+            "method": "POST",
+            "uri": "/l/{handle}/{to}/{block}/{n}",
+            "name": "bio.press",
+            "domain": null,
+            "middleware": [
+                "throttle:300,1,bio"
+            ],
+            "middleware_resolved": [
+                "throttle:300,1,bio"
+            ],
+            "action": "Node: PublicBio.press",
+            "source": "node-migration/server/app/bio/public.ts",
+            "parameters": [
+                {
+                    "name": "handle",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[A-Za-z0-9-]{1,40}"
+                },
+                {
+                    "name": "to",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "whatsapp|link|offer|map|order|social|instagram|call|email|logo|place|hours|item|card|photo|area|contact|image|video"
+                },
+                {
+                    "name": "block",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "_|[a-z0-9]{1,16}"
+                },
+                {
+                    "name": "n",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]{1,15}"
                 }
             ],
             "inertia_components": [],

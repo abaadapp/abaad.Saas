@@ -96,7 +96,7 @@ describe('أدواتُ العنصر والتراجع', () => {
         open(); tool('wa', 'أضف عنصرًا بعده'); const box = screen.getByRole('dialog'); expect(within(box).getAllByRole('button').filter((b) => b.querySelector('b'))).toHaveLength(18);
         fireEvent.change(within(box).getByRole('searchbox'), { target: { value: 'السجل' } }); fireEvent.click(within(box).getByRole('button', { name: /السجل التجاري/ })); expect(order()).toEqual(['wa', 'new', 'li', 'hr', 'mp']);
     });
-    it('الفارغُ يُنبَّه عليه، ولا تبويبَ أرقام', () => { open(); expect(within(row('mp')).getByText('فارغ، لا يظهر')).toBeInTheDocument(); expect(within(row('wa')).queryByText('فارغ، لا يظهر')).toBeNull(); expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['العناصر', 'المظهر', 'الصفحة']); });
+    it('الفارغُ يُنبَّه عليه، وتبويبُ «الأرقام» رابعًا', () => { open(); expect(within(row('mp')).getByText('فارغ، لا يظهر')).toBeInTheDocument(); expect(within(row('wa')).queryByText('فارغ، لا يظهر')).toBeNull(); expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['العناصر', 'المظهر', 'الصفحة', 'الأرقام']); });
     it('حروفُ حقلٍ واحد خطوةٌ واحدة وحفظٌ واحد', async () => {
         open(); choose('li'); const field = () => screen.getByLabelText('نص الزر'); for (const v of ['ق', 'قا', 'قائمة']) { fireEvent.change(field(), { target: { value: v } }); await settle(100); }
         await settle(); expect(server.sent).toHaveLength(1); expect(server.doc.blocks[1].data.text).toBe('قائمة'); undo(); expect(field()).toHaveValue('القائمة');

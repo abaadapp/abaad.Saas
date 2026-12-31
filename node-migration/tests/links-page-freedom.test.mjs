@@ -101,14 +101,39 @@ describe('more blocks, and everything that looks pressable is', () => {
       d.blocks = [b_('p', 'products', { ids: [coffee] }), b_('d', 'delivery', { areas: [{ name: 'السيب', fee: '1' }] }), b_('o', 'offer', { text: 'خصم' }), b_('m', 'map', { url: 'https://maps.example/x' }),
         b_('h', 'hours', { days: Object.fromEntries(['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'].map((x) => [x, [['00:00', '00:00']]])) })]
     })
-    assert.match(html, /<a class="st" href="https:\/\/wa\.me\/96890000001\?text=[^"]+" aria-label="اسأل عن التوصيل إلى السيب">/)
-    assert.match(html, /<a class="offer" href="https:\/\/wa\.me\//); assert.match(html, /<a class="go" href="tel:\+?\d+">/, "with a map card above, the hours call"); assert.match(html, /\.shelf \.buy a::after[^{]*\{content:"";position:absolute;inset:0/)
+    assert.match(html, /<a class="st" href="https:\/\/wa\.me\/96890000001\?text=[^"]+"(?: ping="[^"]*")? aria-label="اسأل عن التوصيل إلى السيب">/)
+    assert.match(html, /<a class="offer" href="https:\/\/wa\.me\//); assert.match(html, /<a class="go" href="tel:\+?\d+"(?: ping="[^"]*")?>/, "with a map card above, the hours call"); assert.match(html, /\.shelf \.buy a::after[^{]*\{content:"";position:absolute;inset:0/)
     let depth = 0; for (const [tag] of html.matchAll(/<\/?a\b/g)) { depth += tag === '<a' ? 1 : -1; assert.ok(depth <= 1, 'a link inside a link') }
   })
   test('a link wears the icon of its platform, and two squares stand side by side', async () => {
     const html = await publish((d) => { d.blocks = [b_('a', 'link', { text: 'أ', url: 'https://www.instagram.com/x', shape: 'tile' }), b_('b', 'link', { text: 'ب', url: 'https://t.me/x', shape: 'tile', desc: 'وصف' })] })
     assert.match(html, /<div class="tiles"><a class="row linked tile"[^>]*>.*<\/a><a class="row linked tile"[^>]*>.*<\/a><\/div>/); assert.match(html, /<small>وصف<\/small>/)
     const marks = [...html.matchAll(/<b><svg[^>]*><path d="([^"]{12})/g)].map((m) => m[1]); assert.equal(marks.length, 2); assert.notEqual(marks[0], marks[1])
+  })
+})
+
+// What was added is counted like the rest, by element: the language button alone is not, it stays on the page
+describe('every new pressable thing is counted', () => {
+  test('each link of the body has its ping, and the server knows each of them', async () => {
+    const html = await publish((d) => {
+      Object.assign(d.page, { locale: 'ar', both: true })
+      Object.assign(d.header, { icons: ['whatsapp', 'email', 'map', 'call'], email: 'a@b.example', phone: '96895550000', map_url: 'https://maps.example/me', logo_url: 'https://my.example', badges: true, place: 'مسقط' })
+      d.blocks = [b_('it', 'items', { items: [{ name: 'أ', url: 'https://x.example/1' }, { name: 'ب' }] }), b_('pc', 'product', { product: coffee }), b_('co', 'contact', { phone: '96890000002', email: 'hi@shop.example' }),
+        b_('vd', 'video', { url: 'https://youtube.com/watch?v=1' }), b_('dl', 'delivery', { areas: [{ name: 'السيب', fee: '1' }] }), b_('mn', 'offer', { text: 'خصم' }), b_('lk', 'link', { text: 'x', url: 'https://x.example', shape: 'card' }),
+        b_('hr', 'hours', { days: Object.fromEntries(['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'].map((x) => [x, [['00:00', '00:00']]])) })]
+    })
+    const body = html.slice(html.indexOf('<body')), links = [...body.matchAll(/<a\b[^>]*>/g)].map((m) => m[0])
+    assert.ok(links.length > 14, String(links.length))
+    assert.deepEqual(links.filter((l) => !/ ping="/.test(l)).map((l) => /class="(\w+)"/.exec(l)?.[1]), ['lang'])
+    const pings = links.flatMap((l) => / ping="([^"]*)"/.exec(l)?.[1] ?? [])
+    for (const path of pings) {
+      await w.calm()
+      const r = await fetch(w.base + path, { method: 'POST', body: 'PING', headers: { 'Content-Type': 'text/ping', 'User-Agent': 'Mozilla/5.0 (iPhone) Mobile' } }); assert.equal(r.status, 204, `${path} ${r.status}`)
+    }
+    const stats = (await a.get('/admin/bio/stats', { status: 200 })).json
+    const top = stats.ranges[0].top
+    assert.ok(top.length === 10 && top.every((x) => x.label !== ''), JSON.stringify(top))
+    assert.equal(stats.ranges[0].now.presses, pings.length, JSON.stringify(pings))
   })
 })
 

@@ -14,6 +14,8 @@ interface BarChartProps {
     series: (number | null)[];
     format?: (value: number) => string;
     className?: string;
+    /** لونٌ واحدٌ لكلّ الأشرطة حيث لا يحمل اللونُ معنى. وبلا هذا لوحةُ الفئات */
+    color?: string;
 }
 
 /**
@@ -27,7 +29,7 @@ const CATEGORICAL = ['#7c3aed', '#059669', '#2563eb', '#d97706', '#ec4899', '#08
  * كل شريط يحمل تسمية مباشرة: ترميز ثانوي يغني عن الاعتماد على اللون وحده
  * (زوج الأزرق/الأخضر متقارب في عمى اللون الثلاثي).
  */
-export default function BarChart({ labels, series, format = String, className }: BarChartProps) {
+export default function BarChart({ labels, series, format = String, className, color }: BarChartProps) {
     const t = useTranslate();
     const known = series.filter((v): v is number => v !== null);
     const max = Math.max(...known, 1);
@@ -79,7 +81,7 @@ export default function BarChart({ labels, series, format = String, className }:
                                 {/* علامة اللون بجانب النص — الهوية ليست باللون وحده */}
                                 <span
                                     className="size-2.5 shrink-0 rounded-full"
-                                    style={{ backgroundColor: CATEGORICAL[i % CATEGORICAL.length] }}
+                                    style={{ backgroundColor: color ?? CATEGORICAL[i % CATEGORICAL.length] }}
                                 />
                                 {label}
                             </span>
@@ -95,7 +97,7 @@ export default function BarChart({ labels, series, format = String, className }:
                                 animate={{ width: `${(Math.max(value, 0) / max) * 100}%` }}
                                 transition={{ duration: 0.6, delay: i * 0.06, ease: [0.22, 1, 0.36, 1] }}
                                 className="h-full rounded-full"
-                                style={{ backgroundColor: CATEGORICAL[i % CATEGORICAL.length] }}
+                                style={{ backgroundColor: color ?? CATEGORICAL[i % CATEGORICAL.length] }}
                             />
                         </div>
                     </div>

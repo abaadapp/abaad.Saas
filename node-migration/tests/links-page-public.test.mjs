@@ -155,7 +155,7 @@ describe('colours and fonts', async () => {
 test('the preview of a draft is the same drawing: a number on each block, and no search engine', async () => {
   const { render } = await TS('render.js'), v = { locale: 'ar', t: (x) => x, look: { key: 'safi', background: null, accent: null, font_ar: 'plex', font_en: 'plex', corners: 'mid', button: 'fill' }, badge: true, header: { name: 'أ', bio: '', place: '', shape: 'center', avatar: 'circle', logo: null, state: null, links: [] }, share: { title: 'أ', description: '', image: null }, blocks: [{ id: 'b7', type: 'link', data: { text: 'رابط', url: 'https://x.example' } }], empty: [] }
   const url = 'https://x.example/l/a', [page, preview] = [false, true].map((p) => render(v, { url, preview: p }).html); assert.match(preview, /data-block="b7"/); assert.match(preview, /noindex/); assert.doesNotMatch(page, /data-block|noindex/)
-  const bare = (x) => x.slice(x.indexOf('<body')).replace(/ data-(block|part)="\w+"/g, '').replace(/(<a\b[^>]*?) href="[^"]*"/g, '$1'); assert.equal(bare(preview), bare(page)); assert.doesNotMatch(preview.slice(preview.indexOf('<body')), /href=/)
+  const bare = (x) => x.slice(x.indexOf('<body')).replace(/ data-(block|part)="\w+"/g, '').replace(/ ping="[^"]*"/g, '').replace(/(<a\b[^>]*?) href="[^"]*"/g, '$1'); assert.equal(bare(preview), bare(page)); assert.doesNotMatch(preview.slice(preview.indexOf('<body')), /href=/)
 })
 
 describe('the editor', () => {

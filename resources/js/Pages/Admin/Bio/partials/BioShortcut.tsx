@@ -14,7 +14,7 @@ export default function BioShortcut() {
 
     return (
         <SettingsSection title="ضع رابط صفحتك في البايو" icon={Link2} description="صفحة واحدة فيها منتجاتك وواتساب ودوامك وموقعك. ضع رابطها في حسابك ليطلب منها زبونك مباشرة.">
-            <Button asChild variant="outline"><Link href={route('admin.bio.index')} data-testid="bio-shortcut">{t('افتح صفحة الروابط')}</Link></Button>
+            <Button asChild variant="outline"><Link href={route('admin.bio.index')} data-testid="bio-shortcut">{t('افتح «صفحتي»')}</Link></Button>
         </SettingsSection>
     );
 }

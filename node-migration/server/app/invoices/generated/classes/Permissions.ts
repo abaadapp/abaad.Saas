@@ -18,7 +18,7 @@ export class Permissions {
       R.m(
         ['order.edit', 'تعديل فواتير المبيعات وطلبات الموقع'],
         [Permissions.WEBSITE_CONFIGURE, 'ضبط الموقع: التصميم والصفحات والنطاق'],
-        [Permissions.BIO_CONFIGURE, 'ضبط صفحة الروابط ونشرها'],
+        [Permissions.BIO_CONFIGURE, 'ضبط صفحتي ونشرها'],
         [Permissions.ORDER_WEBSITE_NOTIFY, 'تنبيهُ طلبات الموقع الإلكتروني'],
         [Permissions.PREPARATION_CANCEL, 'إلغاء طلب مبيعات'],
         [Permissions.CUSTOMER_INVOICE_PREPARATION_EDIT, 'تعديل بيانات التجهيز والتسليم'],

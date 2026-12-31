@@ -21,13 +21,16 @@ export const contrast = (a: string, b: string): number => { const [x, y] = [ligh
 /** أوّلُ لونٍ يُقرأ فوق الخلفيّة. والأسودُ الخالصُ آخرًا: بينه وبين الأبيض لا لونَ يفلت من 4.5، وبين ‎#111111‎ والأبيض يفلت رماديٌّ وسط */
 export const readable = (on: string, ...wanted: string[]): string => [...wanted, '#ffffff', '#111111', '#000000'].find((c) => contrast(c, on) >= READABLE)!
 
-const CORNERS: Record<string, [string, string, string]> = { sharp: ['4px', '6px', '8px'], mid: ['11px', '16px', '22px'], soft: ['18px', '30px', '30px'] }
-const AVATAR: Record<string, string> = { circle: '50%', soft: '22px', square: '6px' }
+const CORNERS: Record<string, [string, string, string]> = { sharp: ['4px', '6px', '8px'], mid: ['11px', '16px', '22px'], soft: ['18px', '30px', '30px'], none: ['0px', '0px', '0px'], pill: ['999px', '999px', '30px'] }
+const AVATAR: Record<string, string> = { circle: '50%', soft: '22px', square: '6px', free: '0' }
+
+/** ‎a‎ بنسبة ‎k‎ فوق ‎b‎ */
+const blend = (a: string, b: string, k: number) => `#${[1, 3, 5].map((i) => Math.round(Number.parseInt(a.slice(i, i + 2), 16) * k + Number.parseInt(b.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, '0')).join('')}`
 
 /** متغيّراتُ الصفحة. كلُّها من قوائمَ مغلقةٍ أو لونٍ سداسيٍّ مفحوص، فلا نصَّ من التاجر في الأنماط */
 export function variables(look: Record<string, any>, header: Record<string, any>): Record<string, string> {
   const l = LOOK[look.key], ground = look.background ?? l.ground, accent = look.accent ?? l.accent, [r0, r1, r2] = CORNERS[look.corners]
-  return {
+  const all: Record<string, string> = {
     ground, card: l.card, ink: l.ink, soft: l.soft, line: l.line, tile: l.tile, accent,
     'on-accent': readable(accent, l.accent === accent && l.night ? '#111111' : '#ffffff'),
     // ما يُكتب على الخلفيّة نفسِها: السجلُّ والوسمُ وزرُّ الإطار
@@ -35,6 +38,16 @@ export function variables(look: Record<string, any>, header: Record<string, any>
     open: l.night ? '#7fd6a8' : '#17784b', shut: l.night ? '#f0b7a8' : '#a33a1f',
     r0, r1, r2, avatar: AVATAR[header.avatar],
   }
+  // لونُ نصٍّ أو بطاقةٍ اختاره صاحبُ الصفحة: ما يُشتقّ منهما يُشتقّ من جديد. ما اختاره يُحترم ولو ضعف تباينُه، والمحرّرُ ينبّهه
+  if (look.ink || look.card) {
+    const card = look.card ?? l.card, ink = look.ink ?? readable(card, l.ink), mix = (n: number) => `color-mix(in srgb,${ink} ${n}%,${card})`, dark = contrast(card, '#ffffff') >= READABLE
+    Object.assign(all, { card, ink, soft: mix(72), line: mix(13), tile: mix(6), open: dark ? '#7fd6a8' : '#17784b', shut: dark ? '#f0b7a8' : '#a33a1f' })
+  }
+  // لونُ الزرّ ونصُّه. وما يُكتب به على الخلفيّة (الزرُّ بإطار) لونٌ يُقرأ عليها
+  if (look.btn || look.btn_ink) { const btn = look.btn ?? accent; Object.assign(all, { btn, 'btn-ink': look.btn_ink ?? readable(btn, '#ffffff'), 'btn-on-ground': readable(ground, btn, all.ink) }) }
+  // الزرُّ الهادئ: صبغةٌ من اللون على البطاقة، ونصٌّ يُقرأ فوقها أيًّا كان اللون
+  if (look.button === 'soft') { const tint = blend(all.btn ?? accent, all.card, 0.14); Object.assign(all, { tint, 'on-tint': readable(tint, all.btn ?? accent, all.ink) }) }
+  return all
 }
 
 // ───── الخطوط ─────
@@ -43,10 +56,11 @@ const ARABIC = 'U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08
 /** ما ليس له وزنُ 600 عندنا يأخذ 700 */
 const NO_600 = ['ar-tajawal', 'ar-almarai']
 export const FONTS_AT = '/fonts/bio'
-const face = (family: string, file: string, range: string) =>
-  [400, 600, 700].filter((w) => w !== 600 || !NO_600.includes(file)).map((w) => `@font-face{font-family:${family};font-weight:${w};font-display:swap;src:url(${FONTS_AT}/${file}-${w}.woff2) format("woff2");unicode-range:${range}}`).join('')
+/** ‎light‎: وزنان لكلّ خطٍّ لا ثلاثة، والثقيلُ يقوم مقامَ نصف الثقيل: ملفٌّ أقلّ على من يفتح بشبكة جوال */
+const face = (family: string, file: string, range: string, light = false) =>
+  (light ? [400, 700] : [400, 600, 700]).filter((w) => w !== 600 || !NO_600.includes(file)).map((w) => `@font-face{font-family:${family};font-weight:${w};font-display:swap;src:url(${FONTS_AT}/${file}-${w}.woff2) format("woff2");unicode-range:${range}}`).join('')
 /** الخطّان المختاران وحدهما: اللاتينيُّ لحروفه وأرقامه، والعربيُّ لما سواها. المدى يقسم بينهما في السطر الواحد */
-export function fontFaces(look: Record<string, any>): string {
+export function fontFaces(look: Record<string, any>, light = false): string {
   if (!Object.hasOwn(FONTS_AR, look.font_ar) || !Object.hasOwn(FONTS_EN, look.font_en)) throw new Error('bio: unknown font')
-  return face('bio-en', `en-${look.font_en}`, LATIN) + face('bio-ar', `ar-${look.font_ar}`, ARABIC)
+  return face('bio-en', `en-${look.font_en}`, LATIN, light) + face('bio-ar', `ar-${look.font_ar}`, ARABIC, light)
 }

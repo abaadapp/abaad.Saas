@@ -82,7 +82,7 @@ describe('products, as they are now', () => {
     assert.match(items(await show(pick().slice(1)))[1].order, /^https:\/\/wa\.me\/96890000001\?/)
   })
   test('a list of prices: the category of the shop, in the language of the page', async () => {
-    const html = await show([block('menu', { title: 'Menu', category_id: cat })], { page: { ...draft.page, locale: 'en' } }), rows = [...html.matchAll(/<li><span>(.*?)<\/span><span class="(?:num|state)">(.*?)<\/span><\/li>/g)].map((m) => [m[1], m[2]])
+    const html = await show([block('menu', { title: 'Menu', category_id: cat })], { page: { ...draft.page, locale: 'en' } }), rows = [...html.matchAll(/<li><span>(.*?)<\/span><span class="(?:num|state)">(.*?)<\/span><\/li>/g)].map((m) => [m[1].replace(/<[^>]+>/g, ''), m[2]])
     assert.ok(rows.some(([n, p]) => n === 'Ethiopia coffee' && p === '4.500 OMR')); assert.ok(rows.some(([, p]) => p === 'Sold out')); assert.equal(rows.length, 4); assert.match(html, /<html lang="en" dir="ltr">/)
   })
 })
@@ -155,7 +155,7 @@ describe('colours and fonts', async () => {
 test('the preview of a draft is the same drawing: a number on each block, and no search engine', async () => {
   const { render } = await TS('render.js'), v = { locale: 'ar', t: (x) => x, look: { key: 'safi', background: null, accent: null, font_ar: 'plex', font_en: 'plex', corners: 'mid', button: 'fill' }, badge: true, header: { name: 'أ', bio: '', place: '', shape: 'center', avatar: 'circle', logo: null, state: null, links: [] }, share: { title: 'أ', description: '', image: null }, blocks: [{ id: 'b7', type: 'link', data: { text: 'رابط', url: 'https://x.example' } }], empty: [] }
   const url = 'https://x.example/l/a', [page, preview] = [false, true].map((p) => render(v, { url, preview: p }).html); assert.match(preview, /data-block="b7"/); assert.match(preview, /noindex/); assert.doesNotMatch(page, /data-block|noindex/)
-  const bare = (x) => x.slice(x.indexOf('<body')).replace(/ data-block="\w+"/g, '').replace(/(<a\b[^>]*?) href="[^"]*"/g, '$1'); assert.equal(bare(preview), bare(page)); assert.doesNotMatch(preview.slice(preview.indexOf('<body')), /href=/)
+  const bare = (x) => x.slice(x.indexOf('<body')).replace(/ data-(block|part)="\w+"/g, '').replace(/ ping="[^"]*"/g, '').replace(/(<a\b[^>]*?) href="[^"]*"/g, '$1'); assert.equal(bare(preview), bare(page)); assert.doesNotMatch(preview.slice(preview.indexOf('<body')), /href=/)
 })
 
 describe('the editor', () => {

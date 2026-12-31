@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { usePage } from '@inertiajs/react';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { type Tool, TOOLS } from './BlockList';
@@ -28,11 +27,13 @@ interface Props {
     onTool?: (tool: Tool, id: string) => void;
     /** اسمُ المختار، على وسمٍ صغيرٍ بإطاره */
     name?: string;
+    /** في العرض الكامل وحدَه يميل الجهاز؛ وفي التعديل يقف مستقيمًا */
+    tilt?: boolean;
     /** جزءُ الترويسة المختار */
     part?: string | null;
 }
 /** معاينةُ المسودة: صفحةُ الخادم نفسُها في إطار. الضغطُ فيها اختيارٌ لا انتقال */
-export default function Preview({ html, device, selected, order, onPick, onTool, name, part }: Props) {
+export default function Preview({ html, device, selected, order, onPick, onTool, name, part, tilt }: Props) {
     const t = useTranslate();
     const box = useRef<HTMLDivElement>(null);
     const frame = useRef<HTMLIFrameElement>(null);
@@ -119,7 +120,7 @@ export default function Preview({ html, device, selected, order, onPick, onTool,
 
     return (
         <div ref={box} className="relative mx-auto flex h-full w-full items-center justify-center overflow-hidden">
-            <Device kind={kind} width={Math.round(wide)} height={Math.round(tall)}>
+            <Device kind={kind} width={Math.round(wide)} height={Math.round(tall)} tilt={tilt}>
                 <iframe
                     ref={frame}
                     title={t('معاينة الصفحة')}
@@ -138,57 +139,6 @@ export default function Preview({ html, device, selected, order, onPick, onTool,
                     ))}
                 </div>
             )}
-        </div>
-    );
-}
-
-type Screen = [string, Kind, number, number, number];
-const BIG: Screen = ['جوال كبير', 'phone', 430, 0.56, 480], SMALL: Screen = ['جوال صغير', 'phone', 320, 0.66, 420];
-const SCREENS: Screen[] = [['كمبيوتر', 'laptop', 1280, 0.38, 250], ['آيباد', 'tablet', 820, 0.34, 390]];
-/** «جرّب الشاشات»: ثلاثةُ أجهزةٍ في صفٍّ (والجوالُ كبيرٌ أو صغيرٌ باختيارك) بآخر مسودةٍ محفوظة، تُمرَّر كلٌّ وحدَها */
-export function Screens({ revision, onClose }: { revision: number; onClose: () => void }) {
-    const t = useTranslate();
-    const { dir } = usePage<{ dir: 'rtl' | 'ltr' }>().props;
-    const box = useRef<HTMLDivElement>(null);
-    const [room, setRoom] = useState(1200);
-    const [small, setSmall] = useState(false);
-    const screens = [...SCREENS, small ? SMALL : BIG];
-    // الثلاثةُ معًا ما وسعها التصغير: أجسامُها وما بينها
-    const whole = screens.reduce((sum, [, kind, w, zoom]) => sum + w * zoom + BEZEL[kind][0] + (kind === 'laptop' ? 56 : 0), 0);
-    const fit = room >= 900 ? Math.min(1, (room - 32 - 32) / whole) : 1;
-
-    useLayoutEffect(() => {
-        const measure = () => setRoom(box.current?.clientWidth || 1200);
-        measure();
-        window.addEventListener('resize', measure);
-
-        return () => window.removeEventListener('resize', measure);
-    }, []);
-    const loaded = (doc: Document | null) => {
-        doc?.addEventListener('click', (e) => e.preventDefault());
-        // من مرّر داخل الشاشة صار مفتاحُه فيها لا في النافذة
-        doc?.addEventListener('keydown', (e) => e.key === 'Escape' && onClose());
-    };
-
-    return (
-        <div className="min-h-0 flex-1 overflow-auto">
-            <div role="group" aria-label={t('مقاس الجوال')} className="flex justify-center gap-1.5 pt-3">
-                {([[false, 'جوال كبير'], [true, 'جوال صغير']] as const).map(([v, name]) => <button key={name} type="button" aria-pressed={small === v} onClick={() => setSmall(v)} className={cn('h-10 rounded-full border px-4 text-[13px] font-semibold touch:h-11', small === v ? 'border-[#111] bg-[#111] text-white' : 'border-[#e0e0de] bg-white text-[#111]')}>{t(name)}</button>)}
-            </div>
-            <div ref={box} className="flex min-h-full flex-wrap items-end justify-center gap-x-4 gap-y-8 px-4 py-6">
-                {screens.map(([name, kind, w, zoom, high]) => {
-                    const z = Math.min(zoom * fit, (room - BEZEL[kind][0] - (kind === 'laptop' ? 88 : 40)) / w);
-
-                    return (
-                        <figure key={w} className="m-0 max-w-full text-center">
-                            <Device kind={kind} width={Math.round(w * z)} height={Math.round((high * z) / zoom)} tilt={room >= 768}>
-                                <iframe title={`${t(name)} ${w}`} src={`${route('admin.bio.preview')}?r=${revision}`} onLoad={(e) => loaded(e.currentTarget.contentDocument)} style={{ width: w, height: high / zoom, transform: `scale(${z})`, transformOrigin: 'top left', border: 0 }} />
-                            </Device>
-                            <figcaption className="mt-3 text-[14px] font-semibold text-[#111]" dir={dir}>{t(name)}<span className="block text-[13px] font-normal text-[#62666d]">{t(':w بكسل', { w })}</span></figcaption>
-                        </figure>
-                    );
-                })}
-            </div>
         </div>
     );
 }

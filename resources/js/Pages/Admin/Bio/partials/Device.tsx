@@ -37,6 +37,11 @@ export default function Device({ kind, width, height, tilt, children }: { kind: 
         lean(((e.clientX - r.left) / r.width - 0.5) * 16, -((e.clientY - r.top) / r.height - 0.5) * 10);
     };
     const rest = () => tilt && !still() && lean(-7, 3);
+    // من العرض الكامل إلى التعديل يعود مستقيمًا: ما أماله المؤشّرُ لا يزول وحدَه
+    useEffect(() => {
+        if (!body.current) return;
+        body.current.style.transform = tilt && !still() ? 'rotateY(-7deg) rotateX(3deg)' : '';
+    }, [tilt]);
 
     return (
         <div data-device={kind} onLoad={loaded} onPointerMove={move} onPointerLeave={rest} className="relative mx-auto" style={{ width: width + BEZEL[kind][0] + (kind === 'laptop' ? 56 : 0), perspective: tilt ? 1400 : undefined, direction: 'ltr' }}>

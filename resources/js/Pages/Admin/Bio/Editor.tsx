@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePage } from '@inertiajs/react';
-import { ArrowRight, Check, CloudOff, Copy, Eye, EyeOff, History, LayoutTemplate, Loader2, Maximize2, Minimize2, Monitor, MonitorSmartphone, Plus, QrCode, Smartphone, Tablet, Trash2, TriangleAlert, Undo2, UserRound, X } from 'lucide-react';
+import { ArrowRight, Check, CloudOff, Copy, Eye, EyeOff, History, LayoutTemplate, Loader2, Maximize2, Minimize2, Monitor, Plus, QrCode, Smartphone, Tablet, Trash2, TriangleAlert, Undo2, UserRound, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -24,7 +24,7 @@ import { apply, arrange, type Place, PLACE_NAMES, type Placed, taken } from './p
 import { at, type Block, change, changeData, type Choices, type Data, type Doc, insert, moveTo, newId, type SavedPage, timing, without } from './partials/document';
 import { BLOCK, GROUPS, PART_NAME } from './partials/meta';
 import { HeaderFields, LookPanel, PagePanel } from './partials/Panels';
-import Preview, { DEVICES, Screens } from './partials/Preview';
+import Preview, { DEVICES } from './partials/Preview';
 import { ShareDialog, VersionsDialog, when, WHY } from './partials/Publish';
 import Start from './partials/Start';
 import { latest, type Saving, send, useDraft } from './partials/useDraft';
@@ -93,7 +93,6 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories,
     /** صورٌ وُضعت معًا: من أين بدأنا، وأين وضعنا كلًّا، ليُبدَّل مكانُها */
     const [placed, setPlaced] = useState<{ base: Doc; id: string; pictures: Placed[] } | null>(null);
     const [placing, setPlacing] = useState(false);
-    const [testing, setTesting] = useState(false);
     const { locale } = usePage<{ locale: string }>().props;
     const { meta } = draft;
     const [ask, confirm] = useConfirm();
@@ -292,7 +291,7 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories,
         <section aria-label={t('معاينة الصفحة')} className={cn('relative min-w-0 bg-[#f7f8f9]', beside ? 'flex flex-1 flex-col gap-2 p-3' : 'h-[44%] shrink-0 px-4 pt-2')}>
             {beside && <p className="shrink-0 text-center text-[12px] text-[#62666d]">{t('اضغط أي شيء في الصفحة لتعدله. الأزرار تعمل في الصفحة المنشورة.')}</p>}
             <div className="min-h-0 flex-1 max-md:h-full">
-                <Preview html={draft.html} device={beside ? device : 'phone'} selected={selected} order={order} onPick={pick} onTool={mayConfigure && beside ? tool : undefined} name={block ? title : selected === HEAD ? (part ? t(PART_NAME[part]) : title) : undefined} part={part} />
+                <Preview html={draft.html} device={beside ? device : 'phone'} selected={selected} order={order} onPick={pick} onTool={mayConfigure && beside ? tool : undefined} name={block ? title : selected === HEAD ? (part ? t(PART_NAME[part]) : title) : undefined} part={part} tilt={focus} />
             </div>
             {beside && (
                 <div className="mx-auto flex shrink-0 gap-2">
@@ -391,7 +390,6 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories,
                 )}
                 {mayConfigure && <Button type="button" variant="outline" size={beside ? 'md' : 'icon'} aria-label={t('التصاميم')} title={t('التصاميم')} onClick={() => { forgetTemplates(); setDesigning(true); }}>{beside ? t('التصاميم') : <LayoutTemplate />}</Button>}
                 <Button type="button" variant="ghost" size="icon" aria-label={t('تراجع')} title={t('تراجع')} disabled={!draft.canUndo || !mayConfigure} onClick={draft.undo}><Undo2 className="rtl:-scale-x-100" /></Button>
-                <Button type="button" variant="outline" size={beside ? 'md' : 'icon'} aria-label={t('جرّب الشاشات')} title={t('جرّب الشاشات')} onClick={() => void draft.save().then(() => setTesting(true))}>{beside ? t('جرّب الشاشات') : <MonitorSmartphone />}</Button>
                 {beside && <Button type="button" variant="outline" onClick={() => setSharing({ just: false })}><QrCode />{t('الرابط وQR')}</Button>}
                 {mayConfigure && <Button type="button" loading={busy} onClick={() => void publish()}>{t(meta.published_at && meta.changed ? 'انشر التعديلات' : 'نشر')}</Button>}
             </header>
@@ -450,15 +448,6 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories,
             <ShareDialog page={sharing ? meta : null} just={sharing?.just ?? false} onClose={() => setSharing(null)} onResume={mayConfigure ? () => void pause(false) : undefined} />
             <VersionsDialog open={older} locale={locale} readOnly={!mayConfigure} onClose={() => setOlder(false)} onRestore={restore} />
             <AddBlock open={adding !== null} onClose={() => setAdding(null)} onAdd={(type) => add(type, adding?.after ?? null)} />
-            <Dialog open={testing} onOpenChange={setTesting}>
-                <DialogContent tabIndex={-1} onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }} className="inset-0 start-0 top-0 flex h-dvh max-h-none max-w-none translate-x-0 translate-y-0 flex-col rounded-none border-0 bg-[#ececea] rtl:translate-x-0">
-                    <DialogHeader className="shrink-0">
-                        <DialogTitle>{t('صفحتك على كل الشاشات')}</DialogTitle>
-                        <DialogDescription>{t('مرّر داخل كل شاشة لترى الصفحة كما يراها زبونك.')}</DialogDescription>
-                    </DialogHeader>
-                    <Screens revision={draft.revision} onClose={() => setTesting(false)} />
-                </DialogContent>
-            </Dialog>
         </div>
         </Lang.Provider>
         </Pictures.Provider>

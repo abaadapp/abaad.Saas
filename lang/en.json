@@ -5866,7 +5866,6 @@
     "إن تركته فارغًا تظهر النبذة": "If left empty, the short bio is used",
     "إن تركته فارغًا يظهر اسم المحل": "If left empty, the shop name is used",
     ":name في الموضع :place من :all": ":name is now in position :place of :all",
-    ":w بكسل": ":w pixels",
     "آيباد": "iPad",
     "أحرف إنجليزية صغيرة وأرقام وشرطة": "Lowercase English letters, digits and hyphens",
     "أخضر هادئ": "Soft green",
@@ -5933,9 +5932,6 @@
     "تغيّر رابط صفحتك.": "Your page link was changed.",
     "جارٍ الحفظ…": "Saving…",
     "جانبية": "Side",
-    "جرّب الشاشات": "Try the screens",
-    "جوال صغير": "Small phone",
-    "جوال كبير": "Large phone",
     "حادة": "Sharp",
     "حفظ شخص آخر الصفحة بعد أن فتحتها. توقف الحفظ، وتعديلك ما زال هنا ولم يُمسح عمل أحد.": "Someone else saved the page after you opened it. Saving is paused, your changes are still here, and nobody's work was erased.",
     "حُذف «:name»": "“:name” was deleted",
@@ -5958,7 +5954,6 @@
     "شكل الفاصل": "Divider shape",
     "صافي": "Safi",
     "صفحة واحدة لمحلك تضع رابطها في بايو إنستغرام.": "One page for your shop, with a link for your Instagram bio.",
-    "صفحتك على كل الشاشات": "Your page on every screen",
     "صفوف": "Rows",
     "مربعات": "Grid",
     "لم تتوقف الصفحة.": "The page was not stopped.",
@@ -6005,7 +6000,6 @@
     "متوسطة": "Medium",
     "مخفي": "Hidden",
     "مربع": "Square",
-    "مرّر داخل كل شاشة لترى الصفحة كما يراها زبونك.": "Scroll inside each screen to see the page as your customer does.",
     "مسافة": "Space",
     "مع رمز الدولة، مثل 96890000000": "With the country code, such as 96890000000",
     "مع مفتوح أو مغلق الآن": "With open or closed now",
@@ -14994,6 +14988,5 @@
     "الظهور في أوقات محددة": "Show at set times",
     "يظهر ويختفي من صفحتك وحده": "Appears and disappears from your page by itself",
     "«صُنعت بأبعاد»": "“Made with Abaad”",
-    "تفتح أولًا بالـ": "Opens first in",
-    "مقاس الجوال": "Phone size"
+    "تفتح أولًا بالـ": "Opens first in"
 }

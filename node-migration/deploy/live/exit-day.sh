@@ -4,6 +4,7 @@
 #   bash exit-day.sh go [دقائق]     يمنع النشر، ونسخةٌ تُفكّ وتُطابَق، ثمّ code ثمّ packages، ثمّ يراقب (10 دقائق)، ثمّ يسمح بالنشر
 #   bash exit-day.sh watch [دقائق]  المراقبةُ وحدها، قراءة
 # كلُّ خطوةٍ تفحص قبلها وتعيد ما كان إن سقطت (php-exit.sh). ولا خطوةَ بعد خطوةٍ لم تنجح.
+# وما سقط في الحزم أو في المراقبة بعدها يعيد الكلَّ وحدَه: الحزمَ ثمّ الكود، ويبقى PHP متوقّفًا.
 set -uo pipefail
 umask 077; export LC_ALL=C; cd /; unset HELD
 H=/opt/abaad; T=/root/abaad-tools; X="${EXIT_TOOL:-$T/php-exit.sh}"; K=/root/abaad-php-exit; LIVE=/usr/local/lib/abaad-node/live.sh; A=/var/www/abaad; HOST=app.abaadapp.om; PAUSE=/etc/abaad/node-deploy-paused; ACCESS="${ACCESS_LOG:-/var/log/nginx/access.log}"; bad=0
@@ -40,9 +41,9 @@ ready() {
 
 units() { local u; for u in $(systemctl list-units --type=service --state=running --no-legend --plain 'abaad-web@*' abaad-worker.service abaad-watch.service nginx.service 'postgresql@*' cron.service | awk '{print $1}'); do echo "$u $(systemctl show -p MainPID --value "$u")"; done | sort; }
 watch() {
-  local mins=${1:-10} o f l t0 end m min=99999 top=0 c wrong=0 n=0 was r now x; o=$(q 'select coalesce(max(id), 0) from orders'); f=$(q 'select coalesce(max(id), 0) from failed_jobs'); l=$(wc -l < "$ACCESS"); t0=$(date '+%F %T'); was=$(units); end=$(($(date +%s) + mins * 60)); echo "── watching for $mins minutes, from $(date -u +%T) UTC"
+  local mins=${1:-10} o f l t0 end m min=99999 top=0 c wrong=0 row=0 n=0 was r now x; o=$(q 'select coalesce(max(id), 0) from orders'); f=$(q 'select coalesce(max(id), 0) from failed_jobs'); l=$(wc -l < "$ACCESS"); t0=$(date '+%F %T'); was=$(units); end=$(($(date +%s) + mins * 60)); echo "── watching for $mins minutes, from $(date -u +%T) UTC"
   while [ "$(date +%s)" -lt "$end" ]; do
-    c="$(site /health) $(site /login) $(site /admin/orders)"; m=$(avail); [ "$m" -lt "$min" ] && min=$m; read -r x _ < /proc/loadavg; top=$(awk -v a="$top" -v b="$x" 'BEGIN{print (b>a)?b:a}'); n=$((n + 1)); [ "$c" = '200 200 302' ] || { wrong=$((wrong + 1)); echo "      $(date -u +%T) the site answered: $c"; }
+    c="$(site /health) $(site /login) $(site /admin/orders)"; m=$(avail); [ "$m" -lt "$min" ] && min=$m; read -r x _ < /proc/loadavg; top=$(awk -v a="$top" -v b="$x" 'BEGIN{print (b>a)?b:a}'); n=$((n + 1)); [ "$c" = '200 200 302' ] && row=0 || { wrong=$((wrong + 1)); row=$((row + 1)); echo "      $(date -u +%T) the site answered: $c"; [ $row -lt 3 ] || { echo "      three times in a row: the watch ends here"; break; }; }
     [ $((n % 6)) != 1 ] || echo "      $(date -u +%T)  $m MB available, load $x, new orders $(q "select count(*) from orders where id > $o")"; sleep 10; done
   now=$(units); [ $wrong = 0 ]; ck $? "the site answered every time ($n times)"; [ "$was" = "$now" ]; ck $? "nothing was started again"; r=$(tail -n "+$((l + 1))" "$ACCESS" 2> /dev/null | awk '$9 ~ /^5[0-9][0-9]$/{n++} END{print n + 0, NR}'); [ "${r% *}" = 0 ]; ck $? "no request of anyone failed (${r% *} of ${r#* })"
   [ "$(q "select count(*) from failed_jobs where id > $f")" = 0 ]; ck $? "no job failed"; r=$(schedule "$t0"); sed 1d <<< "$r"; [ "$(head -1 <<< "$r" | awk '{print ($1 > 0) && ($3 == 0) && ($4 == 0)}')" = 1 ]; ck $? "the schedule went on: $(head -1 <<< "$r" | awk '{print $1" runs, "$3" failed, "$4" twice"}')"
@@ -50,14 +51,18 @@ watch() {
   [ "$(q "select count(*) from (select journal_entry_id from journal_lines l join journal_entries e on e.id = l.journal_entry_id where e.created_at > now() - interval '1 day' group by 1 having sum(debit) <> sum(credit)) x")" = 0 ]; ck $? "every entry of the books is balanced"; echo "new orders while it was watched: $(q "select count(*) from orders where id > $o")"
   [ "$min" -ge 150 ]; ck $? "memory: the least was $min MB (150 is the warning), and the highest load $top"; bash "$LIVE" show | grep -q '^ONE OWNER FOR EACH: yes'; ck $? "one owner for each"; [ $bad = 0 ] && echo "WATCH-OK" || echo "WATCH-LOOK"; return $bad; }
 
+# الرجوعُ وحدَه. إن كان القفلُ بيد نسخةٍ أو تركيبٍ (99) يُنتظر حتى خمس دقائق
+all_back() {
+  local i r; echo "── $1: all of it goes back by itself"; for i in $(seq 30); do bash "$X" undo; r=$?; [ $r = 99 ] || break; sleep 10; done
+  [ $r = 0 ] && echo "EXIT-RETURNED: PHP and Laravel are back in their places, at rest, and Node serves as before" || echo "EXIT-HELP: it did not go back whole. Send all of this, and do nothing else"; exit 3; }
 go() {
   ready || stop "not every check passed. Nothing was changed"; [ ! -e "$PAUSE" ] || stop "deploys are paused by someone else. Nothing was changed"
   # بابُ GitHub يردّ كلَّ نشرٍ ما دام هذا الملفُّ هنا (entry.sh)
   mkdir -p "$(dirname "$PAUSE")" && echo "php-exit $(date -u '+%F %T')" > "$PAUSE"; trap 'rm -f "$PAUSE"; echo "deploys: allowed again"' EXIT; exec 7> /root/abaad-node-deploy/lock; flock -n 7 || stop "an install is running. Nothing was changed"; exec 7>&-; echo "deploys: paused"
   echo "── a backup, opened again and compared"; abaad-backup create | grep -E '^OK|FAIL'; [ "${PIPESTATUS[0]}" = 0 ] && abaad-backup verify latest --decrypt | grep -E 'OK|FAIL'; [ "${PIPESTATUS[0]}" = 0 ] || stop "the backup. Nothing was changed"
   echo "── the code of Laravel goes to the kept folder"; bash "$X" code || stop "the code: see above. The packages were not touched"
-  echo "── the packages of PHP"; bash "$X" packages || stop "the packages: see above. The code is in $K/code; all of it comes back by: bash $X undo"
-  watch "${1:-10}" || { echo "LOOK  PHP is out, and a line above asks for a look. All of it comes back by: bash $X undo"; exit 3; }
+  echo "── the packages of PHP"; bash "$X" packages || all_back "the packages: see above"
+  watch "${1:-10}" || all_back "a line of the watch is not as it should be"
   echo "EXIT-OK: PHP and Laravel are out of what runs; both are kept in $K. The way back: bash $X undo"; }
 
 case "${1:-}" in ready) ready; exit ;; watch) watch "${2:-10}"; exit ;; go) ;; *) sed -n '3,6p' "$0"; exit 1 ;; esac

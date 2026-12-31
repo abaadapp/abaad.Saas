@@ -15,7 +15,7 @@ const before = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z
 
 export async function report(bid: number, page: Row, locale: string, t: (s: string) => string) {
   if (!(await ready())) return { ready: false as const }
-  const today = muscat(new Date()).date, from = before(today, 29)
+  const now = muscat(new Date()), today = now.date, from = before(today, 29), hour = Math.floor(now.minute / 60)
   // ثلاثون يومًا مفصّلة، وثلاثون قبلها للمقارنة بمجاميعها وحدها
   const kept = await rows(`select day::text as day, kind, case when day >= $3::date then key else '' end as key, sum(count)::int as n from bio_visits
       where business_id = $1 and day >= $2::date and (day >= $3::date or kind = any($4)) group by 1, 2, 3`, [bid, before(today, 59), from, Object.keys(TOTALS)])
@@ -40,9 +40,11 @@ export async function report(bid: number, page: Row, locale: string, t: (s: stri
       if (r.kind === 'hour') g.hours[Number(r.key)] += r.n
     }
   }
+  // «هذا اليوم» لم يتمّ: يُقارَن ما تمّ من ساعاته بالساعات نفسِها من أمس. وقبل أن تتمّ ساعةٌ لا نسبة
+  const sofar = [0, 1].map((ago) => all.reduce((sum, r) => sum + (r.kind === 'hour' && r.day === before(today, ago) && Number(r.key) < hour ? r.n : 0), 0))
   const top = ranges.map((g) => [...g.pressed].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, TOP))
   const name = await names(bid, page, locale, t, [...new Set(top.flat().map(([k]) => k))])
-  return { ready: true as const, today, days, ranges: ranges.map(({ pressed: _, ...g }, i) => ({ ...g, top: top[i].map(([key, n]) => ({ key, n, ...name(key) })) })) }
+  return { ready: true as const, today, days, ranges: ranges.map(({ pressed: _, ...g }, i) => ({ ...g, compare: g.days === 1 ? { now: sofar[0], before: sofar[1] } : { now: g.now.visits, before: g.before.visits }, top: top[i].map(([key, n]) => ({ key, n, ...name(key) })) })) }
 }
 /** ما ضُغط باسمه كما في الصفحة المنشورة. وما حُذف منها يبقى عددُه، بلا اسم */
 async function names(bid: number, page: Row, locale: string, t: (s: string) => string, wanted: string[]) {

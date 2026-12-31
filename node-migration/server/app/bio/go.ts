@@ -1,31 +1,46 @@
 /**
- * صفحتي — الروابطُ الخارجةُ من الصفحة المنشورة، في مكانٍ واحد: منه تُلفّ بعنواننا (‎/l/{handle}/{to}/{block}/{n}‎) ليُعدّ الضغط، ومنه تُعرف
- * الوجهةُ حين يُضغط. فلا يُقبل من الطلب عنوانٌ أبدًا: يُقبل رقمُ العنصر، والوجهةُ من الوثيقة المنشورة. وما ليس http(s) (‎tel:‎ و‎mailto:‎) يبقى
- * كما هو ولا يُعدّ: تحويلٌ إليه لا يُعتمد عليه في كلّ الجوالات
+ * صفحتي — عدُّ الضغط بلا أن يمرّ الزبونُ بنا: ‎href‎ يبقى العنوانَ الحقيقيَّ (فيفتح واتساب وإنستغرام تطبيقَه فورًا ولو تعطّل عدُّنا)، ومعه
+ * ‎ping‎ إلى عنوانٍ لنا ‎/l/{handle}/{to}/{block}/{n}‎ يرسله المتصفّحُ من نفسِه بلا JavaScript. وفايرفوكس لا يرسله فلا يُعدّ ضغطُه.
+ * والعنصرُ يُطلب من الوثيقة المنشورة برقمه، ولا يُقرأ من الطلب عنوانٌ أبدًا
  */
+import type { Document } from './document.js'
 import type { View } from './view.js'
 
-/** ‎key‎ ما يُعدّ به: ثابتٌ ولو رُتّبت الحساباتُ أو المنتجاتُ من جديد */
-export type Target = { to: string; block: string; n: string; key: string; url: string; set: (url: string) => void }
 /** الأيقوناتُ فوق الصفحة ليست عنصرًا: ‎_‎ لا يكون معرّفَ عنصر */
 export const HEAD = '_'
+/** بين العنوان وعنوانِ عدِّه في البيانات قبل الرسم؛ محرفُ تحكّمٍ لا يقبله حقلٌ من التاجر */
+const MARK = '\u0001'
 
-export function targets(v: View): Target[] {
-  const found: Target[] = []
-  const add = (to: string, block: string, n: string, key: string, url: unknown, set: Target['set']) => {
-    if (typeof url === 'string' && /^https?:\/\//i.test(url)) found.push({ to, block, n, key: `${to}:${block}:${key}`, url, set })
-  }
-  for (const l of v.header.links) add(l.icon, HEAD, '0', '0', l.url, (u) => { l.url = u })
+/** يُلحق بكلّ رابطٍ خارجٍ في ‎View‎ عنوانَ عدِّه */
+export function pings(v: View, base: string): void {
+  const add = (to: string, block: string, n: number | string, url: string) => `${url}${MARK}${base}/${to}/${block}/${n}`
+  for (const l of v.header.links) l.url = add(l.icon, HEAD, 0, l.url)
   for (const b of v.blocks) {
     const d = b.data
-    if (b.type === 'whatsapp' || b.type === 'link' || b.type === 'offer' || b.type === 'map') add(b.type, b.id, '0', '0', d.url, (u) => { d.url = u })
-    if (b.type === 'social') d.accounts.forEach((a: any, i: number) => add('social', b.id, String(i), a.network, a.url, (u) => { a.url = u }))
-    // المنتجُ الواحدُ كائنٌ واحدٌ في كلّ أقسامه: يُنسخ قبل أن يأخذ رابطَ قسمه
-    if (b.type === 'products' && d.order) d.items.forEach((p: any, i: number) => add('order', b.id, String(p.id), String(p.id), p.order, (u) => { d.items[i] = { ...d.items[i], order: u } }))
+    if (['whatsapp', 'link', 'offer', 'map'].includes(b.type) && d.url) d.url = add(b.type, b.id, 0, d.url)
+    if (b.type === 'social') d.accounts.forEach((a: any, i: number) => { a.url = add('social', b.id, i, a.url) })
+    // المنتجُ الواحدُ كائنٌ واحدٌ في كلّ أقسامه: يُنسخ قبل أن يأخذ عنوانَ قسمه
+    if (b.type === 'products' && d.order) d.items = d.items.map((p: any) => (p.order ? { ...p, order: add('order', b.id, p.id, p.order) } : p))
   }
-  return found
 }
-/** يبدّل كلَّ رابطٍ خارجٍ بعنواننا */
-export function wrap(v: View, base: string): void {
-  for (const t of targets(v)) t.set(`${base}/${t.to}/${t.block}/${t.n}`)
+/** بعد الرسم: يصير ما أُلحق سمةَ ‎ping‎، ولا يبقى له أثرٌ غيرُها */
+// eslint-disable-next-line no-control-regex
+export const withPings = (html: string): string => html.replace(/ href="([^"\u0001]*)\u0001([^"\u0001]*)"/g, ' href="$1" ping="$2"').replace(/\u0001[^"<]*/g, '')
+
+/** ما يُعدّ به هذا الضغط إن كان في الصفحة المنشورة، وإلّا ‎null‎. ثابتٌ ولو رُتّبت الحساباتُ أو المنتجاتُ من جديد */
+export function pressed(doc: Document, to: string, block: string, n: string): string | null {
+  const shown = doc.blocks.filter((b) => !b.hidden)
+  if (block === HEAD) {
+    const h = doc.header, there: Record<string, unknown> = { instagram: h.instagram, call: h.call, map: h.map && shown.some((b) => b.type === 'map') }
+    return n === '0' && there[to] ? `${to}:${HEAD}:0` : null
+  }
+  const b = shown.find((x) => x.id === block)
+  if (!b) return null
+  if (to === 'order') return b.type === 'products' && b.data.order && (b.data.ids as number[]).includes(Number(n)) ? `order:${block}:${n}` : null
+  if (b.type !== to) return null
+  if (to === 'social') {
+    const a = (b.data.accounts as { network: string; handle: string }[]).filter((x) => x.handle !== '')[Number(n)]
+    return a ? `social:${block}:${a.network}` : null
+  }
+  return ['whatsapp', 'link', 'offer', 'map'].includes(to) && n === '0' ? `${to}:${block}:0` : null
 }

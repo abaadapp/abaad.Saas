@@ -6,9 +6,10 @@ import { blockReason } from '../t4/tenancy.js'
 import { row, type Row } from '../website/base.js'
 import { limitOf, tooMany } from '../website/throttle.js'
 import { salvage, type Document } from './document.js'
-import { targets, wrap, HEAD } from './go.js'
+import { pings, pressed, withPings } from './go.js'
 import { bioOpen, bioOpenToAny } from './launch.js'
 import { overLimit } from './limit.js'
+import { isOwner } from './owner.js'
 import { render } from './render.js'
 import { view } from './view.js'
 import { customer, press, ready, visit, type Who } from './visits.js'
@@ -17,8 +18,10 @@ export const urlOf = (handle: string) => `${laravelBase}/l/${handle}`
 /** الرسمُ نفسُه لنسخةٍ منشورةٍ وللمسودة في معاينة المحرّر (الدفعة الثالثة): ‎draw(bid, handle, draft, { preview: true })‎ */
 export async function draw(bid: number, handle: string, doc: Document, o: { preview: boolean; at?: Date; counted?: boolean }) {
   const v = await view(bid, doc, o.at)
-  if (o.counted) wrap(v, urlOf(handle))
-  return { ...render(v, { url: urlOf(handle), preview: o.preview }), empty: v.empty }
+  // مسارٌ بلا نطاق: سياسةُ المحتوى تقبل ‎ping‎ إلى الموقع الذي فُتحت منه الصفحةُ وحدَه
+  if (o.counted) pings(v, new URL(urlOf(handle)).pathname)
+  const drawn = render(v, { url: urlOf(handle), preview: o.preview })
+  return { ...drawn, html: withPings(drawn.html), empty: v.empty }
 }
 /** أيُخدَم هذا المتجر؟ مُطلَقٌ له، ونشطٌ، واشتراكُه غيرُ مقفل. ولا يُسأل عن باقته: الصفحةُ لكلّ الباقات */
 async function serving(bid: number): Promise<boolean> {
@@ -44,17 +47,10 @@ async function page(name: string): Promise<Page | null> {
   const { html, policy } = await draw(found.bid, found.handle, found.doc(), { preview: false, counted })
   return { handle: found.handle, bid: found.bid, counted, html, policy }
 }
-/**
- * وجهةُ ما ضُغط، من الصفحة المنشورة وحدها: يُرسم منها العنصرُ المضغوطُ (وأزرارُ الواتساب لأنّ رقمَ الطلب منها) بالرسم نفسِه. وما لم يعد فيها —
- * نُشرت من جديد، أو انتهى عرضُه، أو نفد منتجُه — يعود بالزبون إلى الصفحة
- */
-async function destination(name: string, to: string, block: string, n: string): Promise<{ bid: number; handle: string; url: string | null; key: string } | null> {
+/** ما ضُغط، من الصفحة المنشورة وحدها ولا رسمَ لها */
+async function element(name: string, to: string, block: string, n: string): Promise<{ bid: number; key: string | null } | null> {
   const found = await lookup(name)
-  if (found === null) return null
-  const doc = found.doc(), only = doc.blocks.filter((b) => b.id === block || b.type === 'whatsapp' || (block === HEAD && b.type === 'map'))
-  for (const b of only) if (b.type === 'products') b.data.ids = (b.data.ids as number[]).filter((id) => String(id) === n)
-  const t = targets(await view(found.bid, { ...doc, blocks: only })).find((x) => x.to === to && x.block === block && x.n === n)
-  return { bid: found.bid, handle: found.handle, url: t?.url ?? null, key: t?.key ?? '' }
+  return found && { bid: found.bid, key: pressed(found.doc(), to, block, n) }
 }
 /**
  * زبائنُ قصّةٍ واحدةٍ يصلون معًا، والصفحةُ لهم واحدة: من جاء وهي تُرسم ينتظرها ولا يطلب رسمًا آخر. ولا تُحفظ بعد أن تُرسل: سعرٌ يتبدّل يظهر في الفتحة التالية.
@@ -72,21 +68,23 @@ function once<T>(key: string, work: () => Promise<T>): Promise<T> {
   if (now) return now as Promise<T>
   const made = turn(work).finally(() => drawing.delete(key)); drawing.set(key, made); return made
 }
-/** ما يُخدم للزائر قبل أن يُنظر في ما طلب: المفتاحُ وحدُّ العنوان. ‎null‎ يُكمَل */
-function refused(ctx: HttpContext): unknown {
-  const [max, minutes] = limitOf('bio.show')!
+/** ما يُخدم للزائر قبل أن يُنظر في ما طلب: المفتاحُ وحدُّ العنوان. ‎null‎ يُكمَل. ‎bucket‎ عدٌّ مستقلّ: ضغطاتُ عنوانٍ لا تأكل فتحاتِه */
+function refused(ctx: HttpContext, max: number, minutes: number, bucket = ''): unknown {
   if (!bioOpenToAny()) return missing(ctx)
   // ‎ip()‎ من X-Forwarded-For حين يكون المتّصلُ nginx على الجهاز نفسِه وحدَه، وnginx يكتبها هو بعنوان من اتّصل به ويمحو ما أرسله الزائر
-  const wait = overLimit(ctx.request.ip(), max, minutes)
+  const wait = overLimit(ctx.request.ip(), max, minutes, Date.now(), bucket)
   return wait === null ? null : tooMany(ctx, { limit: max, retryAfter: wait }, 'ar')
 }
 const missing = (ctx: HttpContext) => ctx.response.status(404).header('content-type', 'text/html; charset=utf-8').header('cache-control', 'no-cache, private').send(laravelErrorPage(404))
 const who = (ctx: HttpContext): Who => ({ ip: ctx.request.ip(), headers: ctx.request.headers() })
+/** زبونٌ يُعدّ: لا روبوتٌ ولا معاينة، ولا صاحبُ المتجر نفسِه */
+const counts = (ctx: HttpContext, bid: number) => customer(ctx.request.method(), who(ctx)) && !isOwner(ctx.request.header('cookie'), bid)
+const PRESSES = 300
 
 export default class PublicBio {
   async show(ctx: HttpContext) {
     const { request, response } = ctx
-    const no = refused(ctx)
+    const no = refused(ctx, ...limitOf('bio.show')!)
     if (no !== null) return no
     const asked = String(ctx.params.handle), name = asked.toLowerCase()
     // العنوانُ يُنسخ ويُكتب بحروفٍ كبيرة، والاسمُ القديمُ مطبوعٌ في مكانٍ ما: كلاهما يصل. مؤقّتًا، فقد يرجع التاجرُ إلى اسمه القديم
@@ -97,18 +95,21 @@ export default class PublicBio {
       return response.status(302).header('location', urlOf(found.handle) + (at < 0 ? '' : request.url(true).slice(at))).header('cache-control', 'no-cache, private').send('')
     }
     const { html, policy, bid, counted } = found
-    if (counted && customer(request.method(), who(ctx))) visit(bid, who(ctx), request.qs(), new URL(laravelBase).hostname)
+    if (counted && counts(ctx, bid)) visit(bid, who(ctx), request.qs(), new URL(laravelBase).hostname)
     return response.header('content-type', 'text/html; charset=utf-8').header('cache-control', 'no-cache, private').header('content-security-policy', policy).send(html)
   }
-  /** رابطٌ ضُغط في الصفحة: يُعدّ ويُحوَّل. لا عنوانَ من الطلب */
-  async go(ctx: HttpContext) {
+  /**
+   * ‎ping‎ المتصفّح حين يُضغط رابط: لا يغيّر إلّا عدّادًا، فلا رمزَ CSRF. ولا يُقرأ جسمُه ولا ‎Ping-To‎
+   */
+  async press(ctx: HttpContext) {
     const { request, response } = ctx
-    const no = refused(ctx)
+    const no = refused(ctx, PRESSES, 1, 'press:')
     if (no !== null) return no
+    if (!/^text\/ping\b/i.test(request.header('content-type') ?? '')) return response.status(415).send('')
     const name = String(ctx.params.handle).toLowerCase(), to = String(ctx.params.to), block = String(ctx.params.block), n = String(ctx.params.n)
-    const found = await once(`${name}/${to}/${block}/${n}`, () => destination(name, to, block, n))
+    const found = await once(`${name}/${to}/${block}/${n}`, () => element(name, to, block, n))
     if (found === null) return missing(ctx)
-    if (found.url !== null && customer(request.method(), who(ctx))) press(found.bid, found.key, who(ctx))
-    return response.status(302).header('location', found.url === null ? urlOf(found.handle) : new URL(found.url).href).header('cache-control', 'no-cache, private').header('x-robots-tag', 'noindex, nofollow').send('')
+    if (found.key !== null && counts(ctx, found.bid)) press(found.bid, found.key, who(ctx))
+    return response.status(204).header('cache-control', 'no-store').send('')
   }
 }

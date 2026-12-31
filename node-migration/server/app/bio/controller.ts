@@ -18,6 +18,7 @@ import { available, HandleRefused } from './handles.js'
 import { CONFIGURE } from './launch.js'
 import { slug } from '../website/storefront.js'
 import * as pages from './pages.js'
+import { ownerCookie } from './owner.js'
 import { draw, urlOf } from './public.js'
 
 const shown = (p: Row | null) => p && {
@@ -50,6 +51,8 @@ const door = (handler: Handler) => (ctx: HttpContext) => merchant(ctx, handler).
 export default class BioController {
   index = door(async (c) => {
     const p = await pages.pageOf(c.bid)
+    // من فتح المحرّر لا تُعدّ زيارتُه لصفحته (owner.ts)
+    c.http.response.append('set-cookie', ownerCookie(c.bid))
     return { page: 'Admin/Bio/Editor', props: { page: shown(p), kinds: p ? [] : Object.keys(KINDS), suggested: p ? null : suggestion(c), empty: p ? (await drawn(c, p)).empty : [], mayConfigure: may(c.user, CONFIGURE), choices: choices(), categories: await categories(c.bid, c.locale) } }
   })
   /** ما يُفتح في إطار المعاينة: المسودةُ المحفوظة */

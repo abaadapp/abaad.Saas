@@ -34533,18 +34533,18 @@
             "ref_patch": false
         },
         {
-            "key": "GET /l/{handle}/{to}/{block}/{n}",
-            "method": "GET",
+            "key": "POST /l/{handle}/{to}/{block}/{n}",
+            "method": "POST",
             "uri": "/l/{handle}/{to}/{block}/{n}",
-            "name": "bio.go",
+            "name": "bio.press",
             "domain": null,
             "middleware": [
-                "throttle:1500,1,bio"
+                "throttle:300,1,bio"
             ],
             "middleware_resolved": [
-                "throttle:1500,1,bio"
+                "throttle:300,1,bio"
             ],
-            "action": "Node: PublicBio.go",
+            "action": "Node: PublicBio.press",
             "source": "node-migration/server/app/bio/public.ts",
             "parameters": [
                 {
@@ -34565,7 +34565,7 @@
                     "tenant_scoped": false,
                     "soft_deletes": false,
                     "binding_field": null,
-                    "where": "whatsapp|link|offer|map|order|social|instagram"
+                    "where": "whatsapp|link|offer|map|order|social|instagram|call"
                 },
                 {
                     "name": "block",

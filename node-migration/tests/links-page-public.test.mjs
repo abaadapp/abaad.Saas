@@ -25,9 +25,7 @@ const publish = async (payload, shop = 1) => {
   const page = await w.one('select id from bio_pages where business_id = $1', [shop]), v = await w.one('insert into bio_versions (bio_page_id, business_id, number, payload, published_at, created_at, updated_at) values ($1, $2, $3, $4, now(), now(), now()) returning id', [page.id, shop, ++number, JSON.stringify(payload)])
   await w.q('update bio_pages set published_version_id = $2 where id = $1', [page.id, v.id])
 }
-/** A link of a served page leads through us, to be counted (links-page-visits.test.mjs): read here as where it leads */
-const through = async (html) => { let out = html; for (const [, href] of html.matchAll(/href="([^"]*\/l\/[a-z0-9-]+\/[a-z]+\/(?:_|[a-z0-9]+)\/\d+)"/g)) { const r = await fetch(href, { redirect: 'manual' }); assert.equal(r.status, 302, href); out = out.replace(`href="${href}"`, `href="${r.headers.get('location').replaceAll('&', '&amp;')}"`) } return out }
-const open = async (path = '/l/sidra') => { const r = await fetch(w.base + path, { redirect: 'manual' }), raw = await r.text(); if (r.status >= 500) assert.fail(raw.slice(0, 300) + w.log()); const text = await through(raw); return { status: r.status, text, headers: r.headers, location: r.headers.get('location') } }
+const open = async (path = '/l/sidra') => { const r = await fetch(w.base + path, { redirect: 'manual' }), text = await r.text(); if (r.status >= 500) assert.fail(text.slice(0, 300) + w.log()); return { status: r.status, text, headers: r.headers, location: r.headers.get('location') } }
 const block = (type, data, id = type.slice(0, 8)) => ({ id, type, hidden: false, data })
 const show = async (blocks, more = {}) => { await publish({ ...draft, ...more, blocks }); return (await open()).text }
 const items = (html) => [...html.matchAll(/<li( class="gone")?><div class="photo">.*?<h3>(.*?)<\/h3><div class="buy"><span class="num">(.*?)<\/span>(.*?)<\/div><\/div><\/li>/g)].map(([, gone, name, price, rest]) => ({ name, price, gone: !!gone, order: /href="([^"]*)"/.exec(rest)?.[1].replaceAll('&amp;', '&') ?? null, rest }))
@@ -157,7 +155,7 @@ describe('colours and fonts', async () => {
 test('the preview of a draft is the same drawing: a number on each block, and no search engine', async () => {
   const { render } = await TS('render.js'), v = { locale: 'ar', t: (x) => x, look: { key: 'safi', background: null, accent: null, font_ar: 'plex', font_en: 'plex', corners: 'mid', button: 'fill' }, badge: true, header: { name: 'أ', bio: '', place: '', shape: 'center', avatar: 'circle', logo: null, state: null, links: [] }, share: { title: 'أ', description: '', image: null }, blocks: [{ id: 'b7', type: 'link', data: { text: 'رابط', url: 'https://x.example' } }], empty: [] }
   const url = 'https://x.example/l/a', [page, preview] = [false, true].map((p) => render(v, { url, preview: p }).html); assert.match(preview, /data-block="b7"/); assert.match(preview, /noindex/); assert.doesNotMatch(page, /data-block|noindex/)
-  const bare = (x) => x.slice(x.indexOf('<body')).replace(/ data-block="\w+"/g, '').replace(/(<a\b[^>]*?) href="[^"]*"/g, '$1'); assert.equal(bare(preview), bare(page)); assert.doesNotMatch(preview.slice(preview.indexOf('<body')), /href=/)
+  const bare = (x) => x.slice(x.indexOf('<body')).replace(/ data-block="\w+"/g, '').replace(/ ping="[^"]*"/g, '').replace(/(<a\b[^>]*?) href="[^"]*"/g, '$1'); assert.equal(bare(preview), bare(page)); assert.doesNotMatch(preview.slice(preview.indexOf('<body')), /href=/)
 })
 
 describe('the editor', () => {

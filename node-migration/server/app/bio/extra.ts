@@ -2,7 +2,7 @@
  * صفحة الروابط («صفحتي») — أنماطُ ما تختاره الوثيقةُ فوق الأساس. كلُّ قطعةٍ لا تُكتب إلّا حين تُستعمل، فالصفحةُ القديمةُ تبقى أنماطُها كما كانت.
  */
 import { layoutCss } from './layouts.js'
-import type { View } from './view.js'
+import type { Focus, View } from './view.js'
 
 /** كلُّ ما يُتوقّع ضغطُه يُضغط: بطاقةُ المنتج كلُّها، والسطرُ كلُّه، وبطاقةُ الخريطة والدوام. رابطٌ واحدٌ يُمدّ عليها، فلا رابطَ في رابط */
 /** ومعه: صورةٌ طوليّةٌ تملأ إطارَها من وسطها ولا تُقصّ من أسفلها وحدَه */
@@ -22,6 +22,26 @@ const BLOCKS = `.prose h2,.pic figcaption{margin:0}.prose h2{font-size:17px;marg
 .video{display:flex;flex-direction:column;gap:10px;padding:8px 8px 14px}.frame{position:relative;display:grid;place-items:center;overflow:hidden;aspect-ratio:16/9;border-radius:var(--r1);background:var(--tile)}.frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.frame i{position:relative;display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:rgba(0,0,0,.62);color:#fff}.video .text{padding:0 8px;font-weight:600;text-align:center}
 .sub{font-size:13px;color:var(--soft)}
 .table li{position:relative}.table .st{font-weight:600}.table .st::after{content:"";position:absolute;inset:0}.table li:has(.st){align-items:center;min-height:44px}`
+const LINKS = `.row .text small{display:block;font-size:13px;font-weight:400;opacity:.75}
+.row b.own{overflow:hidden;padding:0}.row b.own img{width:100%;height:100%;object-fit:cover}
+.row.big{flex-direction:column;align-items:stretch;gap:0;padding:8px}.row.big>img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:var(--r0)}.row.big .line{display:flex;align-items:center;gap:12px;min-height:52px;padding:4px 4px 0}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.row.tile{flex-direction:column;justify-content:center;gap:10px;aspect-ratio:1;padding:12px;text-align:center;overflow:hidden}.row.tile>img{width:100%;flex:1;min-height:0;object-fit:cover;border-radius:var(--r0)}.row.tile .text{flex:none;max-width:100%}`
+const PRODUCT = '.shelf.one{grid-template-columns:minmax(0,1fr)}.shelf.one .photo{aspect-ratio:4/3}.shelf.one h3{font-size:17px}.ad{font-size:11px;color:var(--soft);text-align:end}'
+const HEADLINE = '.headline{font-size:14px;font-weight:600;color:var(--accent-on-ground);margin-top:2px}'
+const HOLES = '.hole{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:64px;padding:12px;border:1.5px dashed color-mix(in srgb,currentColor 35%,transparent);border-radius:var(--r1);text-align:center;font-size:13px}.hole span{opacity:.65}'
+/** نقاطُ الصور المهمّةُ وطريقةُ وقوفها: صنفٌ لكلّ موضعٍ استُعمل، من أعدادٍ مفحوصة */
+function focusCss(v: View): string {
+  const all: Focus[] = []
+  const see = (o: any) => { for (const f of [o?.focus, o?.logo_focus, o?.cover_focus]) if (f) all.push(f) }
+  see(v.header)
+  for (const b of v.blocks) { see(b.data); for (const x of [...(b.data.images ?? []), ...(b.data.items ?? [])]) see(x) }
+  if (!all.length) return ''
+  const rules = new Set(all.map((f) => `img.f${f.x}-${f.y}{object-position:${f.x}% ${f.y}%}`))
+  if (all.some((f) => f.fit === 'contain')) rules.add('img.whole{object-fit:contain!important}')
+  for (const f of all) if (f.back) rules.add(`img.on-${f.back}{background:${f.back === 'light' ? '#ffffff' : '#141516'}!important;padding:6px}`)
+  return [...rules].join('')
+}
 const SPACING: Record<string, string> = { tight: '.wrap,.side,.main{gap:6px}.head{padding-top:18px;padding-bottom:16px}.card{padding:12px 14px}.shop{padding:12px 10px 10px}.row{min-height:52px}', airy: '.wrap,.side,.main{gap:24px}.head{padding-top:42px;padding-bottom:34px}.card{padding:24px 22px}.shop{padding:24px 18px 20px}.shelf{gap:22px 14px}.row{min-height:68px}' }
 const BUTTON: Record<string, string> = {
   soft: '.row.soft{background:color-mix(in srgb,var(--accent) 14%,var(--card));color:var(--accent-on-ground);border-color:transparent}',
@@ -39,6 +59,11 @@ export function extraCss(v: View): string {
   if (v.press) out.push(PRESS)
   if (['text', 'image', 'gallery', 'video', 'items', 'contact'].some((t) => types.has(t))) out.push(BLOCKS)
   // صورةُ الغلاف أساسُها أوّلًا، ثمّ يبدّل رصُّ التصميم ارتفاعَها
+  if (v.blocks.some((b) => b.type === 'link' && b.data.icon !== undefined)) out.push(LINKS)
+  if (types.has('product')) out.push(BLOCKS, PRODUCT)
+  if (v.header.headline) out.push(HEADLINE)
+  if (v.chips) out.push('.pills i.on{background:var(--open)}')
+  if (types.has('hole')) out.push(HOLES)
   if (v.cover) out.push(PHOTO_COVER)
   if (look.spacing) out.push(SPACING[look.spacing] ?? '')
   if (look.layout) out.push(layoutCss(look.layout))
@@ -53,5 +78,6 @@ export function extraCss(v: View): string {
   if (v.header.avatar === 'free') out.push(FREE_LOGO)
   if (v.langs) out.push(LANG)
   if (v.hide?.includes('name')) out.push(SR)
+  out.push(focusCss(v))
   return out.join('').replace(/\n/g, '')
 }

@@ -51,10 +51,11 @@ const ARABIC = 'U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08
 /** ما ليس له وزنُ 600 عندنا يأخذ 700 */
 const NO_600 = ['ar-tajawal', 'ar-almarai']
 export const FONTS_AT = '/fonts/bio'
-const face = (family: string, file: string, range: string) =>
-  [400, 600, 700].filter((w) => w !== 600 || !NO_600.includes(file)).map((w) => `@font-face{font-family:${family};font-weight:${w};font-display:swap;src:url(${FONTS_AT}/${file}-${w}.woff2) format("woff2");unicode-range:${range}}`).join('')
+/** ‎light‎: وزنان لكلّ خطٍّ لا ثلاثة، والثقيلُ يقوم مقامَ نصف الثقيل: ملفٌّ أقلّ على من يفتح بشبكة جوال */
+const face = (family: string, file: string, range: string, light = false) =>
+  (light ? [400, 700] : [400, 600, 700]).filter((w) => w !== 600 || !NO_600.includes(file)).map((w) => `@font-face{font-family:${family};font-weight:${w};font-display:swap;src:url(${FONTS_AT}/${file}-${w}.woff2) format("woff2");unicode-range:${range}}`).join('')
 /** الخطّان المختاران وحدهما: اللاتينيُّ لحروفه وأرقامه، والعربيُّ لما سواها. المدى يقسم بينهما في السطر الواحد */
-export function fontFaces(look: Record<string, any>): string {
+export function fontFaces(look: Record<string, any>, light = false): string {
   if (!Object.hasOwn(FONTS_AR, look.font_ar) || !Object.hasOwn(FONTS_EN, look.font_en)) throw new Error('bio: unknown font')
-  return face('bio-en', `en-${look.font_en}`, LATIN) + face('bio-ar', `ar-${look.font_ar}`, ARABIC)
+  return face('bio-en', `en-${look.font_en}`, LATIN, light) + face('bio-ar', `ar-${look.font_ar}`, ARABIC, light)
 }

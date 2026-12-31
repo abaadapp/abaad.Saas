@@ -13,6 +13,12 @@ export const DAYS = ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri']
 export const ICONS = ['instagram', 'map', 'call', 'whatsapp', 'email']
 export const PARTS = ['logo', 'name', 'address', 'bio', 'place', 'state']
 /** أشكالُ الترتيب التي ترسمها التصاميم (layouts.ts). وبلا واحدٍ منها الصفحةُ كما كانت */
+/** حالُ المحلّ على شارةٍ تحت الاسم. و‎hours‎ تُقرأ من عنصر الدوام */
+export const STATES = ['', 'hours', 'orders', 'limited', 'closed', 'own']
+export const LANGUAGES = ['ar', 'en', 'hi', 'ur', 'bn', 'fa', 'sw', 'bal', 'fr', 'tr', 'tl', 'ml']
+export const LINK_SHAPES = ['', 'card', 'tile']
+/** أيقونةُ الرابط: ‎''‎ تلقائيّةٌ من منصّة الرابط */
+export const LINK_ICONS = ['', 'none', 'own', 'link', 'web', 'instagram', 'whatsapp', 'tiktok', 'snapchat', 'x', 'youtube', 'facebook', 'map', 'telegram', 'call', 'email']
 export const LAYOUTS = ['quiet', 'magazine', 'boutique', 'evening', 'cover', 'minimal', 'bento', 'cafe', 'salon', 'oud', 'flowers', 'services', 'market']
 
 /** عيبٌ في حقل: موضعُه، وجملتُه بالعربيّة كما في ملفّ الترجمة */
@@ -136,17 +142,29 @@ const hoursOfDay: Field = {
 }
 
 /** صورةٌ رُفعت للصفحة: مسارُها في قرص المتجر. أهي لهذا المتجر؟ يُسأل عند الحفظ وعند الرسم */
-export const IMAGE = /^bio\/\d{1,12}\/[A-Za-z0-9]{40}\.(jpg|png|webp)$/
+export const IMAGE = /^bio\/\d{1,12}\/[a-f0-9]{40}\.webp$/
 const image: Field = { first: () => '', read: (v, path) => (v === '' || (typeof v === 'string' && IMAGE.test(v)) ? v : bad(path, 'الصورة غير صالحة.')) }
+/** كيف تقف الصورةُ في مكانها: نقطتُها المهمّة (من مئة)، وأتملأ المكانَ أم تُرى كلُّها، وخلفيّةٌ للشعار إن ضاع على خلفيّته. أعدادٌ لا ملفٌّ ثانٍ */
+const focus: Field = {
+  first: () => null,
+  read: (v, path) => {
+    if (v === null) return null
+    const percent = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 100
+    if (!isObject(v) || !percent(v.x) || !percent(v.y) || !['cover', 'contain'].includes(v.fit as string) || !['', 'light', 'dark'].includes((v.back ?? '') as string) || Object.keys(v).some((k) => !['x', 'y', 'fit', 'back'].includes(k))) return bad(path)
+    return { x: v.x, y: v.y, fit: v.fit, ...(v.back ? { back: v.back } : {}) }
+  },
+}
 const email: Field = { first: () => '', read: (v, path) => { const s = typeof v === 'string' ? latin(v) as string : (bad(path) as never); return s === '' || (s.length <= 120 && /^[^\s@<>"'`\\?&#/:]+@[^\s@<>"'`\\?&#/:]+\.[^\s@<>"'`\\?&#/:]+$/.test(s)) ? s : bad(path, 'البريد غير صالح.') } }
 const instagramName: Field = { first: () => '', read: (v, path) => { const h = typeof v === 'string' ? v.trim().replace(/^@+/, '') : (bad(path) as never); return /^[A-Za-z0-9._]{0,30}$/.test(h) ? h : bad(path, 'اكتب اسم الحساب وحده، بلا رابط.') } }
 const some = (values: string[]): Field => ({ first: () => [], read: (v, path) => (Array.isArray(v) && v.every((x) => typeof x === 'string' && values.includes(x)) ? [...new Set(v)] : bad(path)) })
-const hex = opt(colour), pic = opt(image), web = opt(WEB), anyLink = opt(LINK)
+const hex = opt(colour), pic = opt(image), at = opt(focus), web = opt(WEB), anyLink = opt(LINK)
 /** النصُّ الإنجليزيّ لما كُتب بالعربيّة. فارغُه يأخذ العربيّ عند الرسم، فلا يظهر مكانٌ فارغ */
 const en = (max: number) => opt(text(max))
 const both = (name: string, max: number, first = '') => ({ [name]: text(max, first), [`${name}_en`]: en(max) })
 
-const header = object({ ...both('name', 80), ...both('bio', 160), ...both('place', 60), shape: one(['center', 'side', 'cover']), avatar: one(['circle', 'soft', 'square', 'free']), instagram: flag(true), map: flag(true), call: flag(true),
+const header = object({ ...both('name', 80), ...both('bio', 280), ...both('place', 60), headline: opt(text(60)), headline_en: en(60), logo_focus: at, cover_focus: at,
+  badges: opt(flag(false)), country: opt(text(40)), country_en: en(40), state: opt(one(STATES)), state_text: opt(text(30)), state_text_en: en(30), note: opt(text(30)), note_en: en(30),
+  languages: opt({ first: () => [], read: (v, path) => { const got = some(LANGUAGES).read(v, path) as string[]; return got.length > 4 ? bad(path, 'أربع لغات على الأكثر.') : got } }), shape: one(['center', 'side', 'cover']), avatar: one(['circle', 'soft', 'square', 'free']), instagram: flag(true), map: flag(true), call: flag(true),
   logo: pic, logo_url: anyLink, phone: opt(phone()), ig: opt(instagramName), map_url: web, email: opt(email), icons: opt(some(ICONS)), hide: opt(some(PARTS)), cover: pic, cover_a: hex, cover_b: hex })
 const look = object({ key: one(LOOKS), background: colour, accent: colour, font_ar: one(Object.keys(FONTS_AR)), font_en: one(Object.keys(FONTS_EN)), corners: { ...one(['sharp', 'mid', 'soft', 'none', 'pill']), first: () => 'mid' }, button: one(['fill', 'line', 'soft', 'raised']),
   layout: opt(one(['', ...LAYOUTS])), spacing: opt(one(['', 'tight', 'airy'])), ink: hex, card: hex, btn: hex, btn_ink: hex, background_to: hex, image: pic })
@@ -155,7 +173,7 @@ const align = one(['start', 'center'])
 /** العناصر */
 export const BLOCKS: Record<string, Field> = {
   whatsapp: object({ ...both('text', 40, 'اطلب عبر واتساب'), number: phone('968'), ...both('message', 300) }),
-  link: object({ ...both('text', 60), url: LINK }),
+  link: object({ ...both('text', 80), url: LINK, desc: opt(text(100)), desc_en: en(100), shape: opt(one(LINK_SHAPES)), icon: opt(one(LINK_ICONS)), image: pic, focus: at }),
   products: object({ ...both('title', 60), view: one(['grid', 'list', 'strip']), ids: products, order: flag(true) }),
   menu: object({ ...both('title', 60), category_id: category }),
   offer: object({ ...both('text', 120), url: LINK, ends_at: minute }),
@@ -166,17 +184,18 @@ export const BLOCKS: Record<string, Field> = {
   registration: object({ kind: one(['cr', 'license']), number: text(30) }),
   divider: object({ shape: one(['line', 'short', 'dots', 'space']) }),
   text: object({ ...both('title', 60), ...both('body', 1000), align }),
-  image: object({ image, ...both('alt', 120), ...both('caption', 120), url: LINK }),
-  gallery: object({ ...both('title', 60), images: list(LIMITS.images, object({ image, ...both('alt', 120), url: LINK }), 'الحد 8 صور.') }),
-  video: object({ ...both('title', 100), url: WEB, image }),
-  items: object({ ...both('title', 60), view: one(['grid', 'list']), items: list(LIMITS.items, object({ ...both('name', 80), ...both('note', 120), price: fee, image, url: LINK }), 'الحد 12 صنفًا في القسم.') }),
+  image: object({ image, ...both('alt', 120), ...both('caption', 120), url: LINK, focus: at }),
+  gallery: object({ ...both('title', 60), images: list(LIMITS.images, object({ image, ...both('alt', 120), url: LINK, focus: at }), 'الحد 8 صور.') }),
+  video: object({ ...both('title', 100), url: WEB, image, focus: at }),
+  items: object({ ...both('title', 60), view: one(['grid', 'list']), items: list(LIMITS.items, object({ ...both('name', 80), ...both('note', 120), price: fee, image, url: LINK, focus: at }), 'الحد 12 صنفًا في القسم.') }),
+  product: object({ product: { first: () => null, read: (v, path) => (v === null || isId(v) ? v : bad(path)) }, ...both('name', 80), price: fee, image, url: LINK, button: opt(text(20)), button_en: en(20), ad: opt(flag(false)), focus: at }),
   contact: object({ ...both('title', 60), phone: phone(), email }),
 }
 
 /** قيمُ كلّ نوعٍ حين يُضاف */
 export const defaults = (): Record<string, unknown> => Object.fromEntries(Object.entries(BLOCKS).map(([k, f]) => [k, f.first()]))
 
-export type Block = { id: string; type: string; hidden: boolean; data: Record<string, any> }
+export type Block = { id: string; type: string; hidden: boolean; data: Record<string, any>; from?: string; until?: string }
 /** ‎v‎ رقمُ شكل الوثيقة. بلا رقمٍ وثيقةٌ من قبلُ: تُرسم كما كانت. و2: كلُّ ما يُتوقّع ضغطُه يُضغط. يُكتب عند أوّل حفظ */
 export const VERSION = 2
 export type Document = { v?: number; header: Record<string, any>; look: Record<string, any>; page: Record<string, any>; blocks: Block[] }
@@ -189,13 +208,16 @@ const blocks: Field = {
     return v.map((b, i) => {
       const at = `${path}.${i}`
       if (!isObject(b)) return bad(at)
-      for (const k of Object.keys(b)) if (!['id', 'type', 'hidden', 'data'].includes(k)) bad(`${at}.${k}`, 'حقل غير معروف.')
+      for (const k of Object.keys(b)) if (!['id', 'type', 'hidden', 'data', 'from', 'until'].includes(k)) bad(`${at}.${k}`, 'حقل غير معروف.')
       const { id, type, hidden = false, data = {} } = b
+      // موعدُ الظهور بتوقيت مسقط، وكلُّ طرفٍ اختياريّ. ولا يُكتب ما لم يُحدَّد
+      const from = minute.read(b.from ?? null, `${at}.from`) as string | null, until = minute.read(b.until ?? null, `${at}.until`) as string | null
+      if (from && until && until <= from) return bad(`${at}.until`, 'وقت الانتهاء بعد وقت البداية.')
       if (typeof id !== 'string' || !/^[a-z0-9]{1,16}$/.test(id) || seen.has(id)) return bad(`${at}.id`)
       seen.add(id)
       if (typeof type !== 'string' || !Object.hasOwn(BLOCKS, type)) return bad(`${at}.type`, 'نوع العنصر غير معروف.')
       if (typeof hidden !== 'boolean') return bad(`${at}.hidden`)
-      return { id, type, hidden, data: BLOCKS[type].read(data, `${at}.data`) }
+      return { id, type, hidden, data: BLOCKS[type].read(data, `${at}.data`), ...(from ? { from } : {}), ...(until ? { until } : {}) }
     })
   },
 }

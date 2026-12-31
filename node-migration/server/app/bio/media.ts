@@ -1,13 +1,13 @@
 /**
- * صفحة الروابط — صورُ الصفحة: شعارُها وغلافُها وخلفيّتُها وصورُ عناصرها. تُصغَّر وتُكتب بلا بياناتها كما يُصنع بشعار المتجر
- * (settings/images.ts)، في ‎bio/{المتجر}/‎ من قرص ‎public‎، فيقرؤها زبونُ الصفحة وتدخل نسخَ الملفّات كسائر صور المتجر.
- * لا تُحذف صورةٌ ما دامت في المسودة أو في نسخةٍ محفوظة؛ وغيرُ المذكورة تبقى أيّامًا، فقد يعود إليها «تراجع».
+ * صفحة الروابط («صفحتي») — صورُ الصفحة: شعارُها وغلافُها وخلفيّتُها وصورُ عناصرها. في ‎bio/{المتجر}/‎ من قرص ‎public‎، فيقرؤها زبونُ الصفحة
+ * وتدخل نسخَ الملفّات كسائر صور المتجر. والخادمُ صغير: كلُّ صورةٍ ‎WebP‎ مصغّرةٌ بلا بياناتها ولا يبقى أصلُها، ولكلّ متجرٍ عددٌ وحجم،
+ * والتصغيرُ صورةً صورةً في العمليّة كلِّها فلا يزاحم الرفعُ نقطةَ البيع. واسمُ الملفّ بصمةُ محتواه: ما رُفع مرّتين حُفظ مرّة.
+ * لا تُحذف صورةٌ ما دامت في المسودة أو في نسخةٍ محفوظة؛ وغيرُ المذكورة تبقى سبعةَ أيّام، فقد يعود إليها «تراجع».
  */
-import { existsSync } from 'node:fs'
-import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { closeSync, existsSync, openSync, readSync } from 'node:fs'
+import { mkdir, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import type { UploadedFile } from '../core/validation/index.js'
-import { randomToken } from '../settings/activity.js'
-import { shrink } from '../settings/images.js'
 import { publicPath } from '../settings/public_disk.js'
 import { rows } from '../website/base.js'
 import { absolute } from '../website/catalog.js'
@@ -16,41 +16,70 @@ import { kindOf } from '../website/store_image.js'
 import { IMAGE } from './document.js'
 
 export class ImageRefused extends Error {}
-const SIDES: Record<string, number> = { logo: 640, cover: 1600, photo: 1280 }
-export const MOST = 150
-const KEEP = 7 * 86400e3, FULL = 3600e3
+const SIDES: Record<string, number> = { logo: 512, cover: 1280, photo: 960 }
+export const MOST = 40, MOST_BYTES = 8 * 1024 * 1024
+const KEEP = 7 * 86400e3, FULL = 3600e3, QUALITY = 78, MAX_PIXELS = 50_000_000
 
 /** أصورةٌ لهذا المتجر؟ من اسمها وحده: لا يُرسم ولا يُحفظ ما يشير إلى مجلّد غيره */
 export const mine = (bid: number, path: unknown): path is string => typeof path === 'string' && IMAGE.test(path) && path.startsWith(`bio/${bid}/`)
 /** رابطُها كما تقرؤه الصفحة، أو null إن لم تكن له أو لم تعد على القرص */
 export const media = (bid: number, path: unknown): string | null => (mine(bid, path) && existsSync(publicPath(path)) ? absolute(`/storage/${path}`) : null)
-
-export async function upload(bid: number, file: UploadedFile, purpose: unknown): Promise<{ path: string; url: string; w: number; h: number }> {
-  const bytes = file.bytes(), type = kindOf(bytes)
-  if (/^\s*(<\?xml|<svg|<!DOCTYPE svg)/i.test(bytes.toString('utf8', 0, 200))) throw new ImageRefused('ملفات SVG لا تُقبل. احفظ صورتك PNG أو JPG ثم ارفعها.')
-  if (type !== 'jpg' && type !== 'png' && type !== 'webp') throw new ImageRefused('هذا الملفّ ليس صورةً نقبلها — ارفع صورة JPG أو PNG أو WebP.')
-  const done = await shrink(bytes, SIDES[String(purpose)] ?? SIDES.photo)
-  const size = done && imageSize(Buffer.from(done.bytes))
-  if (!done || !size) throw new ImageRefused('هذا الملفّ ليس صورةً نقبلها — ارفع صورة JPG أو PNG أو WebP.')
-  if ((await sweep(bid)) >= MOST) throw new ImageRefused('وصلت صور صفحتك إلى حدّها. انتظر قليلًا أو احذف بعض الصور.')
-  const path = `bio/${bid}/${randomToken(40)}.${done.extension}`
-  await mkdir(publicPath(`bio/${bid}`), { recursive: true })
-  await writeFile(publicPath(path), done.bytes)
-  return { path, url: absolute(`/storage/${path}`)!, w: size.w, h: size.h }
+/** أبعادُها من أوّل بايتاتها */
+export function dimensions(path: string): { w: number; h: number } | null {
+  const head = Buffer.alloc(40)
+  try { const f = openSync(publicPath(path), 'r'); try { readSync(f, head, 0, 40, 0) } finally { closeSync(f) } } catch { return null }
+  return imageSize(head)
 }
 
-/** يمحو من صور المتجر ما لا يذكره شيءٌ ومضى عليه وقت، ويعدّ ما بقي */
-async function sweep(bid: number): Promise<number> {
+/** واحدةٌ بعد أختها: تصغيرٌ ثمّ عدٌّ ثمّ كتابة. فلا يتجاوز رفعان معًا الحدَّ، ولا يأكل الرفعُ المعالجَ مرّتين */
+let line: Promise<unknown> = Promise.resolve()
+const alone = <T>(work: () => Promise<T>): Promise<T> => { const made = line.then(work, work); line = made.catch(() => {}); return made }
+
+export type Stored = { path: string; url: string; w: number; h: number; bytes: number; usage: Usage }
+export type Usage = { count: number; bytes: number; most: number; mostBytes: number }
+const REFUSED = 'هذا الملفّ ليس صورةً نقبلها — ارفع صورة JPG أو PNG أو WebP.'
+
+export async function upload(bid: number, file: UploadedFile, purpose: unknown): Promise<Stored> {
+  const given = file.bytes(), type = kindOf(given)
+  if (/^\s*(<\?xml|<svg|<!DOCTYPE svg)/i.test(given.toString('utf8', 0, 200))) throw new ImageRefused('ملفات SVG لا تُقبل. احفظ صورتك PNG أو JPG ثم ارفعها.')
+  if (type !== 'jpg' && type !== 'png' && type !== 'webp') throw new ImageRefused(REFUSED)
+  const side = SIDES[String(purpose)] ?? SIDES.photo
+  return alone(async () => {
+    const sharp = (await import('sharp')).default
+    const made = await sharp(given, { limitInputPixels: MAX_PIXELS, failOn: 'none' }).rotate().resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true }).webp({ quality: QUALITY, alphaQuality: 90 }).toBuffer({ resolveWithObject: true }).catch(() => null)
+    if (!made) throw new ImageRefused(REFUSED)
+    const path = `bio/${bid}/${createHash('sha1').update(made.data).digest('hex')}.webp`, to = publicPath(path)
+    let held = await sweep(bid)
+    if (existsSync(to)) await utimes(to, new Date(), new Date())
+    else {
+      if (held.count >= MOST || held.bytes + made.data.length > MOST_BYTES) held = await sweep(bid, FULL)
+      if (held.count >= MOST || held.bytes + made.data.length > MOST_BYTES) throw new ImageRefused('امتلأت مساحة صور صفحتك (40 صورة أو 8 م.ب). احذف ما لا تستعمله ثم أعد بعد ساعة.')
+      await mkdir(publicPath(`bio/${bid}`), { recursive: true })
+      await writeFile(to, made.data)
+      held = { ...held, count: held.count + 1, bytes: held.bytes + made.data.length }
+    }
+    return { path, url: absolute(`/storage/${path}`)!, w: made.info.width, h: made.info.height, bytes: made.data.length, usage: held }
+  })
+}
+
+/** ما يحويه مجلّدُ المتجر الآن */
+export async function usage(bid: number): Promise<Usage> {
   const names = await readdir(publicPath(`bio/${bid}`)).catch(() => [] as string[])
-  if (!names.length) return 0
-  const kept = await rows('select draft::text as doc from bio_pages where business_id = $1 union all select payload::text from bio_versions where business_id = $1', [bid])
-  const said = kept.map((r) => String(r.doc).replaceAll('\\/', '/')).join('\n')
-  const age = names.length >= MOST ? FULL : KEEP
-  let left = names.length
-  for (const n of names) {
-    const path = `bio/${bid}/${n}`, file = publicPath(path)
-    if (said.includes(path) || Date.now() - (await stat(file).then((s) => s.mtimeMs, () => Date.now())) < age) continue
-    await rm(file, { force: true }).then(() => left--, () => {})
+  let bytes = 0
+  for (const n of names) bytes += await stat(publicPath(`bio/${bid}/${n}`)).then((s) => s.size, () => 0)
+  return { count: names.length, bytes, most: MOST, mostBytes: MOST_BYTES }
+}
+
+/** يمحو من صور المتجر ما لا يذكره شيءٌ ومضى عليه ‎age‎، ويعدّ ما بقي */
+export async function sweep(bid: number, age = KEEP): Promise<Usage> {
+  const names = await readdir(publicPath(`bio/${bid}`)).catch(() => [] as string[])
+  if (names.length) {
+    const kept = await rows('select draft::text as doc from bio_pages where business_id = $1 union all select payload::text from bio_versions where business_id = $1', [bid])
+    const said = kept.map((r) => String(r.doc).replaceAll('\\/', '/')).join('\n')
+    for (const n of names) {
+      const path = `bio/${bid}/${n}`, file = publicPath(path)
+      if (!said.includes(path) && Date.now() - (await stat(file).then((s) => s.mtimeMs, () => Date.now())) >= age) await rm(file, { force: true }).catch(() => {})
+    }
   }
-  return left
+  return usage(bid)
 }

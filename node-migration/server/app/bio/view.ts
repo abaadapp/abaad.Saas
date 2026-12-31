@@ -11,20 +11,48 @@ import { absolute, availability, imageUrl, productName, SHOWN } from '../website
 import { K } from '../website/constants.js'
 import { identity } from '../website/merchant_data.js'
 import { currencyFor } from '../website/site_preview.js'
-import { DAYS, inEnglish, safeUrl, VERSION, type Block, type Document } from './document.js'
+import { DAYS, images, inEnglish, safeUrl, VERSION, type Block, type Document } from './document.js'
 import { grouped, muscat, none, stateAt } from './hours.js'
-import { media } from './media.js'
+import { dimensions, media } from './media.js'
 
-export type Item = { name: string; price: string | null; available: boolean; image: string | null; order: string | null; large?: string | null }
+export type Focus = { x: number; y: number; fit: 'cover' | 'contain'; back?: 'light' | 'dark' }
+export type Item = { name: string; price: string | null; available: boolean; image: string | null; order: string | null }
 export type Shown = { id: string; type: string; data: Record<string, any> }
 export type View = {
   locale: 'ar' | 'en'; t: (text: string, replace?: Record<string, string>) => string
   look: Record<string, any>; badge: boolean
-  header: { cover_a?: string; cover_b?: string; name: string; bio: string; place: string; shape: string; avatar: string; logo: string | null; state: { open: boolean; text: string } | null; links: { icon: string; label: string; url: string }[] }
+  header: { headline?: string; cover_a?: string; cover_b?: string; logo_focus?: Focus; cover_focus?: Focus; name: string; bio: string; place: string; shape: string; avatar: string; logo: string | null; state: { open: boolean; text: string } | null; links: { icon: string; label: string; url: string }[] }
   share: { title: string; description: string; image: string | null }
   blocks: Shown[]; empty: string[]
   /** ما تختاره الوثيقةُ فوق ما كان. غائبُها صفحةٌ تُرسم كما كانت */
   press?: boolean; langs?: { first: 'ar' | 'en' }; hide?: string[]; logoUrl?: string | null; cover?: string | null; ground?: string | null; placeUrl?: string | null; hoursGo?: string | null
+  chips?: { text: string; dot?: 'on' | 'off'; url?: string | null }[]
+  dims?: Record<string, { w: number; h: number }>
+}
+/** أبعادُ كلّ صورةٍ مرفوعةٍ برابطها: يأخذها المتصفّحُ قبل أن تصل فلا تقفز الصفحة */
+function sizes(bid: number, doc: Document): Record<string, { w: number; h: number }> {
+  return Object.fromEntries(images(doc).flatMap(([o, k]) => { const url = media(bid, o[k]), size = url === null ? null : dimensions(o[k]); return url && size ? [[url, size]] : [] }))
+}
+const STATE_TEXT: Record<string, string> = { orders: 'نستقبل الطلبات', limited: 'طلبات محدودة', closed: 'مغلق مؤقتًا' }
+/** [بالعربيّة، بالإنجليزيّة] */
+export const SPOKEN: Record<string, [string, string]> = { ar: ['العربية', 'Arabic'], en: ['الإنجليزية', 'English'], hi: ['الهندية', 'Hindi'], ur: ['الأردية', 'Urdu'], bn: ['البنغالية', 'Bengali'], fa: ['الفارسية', 'Persian'], sw: ['السواحيلية', 'Swahili'], bal: ['البلوشية', 'Balochi'], fr: ['الفرنسية', 'French'], tr: ['التركية', 'Turkish'], tl: ['الفلبينية', 'Filipino'], ml: ['المليبارية', 'Malayalam'] }
+/** منصّةُ الرابط من عنوانه، لأيقونته */
+export function platform(url: string): string {
+  if (url.startsWith('tel:')) return 'call'
+  if (url.startsWith('mailto:')) return 'email'
+  let u: URL
+  try { u = new URL(url) } catch { return 'web' }
+  const host = u.hostname.toLowerCase().replace(/^(www|m)\./, ''), is = (...names: string[]) => names.some((n) => host === n || host.endsWith(`.${n}`))
+  if (is('maps.google.com', 'maps.app.goo.gl') || (is('google.com', 'goo.gl') && u.pathname.startsWith('/maps'))) return 'map'
+  if (is('instagram.com')) return 'instagram'
+  if (is('wa.me', 'whatsapp.com')) return 'whatsapp'
+  if (is('tiktok.com')) return 'tiktok'
+  if (is('snapchat.com')) return 'snapchat'
+  if (is('x.com', 'twitter.com')) return 'x'
+  if (is('youtube.com', 'youtu.be')) return 'youtube'
+  if (is('facebook.com', 'fb.com', 'fb.me')) return 'facebook'
+  if (is('t.me', 'telegram.me')) return 'telegram'
+  return 'web'
 }
 const NAMES: Record<string, string> = { sat: 'السبت', sun: 'الأحد', mon: 'الاثنين', tue: 'الثلاثاء', wed: 'الأربعاء', thu: 'الخميس', fri: 'الجمعة' }
 const NETWORK: Record<string, [string, string]> = {
@@ -43,10 +71,13 @@ async function goods(bid: number, where: string, value: unknown, limit: number):
     from products p where business_id = $1 and ${SHOWN} and ${where} order by name, id limit ${limit}`, [bid, value])
 }
 /** ‎asked‎ لغةٌ طلبها الزائر: لا تُسمع إلّا من صفحةٍ باللغتين */
-export async function view(bid: number, given: Document, at = new Date(), asked?: string): Promise<View> {
+/** ‎holes‎: في معاينة المحرّر وحدها يُرسم مكانُ ما لا يُرى (فارغٌ، أو ينتظر موعدَه، أو انتهى) ليُضغط عليه */
+export async function view(bid: number, given: Document, at = new Date(), asked?: string, holes = false): Promise<View> {
   const two = given.page.both === true, locale = (two && (asked === 'ar' || asked === 'en') ? asked : given.page.locale) as 'ar' | 'en'
   const doc = locale === 'en' ? inEnglish(given) : given, press = doc.v === VERSION, t: View['t'] = (text, replace) => trans(locale, text, replace), now = muscat(at)
-  const visible = doc.blocks.filter((b) => !b.hidden), of = (type: string) => visible.filter((b) => b.type === type)
+  const stamp = `${now.date}T${String(Math.floor(now.minute / 60)).padStart(2, '0')}:${String(now.minute % 60).padStart(2, '0')}`
+  const due = (b: Block) => (b.from && b.from > stamp ? 'waiting' : b.until && b.until <= stamp ? 'ended' : '')
+  const visible = doc.blocks.filter((b) => !b.hidden && due(b) === ''), of = (type: string) => visible.filter((b) => b.type === type)
   const [me, site, currency] = [await identity(bid), await group(bid, 'website'), (await currencyFor(bid)) as unknown as Currency]
   const money = (v: number) => format({ __: t } as any, v, currency)
 
@@ -55,7 +86,7 @@ export async function view(bid: number, given: Document, at = new Date(), asked?
   const complete = (raw: string) => { const n = raw.replace(/\D/g, '').replace(/^00/, ''); return (n.startsWith('968') && n.length !== 8 ? n.length === 11 : n.length === 8 || n.length >= 10) ? whatsappPhone(n) : null }
   const phone = of('whatsapp').map((b) => complete(b.data.number)).find((p) => p) ?? whatsappPhone(site.store_whatsapp.trim() || me.phone)
 
-  const picked = [...new Set(of('products').flatMap((b) => b.data.ids as number[]))], menus = [...new Set(of('menu').flatMap((b) => b.data.category_id ?? []) as number[])]
+  const picked = [...new Set([...of('products').flatMap((b) => b.data.ids as number[]), ...of('product').flatMap((b) => (b.data.product ? [b.data.product as number] : []))])], menus = [...new Set(of('menu').flatMap((b) => b.data.category_id ?? []) as number[])]
   const found = picked.length ? await goods(bid, 'p.id = any($2::bigint[])', picked, picked.length) : [], listed: Row[] = []
   // ما بعد السقف لا يُرسم، فلا يُقرأ ولا يُسأل عن توفّره: أربعون قائمةً كبيرةً كانت تشغل الخادمَ كلَّه عن البيع
   for (const c of menus) { if (listed.length >= MENUS_MAX) break; listed.push(...(await goods(bid, 'p.category_id = $2', c, MENU_MAX))) }
@@ -71,7 +102,6 @@ export async function view(bid: number, given: Document, at = new Date(), asked?
     return {
       name, price: !doc.page.prices ? null : sizes.length && low !== Math.max(...sizes) ? t('من :price', { price: written }) : written, available,
       image: image === null ? null : absolute(imageUrl(image, K.ImageVariants.THUMB)),
-      ...(doc.look.layout && image !== null ? { large: absolute(imageUrl(image, K.ImageVariants.MID)) } : {}),
       order: available && phone !== null ? wa(phone, `${t('السلام عليكم، أريد طلب:')} ${name}${doc.page.prices ? ` — ${written}` : ''}`) : null,
     }
   }
@@ -99,7 +129,19 @@ export async function view(bid: number, given: Document, at = new Date(), asked?
     const d = b.data
     switch (b.type) {
       case 'whatsapp': { const to = complete(d.number); return to === null || d.text === '' ? null : { text: d.text, url: wa(to, d.message) } }
-      case 'link': { const url = link(d.url); return url === null || d.text === '' ? null : { text: d.text, url } }
+      case 'link': {
+        const url = link(d.url)
+        if (url === null || d.text === '') return null
+        const picture = pic(d.image), mark = !press ? 'link' : d.icon === 'none' ? '' : d.icon && d.icon !== 'own' ? d.icon : platform(url)
+        return { text: d.text, url, ...(press ? { icon: mark, desc: d.desc ?? '', shape: d.shape ?? '', picture: d.shape ? picture : null, own: d.icon === 'own' ? picture : null, focus: d.focus } : {}) }
+      }
+      case 'product': {
+        const stock = d.product ? by.get(d.product) : undefined, held = stock ? item(stock) : null
+        const name = d.name || held?.name || '', written = held ? held.price : price(d.price), image = pic(d.image) ?? held?.image ?? null
+        if (name === '' || (d.product && !held && d.name === '')) return null
+        const url = link(d.url) ?? (held && !held.available ? null : ask('السلام عليكم، أريد طلب: :name', { name: written ? `${name} — ${written}` : name }))
+        return { view: 'one', title: '', items: [{ name, note: '', price: written, image, url, button: d.button ?? '', ad: d.ad === true, gone: !!held && !held.available, focus: d.focus }] }
+      }
       case 'products': { const items = (d.ids as number[]).flatMap((id) => by.get(id) ?? []).map(item); return items.length ? { title: d.title, view: d.view, order: d.order, items } : null }
       case 'menu': { const items = listed.filter((p) => Number(p.category_id) === d.category_id).sort((a, b) => byBytes(productName(a, locale), productName(b, locale))).slice(0, menuRows).map(item); menuRows -= items.length; return items.length ? { title: d.title, items } : null }
       case 'offer': return d.text === '' ? null : d.ends_at !== null && d.ends_at <= `${now.date}T${String(Math.floor(now.minute / 60)).padStart(2, '0')}:${String(now.minute % 60).padStart(2, '0')}` ? false : { text: d.text, url: link(d.url) ?? ask('السلام عليكم، أريد الاستفسار عن: :text', { text: d.text }), note: d.ends_at === null ? '' : t('حتى :date', { date: until(d.ends_at) }) }
@@ -110,11 +152,11 @@ export async function view(bid: number, given: Document, at = new Date(), asked?
       case 'registration': return d.number === '' ? null : { text: `${t(d.kind === 'license' ? 'ترخيص' : 'سجل تجاري')} ${d.number}` }
       case 'divider': return { shape: d.shape }
       case 'text': return d.body === '' && d.title === '' ? null : { title: d.title, body: d.body, align: d.align }
-      case 'image': { const image = pic(d.image); return image === null ? null : { image, alt: d.alt || d.caption, caption: d.caption, url: link(d.url) } }
-      case 'gallery': { const images = (d.images as Row[]).flatMap((x) => { const image = pic(x.image); return image ? [{ image, alt: x.alt, url: link(x.url) }] : [] }); return images.length ? { title: d.title, images } : null }
-      case 'video': { const url = web(d.url); return url === null ? null : { title: d.title || t('شاهد الفيديو'), url, image: pic(d.image) } }
+      case 'image': { const image = pic(d.image); return image === null ? null : { image, alt: d.alt || d.caption, caption: d.caption, url: link(d.url), focus: d.focus } }
+      case 'gallery': { const images = (d.images as Row[]).flatMap((x) => { const image = pic(x.image); return image ? [{ image, alt: x.alt, url: link(x.url), focus: x.focus }] : [] }); return images.length ? { title: d.title, images } : null }
+      case 'video': { const url = web(d.url); return url === null ? null : { title: d.title || t('شاهد الفيديو'), url, image: pic(d.image), focus: d.focus } }
       case 'items': {
-        const items = (d.items as Row[]).filter((x) => x.name !== '').map((x) => { const written = price(x.price); return { name: x.name, note: x.note ?? '', price: written, image: pic(x.image), url: link(x.url) ?? ask('السلام عليكم، أريد طلب: :name', { name: written ? `${x.name} — ${written}` : x.name }) } })
+        const items = (d.items as Row[]).filter((x) => x.name !== '').map((x) => { const written = price(x.price); return { name: x.name, note: x.note ?? '', price: written, image: pic(x.image), focus: x.focus, url: link(x.url) ?? ask('السلام عليكم، أريد طلب: :name', { name: written ? `${x.name} — ${written}` : x.name }) } })
         return items.length ? { title: d.title, view: d.view, items } : null
       }
       case 'contact': { const tel = call(d.phone), mail = d.email ? `mailto:${d.email}` : null; return tel || mail ? { title: d.title || t('تواصل معنا'), tel, phone: tel ? tel.slice(4) : '', mail, email: d.email } : null }
@@ -122,6 +164,12 @@ export async function view(bid: number, given: Document, at = new Date(), asked?
     }
   }
   const all = visible.map((b) => ({ id: b.id, type: b.type, data: drawn(b) }))
+  /** وما يُرسم مكانَ ما لا يُرى، في المعاينة وحدها */
+  const shown = (): Shown[] => {
+    if (!holes) return all.filter((b) => b.data) as Shown[]
+    const made = new Map(all.map((b) => [b.id, b]))
+    return doc.blocks.filter((b) => !b.hidden).flatMap((b) => { const x = made.get(b.id); return x?.data ? [x as Shown] : x && x.data === false ? [] : [{ id: b.id, type: 'hole', data: { of: b.type, why: due(b) || 'empty' } }] })
+  }
   const h = doc.header, hours = all.find((b) => b.type === 'hours' && b.data) as Shown | undefined, map = all.find((b) => b.type === 'map' && b.data) as Shown | undefined
   // هاتفُ الصفحة ورقمُ حسابها وخريطتُها: ما كتبه في ترويستها، وإلّا ما في المتجر
   const mine = h.phone ? complete(h.phone) : null, shopPhone = me.phone.replace(/[\s()-]/g, '')
@@ -138,16 +186,27 @@ export async function view(bid: number, given: Document, at = new Date(), asked?
   const links = wanted.flatMap((icon) => { const [label, url] = made_[icon](); return url ? [{ icon, label, url }] : [] })
   const name = h.name || (locale === 'en' && press ? await englishName(bid, me.name) : me.name), logo = pic(h.logo) ?? absolute(me.logo)
   // التصاميمُ التي تقودها صورةٌ تأخذ غلافَها من أوّل منتجٍ له صورة إن لم يرفع صاحبُها غلافًا
-  const pictured = ['cover', 'magazine', 'salon'].includes(doc.look.layout) ? ((all.find((b) => (b.type === 'products') && b.data) as Shown | undefined)?.data.items as Item[] | undefined)?.filter((p) => p.large) ?? [] : []
+  const pictured = ['cover', 'magazine', 'salon'].includes(doc.look.layout) ? ((all.find((b) => (b.type === 'products') && b.data) as Shown | undefined)?.data.items as Item[] | undefined)?.filter((p) => p.image) ?? [] : []
   // الثانيةُ إن وُجدت: الأولى تتصدّر الرفَّ تحتها
-  const hero = (pictured[1] ?? pictured[0])?.large ?? null
+  const hero = (pictured[1] ?? pictured[0])?.image ?? null
+  // الشاراتُ حين يشغّلها صاحبُها تحلّ محلَّ حبّتَي «مفتوح» و«المدينة»
+  const chips: NonNullable<View['chips']> = []
+  if (h.badges) {
+    const where = [h.place, h.country].filter(Boolean).join(locale === 'en' ? ', ' : '، ')
+    if (h.state === 'hours' && hours) chips.push({ text: hours.data.state.text, dot: hours.data.state.open ? 'on' : 'off' })
+    else if (h.state && h.state !== 'hours') { const said = h.state === 'own' ? h.state_text : t(STATE_TEXT[h.state]); if (said) chips.push({ text: said, dot: h.state === 'closed' ? 'off' : 'on' }) }
+    if (where) chips.push({ text: where, url: press ? place : null })
+    if (h.languages?.length) chips.push({ text: (h.languages as string[]).map((k) => SPOKEN[k][locale === 'en' ? 1 : 0]).join(' · ') })
+    if (h.note) chips.push({ text: h.note })
+  }
+  const dims = press ? sizes(bid, doc) : undefined
   return {
     locale, t, look: doc.look, badge: doc.page.badge,
-    header: { name, bio: h.bio, place: h.place, shape: h.shape, avatar: h.avatar, logo, ...(h.shape === 'cover' && h.cover_a ? { cover_a: h.cover_a } : {}), ...(h.shape === 'cover' && h.cover_b ? { cover_b: h.cover_b } : {}), state: hours ? { open: hours.data.state.open, text: hours.data.state.text } : null, links },
+    header: { name, ...(h.headline ? { headline: h.headline } : {}), ...(h.logo_focus && pic(h.logo) ? { logo_focus: h.logo_focus } : {}), ...(h.cover_focus && pic(h.cover) ? { cover_focus: h.cover_focus } : {}), bio: h.bio, place: h.place, shape: h.shape, avatar: h.avatar, logo, ...(h.shape === 'cover' && h.cover_a ? { cover_a: h.cover_a } : {}), ...(h.shape === 'cover' && h.cover_b ? { cover_b: h.cover_b } : {}), state: hours ? { open: hours.data.state.open, text: hours.data.state.text } : null, links },
     share: { title: doc.page.title || name, description: doc.page.description || h.bio, image: logo },
-    blocks: all.filter((b) => b.data) as Shown[], empty: all.filter((b) => b.data === null).map((b) => b.id),
+    blocks: shown(), empty: all.filter((b) => b.data === null).map((b) => b.id),
     ...(press ? { press, placeUrl: place } : {}), ...(two ? { langs: { first: given.page.locale as 'ar' | 'en' } } : {}), ...(h.hide?.length ? { hide: h.hide } : {}),
-    ...(press && link(h.logo_url) ? { logoUrl: link(h.logo_url) } : {}), ...(h.shape === 'cover' && (pic(h.cover) ?? hero) ? { cover: pic(h.cover) ?? hero } : {}), ...(pic(doc.look.image) ? { ground: pic(doc.look.image) } : {}),
+    ...(h.badges ? { chips } : {}), ...(dims ? { dims } : {}), ...(press && link(h.logo_url) ? { logoUrl: link(h.logo_url) } : {}), ...(h.shape === 'cover' && (pic(h.cover) ?? hero) ? { cover: pic(h.cover) ?? hero } : {}), ...(pic(doc.look.image) ? { ground: pic(doc.look.image) } : {}),
     // وبطاقةُ الخريطة موجودةٌ: فالدوامُ للاتصال، لا «اتجاهات» مرّتين
     ...(press && hours ? { hoursGo: map ? (tel ?? place) : (place ?? tel) } : {}),
   }

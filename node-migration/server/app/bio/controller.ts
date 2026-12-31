@@ -11,7 +11,7 @@ import { may } from '../settings/permissions.js'
 import { iso, log, type Row } from '../website/base.js'
 import { db } from '../t4/env.js'
 import { isDesign } from './designs.js'
-import { ImageRefused, upload } from './media.js'
+import { ImageRefused, upload, usage } from './media.js'
 import { firstDraft, isKind, KINDS } from './templates.js'
 import { qrPng } from './qr.js'
 import { Invalid, salvage } from './document.js'
@@ -46,13 +46,13 @@ const writes = (work: (c: Ctx, body: Record<string, unknown>) => Promise<Row>, d
 }
 /** بعد كلّ حفظ: رسمُ المسودة كما حُفظت، وما فيها من عناصرَ فارغة. والرسمُ رسمُ الصفحة العامّة نفسُه */
 const tongue = (v: unknown) => (v === 'ar' || v === 'en' ? v : undefined)
-const drawn = async (c: Ctx, p: Row, lang?: unknown) => { const d = await draw(c.bid, p.handle, salvage(p.draft), { preview: true, lang: tongue(lang) }); return { html: d.html, policy: d.policy, empty: d.empty } }
+const drawn = async (c: Ctx, p: Row, lang?: unknown) => { const d = await draw(c.bid, p.handle, salvage(p.draft), { preview: true, lang: tongue(lang), holes: true }); return { html: d.html, policy: d.policy, empty: d.empty } }
 const door = (handler: Handler) => (ctx: HttpContext) => merchant(ctx, handler).catch((e) => { if (!(e instanceof Sent)) throw e })
 
 export default class BioController {
   index = door(async (c) => {
     const p = await pages.pageOf(c.bid)
-    return { page: 'Admin/Bio/Editor', props: { page: shown(p), kinds: p ? [] : Object.keys(KINDS), suggested: p ? null : suggestion(c), empty: p ? (await drawn(c, p)).empty : [], mayConfigure: may(c.user, CONFIGURE), choices: choices(), categories: await categories(c.bid, c.locale) } }
+    return { page: 'Admin/Bio/Editor', props: { page: shown(p), kinds: p ? [] : Object.keys(KINDS), suggested: p ? null : suggestion(c), empty: p ? (await drawn(c, p)).empty : [], mayConfigure: may(c.user, CONFIGURE), choices: choices(), categories: await categories(c.bid, c.locale), images: await usage(c.bid) } }
   })
   /** ما يُفتح في إطار المعاينة: المسودةُ المحفوظة */
   preview = door(async (c) => {

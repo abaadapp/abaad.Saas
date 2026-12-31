@@ -7,13 +7,13 @@ import { rows, type Row } from '../website/base.js'
 import { availability, catName, productName } from '../website/catalog.js'
 import { currencyFor } from '../website/site_preview.js'
 import { DESIGNS } from './designs.js'
-import { DAYS, defaults, FONTS_AR, FONTS_EN, ICONS, LIMITS, NETWORKS, PARTS } from './document.js'
+import { DAYS, defaults, FONTS_AR, FONTS_EN, ICONS, LANGUAGES, LINK_ICONS, LIMITS, STATES, NETWORKS, PARTS } from './document.js'
 import { muscat } from './hours.js'
 import { FONTS_AT, LOOK } from './theme.js'
 
 export const choices = () => ({
   defaults: defaults(), looks: Object.entries(LOOK).map(([key, l]) => ({ key, ground: l.ground, card: l.card, accent: l.accent, ink: l.ink })),
-  fonts: { ar: FONTS_AR, en: FONTS_EN, at: FONTS_AT }, designs: DESIGNS.map((d) => ({ key: d.key, name: d.name, kinds: d.kinds, look: d.look, header: d.header })), parts: PARTS, icons: ICONS, storage: `${laravelBase}/storage/`, networks: NETWORKS, days: DAYS, limits: LIMITS, today: muscat(new Date()).date, address: `${laravelBase.replace(/^https?:\/\//, '')}/l/`,
+  fonts: { ar: FONTS_AR, en: FONTS_EN, at: FONTS_AT }, designs: DESIGNS.map((d) => ({ key: d.key, name: d.name, kinds: d.kinds, look: d.look, header: d.header })), parts: PARTS, icons: ICONS, states: STATES, languages: LANGUAGES, linkIcons: LINK_ICONS, storage: `${laravelBase}/storage/`, networks: NETWORKS, days: DAYS, limits: LIMITS, today: muscat(new Date()).date, address: `${laravelBase.replace(/^https?:\/\//, '')}/l/`,
 })
 export const categories = async (bid: number, locale: string) =>
   (await rows('select id, name, name_en from categories where business_id = $1 order by name, id', [bid])).map((c) => ({ id: Number(c.id), name: catName(c, locale) }))

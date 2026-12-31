@@ -28,8 +28,9 @@ async function ownedOnly(bid: number, doc: Document, on: Queryable): Promise<Doc
   for (const [holder, key] of images(doc)) if (!ownImage(bid, holder[key])) holder[key] = ''
   const of = (type: string) => doc.blocks.filter((b) => b.type === type)
   const mine = async (table: 'products' | 'categories', ids: number[]) => new Set(ids.length ? (await rows(`select id from ${table} where business_id = $1 and id = any($2::bigint[])`, [bid, ids], on)).map((r) => Number(r.id)) : [])
-  const products = await mine('products', of('products').flatMap((b) => b.data.ids)), categories = await mine('categories', of('menu').flatMap((b) => b.data.category_id ?? []))
+  const products = await mine('products', [...of('products').flatMap((b) => b.data.ids), ...of('product').flatMap((b) => b.data.product ?? [])]), categories = await mine('categories', of('menu').flatMap((b) => b.data.category_id ?? []))
   for (const b of of('products')) b.data.ids = b.data.ids.filter((id: number) => products.has(id))
+  for (const b of of('product')) if (!products.has(b.data.product)) b.data.product = null
   for (const b of of('menu')) if (!categories.has(b.data.category_id)) b.data.category_id = null
   return doc
 }

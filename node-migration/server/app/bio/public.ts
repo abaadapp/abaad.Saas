@@ -13,8 +13,8 @@ import { view } from './view.js'
 
 export const urlOf = (handle: string) => `${laravelBase}/l/${handle}`
 /** الرسمُ نفسُه لنسخةٍ منشورةٍ وللمسودة في معاينة المحرّر (الدفعة الثالثة): ‎draw(bid, handle, draft, { preview: true })‎ */
-export async function draw(bid: number, handle: string, doc: Document, o: { preview: boolean; at?: Date; lang?: string }) {
-  const v = await view(bid, doc, o.at, o.lang)
+export async function draw(bid: number, handle: string, doc: Document, o: { preview: boolean; at?: Date; lang?: string; holes?: boolean }) {
+  const v = await view(bid, doc, o.at, o.lang, o.holes)
   return { ...render(v, { url: urlOf(handle), preview: o.preview }), empty: v.empty }
 }
 /** أيُخدَم هذا المتجر؟ مُطلَقٌ له، ونشطٌ، واشتراكُه غيرُ مقفل. ولا يُسأل عن باقته: الصفحةُ لكلّ الباقات */

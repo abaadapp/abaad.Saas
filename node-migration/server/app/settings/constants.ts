@@ -262,7 +262,7 @@ export const C = {
         "ACTIONS": {
             "order.edit": "تعديل فواتير المبيعات وطلبات الموقع",
             "website.configure": "ضبط الموقع: التصميم والصفحات والنطاق",
-            "bio.configure": "ضبط صفحة الروابط ونشرها",
+            "bio.configure": "ضبط صفحتي ونشرها",
             "order.websiteNotify": "تنبيهُ طلبات الموقع الإلكتروني",
             "preparation.cancel": "إلغاء طلب مبيعات",
             "customerInvoice.preparation.edit": "تعديل بيانات التجهيز والتسليم",
@@ -789,7 +789,7 @@ export const C = {
         "expenses": "مصاريف شهرية",
         "settings": "الإعدادات",
         "website": "الموقع الإلكتروني",
-        "bio": "صفحة الروابط",
+        "bio": "صفحتي",
         "integrations": "التطبيقات التكاملية",
         "suppliers": "الموردين",
         "purchases": "المشتريات",

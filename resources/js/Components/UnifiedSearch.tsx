@@ -175,7 +175,7 @@ export default function UnifiedSearch({ url, pages }: { url: string; pages: Page
         if (!term) return [];
 
         return pages
-            .filter((p) => fold(p.label).includes(term) || fold(p.group).includes(term))
+            .filter((p) => fold(p.label).includes(term) || fold(p.group).includes(term) || (!!p.words && fold(p.words).includes(term)))
             .slice(0, PAGE_HITS);
     }, [pages, q]);
 

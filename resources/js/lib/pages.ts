@@ -16,6 +16,7 @@ import type { SharedProps } from '@/types';
 /** صفحةٌ في الدليل — ما يكفي لعرضها في القائمة وفتحها */
 export interface PageEntry {
     label: string;
+    words?: string;
     icon: LucideIcon;
     /** الوجهة مبنيّةً بـ`route()` — الدليل يُبنى عند العرض لا عند الاستيراد */
     href: string;
@@ -121,6 +122,7 @@ export function adminPages(reports: ReportLink[] = []): PageEntry[] {
     for (const item of leaves(NAV)) {
         add({
             label: item.label,
+            words: item.words,
             icon: item.icon,
             href: route(item.route),
             group: 'أقسام النظام',

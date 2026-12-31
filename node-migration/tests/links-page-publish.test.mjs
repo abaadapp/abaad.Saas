@@ -13,7 +13,7 @@ const page = async (who = a) => (await who.get('/admin/bio', { status: 200 })).j
 const save = async (draft, who = a) => { const p = await page(who); return (await who.put('/admin/bio/draft', { draft, revision: p.revision }, ok)).json.page }
 const publish = async (who = a, revision) => who.post('/admin/bio/publish', { revision: revision ?? (await page(who)).revision }, J)
 const open = async (name) => { const r = await fetch(`${w.base}/l/${name}`, { redirect: 'manual' }); return { status: r.status, text: await r.text() } }
-const logs = async () => (await w.q("select description from activity_logs where business_id = 1 and description like '%صفحة الروابط%' order by id")).map((x) => x.description)
+const logs = async () => (await w.q("select description from activity_logs where business_id = 1 and description like '%«صفحتي»%' order by id")).map((x) => x.description)
 const of = (draft, type) => draft.blocks.find((x) => x.type === type)?.data
 
 describe('the first page of each kind', () => {
@@ -65,7 +65,7 @@ describe('publishing', () => {
     await save({ ...p.draft, header: { ...p.draft.header, bio: 'أثناء الإيقاف' } }); assert.equal((await publish()).json.page.paused, true); assert.equal((await open('sidra')).status, 404); await a.post('/admin/bio/pause', { paused: false }, ok); assert.match((await open('sidra')).text, /أثناء الإيقاف/)
     assert.equal((await b.post('/admin/bio/pause', { paused: true }, J)).status, 422, 'never published')
   })
-  test('each is in the log of the shop, once', async () => { const l = await logs(); assert.deepEqual(l.filter((x) => /^(نشر|أوقف|أعاد)/.test(x)), ['نشر صفحة الروابط: النسخة 1', 'نشر صفحة الروابط: النسخة 2', 'نشر صفحة الروابط: النسخة 3', 'أوقف صفحة الروابط', 'نشر صفحة الروابط: النسخة 4', 'أعاد تشغيل صفحة الروابط']) })
+  test('each is in the log of the shop, once', async () => { const l = await logs(); assert.deepEqual(l.filter((x) => /^(نشر|أوقف|أعاد)/.test(x)), ['نشر «صفحتي»: النسخة 1', 'نشر صفحة الروابط: النسخة 2', 'نشر صفحة الروابط: النسخة 3', 'أوقف «صفحتي»', 'نشر صفحة الروابط: النسخة 4', 'أعاد تشغيل «صفحتي»']) })
 })
 
 describe('what was published before', () => {

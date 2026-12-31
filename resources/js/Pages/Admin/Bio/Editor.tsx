@@ -41,14 +41,14 @@ export default function BioEditor(props: Props) {
     const { page, empty } = props.page ? latest(props.page, props.empty) : props;
 
     return (
-        <AdminLayout title={t('صفحة الروابط')}>
+        <AdminLayout title={t('صفحتي')}>
             {page ? (
                 <Workspace {...props} page={page} empty={empty} />
             ) : mayConfigure ? (
                 <Start kinds={props.kinds} suggested={props.suggested ?? ''} choices={choices} />
             ) : (
                 <div className="mx-auto max-w-[520px]">
-                    <PageHeader title={t('صفحة الروابط')} subtitle={t('صفحة واحدة لمحلك تضع رابطها في بايو إنستغرام.')} />
+                    <PageHeader title={t('صفحتي')} subtitle={t('صفحة واحدة لمحلك تضع رابطها في بايو إنستغرام.')} />
                     <p className="text-[14px] text-[#62666d]">{t('لم تُنشأ الصفحة بعد. ينشئها من له صلاحية ضبطها.')}</p>
                 </div>
             )}
@@ -212,7 +212,7 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories 
             <Tabs className="shrink-0 px-2 [&>button]:flex-1" current={tab} onChange={setTab} tabs={[{ key: 'blocks', label: 'العناصر', alert: faulty.length > 0 }, { key: 'look', label: 'المظهر' }, { key: 'page', label: 'الصفحة', alert: Object.keys(errors).some((k) => k.startsWith('page.')) }]} />
             {/* من له القسمُ بلا «ضبط صفحة الروابط» يقرأ ولا يكتب */}
             <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
-                {!mayConfigure && <p className="mx-4 mt-3 rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[13px] text-[#92400e]">{t('للاطلاع فقط. التعديل يحتاج صلاحية «ضبط صفحة الروابط ونشرها».')}</p>}
+                {!mayConfigure && <p className="mx-4 mt-3 rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[13px] text-[#92400e]">{t('للاطلاع فقط. التعديل يحتاج صلاحية «ضبط صفحتي ونشرها».')}</p>}
                 {tab === 'blocks' && (inside ? (
                     <div className="space-y-3.5 p-4">
                         <div className="flex items-center gap-1">
@@ -256,7 +256,7 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories 
         <div className="-m-4 flex h-[calc(100dvh-64px-var(--kb,0px))] min-h-[420px] flex-col overflow-hidden bg-[#f7f8f9] lg:-m-6">
             {confirm}
             <header className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-[#e8e8e8] bg-white px-4 py-2">
-                <h1 className="text-[16px] font-bold text-[#111]">{t('صفحة الروابط')}</h1>
+                <h1 className="text-[16px] font-bold text-[#111]">{t('صفحتي')}</h1>
                 <Standing page={meta} pending={draft.saving !== 'saved'} />
                 <p role="status" className={cn('me-auto flex items-center gap-1 text-[13px]', tone)}><Mark aria-hidden className={cn('size-3.5', Mark === Loader2 && 'animate-spin')} />{t(says)}</p>
                 <Button type="button" variant="ghost" size="icon" aria-label={t('تراجع')} title={t('تراجع')} disabled={!draft.canUndo || !mayConfigure} onClick={draft.undo}><Undo2 className="rtl:-scale-x-100" /></Button>

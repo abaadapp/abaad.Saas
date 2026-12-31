@@ -179,8 +179,8 @@ describe('الترتيبُ حين نرتّب معًا', () => {
 describe('من يراها', () => {
     it('من له القسمُ بلا الفعل يقرأ ولا يبدّل', () => { open({ mayConfigure: false }); expect(grip('wa')).toBeDisabled(); expect(screen.getByRole('button', { name: 'إضافة عنصر' })).toBeDisabled(); expect(screen.getByText(/للاطلاع فقط/)).toBeInTheDocument(); choose('li'); expect(screen.getByLabelText('نص الزر')).toHaveValue('القائمة'); expect(screen.getByLabelText('نص الزر')).toBeDisabled(); choose('wa'); expect(row('wa').querySelectorAll('button')[1]).toHaveAttribute('aria-pressed', 'true'); });
     it('البندُ تحت «الموقع الإلكتروني» في مجموعته، بلا باقة، ويغيب حين لا يرسل الخادمُ القسم', () => {
-        const group = NAV.find((g) => g.items.some((i) => i.route === 'admin.website.index'))!; expect(group.items.map((i) => [i.label, i.feature ?? null])).toEqual([['الموقع الإلكتروني', 'website'], ['صفحة الروابط', null]]);
-        const link = () => screen.queryAllByRole('link', { name: 'صفحة الروابط' }); const { unmount } = open(); expect(link().length).toBeGreaterThan(0); unmount(); (pageProps.auth as unknown as { abilities: string[] }).abilities = ['website']; open(); expect(link()).toHaveLength(0);
+        const group = NAV.find((g) => g.items.some((i) => i.route === 'admin.website.index'))!; expect(group.items.map((i) => [i.label, i.feature ?? null])).toEqual([['الموقع الإلكتروني', 'website'], ['صفحتي', null]]);
+        const link = () => screen.queryAllByRole('link', { name: 'صفحتي' }); const { unmount } = open(); expect(link().length).toBeGreaterThan(0); unmount(); (pageProps.auth as unknown as { abilities: string[] }).abilities = ['website']; open(); expect(link()).toHaveLength(0);
     });
 });
 

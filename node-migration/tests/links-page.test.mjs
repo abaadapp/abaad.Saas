@@ -41,7 +41,7 @@ describe('the switch', () => {
   test('a shop that was let in has the section, on the smallest plan', async () => {
     const { auth } = (await a.get('/admin/products', { status: 200 })).json.props
     assert.ok(auth.abilities.includes('bio') && auth.mayActions.includes('bio.configure'))
-    const form = (await a.get('/admin/employees/create', { status: 200 })).json.props; assert.equal(form.sections.bio, 'صفحة الروابط'); assert.ok('bio.configure' in form.actions)
+    const form = (await a.get('/admin/employees/create', { status: 200 })).json.props; assert.equal(form.sections.bio, 'صفحتي'); assert.ok('bio.configure' in form.actions)
     assert.equal(await page(a), null)
   })
 })

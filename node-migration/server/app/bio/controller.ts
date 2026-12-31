@@ -35,7 +35,7 @@ const writes = (work: (c: Ctx, body: Record<string, unknown>) => Promise<Row>, d
     const refuse = (field: string, message: string) => ValidationException.withMessages({ [field]: c.t(message) }, c.locale)
     if (e instanceof Invalid) throw refuse(e.path, e.message)
     if (e instanceof HandleRefused) throw refuse('handle', e.message)
-    if (e instanceof pages.AlreadyStarted) return { json: { message: c.t('لمتجرك صفحة روابط بالفعل.') }, status: 409 }
+    if (e instanceof pages.AlreadyStarted) return { json: { message: c.t('«صفحتي» منشأة لمتجرك بالفعل.') }, status: 409 }
     if (e instanceof pages.NotStarted) throw new Abort(404)
     if (e instanceof pages.NothingPublished) return { json: { message: c.t('لم تُنشر الصفحة بعد.') }, status: 422 }
     if (e instanceof pages.Stale) return { json: { message: c.t('حُفظت الصفحة من مكان آخر بعد أن فتحتها. حدّثها ثم أعد تعديلك.'), page: shown(await pages.pageOf(c.bid)) }, status: 409 }
@@ -83,12 +83,12 @@ export default class BioController {
   })
   publish = door(writes(async (c, body) => {
     const { page, number } = await pages.publish(c.bid, c.user.id, body.revision)
-    if (number !== null) await log(c, 'bio', `نشر صفحة الروابط: النسخة ${number}`)
+    if (number !== null) await log(c, 'bio', `نشر «صفحتي»: النسخة ${number}`)
     return page
   }))
   pause = door(writes(async (c, body) => {
     const { page, done } = await pages.pause(c.bid, body.paused)
-    if (done) await log(c, 'bio', page.paused ? 'أوقف صفحة الروابط' : 'أعاد تشغيل صفحة الروابط')
+    if (done) await log(c, 'bio', page.paused ? 'أوقف «صفحتي»' : 'أعاد تشغيل «صفحتي»')
     return page
   }))
   products = door(async (c) => {
@@ -97,13 +97,13 @@ export default class BioController {
   })
   start = door(writes(async (c, body) => {
     const p = await pages.start(c.bid, body.handle, body.kind)
-    await log(c, 'bio', `أنشأ صفحة الروابط: ${p.handle}`)
+    await log(c, 'bio', `أنشأ «صفحتي»: ${p.handle}`)
     return p
   }))
   draft = door(writes((c, body) => pages.saveDraft(c.bid, body.draft, body.revision), true))
   handle = door(writes(async (c, body) => {
     const { from, page } = await pages.changeHandle(c.bid, body.handle)
-    if (from !== page.handle) await log(c, 'bio', `بدّل رابط صفحة الروابط: ${from} ← ${page.handle}`)
+    if (from !== page.handle) await log(c, 'bio', `بدّل رابط «صفحتي»: ${from} ← ${page.handle}`)
     return page
   }))
 }

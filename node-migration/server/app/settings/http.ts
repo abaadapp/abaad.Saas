@@ -30,6 +30,7 @@ import {
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { logActivity, stampLive } from './activity.js'
 import { sealHeaders } from './headers.js'
+import { BIO } from '../bio/launch.js'
 import { featureMap, flagsOf, loadShop, type Shop } from './business.js'
 import { C } from './constants.js'
 import { checkPassword } from './password.js'
@@ -253,6 +254,8 @@ async function chain(
         })
         return redirect(ctx, routeUrl('super-admin.dashboard'))
       }
+      // لم تُطلق لهذا المتجر: المسارُ غيرُ موجود، لا ممنوع
+      if (route.startsWith('admin.bio.') && user.flags.closed.includes(BIO)) return sendError(ctx, locale, 404, 'Not Found')
       const refused = refusal(user, route, t)
       if (refused) return sendError(ctx, locale, 403, refused)
     }

@@ -3,6 +3,7 @@
  * الجداول كلّها من Laravel (constants.ts المولَّد). والدوالّ نقيّة: ما يحتاج القاعدة (أمتاح صندوق واتساب، أخلف البوتيك شيء) يُحسب
  * مرّةً لكلّ طلب في business.ts ويصل في `flags`.
  */
+import { shutByLaunch } from '../bio/launch.js'
 import { trans } from '../core/validation/translator.js'
 import { permissionList } from '../shell/permission_list.js'
 import { C } from './constants.js'
@@ -21,7 +22,14 @@ const ROUTES = P.ROUTES as Table<string>
 const ACTIONS = P.ACTIONS as Table<string>
 export const SECTIONS: string[] = P.SECTIONS
 export const ACTION_KEYS: string[] = Object.keys(ACTIONS)
-export const ACTIONS_VERSION: string = P.ACTIONS_VERSION
+/**
+ * رقمُ القوائم الذي تُختم به قائمةٌ تُحفظ الآن. ومتجرٌ لم تُطلق له صفحةُ الروابط بعدُ يُختم بما قبلها: قائمتُه حُفظت ولم يُعرض فيها
+ * القسمُ على أحد، فهي من «قبل الإطلاق» وإن ركّب كودُه، ويرثه صاحبُها حين يُفتح
+ */
+const BEFORE_BIO = '2027-01'
+export const actionsVersion = (closed: string[]): string => (closed.includes('bio') ? BEFORE_BIO : P.ACTIONS_VERSION)
+/** أقسامٌ أُضيفت بعد أن حُفظت القوائم، يرثها من كان له فعلٌ بعينه */
+const INHERITED_SECTIONS = P.INHERITED_SECTIONS as Table<{ since: string; actions: string[] }>
 
 /** ما يُحسب من القاعدة لمتجر المستخدم */
 export type Flags = {
@@ -87,7 +95,7 @@ export const productsOnly = (u: User): boolean =>
 export function allows(u: User, section: string): boolean {
   if (isSuperAdmin(u)) return true
   const manual = manualList(u)
-  const allowed = manual ? manual.includes(section) : roleAllows(u.role, section)
+  const allowed = manual ? manual.includes(section) || inheritsSection(u, section) : roleAllows(u.role, section)
   // BoutiqueAccess::hidesSales
   return (
     allowed &&
@@ -95,9 +103,15 @@ export function allows(u: User, section: string): boolean {
     !(section === 'dashboard' && u.flags.boutiquesHold && productsOnly(u))
   )
 }
+/** قائمةٌ يدويّةٌ حُفظت قبل أن يوجد هذا القسم */
+const inheritsSection = (u: User, section: string): boolean => {
+  const rule = INHERITED_SECTIONS[section]
+  return rule !== undefined && savedBefore(u.permissions_known, rule.since) && rule.actions.some((a) => may(u, a))
+}
 export function may(u: User, action: string): boolean {
   if (isSuperAdmin(u)) return true
   if ((P.INBOX_ACTIONS as string[]).includes(action)) return inboxMay(u, action)
+  if (shutByLaunch(u.flags.closed, action)) return false
   const manual = manualList(u)
   const granted = manual ? manual.includes(action) : allowsAction(u.role, action)
   return granted || inheritsFromSections(u, action)
@@ -167,22 +181,25 @@ export const grantable = (actor: User | null): string[] =>
   actor
     ? [...SECTIONS.filter((s) => allows(actor, s)), ...ACTION_KEYS.filter((a) => may(actor, a))]
     : []
-export const roleGrants = (role: string): string[] => [
-  ...SECTIONS.filter((s) => roleAllows(role, s)),
-  ...ACTION_KEYS.filter((a) => allowsAction(role, a)),
-]
+/** `closed`: ما أُغلق على المتجر. قسمٌ لم يُطلق بعدُ لا يُعدّ ممّا يمنحه الدور، وإلّا مُنع من لا يملكه من تعيين مديرٍ بسببه */
+export const roleGrants = (role: string, closed: string[] = []): string[] =>
+  [
+    ...SECTIONS.filter((s) => roleAllows(role, s)),
+    ...ACTION_KEYS.filter((a) => allowsAction(role, a)),
+  ].filter((k) => !shutByLaunch(closed, k))
 export function mayAssignRole(actor: User | null, role: string): boolean {
   const mine = new Set(grantable(actor))
-  return roleGrants(role).every((k) => mine.has(k))
+  return roleGrants(role, actor?.flags.closed).every((k) => mine.has(k))
 }
 
 // ───── ما يُعرض ويُحفظ من القائمة اليدويّة ─────
 export function shownList(u: User): string[] | null {
   const list = manualList(u) as string[] | null
-  return list === null ? null : unique([...list, ...inheritedActions(u)])
+  if (list === null) return null
+  return unique([...list, ...Object.keys(INHERITED_SECTIONS).filter((s) => allows(u, s)), ...inheritedActions(u)])
 }
 export const shownRoleGrants = (u: User): string[] =>
-  unique([...roleGrants(u.role ?? ''), ...(manualList(u) ? [] : inheritedActions(u))])
+  unique([...roleGrants(u.role ?? '', u.flags.closed), ...(manualList(u) ? [] : inheritedActions(u))])
 export function permissionsChange(employee: User, submitted: string[] | null): boolean {
   const before = shownList(employee)
   if ((before === null) !== (submitted === null)) return true
@@ -209,11 +226,14 @@ export function permissionsPlan(
   const before = shownList(employee) ?? shownRoleGrants(employee)
   let permissions: unknown = stored(employee.permissions)
   let known = employee.permissions_known
+  // لا ينزل رقمُ قائمةٍ عمّا خُتمت به: من نُزعت منه الصفحةُ بعد إطلاقها لا يرثها لأنّ المفتاح أُغلق وفُتح
+  const now = actionsVersion(employee.flags.closed)
+  const version = savedBefore(known, now) ? now : known!
   let writes = false
   if (submittedPresent && permissionsChange(employee, submitted)) {
-    ;[permissions, known, writes] = [submitted, ACTIONS_VERSION, true]
-  } else if (role !== employee.role && savedBefore(known, ACTIONS_VERSION)) {
-    ;[permissions, known, writes] = [shownList(employee), ACTIONS_VERSION, true]
+    ;[permissions, known, writes] = [submitted, version, true]
+  } else if (role !== employee.role && savedBefore(known, version)) {
+    ;[permissions, known, writes] = [shownList(employee), version, true]
   }
   const next: User = { ...employee, role, permissions, permissions_known: known }
   const after = shownList(next) ?? shownRoleGrants(next)
@@ -235,6 +255,9 @@ const labelled = (locale: string, table: Table<string>): Table<string> =>
   Object.fromEntries(Object.entries(table).map(([k, v]) => [k, trans(locale, v)]))
 export const sectionLabels = (locale: string) => labelled(locale, C.SECTION_LABELS)
 export const actionLabels = (locale: string) => labelled(locale, ACTIONS)
+/** بلا ما لم يُطلق بعدُ لهذا المتجر */
+export const launched = (closed: string[], labels: Table<string>): Table<string> =>
+  Object.fromEntries(Object.entries(labels).filter(([k]) => !shutByLaunch(closed, k)))
 export const actionHints = (locale: string) => labelled(locale, P.ACTION_HINTS)
 export function actionLabelsFor(
   locale: string,

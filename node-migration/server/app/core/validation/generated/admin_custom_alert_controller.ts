@@ -1,3 +1,4 @@
+// حُرّر بيدٍ لقسم «صفحة الروابط» (bio) على Node وحده: لا يُعاد توليدُه، فتُمحى (.claude/rules/node.md)
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
@@ -12,7 +13,7 @@ export const validated = (p: { context: 'rule' | 'reminder' }): RuleSet => {
           message: ['required', 'string', 'max:255'],
           section: [
             'required',
-            'in:"dashboard","customers","products","orders","marketing","inventory","finance","expenses","settings","website","integrations","suppliers","purchases","employees","pos","reports","preparation"',
+            'in:"dashboard","customers","products","orders","marketing","inventory","finance","expenses","settings","website","bio","integrations","suppliers","purchases","employees","pos","reports","preparation"',
           ],
           color: ['nullable', 'in:"warning","danger","info","success"'],
           metric: [
@@ -30,7 +31,7 @@ export const validated = (p: { context: 'rule' | 'reminder' }): RuleSet => {
           message: ['required', 'string', 'max:255'],
           section: [
             'required',
-            'in:"dashboard","customers","products","orders","marketing","inventory","finance","expenses","settings","website","integrations","suppliers","purchases","employees","pos","reports","preparation"',
+            'in:"dashboard","customers","products","orders","marketing","inventory","finance","expenses","settings","website","bio","integrations","suppliers","purchases","employees","pos","reports","preparation"',
           ],
           color: ['nullable', 'in:"warning","danger","info","success"'],
           due_at: ['required', 'date'],

@@ -1,3 +1,4 @@
+// حُرّر بيدٍ لقسم «صفحة الروابط» (bio) على Node وحده: لا يُعاد توليدُه، فتُمحى (.claude/rules/node.md)
 /** مولَّد من شيفرة Laravel المرجعيّة: php c2/constants.php — لا يُحرَّر. */
 // prettier-ignore
 export const C = {
@@ -2362,6 +2363,7 @@ export const C = {
         "finance": "admin.finance.index",
         "expenses": "admin.expenses.index",
         "website": "admin.website.index",
+        "bio": "admin.bio.index",
         "integrations": "admin.integrations.index",
         "settings": "admin.settings.index",
         "suppliers": "admin.suppliers.index",
@@ -2382,6 +2384,7 @@ export const C = {
         "expenses",
         "settings",
         "website",
+        "bio",
         "integrations",
         "suppliers",
         "purchases",
@@ -2393,6 +2396,7 @@ export const C = {
     "ALL_ACTIONS": [
         "order.edit",
         "website.configure",
+        "bio.configure",
         "order.websiteNotify",
         "preparation.cancel",
         "customerInvoice.preparation.edit",

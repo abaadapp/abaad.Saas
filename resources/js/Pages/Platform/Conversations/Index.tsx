@@ -45,6 +45,7 @@ import {
     MessageBubble,
     SystemRow,
 } from '@/Components/conversations/Thread';
+import { PushToggle } from '@/Components/conversations/PushToggle';
 import { DOODLE_DARK } from '@/Components/conversations/wallpaper';
 import { Button } from '@/Components/ui/button';
 import { useTranslate } from '@/lib/i18n';
@@ -370,7 +371,9 @@ export default function Conversations({
                 context={t('الدعم')}
                 subtitle={t('محادثات الدعم بين أبعاد وأصحاب المتاجر')}
                 tone="green"
-            />
+            >
+                <PushToggle />
+            </ConversationPageHeader>
 
             {/*
                 واللوحُ الداكن يبدأ هنا وينتهي عند إغلاقه.

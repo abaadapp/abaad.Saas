@@ -3956,6 +3956,27 @@ CREATE SEQUENCE public.purchase_orders_id_seq
 
 ALTER SEQUENCE public.purchase_orders_id_seq OWNED BY public.purchase_orders.id;
 
+CREATE TABLE public.push_subscriptions (
+    id bigint NOT NULL,
+    user_id bigint NOT NULL,
+    device_hash character(64) NOT NULL,
+    endpoint text NOT NULL,
+    endpoint_hash character(64) NOT NULL,
+    p256dh character varying(120) NOT NULL,
+    auth character varying(40) NOT NULL,
+    created_at timestamp(0) without time zone,
+    updated_at timestamp(0) without time zone
+);
+
+CREATE SEQUENCE public.push_subscriptions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.push_subscriptions_id_seq OWNED BY public.push_subscriptions.id;
+
 CREATE TABLE public.quotation_items (
     id bigint NOT NULL,
     quotation_id bigint NOT NULL,
@@ -6122,6 +6143,8 @@ ALTER TABLE ONLY public.purchase_order_items ALTER COLUMN id SET DEFAULT nextval
 
 ALTER TABLE ONLY public.purchase_orders ALTER COLUMN id SET DEFAULT nextval('public.purchase_orders_id_seq'::regclass);
 
+ALTER TABLE ONLY public.push_subscriptions ALTER COLUMN id SET DEFAULT nextval('public.push_subscriptions_id_seq'::regclass);
+
 ALTER TABLE ONLY public.quotation_items ALTER COLUMN id SET DEFAULT nextval('public.quotation_items_id_seq'::regclass);
 
 ALTER TABLE ONLY public.quotations ALTER COLUMN id SET DEFAULT nextval('public.quotations_id_seq'::regclass);
@@ -7016,6 +7039,15 @@ ALTER TABLE ONLY public.purchase_orders
 
 ALTER TABLE ONLY public.purchase_orders
     ADD CONSTRAINT purchase_orders_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.push_subscriptions
+    ADD CONSTRAINT push_subscriptions_device_hash_unique UNIQUE (device_hash);
+
+ALTER TABLE ONLY public.push_subscriptions
+    ADD CONSTRAINT push_subscriptions_endpoint_hash_unique UNIQUE (endpoint_hash);
+
+ALTER TABLE ONLY public.push_subscriptions
+    ADD CONSTRAINT push_subscriptions_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.quotation_items
     ADD CONSTRAINT quotation_items_pkey PRIMARY KEY (id);
@@ -8246,6 +8278,8 @@ CREATE INDEX purchase_orders_branch_id_index ON public.purchase_orders USING btr
 CREATE INDEX purchase_orders_number_index ON public.purchase_orders USING btree (number);
 
 CREATE INDEX purchase_orders_supplier_id_index ON public.purchase_orders USING btree (supplier_id);
+
+CREATE INDEX push_subscriptions_user_id_index ON public.push_subscriptions USING btree (user_id);
 
 CREATE INDEX quotation_items_product_id_index ON public.quotation_items USING btree (product_id);
 
@@ -9685,6 +9719,9 @@ ALTER TABLE ONLY public.purchase_orders
 
 ALTER TABLE ONLY public.purchase_orders
     ADD CONSTRAINT purchase_orders_supplier_id_foreign FOREIGN KEY (supplier_id) REFERENCES public.suppliers(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.push_subscriptions
+    ADD CONSTRAINT push_subscriptions_user_id_foreign FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.quotation_items
     ADD CONSTRAINT quotation_items_product_id_foreign FOREIGN KEY (product_id) REFERENCES public.products(id) ON DELETE SET NULL;

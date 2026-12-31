@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg'
 import * as rules from '../core/validation/generated/admin_help_controller.js'
 import { UploadedFile } from '../core/validation/files.js'
 import { isArr } from '../core/validation/php.js'
+import { announce } from '../push/push.js'
 import { NOW } from '../settings/activity.js'
 import { Abort, modelNotFound } from '../settings/http.js'
 import { all, exists, first, idParam, insertRow, scalar, transaction } from '../settings/rows.js'
@@ -209,6 +210,7 @@ export const store: Handler = async (w) => {
     await attach(tx, w, id, await say(tx, id, w.user!.id, 'business', data.body))
     return { id, reference }
   })
+  announce('support', made.id, data.body)
   const toast = w.t('وصلت رسالتك — رقم المحادثة :ref', { ref: made.reference })
   return { to: route('admin.help.show', { id: made.id }), with: { toast } }
 }
@@ -226,6 +228,7 @@ export const reply: Handler = async (w) => {
       await say(tx, c.id, null, 'system', null, { name: 'reopened', meta: { from: c.status } })
     await attach(tx, w, c.id, id)
   })
+  announce('support', c.id, data.body)
   return { back: true, with: { toast: w.t('أُرسلت') } }
 }
 export const file: Handler = async (w) => {

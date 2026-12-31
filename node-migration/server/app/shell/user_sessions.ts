@@ -1,6 +1,7 @@
 /** C10 — ‎UserSessions::end‎ لأيّ حساب: دالّةُ C4 لجلساته ورمزِ «تذكّرني»، ومعها جلساتُ الدعم التي فتحها مديرُ منصّةٍ باسم غيره */
 import type { Queryable } from '../settings/business.js'
 import { endUserSessions, randomToken } from '../settings/activity.js'
+import { deviceIn, forgetUser } from '../push/push.js'
 import { seconds } from './config.js'
 
 export async function endSessions(on: Queryable, user: { id: number | string; role: string }): Promise<void> {
@@ -9,9 +10,10 @@ export async function endSessions(on: Queryable, user: { id: number | string; ro
   await endUserSessions(on, id)
 }
 /** ‎UserSessions::endOthers‎: من غيّر كلمتَه بنفسه تُغلق أجهزتُه الأخرى ويبقى جهازُه هذا */
-export async function endOtherSessions(on: Queryable, user: { id: number | string; role: string }, sid: string): Promise<void> {
+export async function endOtherSessions(on: Queryable, user: { id: number | string; role: string }, sid: string, cookies?: string): Promise<void> {
   const id = Number(user.id)
   await on.query('delete from sessions where user_id = $1 and id <> $2', [id, sid])
+  await forgetUser(on, id, deviceIn(cookies))
   if (user.role === 'super_admin') await endSupportSessions(on, id)
   await on.query('update users set remember_token = $2 where id = $1', [id, randomToken()])
 }

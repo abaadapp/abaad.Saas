@@ -14779,5 +14779,18 @@
     "هؤلاء كل من بقي في اختيارك.": "That is everyone left in your choice.",
     "تخطّينا :n أُرسل إليهم هذا القالب من قبل.": "We skipped :n this template was already sent to.",
     "حملة سابقة بهذا القالب استُرجعت من نسخة احتياطية بلا قائمة من استلمها، فقد تصل بعضهم مرة ثانية.": "An earlier campaign with this template came back from a backup without its list of recipients, so some people may get it twice.",
-    "خرجت حملة بهذا القالب بعد أن حسبنا العدد — انظر القائمة قبل أن ترسل ثانية.": "A campaign with this template went out after we counted. Check the list before sending again."
+    "خرجت حملة بهذا القالب بعد أن حسبنا العدد — انظر القائمة قبل أن ترسل ثانية.": "A campaign with this template went out after we counted. Check the list before sending again.",
+    "الإشعارات مفعّلة": "Notifications are on",
+    "إرسال إشعار تجريبي": "Send a test notification",
+    "أُرسل إشعار تجريبي.": "Test notification sent.",
+    "فُعّلت الإشعارات على هذا الجهاز.": "Notifications are on for this device.",
+    "تعذّر ذلك الآن. حاول مرة أخرى.": "That did not work. Try again.",
+    "للإشعارات: افتح أبعاد من أيقونته على الشاشة الرئيسية.": "For notifications, open Abaad from its icon on the home screen.",
+    "الإشعارات ممنوعة لأبعاد. اسمح بها من إعدادات الجهاز.": "Notifications are blocked for Abaad. Allow them in the device settings.",
+    "الإشعارات غير متاحة الآن.": "Notifications are not available right now.",
+    "هذا المتصفح لا يدعم الإشعارات.": "This browser does not support notifications.",
+    "الإشعارات غير مفعّلة على هذا الجهاز.": "Notifications are not on for this device.",
+    "الإشعارات تعمل على هذا الجهاز.": "Notifications work on this device.",
+    "لم يصل الإشعار. أوقف الإشعارات ثم فعّلها من جديد.": "The notification did not go out. Turn notifications off, then on again.",
+    "إيقاف الإشعارات": "Turn off notifications"
 }

@@ -1,5 +1,6 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// كان مولَّدًا من Laravel، وعُدّل بيدٍ (إشعارات المحادثات): لا يُعاد توليدُه فوقه
 /* eslint-disable */
+import { announce } from '../../../../push/push.js'
 import { CrmMessage } from './CrmMessage.js'
 import { Crm } from './Crm.js'
 import { CrmLead } from './CrmLead.js'
@@ -17,7 +18,7 @@ import { CrmLeads } from './CrmLeads.js'
 import { CrmStageEvent } from './CrmStageEvent.js'
 import { WhatsAppMessage } from './WhatsAppMessage.js'
 import { User } from './User.js'
-import { R, F, Str, Storage } from '../../runtime/index.js'
+import { R, F, Str, Storage, DB } from '../../runtime/index.js'
 
 export class CrmWhatsApp {
   static fqcn = "App\\Support\\CrmWhatsApp"
@@ -254,6 +255,7 @@ let $result: any, $lead: any, $message: any; $from = R.s($from); if ($profileNam
 $result = (await CrmLeads.findOrCreateByPhone($from, Crm.SOURCE_WHATSAPP, $profileName));
 $lead = R.at($result, "lead");
 $message = (await CrmMessage.query().create(R.m(["lead_id", R.prop($lead, "id")], ["direction", CrmMessage.IN], ["body", $body], ["media_type", $mediaType], ["external_message_id", $wamid])));
+(await DB.afterCommit(async () => announce("crm", R.prop($lead, "id"), $body)));
 if (($file != null)) {
 (await CrmWhatsApp.keep($message, R.at($file, "contents"), R.at($file, "mime"), R.at($file, "name")));
 }

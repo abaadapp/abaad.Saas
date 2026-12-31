@@ -47,7 +47,7 @@ export default class UsersController {
       if (isSales !== wasSales) await x.log('updated', (isSales ? 'منح صلاحية مبيعات المنصة (CRM) للمستخدم: ' : 'سحب صلاحية مبيعات المنصة (CRM) من المستخدم: ') + u.name, on)
       if (filled(password)) {
         await x.save('users', u, { password: await hashPassword(password) })
-        await (Number(u.id) === x.user!.id ? endOtherSessions(x.plain, u as any, sid) : endSessions(x.plain, u as any))
+        await (Number(u.id) === x.user!.id ? endOtherSessions(x.plain, u as any, sid, ctx.request.header('cookie')) : endSessions(x.plain, u as any))
         await x.log('updated', 'غيّر كلمة مرور المستخدم: ' + u.name, on)
       }
       await x.log('updated', 'عدّل بيانات المستخدم: ' + u.name, on)

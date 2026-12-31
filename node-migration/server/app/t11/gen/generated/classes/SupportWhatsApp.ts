@@ -1,5 +1,6 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// كان مولَّدًا من Laravel، وعُدّل بيدٍ (إشعارات المحادثات): لا يُعاد توليدُه فوقه
 /* eslint-disable */
+import { announce } from '../../../../push/push.js'
 import { WhatsAppMedia } from './WhatsAppMedia.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { WhatsAppMode } from './WhatsAppMode.js'
@@ -9,7 +10,7 @@ import { SupportMessage } from './SupportMessage.js'
 import { Contention } from './Contention.js'
 import { SupportConversation } from './SupportConversation.js'
 import { Support } from './Support.js'
-import { R, F } from '../../runtime/index.js'
+import { R, F, DB } from '../../runtime/index.js'
 
 export class SupportWhatsApp {
   static fqcn = "App\\Support\\SupportWhatsApp"
@@ -176,6 +177,7 @@ if ((($file != null) && ($written != null))) {
 (await Support.attachBytes($written, R.at($file, "contents"), R.at($file, "mime"), R.at($file, "name")));
 }
 (await R.call(R.call($conversation, "forceFill", [R.m(["contact_phone", $phone], ["whatsapp_window_at", F.now()])]), "save", []));
+(await DB.afterCommit(async () => announce("support", R.prop($conversation, "id"), $body)));
   }
 
   static subjectFrom($body: any): any {

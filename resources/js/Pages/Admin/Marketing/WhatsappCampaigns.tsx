@@ -714,8 +714,8 @@ export function CampaignsScreen({ view, section, tabs }: {
 }
 
 export default function MarketingWhatsappCampaigns() {
-    const page = usePage<PageProps<{ view: CampaignsView; automations?: boolean; home?: 'api' | 'business' }>>();
-    const { view, automations, home = 'api' } = page.props;
+    const page = usePage<PageProps<{ view: CampaignsView; automations?: boolean; flows?: boolean; home?: 'api' | 'business' }>>();
+    const { view, automations, flows, home = 'api' } = page.props;
     const section = page.url?.includes('tab=templates') ? 'templates' : 'campaigns';
     const t = useTranslate();
     // ‏‏من جاء من بطاقة تطبيقه يعود إليها، ومن جاء من التسويق يعود إليه
@@ -734,7 +734,7 @@ export default function MarketingWhatsappCampaigns() {
                         <div>
                             <BackLink routeName={back.route} href={route(back.route)} label={back.label} />
                             <PageHeader title="حملات واتساب" subtitle={t('عرض يصل عملاءك من رقم متجرك — بقالب يعتمده واتساب')} />
-                            <WhatsappTabs active={section} campaigns automations={automations === true} home={home} from={from} action={action} />
+                            <WhatsappTabs active={section} campaigns automations={automations === true} flows={flows === true} home={home} from={from} action={action} />
                         </div>
                     )}
                 />

@@ -1,7 +1,7 @@
 // What an automation of events does not send, and why: what is old, late, cancelled, told already, not approved or not wanted.
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { w, owner, URL_, plus, at, answers, signed, writes, status, sent, forms, sweep, flow, save, published, runs, customer, fromSite, onBoard, move } from './flows-kit.mjs'
+import { w, go, owner, URL_, plus, at, answers, signed, writes, status, sent, forms, sweep, flow, save, published, runs, customer, fromSite, onBoard, move } from './flows-kit.mjs'
 
 describe('what is not sent', () => {
   test('nothing of before the publishing, nothing while paused, and nothing of it after the restart', async () => {
@@ -15,7 +15,7 @@ describe('what is not sent', () => {
   })
   test('the schedule slept for hours: what is late stays unsent', async () => { await published({}); await fromSite(await customer()); await w.q("update whatsapp_connections set status = 'active'"); await w.q("insert into whatsapp_flow_runs (business_id, flow_id, flow_name, event, source_key, recipient_phone, status, due_at) select 1, id, 'x', 'website_order', 'order:0:new', '96891110009', 'waiting', $1 from whatsapp_flows", [at(-180)]); await sweep(); assert.deepEqual((await runs()).map((r) => r.reason), ['too_late', null]) })
   test('the conditions: branch, amount, delivery and language are all asked', async () => {
-    await published({ conditions: { min_total: 100 } }); await fromSite(await customer()); await sweep(); assert.deepEqual(await runs(), [])
+    await published({ conditions: { min_total: 100 } }); await fromSite(await customer()); await sweep(); assert.deepEqual(await runs(), []); await w.q("update orders set created_at = created_at - interval '1 minute'")
     await published({ conditions: { min_total: 1, fulfillment: 'delivery', branches: [1], language: 'ar', payment: 'paid' } }); await fromSite(await customer()); await fromSite(await customer({ language: 'en' })); await sweep(); assert.equal(sent().length, 1)
   })
   test('the ready notice of the system already told the customer: not told twice', async () => {
@@ -50,11 +50,11 @@ describe('offers are not notices', () => {
   test('who stopped the offers gets none, and still hears of the order; an import of customers is not greeted', async () => {
     await published({ ...OFFER, consent: true }); await published({}); await w.q("insert into whatsapp_optouts (business_id, phone, source, created_at) values (1, '96891110007', 'customer', now())")
     const noon = `${plus(1)} 12:00:00`, who = await customer({ phone: '96891110007', at: noon }), o = await fromSite(who); await w.q('update orders set created_at = $1 where id = $2', [noon, o.id]); for (let i = 0; i < 6; i++) await customer({ at: `${plus(1)} 11:59:00` })
-    assert.equal((await w.command(`${plus(1)} 12:01:00`, 'whatsapp:run-flows')).code, 0); assert.deepEqual((await runs()).map((r) => [r.event, r.status, r.reason]).sort(), [['customer_created', 'skipped', 'opted_out'], ['website_order', 'sent', null]])
+    await go(`${plus(1)} 12:01:00`); assert.deepEqual((await runs()).map((r) => [r.event, r.status, r.reason]).sort(), [['customer_created', 'skipped', 'opted_out'], ['website_order', 'sent', null]])
   })
   test('at night it waits for the morning; and “stop” after it is heard as after a campaign', async () => {
-    await published({ ...OFFER, consent: true }); await customer({ phone: '96891110008', at: `${plus(1)} 23:30:00` }); await w.command(`${plus(1)} 23:31:00`, 'whatsapp:run-flows'); assert.equal(sent().length, 0); assert.equal((await runs())[0].due_at, `${plus(2)} 08:00:00`)
-    await w.command(`${plus(2)} 08:01:00`, 'whatsapp:run-flows'); assert.equal(sent().length, 1); await writes('api', '96891110008', 'إيقاف الرسائل'); assert.equal((await w.q("select 1 from whatsapp_optouts where phone = '96891110008'")).length, 1)
+    await published({ ...OFFER, consent: true }); await customer({ phone: '96891110008', at: `${plus(1)} 23:30:00` }); await go(`${plus(1)} 23:31:00`); assert.equal(sent().length, 0); assert.equal((await runs())[0].due_at, `${plus(2)} 08:00:00`)
+    await go(`${plus(2)} 08:01:00`); assert.equal(sent().length, 1); await writes('api', '96891110008', 'إيقاف الرسائل'); assert.equal((await w.q("select 1 from whatsapp_optouts where phone = '96891110008'")).length, 1)
   })
   test('Meta moved the form to marketing: from then on it obeys the rules of marketing', async () => {
     const f = await published({ body_en: '' }); await w.q("update whatsapp_flows set templates = replace(templates::text, 'UTILITY', 'MARKETING')::json where id = $1", [f.id]); await w.q("insert into whatsapp_optouts (business_id, phone, source, created_at) values (1, '96891110006', 'customer', now())"); await fromSite(await customer({ phone: '96891110006' })); await sweep(); assert.equal((await runs())[0].reason, 'opted_out')

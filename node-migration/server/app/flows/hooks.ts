@@ -9,8 +9,7 @@ let there = false
 const ready = async (): Promise<boolean> => (there ||= (await db.query("select to_regclass('public.whatsapp_flow_runs') is not null as ok")).rows[0].ok)
 const RANK: Record<string, number> = { sending: 0, sent: 1, delivered: 2, read: 3 }
 /** ‎connection‎ معرّفُ الوصلة التي جاء عليها الإشعارُ الموقّع: لا يغيّر إشعارُ متجرٍ رسالةَ غيره */
-export async function delivered(connection: number, wamid: string, status: string, code: string | null): Promise<void> {
-  if (!wamid || !(await ready())) return
+async function writeStatus(connection: number, wamid: string, status: string, code: string | null): Promise<void> {
   const [r] = await rows('select id, status, business_id, recipient_phone from whatsapp_flow_runs where wamid = $1 and whatsapp_connection_id = $2', [wamid, connection]); if (!r) return
   const at = stamp()
   if (status === 'failed') {
@@ -23,7 +22,12 @@ export async function delivered(connection: number, wamid: string, status: strin
   await db.query(`update whatsapp_flow_runs set status = case when $3 > (case status when 'sent' then 1 when 'delivered' then 2 when 'read' then 3 when 'sending' then 0 else 9 end) then $2 else status end,
     delivered_at = case when $3 >= 2 then coalesce(delivered_at, $4) else delivered_at end, read_at = case when $3 = 3 then coalesce(read_at, $4) else read_at end, updated_at = $4 where id = $1`, [r.id, status, RANK[status], at])
 }
-export async function templateChanged(waba: string, value: Record<string, any>, business: number | null): Promise<void> { if (await ready()) await templateNotice(waba, value, business) }
+/** ما يتعطّل هنا يُسجَّل ولا يرتفع: الإشعارُ نفسُه يحمل رسائلَ الزبائن وحالَ ما أرسلته بقيّةُ واتساب */
+async function safely<T>(what: string, work: () => Promise<T>, otherwise: T): Promise<T> {
+  try { return (await ready()) ? await work() : otherwise } catch (e) { process.stderr.write(JSON.stringify({ level: 'error', at: stamp(), message: `whatsapp.flows.${what}: ${e instanceof Error ? e.message : e}` }) + '\n'); return otherwise }
+}
+export const delivered = (connection: number, wamid: string, status: string, code: string | null): Promise<void> => (wamid ? safely('status', () => writeStatus(connection, wamid, status, code), undefined) : Promise.resolve())
+export const templateChanged = (waba: string, value: Record<string, any>, business: number | null): Promise<void> => safely('template', () => templateNotice(waba, value, business), undefined)
 /** أأرسلنا إليه تسويقًا؟ — فمن يكتب «إيقاف» يُسمع كما يُسمع بعد حملة */
 export const marketed = async (bid: number, phone: string, since: string): Promise<boolean> =>
-  (await ready()) && (await rows("select 1 from whatsapp_flow_runs where business_id = $1 and recipient_phone = $2 and marketing and status in ('sent', 'delivered', 'read') and sent_at > $3 limit 1", [bid, phone, since])).length > 0
+  safely('marketed', async () => (await rows("select 1 from whatsapp_flow_runs where business_id = $1 and recipient_phone = $2 and marketing and status in ('sent', 'delivered', 'read') and sent_at > $3 limit 1", [bid, phone, since])).length > 0, false)

@@ -25,7 +25,8 @@ const change = (kind, field, value) => ({ id: WABA[kind], changes: [{ field, val
 const writes = (kind, from, text) => signed(change(kind, 'messages', { contacts: [{ profile: { name: 'x' }, wa_id: from }], messages: [{ from, id: 'wamid.in' + ++n, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: text } }] }))
 const status = (kind, wamid, s, more = {}) => signed(change(kind, 'messages', { statuses: [{ id: wamid, status: s, timestamp: String(Math.floor(Date.now() / 1000)), recipient_id: '1', ...more }] }))
 const sent = () => w.outside.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/messages')), forms = () => w.outside.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/message_templates'))
-const sweep = async (minutes = 0) => { const r = await w.command(at(minutes), 'whatsapp:run-flows'); assert.equal(r.code, 0, r.out); return r }
+const hand = w.hand(), go = async (when) => { const r = await hand(when, 'whatsapp:run-flows'); assert.equal(r.code, 0, r.out); return r }
+const sweep = async (minutes = 0) => { const r = await hand(at(minutes), 'whatsapp:run-flows'); assert.equal(r.code, 0, r.out); return r }
 const flow = (more) => ({ name: 'أتمتة', event: 'website_order', purpose: 'service', line: null, conditions: {}, timing: {}, body_ar: 'أهلًا {الاسم}، طلبك {رقم_الطلب} وصلنا.', body_en: 'Hi {name}, we have your order {order_number} now.', publish: true, ...more })
 const errors = async (who = owner) => (await who.get(URL_)).json?.props?.errors ?? {}
 const save = async (more, who = owner) => { const r = await who.post(URL_, flow(more)); return { r, row: (await w.q('select * from whatsapp_flows order by id desc limit 1'))[0], errors: r.status === 302 ? await errors(who) : {} } }
@@ -53,4 +54,4 @@ beforeEach(async () => {
   ]
 })
 
-export { w, WABA, owner, neighbour, cashier, day, URL_, plus, at, link, NUMBER, next, answers, signed, change, writes, status, sent, forms, sweep, flow, errors, save, published, runs, customer, sell, fromSite, onBoard, move, invoice }
+export { w, go, WABA, owner, neighbour, cashier, day, URL_, plus, at, link, NUMBER, next, answers, signed, change, writes, status, sent, forms, sweep, flow, errors, save, published, runs, customer, sell, fromSite, onBoard, move, invoice }

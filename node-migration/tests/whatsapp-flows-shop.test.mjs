@@ -1,14 +1,14 @@
 // Automations of events by the day and the hour, what a shop may write in them, who may, and the switch of the platform.
 import assert from 'node:assert/strict'
 import { before, describe, test } from 'node:test'
-import { w, owner, neighbour, cashier, day, URL_, plus, at, link, next, writes, status, sent, sweep, flow, errors, save, published, runs, customer, sell, fromSite, onBoard, invoice } from './flows-kit.mjs'
+import { w, go, owner, neighbour, cashier, day, URL_, plus, at, link, next, writes, status, sent, sweep, flow, errors, save, published, runs, customer, sell, fromSite, onBoard, invoice } from './flows-kit.mjs'
 
 describe('days, hours and points', () => {
-  const go = async (hour, d = plus(1)) => { const r = await w.command(`${d} ${hour}`, 'whatsapp:run-flows'); assert.equal(r.code, 0, r.out) }
+  const hour = (h, d = plus(1)) => go(`${d} ${h}`)
   test('before and after the day of an invoice, at the hour chosen, once; never when it is paid', async () => {
     await published({ event: 'invoice_overdue', timing: { days: 2, hour: 10 }, body_ar: 'بقي {المتبقي} على {رقم_الفاتورة} لدينا.', body_en: '' }); await published({ event: 'invoice_due_soon', timing: { days: 3, hour: 10 }, body_ar: 'تستحق {رقم_الفاتورة} قريبًا.', body_en: '' })
     const who = await customer(), late = await invoice(who, { due_at: plus(-1) }), soon = await invoice(who, { due_at: plus(4) }), paid = await invoice(who, { due_at: plus(-1) }); await invoice(who, { due_at: plus(5) })
-    await owner.post('/admin/customer-payments', { customer_id: who, amount: String(paid.total), method: 'نقدي', customer_invoice_id: paid.id, request_key: 'k' + next() }); await go('09:59:00'); assert.equal((await runs()).length, 0); await go('10:01:00'); await go('10:30:00'); await go('11:30:00')
+    await owner.post('/admin/customer-payments', { customer_id: who, amount: String(paid.total), method: 'نقدي', customer_invoice_id: paid.id, request_key: 'k' + next() }); await hour('09:59:00'); assert.equal((await runs()).length, 0); await hour('10:01:00'); await hour('10:30:00'); await hour('11:30:00')
     assert.deepEqual((await runs()).map((r) => [r.label, r.status, r.reason]).sort(), [[late.number, 'sent', null], [soon.number, 'sent', null], [paid.number, 'skipped', 'already_paid']].sort()); assert.ok(sent().some((c) => JSON.stringify(c.body).includes(`${Number(late.total).toFixed(3)} ر.ع`)))
   })
   test('two hours before the hour of an order; moved to another hour, reminded for the new one', async () => {
@@ -18,11 +18,11 @@ describe('days, hours and points', () => {
   test('a birthday once a year; a customer away for thirty days, once for each absence', async () => {
     const d = plus(1).split('-').map(Number); await published({ event: 'birthday', timing: { hour: 10 }, consent: true, body_ar: 'كل عام وأنت بخير يا {الاسم} من أسرتنا.', body_en: '' }); await published({ event: 'customer_inactive', timing: { days: 30, hour: 10 }, consent: true, body_ar: 'اشتقنا لك يا {الاسم} كثيرًا.', body_en: '' })
     await customer({ birth: [d[2], d[1]] }); await customer({ birth: [d[2] === 1 ? 2 : 1, d[1]] }); const away = await sell(await customer({ name: 'ليلى' })); await w.q('update orders set created_at = $1 where id = $2', [`${plus(-29)} 15:00:00`, away.id])
-    await go('10:01:00'); await go('10:02:00'); assert.deepEqual((await runs()).map((r) => [r.event, r.status]), [['customer_inactive', 'sent'], ['birthday', 'sent']].sort((a, b) => (a[0] === 'birthday' ? -1 : 1)))
+    await hour('10:01:00'); await hour('10:02:00'); assert.deepEqual((await runs()).map((r) => [r.event, r.status]), [['customer_inactive', 'sent'], ['birthday', 'sent']].sort((a, b) => (a[0] === 'birthday' ? -1 : 1)))
   })
   test('points: each earning, and the line crossed once', async () => {
     await published({ event: 'points_earned', body_ar: 'كسبت {النقاط} ورصيدك {رصيد_النقاط} نقطة.', body_en: '' }); await published({ event: 'points_reached', conditions: { threshold: 100 }, consent: true, body_ar: 'بلغ رصيدك {رصيد_النقاط} نقطة.', body_en: '' }); const who = await customer(), noon = `${plus(1)} 12:00:00`
-    for (const [p, b] of [[60, 60], [50, 110], [10, 120]]) await w.q("insert into point_transactions (business_id, customer_id, type, points, balance_after, created_at, updated_at) values (1, $1, 'earn', $2, $3, $4, $4)", [who, p, b, noon]); await go('12:01:00')
+    for (const [p, b] of [[60, 60], [50, 110], [10, 120]]) await w.q("insert into point_transactions (business_id, customer_id, type, points, balance_after, created_at, updated_at) values (1, $1, 'earn', $2, $3, $4, $4)", [who, p, b, noon]); await hour('12:01:00')
     assert.deepEqual((await runs()).map((r) => [r.event, r.body]).sort(), [['points_earned', 'كسبت 10 ورصيدك 120 نقطة.'], ['points_earned', 'كسبت 50 ورصيدك 110 نقطة.'], ['points_earned', 'كسبت 60 ورصيدك 60 نقطة.'], ['points_reached', 'بلغ رصيدك 110 نقطة.']])
   })
 })
@@ -58,5 +58,9 @@ describe('the switch of the platform', () => {
     await set('pilot', '2'); assert.equal((await owner.get(URL_)).status, 404); assert.equal((await neighbour.get(URL_)).status, 200); await sweep(); assert.equal(sent().length, 0); await set('pilot', '1'); assert.equal((await owner.get(URL_)).status, 200); await sweep(); assert.equal(sent().length, 1); assert.ok(f && o)
     await set('off'); for (const t of ['flows', 'flow_runs', 'flow_marks']) await w.q(`alter table whatsapp_${t} rename to away_${t}`); try { await sweep(); assert.equal(await writes('api', '96891110005', 'مرحبا'), 200) } finally { for (const t of ['flows', 'flow_runs', 'flow_marks']) await w.q(`alter table away_${t} rename to whatsapp_${t}`) } await set('all')
   })
+})
+test('its tables broken in the middle of the day: the notices of Meta are still taken, and the customer’s words are kept', async () => {
+  await published({}); await w.q('alter table whatsapp_flow_runs rename column wamid to broken'); try { assert.equal(await status('api', 'wamid.x', 'delivered'), 200); assert.equal(await writes('api', '96891110044', 'مرحبا'), 200) } finally { await w.q('alter table whatsapp_flow_runs rename column broken to wamid') }
+  assert.equal((await w.q("select 1 from whatsapp_inbound_messages where from_phone = '96891110044'")).length, 1)
 })
 test('the money and the stock are as they were', () => w.sound())

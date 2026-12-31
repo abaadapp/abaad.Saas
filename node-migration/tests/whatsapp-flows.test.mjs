@@ -11,7 +11,7 @@ for (const kind of ['api', 'business_app']) describe(`the number is ${kind === '
     const f = await published({}); assert.deepEqual(forms().map((c) => [c.url.includes(`/${WABA[kind]}/`), c.body.language, c.body.category]), [[true, 'ar', 'UTILITY'], [true, 'en_US', 'UTILITY']])
     assert.deepEqual(forms()[0].body.components, [{ type: 'BODY', text: 'أهلًا {{1}}، طلبك {{2}} وصلنا.', example: { body_text: [['سارة', '1024']] } }])
     const ar = await fromSite(await customer({ phone: '96891110001' })), en = await fromSite(await customer({ phone: '96891110002', name: 'Sara', language: 'en' }))
-    await sweep(); await sweep(); await sweep(1)
+    assert.equal((await w.command(at(), 'whatsapp:run-flows')).code, 0); await sweep(); await sweep(1)
     assert.deepEqual(sent().map((c) => [c.url.includes(`/${NUMBER[kind]}/`), c.auth, c.body.to, c.body.template.language.code, c.body.template.components[0].parameters.map((p) => p.text)]), [
       [true, `Bearer token-1-${kind}`, '96891110001', 'ar', ['سارة', ar.number]], [true, `Bearer token-1-${kind}`, '96891110002', 'en_US', ['Sara', en.number]]])
     assert.deepEqual((await runs()).map((r) => [r.flow_id, r.status, r.via, r.body]), [[f.id, 'sent', 'template', `أهلًا سارة، طلبك ${ar.number} وصلنا.`], [f.id, 'sent', 'template', `Hi Sara, we have your order ${en.number} now.`]])

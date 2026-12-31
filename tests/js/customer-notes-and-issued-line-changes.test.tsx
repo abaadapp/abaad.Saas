@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { CorrectItemDialog, correctionLabel, type OrderEditRecord } from '@/Components/InvoiceCorrection';
 import { pageProps } from './setup';
+import { markup, served } from './served-by-node';
 
 /* الصفحةُ تُختبر لا القشرةُ حولها */
 vi.mock('@/Layouts/AdminLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
@@ -47,8 +48,8 @@ describe('ملاحظةُ العميل في الموقع — الإنجليزيّ
             expect(w().RBNotes.english(no), no).toBe(false);
         }
 
-        const server = readFileSync(resolve(__dirname, '../../app/Support/NotesAndEdits.php'), 'utf8');
-        expect(server).toContain("NOT_ENGLISH = '/[^\\P{L}A-Za-z]|\\p{Arabic}/u'");
+        const server = served('app/website/front/generated/classes/NotesAndEdits.ts');
+        expect(server).toContain(String.raw`'NOT_ENGLISH', () => "/[^\\P{L}A-Za-z]|\\p{Arabic}/u"`);
     });
 
     it('نصٌّ عربيٌّ يُردّ تحت الخانة ولا يدخل السلّة — والفارغُ لا خطأ فيه', () => {
@@ -82,8 +83,8 @@ describe('ملاحظةُ العميل في الموقع — الإنجليزيّ
     });
 
     it('الخانتان حرّتان — لا خيارَ جاهزًا ولا اقتراح', () => {
-        const product = readFileSync(resolve(__dirname, '../../resources/views/store/ribbon/product.blade.php'), 'utf8');
-        const checkout = readFileSync(resolve(__dirname, '../../resources/views/store/ribbon/checkout.blade.php'), 'utf8');
+        const product = markup('store__ribbon__product');
+        const checkout = markup('store__ribbon__checkout');
         const box = (html: string, id: string) => html.slice(html.indexOf(id), html.indexOf('</div>', html.indexOf(id)));
 
         for (const b of [box(product, 'rb-product-note-box'), box(checkout, 'rb-order-notes-box')]) {

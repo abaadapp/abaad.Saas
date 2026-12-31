@@ -1,0 +1,33 @@
+# شاشاتُ أبعاد على المنفذ %i. منفذٌ واحدٌ يخدم، والثاني لحظةَ التركيب وحدها (live.sh)
+[Unit]
+Description=Abaad on Node.js, port %i
+After=network-online.target postgresql.service
+ConditionPathExists=!/opt/abaad/PAUSED
+Wants=network-online.target
+# ستُّ سقطاتٍ في خمس دقائق: تُجرَّب الحزمةُ السابقة (live.sh rescue)
+StartLimitIntervalSec=300
+StartLimitBurst=6
+OnFailure=abaad-web-rescue@%i.service
+
+[Service]
+User=www-data
+Group=www-data
+ExecStart=/bin/bash /usr/local/lib/abaad-node/web.sh %i
+Restart=always
+RestartSec=2
+TimeoutStopSec=40
+# إن ضاقت الذاكرةُ يُقتل العاملُ قبل الشاشات، والشاشاتُ قبل القاعدة
+OOMScoreAdjust=400
+OOMPolicy=continue
+MemoryMax=450M
+MemorySwapMax=64M
+CPUWeight=100
+TasksMax=120
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/abaad/releases /var/www/abaad/storage
+
+[Install]
+WantedBy=multi-user.target

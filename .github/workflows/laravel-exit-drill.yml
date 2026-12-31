@@ -1,0 +1,131 @@
+name: Laravel exit drill
+
+# تمرينُ خروج PHP على جهازٍ مؤقّت: كما الإنتاجُ اليوم، ثمّ Node وحده، ثمّ يُحذف PHP وكودُ Laravel والبيعُ جارٍ.
+# لا سرَّ فيه، ولا يتّصل بخادم أبعاد، ولا ينشر شيئًا. بياناتٌ اصطناعيّة.
+on:
+  push:
+    branches: [migration/laravel-exit]
+    paths: ['node-migration/deploy/**', 'node-migration/server/**', 'node-migration/tests/**', 'ops/backup/**', 'tests/ops-backup/**', '.github/workflows/laravel-exit-drill.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laravel-exit-drill
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      # البناءُ بلا PHP على الجهاز
+      - run: |
+          sudo rm -f /usr/bin/php* /usr/local/bin/composer /usr/bin/composer; ! command -v php
+          bash node-migration/deploy/live/drill/package.sh "$RUNNER_TEMP/pack"
+          tar -C "$RUNNER_TEMP" -cf - pack | zstd -3 -T0 -q -o pack.tar.zst
+      - uses: actions/upload-artifact@v4
+        with: { name: pack, path: pack.tar.zst, compression-level: 0, retention-days: 3 }
+  drill:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { part: [ways, refused, falls, database] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: PHP 8.4 and nginx, as on the server
+        run: |
+          { sudo add-apt-repository -y ppa:ondrej/php && sudo apt-get install -y -qq nginx php8.4-{cli,fpm,pgsql,mbstring,intl,bcmath,gd,zip,xml,curl}; } > /tmp/apt.log 2>&1 || { tail -20 /tmp/apt.log; exit 1; }
+          sudo update-alternatives --set php /usr/bin/php8.4; php -v | head -1
+          composer install --no-dev --prefer-dist --no-interaction --no-progress --quiet
+      - uses: actions/download-artifact@v4
+        with: { name: pack }
+      - run: tar -C "$RUNNER_TEMP" --zstd -xf pack.tar.zst && rm pack.tar.zst
+      - name: The machine, as production is today
+        run: sudo -E bash node-migration/deploy/live/drill/machine.sh "$PWD" "$RUNNER_TEMP/pack"
+      - name: The drill
+        run: sudo -E bash node-migration/deploy/live/drill/drill.sh "$PWD" ${{ matrix.part }}
+      - if: failure()
+        run: sudo sh -c 'tail -50 /var/log/abaad-live.log; tail -30 /tmp/load.log; cat /tmp/drill/load; journalctl -u "abaad-*" --no-pager -o short-iso | grep -v "\"event\":\"\(job\|schedule\)\"" | tail -120; tail -20 /var/log/nginx/error.log' || true
+
+  # في آلةٍ بمواصفات الخادم: معالجٌ واحد و1GB، وإعادةُ تشغيلٍ حقيقيّة
+  memory:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', extensions: 'pdo_pgsql, mbstring, intl, bcmath, gd, zip', coverage: none }
+      - run: composer install --no-dev --prefer-dist --no-interaction --no-progress --quiet
+      - uses: actions/download-artifact@v4
+        with: { name: pack }
+      - run: |
+          tar -C "$RUNNER_TEMP" --zstd -xf pack.tar.zst && rm pack.tar.zst; sudo systemctl stop postgresql apache2 2> /dev/null || true
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils > /dev/null; sudo chmod 666 /dev/kvm
+      - run: bash node-migration/deploy/live/drill/vm.sh "$PWD" "$RUNNER_TEMP/pack"
+
+  # الاختباراتُ نفسُها التي تسبق كلَّ تركيب، وبابُ النشر، وأداةُ النسخ والاستعادة
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { what: ['server', 'screens 1/4', 'screens 2/4', 'screens 3/4', 'screens 4/4'] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - if: matrix.what == 'server'
+        run: sudo rm -f /usr/bin/php*; bash node-migration/deploy/github/test.sh
+      - run: bash node-migration/deploy/github/checks.sh ${{ matrix.what }}
+  # المستودعُ بلا ملفّ PHP واحد: يُبنى ويُختبر
+  without-php:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { what: ['package', 'server', 'screens'] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: sudo rm -f /usr/bin/php* /usr/bin/composer /usr/local/bin/composer; bash node-migration/deploy/live/drill/strip.sh
+      - if: matrix.what == 'package'
+        run: bash node-migration/deploy/live/drill/package.sh "$RUNNER_TEMP/pack"
+      - if: matrix.what == 'server'
+        run: LIMIT=600 bash node-migration/deploy/github/checks.sh server
+      # اختباراتُ شاشاتٍ تقرأ قوالبَ PHP: تُسمّى هنا، وتُنقل قبل حذف المستودع (docs/LARAVEL-EXIT.md §5)
+      - if: matrix.what == 'screens'
+        run: npm ci --no-audit --no-fund --silent; NO_COLOR=1 npx vitest run --testTimeout=20000 --reporter=dot > /tmp/v.log 2>&1 || { grep -E '^ *FAIL' /tmp/v.log | sed -E 's/ > .*//' | sort | uniq -c; tail -8 /tmp/v.log; exit 1; }
+  backup-tool:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: export PATH="/usr/lib/postgresql/16/bin:$PATH"; bash tests/ops-backup/run.sh
+      - run: sudo bash tests/ops-backup/sudo-boundary.sh
+      - run: sudo -E bash tests/ops-backup/survey.sh
+        timeout-minutes: 4
+  # الأمرُ الذي يشغّله المالك (measure)، على قاعدةٍ بترحيلات التطبيق الحقيقيّة
+  backup-measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', extensions: 'pdo_pgsql, mbstring, intl, bcmath, gd, zip', coverage: none }
+      - run: composer install --prefer-dist --no-interaction --no-progress --quiet && cp .env.example .env && php artisan key:generate
+      - run: export PATH="/usr/lib/postgresql/16/bin:$PATH"; APP_ROOT="$PWD" bash tests/ops-backup/run-measure.sh

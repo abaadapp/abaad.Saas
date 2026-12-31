@@ -51,7 +51,7 @@ as() { (cd "$A" && runuser -u www-data -- php artisan "$@"); }; as config:cache 
 sed '/^\[Unit\]/,$!d' "$R/deploy/abaad-queue.service.example" > /etc/systemd/system/abaad-queue.service; systemctl daemon-reload; systemctl enable --now --quiet abaad-queue
 echo '* * * * * www-data cd /var/www/abaad && php artisan schedule:run >> /dev/null 2>&1' > /etc/cron.d/abaad; chmod 644 /etc/cron.d/abaad; systemctl enable --now cron
 # nginx بشكل ملفّ الخادم. وعلى 127.0.0.1 وحده: على بعض أجهزة GitHub برنامجٌ لها (outbound-proxy) يشغل 127.0.0.2:443
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=app.abaadapp.om -addext subjectAltName=DNS:app.abaadapp.om -keyout /etc/ssl/private/drill.key -out /etc/ssl/certs/drill.crt 2> /dev/null; cp /etc/ssl/certs/drill.crt /usr/local/share/ca-certificates/drill.crt; update-ca-certificates > /dev/null 2>&1
+openssl req -x509 -newkey rsa:2048 -nodes -days 60 -subj /CN=app.abaadapp.om -addext subjectAltName=DNS:app.abaadapp.om -keyout /etc/ssl/private/drill.key -out /etc/ssl/certs/drill.crt 2> /dev/null; cp /etc/ssl/certs/drill.crt /usr/local/share/ca-certificates/drill.crt; update-ca-certificates > /dev/null 2>&1
 cat > /etc/nginx/sites-available/abaad <<'X'
 server {
     listen 127.0.0.1:443 ssl http2;

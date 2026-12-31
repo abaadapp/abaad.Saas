@@ -7,6 +7,7 @@ S() { runuser -u postgres -- psql -X -At -d abaad -c "$1"; }
 fresh() { touch /var/backups/abaad/abaad-drill.dump.cms; }
 avail() { awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo; }
 . "$HERE/lib.sh"
+fp() { openssl x509 -in "$1" -noout -fingerprint -sha256 | cut -d= -f2; }
 case "$1" in
   ready) bash "$HERE/machine.sh" "$R" /home/drill/pack && bash "$R/node-migration/deploy/github/setup.sh" install "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRyaWxsZHJpbGxkcmlsbGRyaWxsZHJpbGxkcmlsbGRyaWw drill" > $W/setup && letter && install -o drill -m 600 /tmp/job.json /home/drill/job.json && install -o drill -m 600 $A/.env /home/drill/env && packs ;;
   # ما بقي من ذاكرةٍ يُضبط على رقمٍ بعينه: ذاكرةٌ محجوزةٌ لا تُخلى (لا swap هنا)، تقوم مقامَ ما على الخادم وليس في الآلة. ولا يقتلها النظام: يُختبر أبعادُ لا هي
@@ -34,6 +35,29 @@ case "$1" in
   sizes) for u in abaad-node abaad-node-background abaad-web@3333 abaad-web@3334 abaad-worker postgresql@16-main nginx php8.4-fpm; do systemctl is-active -q $u && echo "$u $(($(systemctl show -p MemoryCurrent --value $u) / 1048576))MB now, $(($(systemctl show -p MemoryPeak --value $u) / 1048576))MB at most"; done; free -m | sed -n 2,3p ;;
   phpoff) echo "available with PHP: $(avail) MB"; systemctl disable --now php8.4-fpm 2> /dev/null; sleep 2; echo "available without PHP: $(avail) MB" ;;
   boot) echo "started: $(systemd-analyze 2> /dev/null | head -1)"; journalctl -b -k --no-pager | grep -ciE 'out of memory|oom-kill' ;;
+  # ── turn.sh: أوّلُ الشهر، والاستعادةُ، وPHP ليس هنا ──
+  nophp) systemctl disable --now php8.4-fpm 2> /dev/null; mapfile -t PK < <(dpkg-query -W -f='${Package}\n' 'php*' 2> /dev/null); DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq "${PK[@]}" > $W/purge 2>&1; mkdir -p /root/laravel-code; for x in "$A"/* "$A"/.[a-z]*; do case "${x##*/}" in .env | storage | public) ;; *) mv "$x" /root/laravel-code/ ;; esac; done; rm -f "$A/public/index.php"; hash -r; [ -z "$(compgen -c | grep -E '^(php|composer)')" ] && ! pgrep php > /dev/null && [ ! -e "$A/artisan" ] ;;
+  # أداةُ النسخ الحقيقيّة وموعدُها الحقيقيّ، بشهادتين مصطنعتين: بصمةُ المالك وحدَها تُبدَّل
+  tools) K=/root/.abaad-backup; mkdir -p -m 700 $K; for k in backup server; do openssl req -x509 -newkey rsa:2048 -nodes -keyout $K/$k-key.pem -out $K/$k-cert.pem -days 3650 -subj /CN=drill-$k 2> /dev/null; done; rm -f $K/backup-key.pem; chmod 400 $K/server-key.pem; fp $K/server-cert.pem > $K/server-cert.fp
+    for f in abaad-backup abaad-backup.sh abaad-backup-daily.sh; do install -m 755 "$R/ops/backup/$f" /usr/local/sbin/ || exit 1; done; sed -i "s#^EXPECT_FP=.*#EXPECT_FP=\"$(fp $K/backup-cert.pem)\"#" /usr/local/sbin/abaad-backup.sh; printf 'DB=abaad\nAPP_USER=abaad\n' > /etc/abaad-backup.conf; chmod 600 /etc/abaad-backup.conf; rm -f /var/backups/abaad/abaad-drill.dump.cms; install -m 644 "$R/ops/backup/abaad-backup.cron" /etc/cron.d/abaad-backup ;;
+  # متجرٌ ينتهي اشتراكُه في آخر الشهر، وآخرُ في يومه الأوّل، وموظّفٌ له راتب
+  seed) S "update businesses set ends_at = '$2' where id = 2; update businesses set ends_at = '$3' where id = 5; update users set basic_salary = 300 where email = 'accountant_a@poc.test'; delete from expenses where payroll_key is not null" ;;
+  # ساعةُ الآلة وحدها، إلى الأمام: 2 = ثوانٍ منذ 1970
+  clock) timedatectl set-ntp false; [ "$2" -gt "$(date +%s)" ] || { echo "the clock would go back"; exit 1; }; date -s "@$2" > /dev/null; TZ=Asia/Muscat date '+      in Muscat it is %F %T' ;;
+  epoch) date +%s ;;
+  # ما جرى من الجدول منذ 2: موعدٌ وأمرٌ ونتيجة
+  ran) journalctl -u abaad-worker --since "@$2" -o cat --no-pager | grep '"event":"schedule"' | python3 -c '
+import json, sys
+for l in sys.stdin:
+    e = json.loads(l[l.index("{"):]); print("\t".join(str(e.get(k, "")) for k in ("due", "command", "result", "exit")), (e.get("error") or e.get("last") or "").replace("\t", " ")[:160], sep="\t")' ;;
+  sql) S "$2" ;;
+  rows) S "select string_agg(format('select %L t, count(*) n from %I', tablename, tablename), ' union all ' order by tablename) from pg_tables where schemaname = 'public' and tablename !~ '^(cache|cache_locks|sessions|jobs|failed_jobs|activity_logs|notification_states|migrations)$'" | runuser -u postgres -- psql -X -At -d abaad | sort > "$W/rows.$2"; wc -l < "$W/rows.$2" ;;
+  samerows) diff "$W/rows.$2" "$W/rows.$3" > $W/rows.diff; r=$?; echo "$(wc -l < "$W/rows.$3") tables compared, $(grep -c '^>' $W/rows.diff) differ"; head -8 $W/rows.diff; [ $r = 0 ] && [ "$(wc -l < "$W/rows.$3")" -gt 100 ] ;;
+  tool) shift; abaad-backup "$@" > $W/tool 2>&1; r=$?; tail -4 $W/tool | cut -c1-240; [ $r = 0 ] ;;
+  # أمرٌ يسأل المالكَ أن يكتب بيده: 2 = ما يكتبه، 3 = الأمر، 4 = ما يجب أن يقوله
+  typed) { sleep 3; echo "$2"; sleep 1; } | script -qec "abaad-backup $3" /dev/null > $W/typed 2>&1; grep -aE "FAIL|WARNING|$4" $W/typed | cut -c1-260; grep -aqE "$4" $W/typed && ! grep -aq FAIL $W/typed || { tail -20 $W/typed | cut -c1-260; exit 1; } ;;
+  stamp) ls /var/backups/abaad/abaad-*.dump.cms | tail -1 | sed 's/.*abaad-\(.*\)\.dump.cms/\1/' ;;
+  daily) cat /var/log/abaad-backup.status; [ "$(stat -c %Y /var/log/abaad-backup.status)" -ge "$2" ] && grep -q '^OK ' /var/log/abaad-backup.status ;;
   logs) tail -40 /var/log/abaad-live.log; cat $W/door 2> /dev/null | tail -30; journalctl -b -u 'abaad-*' --no-pager -o short-iso | grep -v '"event":"\(job\|schedule\)"' | tail -60; journalctl -k --no-pager | grep -iE 'oom|killed' | tail -20 ;;
   *) exit 2 ;;
 esac

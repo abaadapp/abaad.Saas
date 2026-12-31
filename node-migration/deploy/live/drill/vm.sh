@@ -1,11 +1,11 @@
 #!/bin/bash
 # التمرينُ في آلةٍ بمواصفات الخادم: معالجٌ واحد، و1GB (يظهر منها نحو 961MB)، بلا swap. والتاجرُ يبيع من خارجها، فلا يأخذ من ذاكرتها. وإعادةُ التشغيل فيها حقيقيّة.
-#   bash vm.sh <المستودع، وفيه vendor> <حزمةٌ مبنيّة>
+#   bash vm.sh <المستودع، وفيه vendor> <حزمةٌ مبنيّة> [memory | turn]     turn: أوّلُ الشهر والاستعادةُ بلا PHP (turn.sh)
 set -uo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] && [ -e /dev/kvm ] || { echo "only on a throwaway GitHub machine with KVM"; exit 1; }
-R="$1"; B="$2"; HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; V=/tmp/vm; F=/tmp/load.log; bad=0; n=0; T0=$SECONDS; mkdir -p $V; : > $F; cd /tmp
+R="$1"; B="$2"; PART="${3:-memory}"; HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; V=/tmp/vm; F=/tmp/load.log; bad=0; n=0; T0=$SECONDS; mkdir -p $V; : > $F; cd /tmp
 ok() { n=$((n + 1)); if [ "$1" = 0 ]; then echo "PASS  [$((SECONDS - T0))s] $2"; else bad=$((bad + 1)); echo "FAIL  [$((SECONDS - T0))s] $2"; [ -z "${3:-}" ] || tail -25 "$3"; fi; }
-O=(-i $V/key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 -o ServerAliveInterval=15 -p 2222); vm() { ssh "${O[@]}" drill@127.0.0.1 "$@"; }; in_() { vm sudo bash /home/drill/repo/node-migration/deploy/live/drill/vm-inside.sh "$@"; }
+O=(-i $V/key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 -o ServerAliveInterval=15 -p 2222); vm() { ssh "${O[@]}" drill@127.0.0.1 "$@"; }; in_() { vm "sudo bash /home/drill/repo/node-migration/deploy/live/drill/vm-inside.sh $(printf '%q ' "$@")"; }
 mark() { date -u +%H:%M:%S.%3N; }; faults() { awk -v s="$1" '$1>=s && /FAULT/' $F | wc -l; }
 site() { curl -sk -o /dev/null -m 5 -w '%{http_code}' "https://app.abaadapp.om$1"; }
 up() { for _ in $(seq 90); do vm true 2> /dev/null && return 0; sleep 2; done; return 1; }
@@ -33,6 +33,7 @@ gate() { grep -hE '(OK|STOP) +memory available' "$1" | tail -1 | sed 's/^/      
 try_() { local o=$1 i; shift; for i in 0 1 2 3 4 5; do in_ leave $((260 + i * 8)); s=$(in_ now); t=$(mark); in_ "$@" > $o 2>&1 && { gate $o; return 0; }; gate $o; [ "$(grep -c '^STOP' $o)" = 1 ] && grep -q '^STOP  memory available' $o || return 1; done; return 1; }
 echo "── the cutover from 260 MB: the server has 336 at rest, and 250 are asked for ──"
 try_ $V/cut cutover; r=$?; ok $r "the cutover" $V/cut; [ $r = 0 ] || { in_ logs | tail -40 | cut -c1-300; exit 1; }; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
+if [ "$PART" = turn ]; then . "$HERE/turn.sh"; exit $((bad > 0)); fi
 echo "── 260 MB: just over what is asked for (250) ──"
 in_ prepare one; ok $? "a package is made"; try_ $V/one install one; ok $? "a package is installed" $V/one; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F; in_ one 5; ok $? "one owner for each"
 in_ leave 252; s=$(in_ now); t=$(mark); in_ back; ok $? "and back"; in_ one 5; ok $? "one owner after it"; in_ low "$s"; sleep 3; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F

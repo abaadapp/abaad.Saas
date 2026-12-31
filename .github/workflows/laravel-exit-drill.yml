@@ -56,10 +56,14 @@ jobs:
         run: sudo sh -c 'tail -50 /var/log/abaad-live.log; tail -30 /tmp/load.log; cat /tmp/drill/load; journalctl -u "abaad-*" --no-pager -o short-iso | grep -v "\"event\":\"\(job\|schedule\)\"" | tail -120; tail -20 /var/log/nginx/error.log' || true
 
   # في آلةٍ بمواصفات الخادم: معالجٌ واحد و1GB، وإعادةُ تشغيلٍ حقيقيّة
-  memory:
+  # turn: أوّلُ الشهر على الخادم الحيّ (ساعةُ الآلة وحدها)، ونسخةٌ واستعادةٌ كاملتان، بعد حذف PHP وكود Laravel
+  machine:
     needs: package
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: { part: [memory, turn] }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -71,7 +75,7 @@ jobs:
       - run: |
           tar -C "$RUNNER_TEMP" --zstd -xf pack.tar.zst && rm pack.tar.zst; sudo systemctl stop postgresql apache2 2> /dev/null || true
           sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils > /dev/null; sudo chmod 666 /dev/kvm
-      - run: bash node-migration/deploy/live/drill/vm.sh "$PWD" "$RUNNER_TEMP/pack"
+      - run: bash node-migration/deploy/live/drill/vm.sh "$PWD" "$RUNNER_TEMP/pack" ${{ matrix.part }}
 
   # الاختباراتُ نفسُها التي تسبق كلَّ تركيب، وبابُ النشر، وأداةُ النسخ والاستعادة
   checks:

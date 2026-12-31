@@ -1,5 +1,4 @@
 /** صفحتي — ما يقرؤه التاجرُ من إحصاءات صفحته. كلُّ استعلامٍ مقيّدٌ بمتجر الداخل. والأيّامُ أيّامُ مسقط */
-import { db } from '../t4/env.js'
 import { rows, type Row } from '../website/base.js'
 import { productName } from '../website/catalog.js'
 import { salvage } from './document.js'
@@ -23,7 +22,7 @@ export async function report(bid: number, page: Row, locale: string, t: (s: stri
   const all = [...kept, ...waiting(bid)] as { day: string; kind: string; key: string; n: number }[]
 
   const days = Array.from({ length: 30 }, (_, i) => ({ day: before(today, 29 - i), ...zero() })), at = new Map(days.map((d) => [d.day, d]))
-  const ranges = RANGES.map((n) => ({ days: n, now: zero(), before: zero(), pressed: new Map<string, number>(), from: {} as Record<string, number>, device: {} as Record<string, number>, hours: Array<number>(24).fill(0) }))
+  const ranges = RANGES.map((n) => ({ days: n, now: zero(), before: zero(), pressed: new Map<string, number>(), from: {} as Record<string, number>, device: {} as Record<string, number>, hours: Array<number>(24).fill(0), blocks: {} as Record<string, number> }))
   for (const r of all) {
     const total = TOTALS[r.kind], d = at.get(r.day)
     if (total && d) d[total] += r.n
@@ -31,7 +30,12 @@ export async function report(bid: number, page: Row, locale: string, t: (s: stri
       const inside = r.day > before(today, g.days)
       if (total && (inside || r.day > before(today, g.days * 2))) (inside ? g.now : g.before)[total] += r.n
       if (!inside) continue
-      if (r.kind === 'press') g.pressed.set(r.key, (g.pressed.get(r.key) ?? 0) + r.n)
+      if (r.kind === 'press') {
+        g.pressed.set(r.key, (g.pressed.get(r.key) ?? 0) + r.n)
+        // وبمعرّف العنصر وحدَه، لما يُكتب على المعاينة
+        const block = r.key.split(':')[1]
+        if (block !== HEAD) g.blocks[block] = (g.blocks[block] ?? 0) + r.n
+      }
       if (r.kind === 'from' || r.kind === 'device') g[r.kind][r.key] = (g[r.kind][r.key] ?? 0) + r.n
       if (r.kind === 'hour') g.hours[Number(r.key)] += r.n
     }

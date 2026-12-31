@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import BlockFields from './partials/BlockFields';
 import BlockList, { type Tool } from './partials/BlockList';
 import { useWide } from './partials/controls';
+import Numbers from './partials/Numbers';
 import { at, change, changeData, type Choices, type Data, type Doc, insert, moveTo, newId, type SavedPage, without } from './partials/document';
 import { BLOCK, GROUPS } from './partials/meta';
 import { HeaderFields, LookPanel, PagePanel } from './partials/Panels';
@@ -73,6 +74,8 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories 
     const draft = useDraft(page, firstEmpty, t('في الصفحة تعديل لم يُحفظ. إن خرجت الآن ضاع. أتخرج؟'));
     const { doc, commit, errors } = draft;
     const [tab, setTab] = useState('blocks');
+    /** ضغطاتُ كلّ عنصر، تُرى على المعاينة وتبويبُ «الأرقام» مفتوح */
+    const [presses, setPresses] = useState<Record<string, number>>({});
     const [selected, setSelected] = useState<string | null>(null);
     const [device, setDevice] = useState('phone');
     /** `after`: موضعُ الإضافة، وnull آخرُ الصفحة */
@@ -194,7 +197,7 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories 
     const preview = (
         <section aria-label={t('معاينة الصفحة')} className={cn('relative min-w-0 bg-[#f7f8f9]', beside ? 'flex flex-1 flex-col gap-3 p-4' : 'h-[40%] shrink-0 px-4 pt-3')}>
             <div className="min-h-0 flex-1 max-md:h-full">
-                <Preview html={draft.html} device={beside ? device : 'phone'} selected={selected} order={order} onPick={pick} onTool={mayConfigure && beside ? tool : undefined} />
+                <Preview html={draft.html} device={beside ? device : 'phone'} selected={selected} order={order} onPick={pick} onTool={mayConfigure && beside ? tool : undefined} presses={tab === 'numbers' ? presses : undefined} />
             </div>
             {beside && (
                 <div role="group" aria-label={t('مقاس المعاينة')} className="mx-auto flex shrink-0 gap-0.5 rounded-[14px] bg-white p-1 shadow-[0_0_0_1px_#e8e8e8,0_4px_14px_rgba(0,0,0,0.06)]">
@@ -209,10 +212,11 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories 
     );
     const tools = (
         <section aria-label={t('أدوات الصفحة')} className={cn('flex min-h-0 flex-col bg-white', beside ? 'w-[300px] shrink-0 border-e border-[#e8e8e8]' : 'flex-1 rounded-t-[20px] shadow-[0_-6px_22px_rgba(0,0,0,0.08)]')}>
-            <Tabs className="shrink-0 px-2 [&>button]:flex-1" current={tab} onChange={setTab} tabs={[{ key: 'blocks', label: 'العناصر', alert: faulty.length > 0 }, { key: 'look', label: 'المظهر' }, { key: 'page', label: 'الصفحة', alert: Object.keys(errors).some((k) => k.startsWith('page.')) }]} />
+            <Tabs className="shrink-0 px-2 [&>button]:flex-1 [&>button]:px-2" current={tab} onChange={setTab} tabs={[{ key: 'blocks', label: 'العناصر', alert: faulty.length > 0 }, { key: 'look', label: 'المظهر' }, { key: 'page', label: 'الصفحة', alert: Object.keys(errors).some((k) => k.startsWith('page.')) }, { key: 'numbers', label: 'الأرقام' }]} />
             {/* من له القسمُ بلا «ضبط صفحة الروابط» يقرأ ولا يكتب */}
             <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
-                {!mayConfigure && <p className="mx-4 mt-3 rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[13px] text-[#92400e]">{t('للاطلاع فقط. التعديل يحتاج صلاحية «ضبط صفحة الروابط ونشرها».')}</p>}
+                {!mayConfigure && tab !== 'numbers' && <p className="mx-4 mt-3 rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[13px] text-[#92400e]">{t('للاطلاع فقط. التعديل يحتاج صلاحية «ضبط صفحة الروابط ونشرها».')}</p>}
+                {tab === 'numbers' && <Numbers onPresses={setPresses} />}
                 {tab === 'blocks' && (inside ? (
                     <div className="space-y-3.5 p-4">
                         <div className="flex items-center gap-1">

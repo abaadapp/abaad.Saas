@@ -15,6 +15,8 @@ interface AreaChartProps {
     format?: (value: number) => string;
     className?: string;
     height?: number;
+    /** عرضُ الرسم بوحداته: في عمودٍ ضيّق يُمرَّر عرضُه، وإلّا صغرت كتابتُه حتى لا تُقرأ */
+    width?: number;
 }
 
 /** GUTTER: حصّة أرقام المحور الرأسي. EDGE: هامش الطرف الآخر */
@@ -59,6 +61,7 @@ export default function AreaChart({
     format = (v) => String(v),
     className,
     height = 260,
+    width = 720,
 }: AreaChartProps) {
     const t = useTranslate();
     const gradientId = useId();
@@ -78,7 +81,6 @@ export default function AreaChart({
     const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
     const padStart = rtl ? PAD.edge : PAD.gutter;
 
-    const width = 720;
     const innerW = width - PAD.gutter - PAD.edge;
     const innerH = height - PAD.top - PAD.bottom;
     const plotStart = padStart;
@@ -137,7 +139,7 @@ export default function AreaChart({
         <div className={cn('w-full overflow-x-auto no-scrollbar', className)}>
             <svg
                 viewBox={`0 0 ${width} ${height}`}
-                className="w-full min-w-[520px]"
+                className={cn('w-full', width >= 520 && 'min-w-[520px]')}
                 role="img"
                 onMouseLeave={() => setHover(null)}
             >

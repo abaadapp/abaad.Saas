@@ -53,7 +53,6 @@ Left, in this order:
 ## Open faults on record
 
 - #163: today's net profit alert counts tax as profit and leaves out customer invoices.
-- Till on a narrow telephone (found by ABAAD Verify, 2026-12-31): every page under `/pos/` is 29px wider than a screen of 360 and 14px wider than one of 375; the head in `resources/js/Layouts/PosLayout.tsx`. Its repair takes the line `KNOWN` out of `node-migration/tests/browser-kit.mjs` and tries 360.
 - #150: till on a phone under 768px: the cart covers the products.
 - Not checked again on this date; reproduce before fixing. #1, #2, #3, #7 and #10 look like old trial issues: the owner may close them.
 - `DemoSeeder` disables its first shop, so the demo sign-in of a merchant is refused after a plain seed.

@@ -42,6 +42,21 @@ describe('the till', () => {
     assert.equal(await n(), before + 1, 'pressed twice, sold once'); assert.equal(await pieces(), stock - 1); await w.sound(); assert.deepEqual(bad, []); await ctx.close()
   })
 })
+describe('the head of the till', () => {
+  // The names of the staff, the language and the account took the whole width of a telephone, and the sections were left with none
+  const measure = (p) => p.evaluate(() => { const d = document.documentElement, h = document.querySelector('header'), n = h.querySelector('nav').getBoundingClientRect(); return { over: d.scrollWidth - d.clientWidth, sections: Math.round(n.width), tall: Math.round(h.getBoundingClientRect().height) } })
+  for (const lang of ['ar', 'en']) test(`${lang}: its sections are seen and pressed on every telephone, and a tablet keeps its one row`, async () => {
+    const ctx = await w.browserOf('admin_a', { view: 'telephone' }), p = await ctx.newPage(), bad = w.listen(p); await w.till(p)
+    if (lang === 'en') { await p.goto(w.base + '/pos/orders', { waitUntil: 'networkidle' }); await p.getByLabel('تغيير اللغة').tap(); await p.getByRole('menuitem', { name: 'English' }).tap(); await p.waitForFunction(() => document.documentElement.lang === 'en') }
+    for (const width of [320, 360, 375, 390, 430]) {
+      await p.setViewportSize({ width, height: 800 }); await p.goto(w.base + '/pos/orders', { waitUntil: 'networkidle' }); const m = await measure(p)
+      assert.ok(m.over <= 0, `${width}: ${m.over}px sideways`); assert.ok(m.sections >= width - 40, `${width}: the sections have ${m.sections}px`)
+      await p.locator('header nav a').last().tap(); await p.waitForURL((u) => u.pathname !== '/pos/orders'); if (width === 360) await shot(p, 'till-head-' + lang)
+    }
+    for (const width of [768, 820, 1366]) { await p.setViewportSize({ width, height: 800 }); await p.goto(w.base + '/pos/orders', { waitUntil: 'networkidle' }); const m = await measure(p); assert.ok(m.over <= 0, `${width}: ${m.over}px sideways`); assert.ok(m.sections > 0, `${width}: the sections have ${m.sections}px`); assert.equal(m.tall, 64) }
+    assert.deepEqual(bad, []); await ctx.close()
+  })
+})
 describe('what is not theirs is not shown', () => {
   const shows = async (who, url) => { const ctx = await w.browserOf(who), p = await ctx.newPage(), r = await p.goto(w.base + url, { waitUntil: 'networkidle' }), text = await p.content(); await ctx.close(); return { status: r.status(), text } }
   test("another shop's customer: the owner sees the name, the neighbour neither page nor name", async () => {

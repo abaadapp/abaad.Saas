@@ -89,7 +89,7 @@ export default function ReportsSeasons() {
                         <TableRow className="hover:bg-transparent">
                             <TableHead>{t('الموسم')}</TableHead>
                             <TableHead>{t('الحالة')}</TableHead>
-                            <TableHead className="text-end">{t('إجمالي المبيعات')}</TableHead>
+                            <TableHead className="text-end">{t('صافي المبيعات')}</TableHead>
                             <TableHead className="text-end">{t('تكلفة البضاعة المباعة')}</TableHead>
                             <TableHead className="text-end">{t('مجمل الربح')}</TableHead>
                             <TableHead className="text-end">{t('هامش مجمل الربح')}</TableHead>

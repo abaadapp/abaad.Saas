@@ -64,6 +64,15 @@ describe('one ledger behind every figure of sales', () => {
     const sum = (one.performance ?? one.report ?? one).summary
     assert.deepEqual([sum.gross_sales, sum.returns, sum.sales], [15, 10, 5])
   })
+  // the Excel file of the seasons report: the same three lines with the same three numbers; its CSV stays raw rows
+  test('the Excel file of the seasons report carries sold 15.000, undone 10.000 and net 5.000', async () => {
+    const r = await fetch(`${w.base}/admin/reports/seasons/export/xlsx?expected_business_id=1`, { redirect: 'manual', headers: { Cookie: owner.cookie() } }); assert.equal(r.status, 200)
+    const dir = mkdtempSync(join(process.env.NT_TMP ?? tmpdir(), 'x-')), file = join(dir, 'f.xlsx'); writeFileSync(file, Buffer.from(await r.arrayBuffer()))
+    const xml = execFileSync('unzip', ['-p', file], { maxBuffer: 64e6 }).toString('utf8'); rmSync(dir, { recursive: true })
+    const cells = [...xml.matchAll(/<c [^>]*>(?:<is>)?<[tv][^>]*>([^<]*)<\/[tv]>/g)].map((m) => m[1])
+    const beside = (name) => { const i = cells.findIndex((c) => c.includes(name)); assert.ok(i >= 0, name + ' is not in the file'); return parseFloat(cells[i + 1]) }
+    assert.deepEqual([beside('إجمالي المبيعات'), beside('مرتجعات وإلغاءات'), beside('صافي المبيعات')], [15, 10, 5])
+  })
   // a payroll run books 46.000 of deductions as other income: it is profit, not a sale — no card of sales moves
   test('other income is not a sale: the cards of sales stay, the profit takes it and says so', async () => {
     const profit = async () => (await props('/admin/reports/profit?' + both)).summary, before = await profit()

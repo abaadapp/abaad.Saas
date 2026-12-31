@@ -7,6 +7,7 @@ S() { runuser -u postgres -- psql -X -At -d abaad -c "$1"; }
 fresh() { touch /var/backups/abaad/abaad-drill.dump.cms; }
 avail() { awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo; }
 . "$HERE/lib.sh"
+fp() { openssl x509 -in "$1" -noout -fingerprint -sha256 | cut -d= -f2; }
 case "$1" in
   ready) bash "$HERE/machine.sh" "$R" /home/drill/pack && bash "$R/node-migration/deploy/github/setup.sh" install "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRyaWxsZHJpbGxkcmlsbGRyaWxsZHJpbGxkcmlsbGRyaWw drill" > $W/setup && letter && install -o drill -m 600 /tmp/job.json /home/drill/job.json && install -o drill -m 600 $A/.env /home/drill/env && packs ;;
   # ما بقي من ذاكرةٍ يُضبط على رقمٍ بعينه: ذاكرةٌ محجوزةٌ لا تُخلى (لا swap هنا)، تقوم مقامَ ما على الخادم وليس في الآلة. ولا يقتلها النظام: يُختبر أبعادُ لا هي
@@ -34,6 +35,50 @@ case "$1" in
   sizes) for u in abaad-node abaad-node-background abaad-web@3333 abaad-web@3334 abaad-worker postgresql@16-main nginx php8.4-fpm; do systemctl is-active -q $u && echo "$u $(($(systemctl show -p MemoryCurrent --value $u) / 1048576))MB now, $(($(systemctl show -p MemoryPeak --value $u) / 1048576))MB at most"; done; free -m | sed -n 2,3p ;;
   phpoff) echo "available with PHP: $(avail) MB"; systemctl disable --now php8.4-fpm 2> /dev/null; sleep 2; echo "available without PHP: $(avail) MB" ;;
   boot) echo "started: $(systemd-analyze 2> /dev/null | head -1)"; journalctl -b -k --no-pager | grep -ciE 'out of memory|oom-kill' ;;
+  # ── turn.sh: أوّلُ الشهر، والاستعادةُ، وPHP ليس هنا ──
+  nophp) systemctl disable --now php8.4-fpm 2> /dev/null; mapfile -t PK < <(dpkg-query -W -f='${Package}\n' 'php*' 2> /dev/null); DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq "${PK[@]}" > $W/purge 2>&1; mkdir -p /root/laravel-code; for x in "$A"/* "$A"/.[a-z]*; do case "${x##*/}" in .env | storage | public) ;; *) mv "$x" /root/laravel-code/ ;; esac; done; rm -f "$A/public/index.php"; for x in $(compgen -c | grep -E '^(php|composer)' | sort -u); do p=$(command -v "$x") && echo "left by the packages, removed: $p" && rm -f -- "${p:?}"; done; hash -r
+    tail -2 $W/purge | cut -c1-200; echo "commands: $(compgen -c | grep -E '^(php|composer)' | sort -u | tr '\n' ' ')processes: $(pgrep -a php | tr '\n' ' ')packages: $(dpkg-query -W -f='${db:Status-Abbrev}${Package} ' 'php*' 2> /dev/null | grep -o 'ii *php[^ ]*' | tr '\n' ' ')"; ls -A "$A" | tr '\n' ' '
+    [ -z "$(compgen -c | grep -E '^(php|composer)')" ] && ! pgrep php > /dev/null && ! dpkg-query -W -f='${db:Status-Abbrev}\n' 'php*' 2> /dev/null | grep -q '^ii' && [ ! -e "$A/artisan" ] && [ ! -e "$A/vendor" ] ;;
+  # أداةُ النسخ الحقيقيّة وموعدُها الحقيقيّ، بشهادتين مصطنعتين: بصمةُ المالك وحدَها تُبدَّل
+  tools) K=/root/.abaad-backup; mkdir -p -m 700 $K; for k in backup server; do openssl req -x509 -newkey rsa:2048 -nodes -keyout $K/$k-key.pem -out $K/$k-cert.pem -days 3650 -subj /CN=drill-$k 2> /dev/null; done; rm -f $K/backup-key.pem; chmod 400 $K/server-key.pem; fp $K/server-cert.pem > $K/server-cert.fp
+    for f in abaad-backup abaad-backup.sh abaad-backup-daily.sh; do install -m 755 "$R/ops/backup/$f" /usr/local/sbin/ || exit 1; done; sed -i "s#^EXPECT_FP=.*#EXPECT_FP=\"$(fp $K/backup-cert.pem)\"#" /usr/local/sbin/abaad-backup.sh; printf 'DB=abaad\nAPP_USER=abaad\n' > /etc/abaad-backup.conf; chmod 600 /etc/abaad-backup.conf; rm -f /var/backups/abaad/abaad-drill.dump.cms; install -m 644 "$R/ops/backup/abaad-backup.cron" /etc/cron.d/abaad-backup ;;
+  # متجرٌ ينتهي اشتراكُه في آخر الشهر، وآخرُ في يومه الأوّل، وموظّفٌ له راتب
+  seed) S "update businesses set ends_at = '$2' where id = 2; update businesses set ends_at = '$3' where id = 5; update users set basic_salary = 300 where email = 'accountant_a@poc.test'; delete from expenses where payroll_key is not null" ;;
+  # ساعةُ الآلة وحدها، إلى الأمام: 2 = ثوانٍ منذ 1970
+  clock) timedatectl set-ntp false; [ "$2" -gt "$(date +%s)" ] || { echo "the clock would go back"; exit 1; }; date -s "@$2" > /dev/null; TZ=Asia/Muscat date '+      in Muscat it is %F %T' ;;
+  epoch) date +%s ;;
+  # ما جرى من الجدول منذ 2: موعدٌ وأمرٌ ونتيجة
+  ran) journalctl -u abaad-worker --since "@$2" -o cat --no-pager | grep '"event":"schedule"' | python3 -c '
+import json, sys
+for l in sys.stdin:
+    e = json.loads(l[l.index("{"):]); print("\t".join(str(e.get(k, "")) for k in ("due", "command", "result", "exit")), (e.get("error") or e.get("last") or "").replace("\t", " ")[:160], sep="\t")' ;;
+  sql) S "$2" ;;
+  rows) S "select string_agg(format('select %L t, count(*) n from %I', tablename, tablename), ' union all ' order by tablename) from pg_tables where schemaname = 'public' and tablename !~ '^(cache|cache_locks|sessions|jobs|failed_jobs|activity_logs|notification_states|migrations)$'" | runuser -u postgres -- psql -X -At -d abaad | sort > "$W/rows.$2"; wc -l < "$W/rows.$2" ;;
+  samerows) diff "$W/rows.$2" "$W/rows.$3" > $W/rows.diff; r=$?; echo "$(wc -l < "$W/rows.$3") tables compared, $(grep -c '^>' $W/rows.diff) differ"; head -8 $W/rows.diff; [ $r = 0 ] && [ "$(wc -l < "$W/rows.$3")" -gt 100 ] ;;
+  tool) shift; rm -f /var/backups/abaad/abaad-drill.dump.cms; abaad-backup "$@" > $W/tool 2>&1; r=$?; tail -4 $W/tool | cut -c1-240; [ $r = 0 ] ;;
+  # أمرٌ يسأل المالكَ أن يكتب بيده: 2 = ما يكتبه، 3 = الأمر، 4 = ما يجب أن يقوله
+  typed) { sleep 3; echo "$2"; sleep 1; } | script -qec "abaad-backup $3" /dev/null > $W/typed 2>&1; grep -aE "FAIL|WARNING|$4" $W/typed | cut -c1-260; grep -aqE "$4" $W/typed && ! grep -aq FAIL $W/typed || { tail -20 $W/typed | cut -c1-260; exit 1; } ;;
+  stamp) ls /var/backups/abaad/abaad-*.dump.cms | tail -1 | sed 's/.*abaad-\(.*\)\.dump.cms/\1/' ;;
+  daily) cat /var/log/abaad-backup.status; [ "$(stat -c %Y /var/log/abaad-backup.status)" -ge "$2" ] && grep -q '^OK ' /var/log/abaad-backup.status ;;
+  # ── exit.sh: السكربتُ الذي يشغّله المالك (php-exit.sh) هو نفسُه، بلا نسخةٍ للتمرين ──
+  aswas) printf '#!/usr/bin/env php\n<?php echo "composer\n";\n' > /usr/local/bin/composer; chmod 755 /usr/local/bin/composer; systemctl disable --now php8.4-fpm php8.3-fpm phpsessionclean.timer 2> /dev/null; install -d -o www-data -g www-data $A/storage/app/public/products; printf 'RIFF\x1a\0\0\0WEBPVP8L\x0d\0\0\0\x2f\0\0\0\x10\x07\x10\x11\x11\x88\x88\xfe\x07\0' > $A/storage/app/public/products/one.webp; chmod 644 $A/storage/app/public/products/one.webp; ! pgrep php ;;
+  exit) rm -f /var/backups/abaad/abaad-drill.dump.cms; bash "$HERE/../php-exit.sh" "$2" ;;
+  # ما يُنتظر أن يُردّ: يخرج بخطأ، ويقول 3، ولا يتبدّل شيء
+  refuse) rm -f /var/backups/abaad/abaad-drill.dump.cms; bash "$HERE/../php-exit.sh" "$2" > $W/refuse 2>&1; r=$?; grep -E '^STOP' $W/refuse | cut -c1-200; [ $r != 0 ] && grep -qE "^STOP  .*$3" $W/refuse && grep -q '^STOP  nothing was changed' $W/refuse ;;
+  # الموقعُ لا يجيب بعد أن يُؤخذ 3: تعود الخطوةُ وحدها
+  broken) mkdir -p /tmp/shim; printf '#!/bin/sh\n[ -e %s ] || { echo 500; exit 0; }\nexec /usr/bin/curl "$@"\n' "$3" > /tmp/shim/curl; chmod 755 /tmp/shim/curl; PATH="/tmp/shim:$PATH" bash "$HERE/../php-exit.sh" "$2" > $W/broken 2>&1; r=$?; grep -E '^(STOP|not as|[A-Z]+-BACK)' $W/broken | cut -c1-200; [ $r != 0 ] && grep -q -- '-BACK$' $W/broken || { tail -20 $W/broken; exit 1; } ;;
+  # حزمةٌ لغيرنا تحتاج PHP
+  other) t=$(mktemp -d); mkdir $t/DEBIAN; printf 'Package: drill-needs-php\nVersion: 1\nArchitecture: all\nMaintainer: drill <d@d.test>\nDepends: php8.4-cli\nDescription: x\n' > $t/DEBIAN/control; dpkg-deb --build $t /tmp/other.deb > /dev/null && dpkg -i /tmp/other.deb > /dev/null ;;
+  otherout) dpkg -P drill-needs-php > /dev/null ;;
+  # كلُّ ما قد يتبدّل: الحزمُ وإصداراتُها، وملفّاتُ PHP وLaravel وإعدادُهما ببصماتها وأصحابها وأوضاعها
+  snap) { dpkg-query -W -f='${db:Status-Abbrev} ${Package} ${Version}\n' 'php*' | grep '^ii'; apt-mark showmanual | grep '^php'; update-alternatives --get-selections | grep -E 'php|phar'; find $A -path $A/storage -prune -o -printf '%p %M %u %g %l\n'; find $A -path $A/storage -prune -o -type f -print0 | xargs -0 sha256sum; for p in $(dpkg-query -W -f='${Package}\n' 'php*'); do dpkg -L $p 2> /dev/null; done | sort -u | while read -r f; do [ -f "$f" ] && sha256sum "$f"; done; find /etc/php /var/lib/php /etc/systemd/system /etc/cron.d /etc/sudoers.d /etc/nginx -printf '%p %M %u %g %l\n'; find /etc/php /etc/systemd/system /etc/cron.d /etc/sudoers.d /etc/nginx -type f ! -name abaad-node-upstream.conf -exec sha256sum {} +; command -v composer; } 2> /dev/null | sort > $W/snap.$2; wc -l < $W/snap.$2; [ "$(wc -l < $W/snap.$2)" -gt 5000 ] ;;
+  samesnap) diff $W/snap.$2 $W/snap.$3 > $W/snap.diff; r=$?; head -12 $W/snap.diff | cut -c1-200; [ $r = 0 ] ;;
+  gone) echo "commands: $(compgen -c | grep -E '^php|^composer' | sort -u | tr '\n' ' ')"; ls -A $A | tr '\n' ' '; echo; [ -z "$(dpkg-query -W -f='${db:Status-Abbrev}\n' 'php*' 2> /dev/null | grep '^ii')" ] && [ ! -e /usr/bin/php ] && [ ! -e /etc/php ] && [ ! -e /usr/local/bin/composer ] && ! pgrep php && [ "$(ls -A $A | sort | tr '\n' ' ')" = '.env public storage ' ] && [ ! -e $A/public/index.php ] && { ! dpkg-query -W bpfcc-tools > /dev/null 2>&1 || [ -e /usr/sbin/phpcalls-bpfcc ]; } ;;
+  image) [ "$(curl -sk -o /dev/null -w '%{http_code} %{content_type}' --resolve app.abaadapp.om:443:127.0.0.1 https://app.abaadapp.om/storage/products/one.webp)" = '200 image/webp' ] ;;
+  # الرجوعُ الأقدم بعد عودة PHP: الطريقةُ القديمة وفيها جدولُ Laravel، ثمّ Laravel يخدم وحده
+  phpon) systemctl enable --now php8.4-fpm phpsessionclean.timer 2> /dev/null; systemctl is-active php8.4-fpm; php -v | head -1; (cd $A && runuser -u www-data -- php artisan --version) ;;
+  uncut) $LIVE uncut > $W/uncut 2>&1; tail -6 $W/uncut; grep -q '^UNCUT-OK' $W/uncut && bash /opt/abaad-node/full.sh show | grep -q 'ONE OWNER FOR EACH: yes' && (cd $A && runuser -u www-data -- php artisan schedule:run | tail -3 | cut -c1-200) ;;
+  laravel) bash /opt/abaad-node/full.sh back > $W/lar 2>&1; tail -6 $W/lar | cut -c1-240; c=$(curl -sk -D $W/h -o /dev/null -w '%{http_code}' --resolve app.abaadapp.om:443:127.0.0.1 https://app.abaadapp.om/login); echo "login: $c, by $(pgrep -c php-fpm) processes of PHP"; [ "$c" = 200 ] && grep -q 'app-laravel' <<< "$(readlink /etc/nginx/abaad/app-backend.conf)" ;;
   logs) tail -40 /var/log/abaad-live.log; cat $W/door 2> /dev/null | tail -30; journalctl -b -u 'abaad-*' --no-pager -o short-iso | grep -v '"event":"\(job\|schedule\)"' | tail -60; journalctl -k --no-pager | grep -iE 'oom|killed' | tail -20 ;;
   *) exit 2 ;;
 esac

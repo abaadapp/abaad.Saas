@@ -50,7 +50,7 @@ jobs:
         with: { php-version: '8.4', extensions: 'pdo_pgsql, mbstring, intl, bcmath, gd, zip', coverage: none }
       - run: |
           cd live; composer install --no-dev --prefer-dist --no-interaction --no-progress --quiet; rm -rf node_modules node-migration/server/node_modules
-          cp ../drill/node-migration/deploy/live/drill/{vm.sh,vm-inside.sh,bio.sh,bio-inside.sh,mix.mjs,mix-seed.sql,mix-shops.sql} node-migration/deploy/live/drill/; mkdir .bio; cp "$RUNNER_TEMP/bio-trial.txz" .bio/bio.txz; sha256sum < .bio/bio.txz | cut -c1-64 > .bio/sum; cp ../release/node-migration/deploy/bio/{launch.sh,up.sql} .bio/
+          cp ../drill/node-migration/deploy/live/drill/{vm.sh,vm-inside.sh,bio.sh,bio-inside.sh,load.mjs,mix.mjs,mix-seed.sql,mix-shops.sql} node-migration/deploy/live/drill/; mkdir .bio; cp "$RUNNER_TEMP/bio-trial.txz" .bio/bio.txz; sha256sum < .bio/bio.txz | cut -c1-64 > .bio/sum; cp ../release/node-migration/deploy/bio/{launch.sh,up.sql} .bio/
           sudo systemctl stop postgresql apache2 2> /dev/null || true; sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils > /dev/null; sudo chmod 666 /dev/kvm
       - run: cd live && bash node-migration/deploy/live/drill/vm.sh "$PWD" "$RUNNER_TEMP/pack" bio
       # بعد نجاح التمرين وحدَه

@@ -10,7 +10,9 @@ import { day, now, parse, stamp } from '../console/clock.js'
 import { type Condition, EVENTS, type Lang } from './catalog.js'
 import { DETECT, type Found, LOOKBACK_MINUTES, moved, type Timing } from './detect.js'
 import { type Engine, type Line, type Row, withEngine } from './engine.js'
-import { compile, fill, fingerprint, META_LANGUAGE, type Values } from './text.js'
+import { compile, fill, fingerprint, META_LANGUAGE, type Values, wordsOf } from './text.js'
+import { type Custom, marketingAlways, SOURCES } from './sources.js'
+import { dated, holds, watched } from './watch.js'
 
 const RUN_SECONDS = 45, PER_RUN = 150, PER_SHOP = 40, STUCK_MINUTES = 10, TRIES = 3, MANY_FAILURES = 10
 /** نافذةُ الخدمة 24 ساعة، وتُترك دقائقُ فلا يصل النداءُ بعد انغلاقها */
@@ -44,12 +46,23 @@ export function passes(c: Row, f: Pick<Found, 'test' | 'language'>): boolean {
 
 // ── ما حدث ──
 async function write(x: Ctx, e: Engine, f: Row, found: Found): Promise<number> {
+  // إلى أرقامٍ كتبها صاحبُ المتجر: سطرٌ لكلّ رقم، فلا يمنع تعذّرُ أحدها غيرَه
+  if (f.event === 'custom' && f.conditions.to === 'numbers') { let n = 0; for (const phone of f.conditions.numbers as string[]) n += await one(x, e, f, { ...found, key: `${found.key}>${phone}`, phone, customer_id: null, language: f.body_ar ? 'ar' : 'en' }); return n }
+  return one(x, e, f, found)
+}
+/** ما تقوله الرسالةُ من حقول السجلّ وحدَه: لا يُنسخ في السجلّ راتبٌ ولا تكلفةٌ لم تُكتب فيها */
+const said = (f: Row, found: Found): Found['values'] => {
+  if (f.event !== 'custom') return found.values
+  const w = wordsOf(f.event, f.conditions), used = new Set([f.body_ar, f.body_en].flatMap((b) => (b ? compile(b, w).variables : [])))
+  return Object.fromEntries(Object.entries(found.values).filter(([k]) => used.has(k)))
+}
+async function one(x: Ctx, e: Engine, f: Row, found: Found): Promise<number> {
   const at = stamp(), phone = e.phone(found.phone), timing = f.timing as Timing
   const due = timing.delay_minutes ? stamp(parse(found.at).plus({ minutes: timing.delay_minutes })) : at
   const { count } = await x.exec(`insert into whatsapp_flow_runs (business_id, flow_id, flow_name, event, source_key, customer_id, recipient_phone, language, label, facts, status, reason, marketing, due_at, created_at, updated_at)
     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15) on conflict (flow_id, source_key) do nothing`,
   [f.business_id, f.id, f.name, f.event, found.key.slice(0, 120), found.customer_id, phone, found.language === 'en' ? 'en' : 'ar', found.label?.slice(0, 80) ?? null,
-    JSON.stringify({ ref: found.ref, id: found.id, name: found.name, values: found.values, expect: found.expect ?? {} }), phone ? 'waiting' : 'skipped', phone ? null : 'no_recipient', f.purpose === 'marketing', due, at])
+    JSON.stringify({ ref: found.ref, id: found.id, name: found.name, values: said(f, found), expect: found.expect ?? {} }), phone ? 'waiting' : 'skipped', phone ? null : 'no_recipient', f.purpose === 'marketing', due, at])
   return count
 }
 /** الأقدمُ أوّلًا: القاعدةُ لا تضمن ترتيبًا لم يُطلب، والرسائلُ تخرج كما وقعت أحداثُها */
@@ -65,6 +78,7 @@ async function detect(x: Ctx, e: Engine, bid: number, flows: Row[]): Promise<num
   })
   for (const f of flows) {
     if (f.event === 'board_status') continue
+    if (f.event === 'custom') { try { n += await custom(x, e, f, at, from(f)) } catch (err) { x.report(err, { flow: f.id }) } continue }
     // أحداثُ الساعة المختارة تُقرأ مرّةً في يومها لا كلَّ دقيقةٍ من ساعتها
     const daily = EVENTS[f.event].clock === 'daily'
     if (daily && (at.hour !== (f.timing.hour ?? 10) || (await x.one("select 1 from whatsapp_flow_marks where business_id = $1 and kind = 'daily' and subject_id = $2 and value = $3", [bid, f.id, day(at)])))) continue
@@ -76,11 +90,28 @@ async function detect(x: Ctx, e: Engine, bid: number, flows: Row[]): Promise<num
   return n
 }
 
+/** ما اختاره التاجرُ بنفسه. وما وُجد وعلامتُه يُكتبان معًا أو لا شيء */
+async function custom(x: Ctx, e: Engine, f: Row, at: ReturnType<typeof now>, from: string): Promise<number> {
+  const c = f.conditions as Custom, put = async (all: Found[]) => { let n = 0; for (const one of inOrder(all)) n += await write(x, e, f, one); return n }
+  if (c.trigger !== 'date') return x.tx(async () => {
+    const { found, burst } = await watched(x, f, c, at, from)
+    if (!burst) return put(found)
+    // تعديلٌ جماعيّ أو استيراد: لا تخرج مئةُ رسالةٍ على حساب التاجر من ضغطةٍ واحدة. تقف ويُقال له
+    await x.q("update whatsapp_flows set status = 'paused', stop_reason = 'too_many', updated_at = $2 where id = $1 and status = 'published'", [f.id, stamp()])
+    return 0
+  })
+  if (at.hour !== (f.timing.hour ?? 10) || (await x.one("select 1 from whatsapp_flow_marks where business_id = $1 and kind = 'daily' and subject_id = $2 and value = $3", [f.business_id, f.id, day(at)]))) return 0
+  const due = stamp(at.set({ minute: 0, second: 0, millisecond: 0 })), n = due >= from ? await put(await dated(x, f, c, at, due)) : 0
+  await x.q("insert into whatsapp_flow_marks (business_id, kind, subject_id, value, updated_at) values ($1, 'daily', $2, $3, $4) on conflict (business_id, kind, subject_id) do update set value = excluded.value, updated_at = excluded.updated_at", [f.business_id, f.id, day(at), stamp(at)])
+  return n
+}
+
 // ── ما يخرج ──
 /** أما زال ما كُتب عنه قائمًا؟ — طلبٌ أُلغي، أو تحرّك قبل أن يحلّ وقتُ رسالته، أو فاتورةٌ سُدّدت */
-async function stands(x: Ctx, e: Engine, r: Row): Promise<string | null> {
+async function stands(x: Ctx, e: Engine, r: Row, f: Row): Promise<string | null> {
   const { ref, id, expect } = r.facts, bid = r.business_id, one = (sql: string) => x.one(sql, [id, bid])
   if (r.customer_id && !(await x.one('select 1 from customers where id = $1 and business_id = $2 and deleted_at is null', [r.customer_id, bid]))) return 'customer_gone'
+  if (ref === 'custom') return (await holds(x, r, f.conditions as Custom)) ? null : 'moved_on'
   if (ref === 'order' || ref === 'prep') {
     const o = await one(ref === 'order' ? 'select status, scheduled_for from orders where id = $1 and business_id = $2' : "select case when i.status = 'صادرة' then p.status else 'ملغي' end as status, p.scheduled_for from customer_invoice_preparations p join customer_invoices i on i.id = p.customer_invoice_id where p.id = $1 and p.business_id = $2")
     if (!o || (o.status === 'ملغي' && expect.status !== 'ملغي')) return 'cancelled'
@@ -110,10 +141,15 @@ async function told(x: Ctx, r: Row): Promise<boolean> {
   if (ref === 'payment') return (await x.one(`select 1 from whatsapp_messages m join customer_payment_links l on l.id = (m.metadata->>'payment_link_id')::bigint where m.business_id = $1 and l.business_id = $1 and l.customer_payment_id = $2 and m.event_type = 'invoice_paid' and m.${out} limit 1`, [r.business_id, id])) !== null
   return false
 }
-async function valuesOf(e: Engine, business: any, r: Row, body: string, lang: Lang): Promise<Values> {
+async function valuesOf(e: Engine, business: any, r: Row, body: string, lang: Lang, f: Row): Promise<Values> {
   const { ref, id, name, values } = r.facts, out: Values = {}
-  for (const key of new Set(compile(body).variables)) {
-    const raw = values[key]
+  for (const key of new Set(compile(body, wordsOf(f.event, f.conditions)).variables)) {
+    const raw = values[key], field = ref === 'custom' ? SOURCES[f.conditions.source].fields[key] : undefined
+    if (field) {
+      out[key] = raw === null || raw === undefined || raw === '' ? '' : field.kind === 'money' ? await e.money(business, raw, lang) : field.kind === 'bool' ? e.word(raw ? 'نعم' : 'لا', lang)
+        : field.kind === 'choice' ? e.word(field.choices![raw] ?? String(raw), lang) : field.kind === 'branch' ? e.word(String(raw), lang) : field.kind === 'number' ? String(Number(raw)) : field.kind === 'datetime' ? String(raw).slice(0, 16) : String(raw)
+      continue
+    }
     if (key === 'name') out[key] = String(name ?? '').trim() || NO_NAME[lang]
     else if (key === 'store') out[key] = e.storeName(business, lang)
     else if (key === 'store_link') out[key] = (await e.storeLink(business)) ?? ''
@@ -135,7 +171,7 @@ async function send(x: Ctx, e: Engine, shop: Shop, f: Row | null, r: Row): Promi
   if (!f || f.status !== 'published' || f.event !== r.event || r.created_at < f.published_at) return end('skipped', 'flow_stopped')
   // المفتاحُ أُغلق ثمّ فُتح، أو توقّف المجدول: ما فات وقتُه بساعةٍ لا يخرج متأخّرًا
   if (r.due_at < stamp(now().minus({ minutes: LOOKBACK_MINUTES }))) return end('skipped', 'too_late')
-  const phone = r.recipient_phone as string, gone = (await stands(x, e, r)) ?? ((await told(x, r)) ? 'already_notified' : null)
+  const phone = r.recipient_phone as string, gone = (await stands(x, e, r, f)) ?? ((await told(x, r)) ? 'already_notified' : null)
   if (gone) return end('skipped', gone)
 
   if (!shop.senders.has(f.line ?? '')) shop.senders.set(f.line ?? '', await e.sender(shop.business, f.line))
@@ -151,12 +187,12 @@ async function send(x: Ctx, e: Engine, shop: Shop, f: Row | null, r: Row): Promi
   if (marketing && !f.consent_at) return end('skipped', 'consent_missing')
   if (marketing && e.quiet()) { const t = now(), eight = t.set({ hour: 8, minute: 0, second: 0 }); await save(x, r.id, { status: 'waiting', due_at: stamp(eight > t ? eight : eight.plus({ days: 1 })) }); return 'later' }
 
-  const values = await valuesOf(e, shop.business, r, body, lang), text = fill(body, values)
+  const w = wordsOf(f.event, f.conditions), values = await valuesOf(e, shop.business, r, body, lang, f), text = fill(body, values, w)
   if (text === null) return end('skipped', 'missing_value')
   // النصُّ الحرُّ داخل نافذة 24 ساعة وحدها، وليس للتسويق؛ وما عداه بقالبٍ اعتمدته Meta
   if (!free && tpl?.status !== 'APPROVED') return end('skipped', !tpl ? 'template_missing' : tpl.status === 'REJECTED' ? 'template_rejected' : 'template_pending')
 
-  const sent = free ? await e.text(line, phone, text) : await e.template(line, phone, tpl!.name, META_LANGUAGE[lang], compile(body).variables.map((k) => values[k].replace(/\s+/gu, ' ').trim().slice(0, 500)))
+  const sent = free ? await e.text(line, phone, text) : await e.template(line, phone, tpl!.name, META_LANGUAGE[lang], compile(body, w).variables.map((k) => values[k].replace(/\s+/gu, ' ').trim().slice(0, 500)))
   const via = { via: free ? 'text' : 'template', body: text, marketing, whatsapp_connection_id: line.id }
   if (sent.ok) {
     await save(x, r.id, { status: 'sent', reason: null, wamid: sent.id, sent_at: stamp(), ...via })
@@ -238,4 +274,4 @@ export async function waiting(x: Ctx): Promise<boolean> {
   return (await x.one("select 1 where exists (select 1 from whatsapp_flows where status = 'published') or exists (select 1 from whatsapp_flow_runs where status in ('waiting', 'sending'))")) !== null
 }
 /** أحداثُ الخدمة لا تُطلب لها موافقة، والتسويقُ يلزمه إقرارُ صاحب المتجر */
-export const alwaysMarketing = (event: string): boolean => EVENTS[event]?.marketing === true
+export const alwaysMarketing = (event: string, conditions?: unknown): boolean => (event === 'custom' ? marketingAlways(conditions as Custom) : EVENTS[event]?.marketing === true)

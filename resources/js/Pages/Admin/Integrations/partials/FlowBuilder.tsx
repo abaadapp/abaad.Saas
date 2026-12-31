@@ -8,7 +8,9 @@ import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { defaultTiming, payload, render, type Conditions, type FlowDraft, type FlowsView, type Lang } from '@/Pages/Admin/Integrations/partials/flows';
+import { CustomWhen, CustomWho } from '@/Pages/Admin/Integrations/partials/CustomEvent';
+import Toggles from '@/Pages/Admin/Integrations/partials/Toggles';
+import { CUSTOM, customStart, defaultTiming, payload, render, sourceOf, wordsOf, type Conditions, type FlowDraft, type FlowsView, type Lang } from '@/Pages/Admin/Integrations/partials/flows';
 
 const STATUSES = ['جديد', 'مؤكّد', 'قيد التجهيز', 'جاهز', 'خرج للتوصيل', 'تعذّر التوصيل', 'تم التسليم', 'تم الاستلام', 'ملغي'];
 const DELAYS = [[0, 'فورًا'], [5, 'بعد 5 دقائق'], [15, 'بعد 15 دقيقة'], [30, 'بعد 30 دقيقة'], [60, 'بعد ساعة'], [180, 'بعد 3 ساعات'], [1440, 'بعد يوم'], [4320, 'بعد 3 أيام'], [10080, 'بعد أسبوع']] as const;
@@ -27,19 +29,16 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
         </section>
     );
 }
-function Toggles<V extends string | number>({ options, value, onChange, testId }: { options: { value: V; label: string }[]; value: V[]; onChange: (next: V[]) => void; testId: string }) {
-    return (
-        <div className="flex flex-wrap gap-1.5" data-testid={testId}>
-            {options.map((o) => {
-                const on = value.includes(o.value);
+/** قبل التاريخ أو يومَه أو بعده: ‎days‎ موجبٌ قبله وسالبٌ بعده */
+function DateTiming({ d, set, errors, hours }: { d: FlowDraft; set: (more: Partial<FlowDraft>) => void; errors: Record<string, string>; hours: { value: number; label: string }[] }) {
+    const t = useTranslate(), days = d.timing.days ?? 0, [when, setWhen] = useState<'before' | 'on' | 'after'>(days > 0 ? 'before' : days < 0 ? 'after' : 'on');
+    const put = (w: typeof when, n: number) => { setWhen(w); set({ timing: { ...d.timing, days: w === 'on' ? 0 : w === 'before' ? n : -n } }); };
 
-                return (
-                    <button key={o.value} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])}
-                        className={cn('rounded-full border px-3 py-1.5 text-[12px] font-medium touch:py-2.5', on ? 'border-[#111] bg-[#111] text-white' : 'border-[var(--ui-border,#e8e8e8)] text-[#111] hover:bg-[#fafafa]')}>
-                        {o.label}
-                    </button>
-                );
-            })}
+    return (
+        <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="متى؟"><Select aria-label={t('متى؟')} value={when} onChange={(e) => put(e.target.value as typeof when, Math.abs(days) || 1)} options={[{ value: 'before', label: t('قبل التاريخ') }, { value: 'on', label: t('في اليوم نفسه') }, { value: 'after', label: t('بعد التاريخ') }]} /></Field>
+            {when !== 'on' && <Field label="عدد الأيام" error={errors['timing.days']}><Input inputMode="numeric" dir="ltr" value={days === 0 ? '' : String(Math.abs(days))} onChange={(e) => put(when, Number(e.target.value.replace(/\D/g, '')))} data-testid="custom-days" /></Field>}
+            <Field label="ساعة الإرسال" error={errors['timing.hour']}><Select aria-label={t('ساعة الإرسال')} value={d.timing.hour ?? 10} onChange={(e) => set({ timing: { ...d.timing, hour: Number(e.target.value) } })} options={hours} /></Field>
         </div>
     );
 }
@@ -52,8 +51,11 @@ export default function FlowBuilder({ view, initial, id, onClose }: { view: Flow
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState<'draft' | 'publish' | null>(null);
     const area = useRef<HTMLTextAreaElement>(null);
-    const event = view.events.find((e) => e.key === d.event)!;
-    const marketing = event.marketing || d.purpose === 'marketing';
+    const own = d.event === 'custom', events = [CUSTOM, ...view.events];
+    const event = events.find((e) => e.key === d.event)!;
+    const source = own ? sourceOf(view, d.conditions) : null, customer = ! source || (source.customer && d.conditions.to === 'person');
+    const always = event.marketing || (customer && source?.marketing === true), marketing = always || (customer && d.purpose === 'marketing');
+    const words = wordsOf(view, d, event);
     const set = (more: Partial<FlowDraft>) => setD((was) => ({ ...was, ...more }));
     const cond = (more: Partial<Conditions>) => set({ conditions: { ...d.conditions, ...more } });
     const has = (k: keyof Conditions) => event.conditions.includes(k);
@@ -68,9 +70,10 @@ export default function FlowBuilder({ view, initial, id, onClose }: { view: Flow
         requestAnimationFrame(() => { area.current?.focus(); area.current?.setSelectionRange(at + token.length, at + token.length); });
     };
     const pick = (key: string) => {
-        const next = view.events.find((e) => e.key === key)!;
+        const next = events.find((e) => e.key === key)!;
+        if (key === 'custom') { if (! own) set({ event: key, conditions: customStart(view), timing: { delay_minutes: 0 } }); return; }
         // ‏‏الشروطُ التي يعرفها الحدثُ الجديد تبقى، وما عداها يسقط
-        set({ event: key, purpose: next.marketing ? 'marketing' : d.purpose, timing: next.clock === event.clock && ! next.days ? d.timing : defaultTiming(next), conditions: Object.fromEntries(Object.entries(d.conditions).filter(([k]) => next.conditions.includes(k as keyof Conditions))) });
+        set({ event: key, purpose: next.marketing ? 'marketing' : d.purpose, timing: ! own && next.clock === event.clock && ! next.days ? d.timing : defaultTiming(next), conditions: Object.fromEntries(Object.entries(d.conditions).filter(([k]) => next.conditions.includes(k as keyof Conditions))) });
     };
     const save = (publish: boolean) => {
         const options_ = {
@@ -81,8 +84,9 @@ export default function FlowBuilder({ view, initial, id, onClose }: { view: Flow
         if (id === null) router.post(route('admin.integrations.whatsapp.flows.store'), data, options_);
         else router.put(route('admin.integrations.whatsapp.flows.update', id), data, options_);
     };
+    const hours = Array.from({ length: 24 }, (_, h) => h).filter((h) => ! marketing || (h >= 8 && h < 22)).map((h) => ({ value: h, label: `${String(h).padStart(2, '0')}:00` }));
     const err = (k: string) => errors[k] && <p className="text-[12px] text-[#b91c1c]" data-testid={`error-${k}`}>{errors[k]}</p>;
-    const shown = render(body || (lang === 'en' ? d.body_ar : d.body_en), lang, view);
+    const shown = render(body || (lang === 'en' ? d.body_ar : d.body_en), lang, { ...view, variables: words });
 
     return (
         <BuilderShell title={id === null ? 'أتمتة حدث جديدة' : 'تعديل أتمتة الحدث'} onBack={onClose} testId="flow-builder"
@@ -97,7 +101,7 @@ export default function FlowBuilder({ view, initial, id, onClose }: { view: Flow
                 </div>
             )}
             preview={(
-                <PreviewFrame label="معاينة الرسالة" title={t('ما يصل عميلك')} active={lang} onTab={(k) => setLang(k as Lang)} testId="flow-preview" note="القيم هنا أمثلة، وتُملأ من الحدث نفسه عند الإرسال."
+                <PreviewFrame label="معاينة الرسالة" title={t(customer ? 'ما يصل عميلك' : 'نص الرسالة')} active={lang} onTab={(k) => setLang(k as Lang)} testId="flow-preview" note="القيم هنا أمثلة، وتُملأ من الحدث نفسه عند الإرسال."
                     tabs={[{ key: 'ar', label: 'عربي', icon: Eye }, { key: 'en', label: 'إنجليزي', icon: Eye }]}>
                     <div className="p-4">
                         {shown ? <Bubble from="store" testId="flow-preview-text">{shown}{marketing && <span className="mt-2 block border-t border-[#e5e5e5] pt-2 text-center text-[12px] font-semibold">{t('إيقاف الرسائل')}</span>}</Bubble>
@@ -109,8 +113,9 @@ export default function FlowBuilder({ view, initial, id, onClose }: { view: Flow
 
             <Step n={1} title="متى تُرسل؟">
                 <Field label="الحدث" hint={event.hint} error={errors.event}>
-                    <Select aria-label={t('الحدث')} value={d.event} onChange={(e) => pick(e.target.value)} options={view.events.map((e) => ({ value: e.key, label: `${t(view.groups[e.group])} — ${t(e.label)}` }))} />
+                    <Select aria-label={t('الحدث')} value={d.event} onChange={(e) => pick(e.target.value)} options={events.map((e) => ({ value: e.key, label: e.key === 'custom' ? t(e.label) : `${t(view.groups[e.group])} — ${t(e.label)}` }))} />
                 </Field>
+                {own && <CustomWhen view={view} value={d.conditions} errors={errors} onChange={(conditions, reset) => set({ conditions, ...(reset ? { timing: conditions.trigger === 'date' ? { hour: 10, days: 1 } : { delay_minutes: 0 } } : {}) })} />}
                 {has('statuses') && (
                     <Field label="حين تصير الحالة" error={errors['conditions.statuses']}>
                         <Toggles testId="flow-statuses" options={STATUSES.map((s) => ({ value: s, label: t(s) }))} value={d.conditions.statuses ?? []} onChange={(statuses) => cond({ statuses })} />
@@ -121,7 +126,7 @@ export default function FlowBuilder({ view, initial, id, onClose }: { view: Flow
                         <Input inputMode="numeric" dir="ltr" value={String(d.conditions.threshold ?? '')} onChange={(e) => cond({ threshold: e.target.value.replace(/\D/g, '') })} data-testid="flow-threshold" />
                     </Field>
                 )}
-                {event.clock === 'after' && (
+                {event.clock === 'after' && ! (own && d.conditions.trigger === 'date') && (
                     <Field label="متى بعد الحدث؟" error={errors['timing.delay_minutes']}>
                         <Select aria-label={t('متى بعد الحدث؟')} value={d.timing.delay_minutes ?? 0} onChange={(e) => set({ timing: { delay_minutes: Number(e.target.value) } })} options={options(DELAYS, d.timing.delay_minutes)} />
                     </Field>
@@ -131,6 +136,7 @@ export default function FlowBuilder({ view, initial, id, onClose }: { view: Flow
                         <Select aria-label={t('وقت التذكير')} value={d.timing.before_minutes ?? 120} onChange={(e) => set({ timing: { before_minutes: Number(e.target.value) } })} options={options(BEFORES, d.timing.before_minutes)} />
                     </Field>
                 )}
+                {own && d.conditions.trigger === 'date' && <DateTiming d={d} set={set} errors={errors} hours={hours} />}
                 {event.clock === 'daily' && (
                     <div className="grid gap-3 sm:grid-cols-2">
                         {event.days && (
@@ -140,14 +146,14 @@ export default function FlowBuilder({ view, initial, id, onClose }: { view: Flow
                         )}
                         <Field label="ساعة الإرسال" error={errors['timing.hour']}>
                             <Select aria-label={t('ساعة الإرسال')} value={d.timing.hour ?? 10} onChange={(e) => set({ timing: { ...d.timing, hour: Number(e.target.value) } })}
-                                options={Array.from({ length: 24 }, (_, h) => h).filter((h) => ! marketing || (h >= 8 && h < 22)).map((h) => ({ value: h, label: `${String(h).padStart(2, '0')}:00` }))} />
+                                options={hours} />
                         </Field>
                     </div>
                 )}
             </Step>
 
             <Step n={2} title="لمن تُرسل؟">
-                <p className="text-[12px] leading-relaxed text-[#6b7280]">{t('اتركها كما هي لتشمل الجميع.')}</p>
+                {own ? <CustomWho view={view} value={d.conditions} errors={errors} onChange={(conditions) => set({ conditions })} /> : <p className="text-[12px] leading-relaxed text-[#6b7280]">{t('اتركها كما هي لتشمل الجميع.')}</p>}
                 {has('branches') && view.branches.length > 1 && (
                     <Field label="الفروع" error={errors['conditions.branches']}>
                         <Toggles testId="flow-branches" options={view.branches.map((b) => ({ value: b.id, label: b.name }))} value={d.conditions.branches ?? []} onChange={(branches) => cond({ branches })} />
@@ -158,7 +164,7 @@ export default function FlowBuilder({ view, initial, id, onClose }: { view: Flow
                     {has('payment') && <Field label="حالة الدفع"><Select aria-label={t('حالة الدفع')} value={d.conditions.payment ?? ''} onChange={(e) => cond({ payment: e.target.value })} options={[{ value: '', label: t('الكل') }, { value: 'paid', label: t('مدفوع') }, { value: 'unpaid', label: t('غير مدفوع') }]} /></Field>}
                     {has('min_total') && <Field label="من مبلغ" error={errors['conditions.min_total']}><Input inputMode="decimal" dir="ltr" value={String(d.conditions.min_total ?? '')} onChange={(e) => cond({ min_total: e.target.value })} data-testid="flow-min" /></Field>}
                     {has('max_total') && <Field label="إلى مبلغ" error={errors['conditions.max_total']}><Input inputMode="decimal" dir="ltr" value={String(d.conditions.max_total ?? '')} onChange={(e) => cond({ max_total: e.target.value })} data-testid="flow-max" /></Field>}
-                    <Field label="لغة العميل"><Select aria-label={t('لغة العميل')} value={d.conditions.language ?? ''} onChange={(e) => cond({ language: e.target.value })} options={[{ value: '', label: t('الكل') }, { value: 'ar', label: t('العربية') }, { value: 'en', label: t('الإنجليزية') }]} /></Field>
+                    {! own && <Field label="لغة العميل"><Select aria-label={t('لغة العميل')} value={d.conditions.language ?? ''} onChange={(e) => cond({ language: e.target.value })} options={[{ value: '', label: t('الكل') }, { value: 'ar', label: t('العربية') }, { value: 'en', label: t('الإنجليزية') }]} /></Field>}
                     {view.lines.length > 1 && (
                         <Field label="من أي رقم؟" error={errors.line}>
                             <Select aria-label={t('من أي رقم؟')} value={d.line} onChange={(e) => set({ line: e.target.value as FlowDraft['line'] })}
@@ -180,14 +186,14 @@ export default function FlowBuilder({ view, initial, id, onClose }: { view: Flow
                     className="w-full rounded-[10px] border border-[var(--ui-border,#e8e8e8)] p-3 text-[14px] leading-relaxed text-[#111] outline-none focus:border-[#d1d5db]" />
                 {err(`body_${lang}`)}
                 <div className="flex flex-wrap gap-1.5" data-testid="flow-variables">
-                    {event.variables.map((k) => (
-                        <button key={k} type="button" onClick={() => insert(view.variables[k].tokens[lang === 'en' ? 1 : 0])} className="rounded-full border border-[var(--ui-border,#e8e8e8)] px-2.5 py-1 text-[12px] text-[#111] hover:bg-[#fafafa] touch:py-2.5">
-                            + {t(view.variables[k].label)}
+                    {Object.entries(words).map(([k, v]) => (
+                        <button key={k} type="button" onClick={() => insert(v.tokens[lang === 'en' ? 1 : 0])} className="rounded-full border border-[var(--ui-border,#e8e8e8)] px-2.5 py-1 text-[12px] text-[#111] hover:bg-[#fafafa] touch:py-2.5">
+                            + {t(v.label)}
                         </button>
                     ))}
                 </div>
                 <p className="text-[12px] leading-relaxed text-[#6b7280]">{t('تكفي لغة واحدة. ومن لغته الإنجليزية يصله النص الإنجليزي إن كتبته.')}</p>
-                {! event.marketing && (
+                {! always && customer && (
                     <Field label="نوع الرسالة" hint="العروض والدعوات تسويق ولو جاءت بعد طلب — وتصنيفها خدمةً يرفضه واتساب.">
                         <Select aria-label={t('نوع الرسالة')} value={d.purpose} onChange={(e) => set({ purpose: e.target.value as FlowDraft['purpose'] })} options={[{ value: 'service', label: t('إشعار عن طلب أو فاتورة') }, { value: 'marketing', label: t('عرض أو تسويق') }]} />
                     </Field>

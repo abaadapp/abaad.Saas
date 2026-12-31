@@ -1,4 +1,5 @@
 /** C4 — الموظّفون: Admin\EmployeeController كاملًا، وصفحاتهم من PageController وDemo::employees */
+import { shutByLaunch } from '../bio/launch.js'
 import { type LaravelRequest, ValidationException } from '../core/validation/index.js'
 import * as rules from '../core/validation/generated/admin_employee_controller.js'
 import { carbonParse, formatTime } from '../core/validation/timelib.js'
@@ -345,11 +346,18 @@ function refuseBeyondPlan(
   throw invalid(c, { permissions: featureRefusal(c.locale, c.shop, 'custom_permissions') })
 }
 /** لا يمنح أحدٌ ما لا يملك — لا بالقائمة ولا بالوظيفة */
-function refuseGrantingMore(c: Ctx, role: string, manual: string[] | null) {
+function refuseGrantingMore(
+  c: Ctx,
+  role: string,
+  manual: string[] | null,
+  employee: P.User | null = null
+) {
   if (P.isOwner(c.user)) return
+  // ما في قائمته من قبلُ ولم يُطلق الآن (صفحةُ الروابط أُغلقت بعد فتحها) يبقى فيها: ليس منحًا، ولا يفتح شيئًا
+  const had = employee ? (P.manualList(employee) ?? []) : []
   const mine = P.grantable(c.user)
   const beyond = P.unique([...P.roleGrants(role, c.user.flags.closed), ...(manual ?? [])]).filter(
-    (k) => !mine.includes(k)
+    (k) => !mine.includes(k) && !(had.includes(k) && shutByLaunch(c.user.flags.closed, k))
   )
   if (beyond.length)
     throw new Abort(
@@ -574,7 +582,7 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
   const manual = sent && request.boolean('manual_permissions') ? keysOf(data.permissions) : null
   const role: string = title?.role ?? e.role
   refuseBeyondPlan(c, role, manual, e)
-  refuseGrantingMore(c, role, manual)
+  refuseGrantingMore(c, role, manual, e)
   const raising = refuseRaisingMyself(c, e, role, request)
   if (raising) return { back: true, errors: { job_title: raising } }
 

@@ -14,6 +14,9 @@ test('38 price lists of 200, and 20 lists of delivery, open within a few times o
   }
   const light = await open([{ id: 'x', type: 'link', hidden: false, data: { text: 'a', url: 'https://x.example' } }])
   const menus = await open(cats.map((c, i) => ({ id: 'm' + i, type: 'menu', hidden: false, data: { title: 'm', category_id: c } }))), areas = await open(Array.from({ length: 20 }, (_, i) => ({ id: 'd' + i, type: 'delivery', hidden: false, data: { title: 'd', areas: Array.from({ length: 30 }, (_, k) => ({ name: 'منطقة ' + k, fee: '1.500', duration: 'يوم' })) } })))
+  // A story of one shop: 300 arrive together, each gets the page, and the last of them does not wait for 300 drawings
+  const t = performance.now(), all = await Promise.all(Array.from({ length: 300 }, async () => { const r = await fetch(w.base + '/l/heavy'); return r.status === 200 && (await r.text()) === areas.html })); assert.ok(all.every(Boolean)); assert.ok(performance.now() - t < areas.best * 100, `300 together took ${performance.now() - t} ms, one ${areas.best} ms`)
+  await w.q('update bio_pages set paused = true where business_id = 1'); assert.equal((await fetch(w.base + '/l/heavy')).status, 404, 'nothing is kept after it is sent')
   assert.equal(menus.html.match(/منتج \d+/g).length, 400, 'the cap of the page')
   assert.ok(menus.best < light.best * 7, `price lists ${menus.best} ms, ordinary ${light.best} ms`); assert.ok(areas.best < light.best * 5, `delivery ${areas.best} ms, ordinary ${light.best} ms`)
 })

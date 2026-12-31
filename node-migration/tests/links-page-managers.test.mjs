@@ -38,3 +38,13 @@ test('taken from him after the launch, it stays taken though the switch is close
   w.switch('BIO_BUSINESSES', '1'); assert.equal((await owner.get('/admin/bio')).status, 200)
   const kept = await known(id); assert.ok(!kept.permissions.includes('reports')); assert.equal(kept.permissions_known, '2027-02'); assert.equal((await (await w.as(`listed${id}_a`)).get('/admin/bio')).status, 403)
 })
+test('closed after it was opened: a manager still edits an employee who was given it, and cannot plant it in another', async () => {
+  await w.q("insert into job_titles (business_id, name, role, created_at, updated_at) values (1, 'كاشير ثانٍ', 'cashier', now(), now())")
+  const { id: held } = await listed(['pos', 'dashboard', 'bio'], '2027-02'), { id: other } = await listed(['pos', 'dashboard'], '2027-02'), manager = await w.as('manager_a'), row = (id) => w.one('select name, email, permissions from users where id = $1', [id])
+  const save = async (id, name) => manager.put(`/admin/employees/${id}`, { name, email: (await row(id)).email, job_title: 'كاشير ثانٍ', status: true, manual_permissions: true, permissions: ['pos', 'dashboard', 'bio'] })
+  w.switch('BIO_BUSINESSES', '')
+  try {
+    const r = await save(held, 'اسم جديد'), now = await row(held); assert.notEqual(r.status, 403, r.text.slice(0, 300)); assert.equal(now.name, 'اسم جديد', JSON.stringify((await manager.get('/admin/employees')).json?.props?.errors)); assert.deepEqual(now.permissions, ['pos', 'dashboard', 'bio'])
+    assert.equal((await save(other, 'اسم آخر')).status, 403); assert.deepEqual((await row(other)).permissions, ['pos', 'dashboard'])
+  } finally { w.switch('BIO_BUSINESSES', '1') }
+})

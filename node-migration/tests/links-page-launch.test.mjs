@@ -55,3 +55,25 @@ describe('the two permissions of the page in the saved lists', async () => {
     assert.equal(run('grants_off').code, 0); const again = run('grants_off'); assert.match(again.out, /named the page: 0\./); assert.equal(readdirSync(dir).filter((f) => /\.\d{23}$/.test(f)).length, 1)
   })
 })
+
+describe('the tool of the second release (deploy/bio-visits/update.sh)', () => {
+  const file = join(import.meta.dirname, '../deploy/bio-visits/update.sh'), text = readFileSync(file, 'utf8'), part = (a, b) => text.slice(text.indexOf(a), text.indexOf(b))
+  const stubs = (d, live) => { writeFileSync(join(d, 'live.sh'), live); return text.replace(/^H=.*$/m, `W=${d}; L=${d}/live.sh; H=${d}; HOST=x; DOOR=${d}/door`).replace(/^\[ "\$\(id -u\)".*$/m, '') }
+  test('by its short name from its own folder, with a lock of its own that live.sh does not take for its own', () => {
+    const d = mkdtempSync(join(tmpdir(), 'abaad-update-')); writeFileSync(join(d, 'update.sh'), stubs(d, 'echo "live.sh sees: ${HELD-nothing}"').replace(/^(site\(\) \{)/m, 'bash "$L"; echo "in $HERE"; exit 0\n$1'))
+    for (const env of [{}, { HELD: '1' }]) { const r = spawnSync('bash', ['update.sh', 'install'], { cwd: d, encoding: 'utf8', env: { ...process.env, ...env } }); assert.match(r.stdout + r.stderr, /live\.sh sees: nothing/); assert.ok(r.stdout.includes(`in ${d}`), r.stdout + r.stderr) }
+  })
+  test('nothing goes in unless every check passed, the files are the tested ones, and every published page opens', () => {
+    const install = part('  install)\n', '  back)\n'), at = (x) => { const i = install.indexOf(x); assert.ok(i > 0, x); return i }
+    const go = at('put "the first"'); for (const x of ['sha256sum -c --quiet SUMS) || stop', 'healthy || stop', 'a published page does not open before we begin', 'do not follow each other', 'abaad-backup verify latest --decrypt']) assert.ok(at(x) < go, x)
+  })
+  const d = mkdtempSync(join(tmpdir(), 'abaad-put-')), put = part('put() {', 'case "$1" in\n  check)')
+  const run = (env) => bash(`W=${d}; H=${d}/h; L=${d}/live.sh; SETTLE=0; sleep() { :; }; id_of() { echo "\${1##*/}" | sed 's#files#new#; s#current#old#'; }; healthy() { [ "$WELL" = yes ]; }; pages() { echo "$PAGES"; }\n${put}\nput "it" ${d}/files/x/files; echo "r=$?"`, { WELL: 'yes', PAGES: '3/3', GO: '0', ...env })
+  writeFileSync(join(d, 'live.sh'), 'case "$1" in check) [ -z "${LOW:-}" ] || { echo "STOP  memory available: 200 MB (250 needed)"; exit 1; }; echo READY ;; go) echo WENT; exit "$GO" ;; back) echo TAKEN-BACK ;; esac')
+  test('what does not answer afterwards is taken back by itself', () => {
+    const good = run({}); assert.match(good.out, /WENT[^]*IS IN[^]*r=0/); assert.doesNotMatch(good.out, /TAKEN-BACK/)
+    for (const env of [{ WELL: 'no' }, { PAGES: '2/3' }]) assert.match(run(env).out, /WENT[^]*TAKEN-BACK[^]*r=1/)
+    assert.match(run({ GO: '1' }).out, /not installed[^]*r=1/); assert.doesNotMatch(run({ GO: '1' }).out, /TAKEN-BACK/)
+    const low = run({ LOW: '1' }).out; assert.equal(low.match(/asked again/g).length, 2); assert.doesNotMatch(low, /WENT/); assert.match(low, /r=1/)
+  })
+})

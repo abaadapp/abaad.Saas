@@ -16,6 +16,13 @@ Faults that taught something, newest first. Read the titles before a task in the
 - **Held by:** `scripts/flow/test_flow.py` (`Turn`, `Queue`); the difference was seen on GitHub in a drill.
 - **Lesson:** a setting's name is not its contract. Try it with three at once.
 
+## 2026-12-31: a guard that read words let logic through
+- **Seen:** the first form of `flow.py risk` called `due - cash` instead of `cash - due` on the till a low change, and let a released failure be forgotten by a run that had installed nothing. The tests were green; an independent reader found both.
+- **Cause:** low meant "nothing alarming was seen" and healthy meant "the last run is green".
+- **Repair:** low must be proven (`only_looks`), and a run that installs nothing under a failure is red.
+- **Held by:** `scripts/flow/test_flow.py`.
+- **Lesson:** a guard asks for proof of safety, not for the absence of a warning. And its author is not its reviewer.
+
 ## 2026-12-31: a slow shard was blamed on the wrong test
 - **Seen:** one shard of thirteen took 8 to 10 minutes, the others about 5. The name first in its log was of the deploy tests, which took 29 seconds.
 - **Cause:** `.github/ci-weights.json` was two weeks old; tests born since weigh the median, and four heavy ones fell together (262 seconds).

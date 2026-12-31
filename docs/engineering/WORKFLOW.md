@@ -20,7 +20,7 @@ Everything except the server, real devices and real accounts can be done in a cl
 | | Held by |
 |---|---|
 | Tests, reading, local demo: no question | `allow` in `.claude/settings.json` |
-| Merge (`flow.py go` too), starting a workflow, tag, ssh: the owner is asked | `ask`, in every mode |
+| Merge (also `python3 scripts/flow/flow.py go`, in that spelling), starting a workflow, tag, ssh: the owner is asked | `ask`, in every mode |
 | Push to `main`: refused | `deny` |
 | What gets deployed was tested | `ABAAD Verify` before the merge, the checks of `deploy-node.yml` after it |
 

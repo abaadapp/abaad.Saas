@@ -8,8 +8,9 @@
   "low_domains": ["ui", "printing", "performance"],
   "high": [
     [".github/**", "what is tested and deployed"], ["scripts/**", "deploy and release tools"], ["deploy/**", "the server"], ["ops/**", "backup and the server"], ["node-migration/deploy/**", "the server"], ["node-migration/merge.sh", "the road into Node"],
-    ["CLAUDE.md", "the rules of the sessions"], ["AGENTS.md", "the rules of the sessions"], [".claude/settings.json", "permissions of the sessions"], [".claude/skills/**", "the rules of the sessions"], [".claude/agents/**", "the rules of the sessions"],
-    ["database/**", "the database's shape"], ["**/schema.sql", "the database's shape"], ["**/up.sql", "the database's shape"],
+    ["CLAUDE.md", "the rules of the sessions"], ["AGENTS.md", "the rules of the sessions"], ["docs/engineering/RELEASE-FLOW.md", "the rules of the sessions"], ["docs/engineering/WORKFLOW.md", "the rules of the sessions"], [".claude/settings.json", "permissions of the sessions"], [".claude/skills/**", "the rules of the sessions"], [".claude/agents/**", "the rules of the sessions"],
+    ["database/**", "the database's shape"], ["node-migration/tests/run.mjs", "what the tests stand on"], ["node-migration/tests/kit.mjs", "what the tests stand on"], ["node-migration/tests/browser-kit.mjs", "what the tests stand on"], ["node-migration/tests/outside.mjs", "what the tests stand on"], ["node-migration/tests/types.sh", "what the tests stand on"], ["vitest.config.ts", "what the tests stand on"], ["phpunit.xml", "what the tests stand on"], ["tests/js/setup.ts", "what the tests stand on"],
+    ["**/schema.sql", "the database's shape"], ["**/up.sql", "the database's shape"],
     ["**/package.json", "libraries"], ["**/package-lock.json", "libraries"], ["composer.*", "libraries"], [".env*", "settings of the server"],
     ["app/**", "Laravel, frozen"], ["routes/**", "Laravel, frozen"], ["config/**", "Laravel, frozen"], ["bootstrap/**", "Laravel, frozen"]
   ],

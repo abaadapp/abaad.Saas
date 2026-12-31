@@ -18,7 +18,7 @@ from pathlib import Path
 
 REPO, TRUNK, QUEUED, REPAIR, VERDICT = "abaadapp/abaad.Saas", "node-production", "release:queued", "release:repair", "ABAAD Verify"
 LEVELS = ["low", "medium", "high"]
-ASLEEP = 30 * 60     # a request that could go and does not, while the road is free, lets the next one pass; it keeps its place
+ASLEEP, TESTING = 5 * 60, 30 * 60     # one that could go and does not while the road is free lets the next pass, and keeps its place (its session looks every half minute); its checks may take longer
 HERE = Path(__file__).resolve().parent
 
 
@@ -56,9 +56,21 @@ def matches(path, pattern):
     return fnmatch.fnmatchcase(path, pattern) and path.count("/") == pattern.count("/")
 
 
-def is_test(p): return p.startswith("tests/") or bool(re.match(r"node-migration/tests/[^/]+\.mjs$", p))
+def is_test(p): return bool(re.search(r"^(tests/.*(Test\.php|\.test\.tsx?)|node-migration/tests/[^/]+\.(test|browser)\.mjs)$", p))
 def is_words(p): return p.endswith(".md") or p.startswith("docs/")
 def is_screen(p): return p.startswith(("resources/js/", "resources/css/", "lang/", "storefront/"))
+
+
+def only_looks(lines):
+    """The proof that a screen changed in its looks or words alone: without classes, translated words, text and comments, what was taken out equals what was put in. A doubt is a no."""
+    def bare(sign):
+        out = []
+        for l in (l[1:].strip() for l in lines if l[0] == sign):
+            if re.match(r"(//|/\*|\*|\{/\*)", l) or (re.search(r"[\u0600-\u06ff]", l) and not re.search(r"[(){}<>=;:&|?'\"`]", l)): continue
+            l = re.sub(r"""className=("[^"]*"|'[^']*')""", "className", l); l = re.sub(r"""\bt\((['"])[^'"]*\1""", "t(w", l); l = re.sub(r">[^<>{}=&|;()]*</", "></", l)
+            out.append(re.sub(r"\s+", "", l))
+        return "".join(out)
+    return bare("-") == bare("+")
 
 
 def classify(changes, policy, domains):
@@ -72,19 +84,21 @@ def classify(changes, policy, domains):
         if is_test(p):
             if status == "D": say("high", p, "a test is deleted")
             elif status != "A" and any(l.startswith("-") for l in lines): say("medium", p, "a test that was there is changed")
+            elif any(re.search(r"\bskip|\bonly\b|\btodo\b|markTest|process\.exit", l) for l in lines): say("medium", p, "it may be passed over")
             else: say("low", p, "a test is added")
             continue
         if is_words(p): say("low", p, "a document"); continue
         code += len(lines)
         if status == "D": say("medium", p, "a file is deleted"); continue
         if status == "A": say("medium", p, "a new file: more than a repair"); continue
-        word = next((m[0] for l in lines if not p.startswith("lang/") and (m := risky.search(l))), None)
-        if is_screen(p): say("medium" if word else "low", p, f"the changed lines speak of «{word}»" if word else "a screen or its words"); continue
+        if is_screen(p):
+            looks = p.startswith("lang/") or p.endswith(".css") or only_looks(lines); say("low" if looks else "medium", p, "a look or a word" if looks else "what the screen does"); continue
+        word = next((m[0] for l in lines if (m := risky.search(l))), None)
         if p.startswith("node-migration/server/app/"):
             mine = [k for k, v in domains.items() if k != "_" and any(matches(p, x) for x in v.get("node", []))]
-            hot = [k for k in mine if k in policy["high_domains"] and k not in policy["low_domains"]]
-            if [k for k in mine if k in policy["low_domains"]] and not word and len(lines) <= policy["server_low_lines"]: say("low", p, "a small repair of " + mine[0])
-            elif hot: say("high", p, "belongs to " + ", ".join(hot))
+            hot = [k for k in mine if k in policy["high_domains"]]
+            if hot: say("high", p, "belongs to " + ", ".join(hot))
+            elif mine and all(k in policy["low_domains"] for k in mine) and not word and len(lines) <= policy["server_low_lines"]: say("low", p, "a small repair of " + ", ".join(mine))
             else: say("medium", p, f"the changed lines speak of «{word}»" if word else "code of the server")
             continue
         say("medium", p, "not known to the policy")
@@ -116,7 +130,7 @@ def changes_of(base, head="HEAD"):
 def level_of(base, head="HEAD", said=""):
     domains = of_base(base, ".claude/skills/verify/reference/domains.json", HERE.parents[1] / ".claude/skills/verify/reference/domains.json")
     level, why = classify(changes_of(base, head), policy_of(base), domains)
-    m = re.search(r"^\W*Risk\W+(low|medium|high)\b", said or "", re.I | re.M)       # the session may raise it in the PR, never lower it
+    m = re.search(r"^\W*Risk\W+(low|medium|high)\b", re.sub(r"<!--.*?-->", " ", said or "", flags=re.S), re.I | re.M)       # the session may raise it in the PR, never lower it
     if m and LEVELS.index(m[1].lower()) > LEVELS.index(level): level = m[1].lower(); why.insert(0, (level, "the request itself", "says so"))
     return level, why
 
@@ -129,8 +143,8 @@ def when(s): return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
 def halted(runs):
     """The newest finished run that was not green, if none after it was. runs: newest first."""
     for r in runs:
-        if r["status"] != "completed": continue
-        return None if r["conclusion"] in ("success", "skipped") else r
+        if r["status"] != "completed" or r["conclusion"] == "skipped": continue      # the road was closed: that says nothing of the server
+        return None if r["conclusion"] == "success" else r
     return None
 
 
@@ -146,7 +160,7 @@ def decide(state, me, repair=False):
         for e in q:
             if e["n"] == me: break
             if e["draft"] or e["checks"] in ("red", "none"): continue                       # it cannot go now; it keeps its place
-            if state["now"] - max(e["at"], e["moved"], state["free_since"]) > ASLEEP: continue
+            if state["now"] - max(e["at"], e["moved"], state["free_since"]) > (TESTING if e["checks"] == "pending" else ASLEEP): continue
             return "wait", f"#{e['n']} is before it"
     if mine["behind"]: return "update", f"{TRUNK} moved: {mine['behind']} commits"
     if mine["checks"] == "red": return "stop", f"«{VERDICT}» is red"
@@ -154,14 +168,26 @@ def decide(state, me, repair=False):
     return "merge", "its turn"
 
 
-def runs_of_deploy(): return [{"id": r["id"], "sha": r["head_sha"], "status": r["status"], "conclusion": r["conclusion"], "at": when(r["created_at"]), "end": when(r["updated_at"])} for r in gh(f"actions/workflows/deploy-node.yml/runs?branch={TRUNK}&event=push&per_page=20")["workflow_runs"]]
+def runs_of_deploy(): return [{"id": r["id"], "sha": r["head_sha"], "status": r["status"], "conclusion": r["conclusion"], "try": r.get("run_attempt", 1), "at": when(r["created_at"]), "end": when(r["updated_at"])} for r in gh(f"actions/workflows/deploy-node.yml/runs?branch={TRUNK}&event=push&per_page=20")["workflow_runs"]]
 
 
 def verdict(sha):
-    runs = [r for r in pages(f"commits/{sha}/check-runs", "check_runs") if r["name"] == VERDICT and r["app"]["slug"] == "github-actions"]
+    """Of the whole run, for its last job is not on GitHub's list before it begins; and of a run made for this very branch (its name says so)"""
+    runs = [r for r in gh(f"actions/workflows/abaad-verify.yml/runs?head_sha={sha}&event=pull_request&per_page=50")["workflow_runs"] if r["display_title"] == f"{VERDICT} for {TRUNK}"]
     if not runs: return "none", 0
-    r = max(runs, key=lambda r: r["started_at"] or "")
-    return ("pending" if r["status"] != "completed" else "green" if r["conclusion"] == "success" else "red"), when(r["completed_at"] or r["started_at"])
+    r = max(runs, key=lambda r: r["created_at"])
+    return ("pending" if r["status"] != "completed" else "green" if r["conclusion"] == "success" else "red"), when(r["updated_at"] if r["status"] == "completed" else r["run_started_at"])
+
+
+def same_work(old, new):
+    """The approved head, or it with node-production merged in and nothing else: every step is a merge that git makes the same by itself"""
+    while new != old:
+        parents = git("rev-list", "--parents", "-n1", new).split()[1:]
+        if len(parents) != 2 or git("merge-base", "--is-ancestor", parents[1], f"origin/{TRUNK}", ok=True) is None: return False
+        made = git("merge-tree", "--write-tree", *parents, ok=True)
+        if made is None or made.split()[0] != git("rev-parse", new + "^{tree}").strip(): return False
+        new = parents[0]
+    return True
 
 
 def look():
@@ -190,13 +216,14 @@ def go(n, approved, repair, dry):
     ref = p["head"]["ref"]
     def fetch(): git("fetch", "-q", "origin", f"+refs/heads/{TRUNK}:refs/remotes/origin/{TRUNK}", f"+refs/heads/{ref}:refs/remotes/origin/{ref}")
     def allowed():
-        level, why = level_of(f"origin/{TRUNK}", f"origin/{ref}", p["body"])
+        level, why = level_of(f"origin/{TRUNK}", f"origin/{ref}", gh(f"pulls/{n}")["body"])
         if repair: level = "high"
         if approved is None and (level != "low" or not policy_of(f"origin/{TRUNK}")["auto_release"]):
             print(*(f"  {l:6} {f}: {w}" for l, f, w in why[:12]), sep="\n")
             sys.exit(f"Level {level}: this release waits for the owner's typed word. With it: flow.py go {n} --approved \"…his words…\"")
         return level
-    fetch(); level = allowed(); print(f"#{n}: level {level}")
+    fetch(); level = allowed(); given = git("rev-parse", f"origin/{ref}").strip(); print(f"#{n}: level {level}, at {given[:9]}")
+    if repair and not dry: gh(f"issues/{n}/labels", "POST", **{"labels[]": REPAIR})        # deploy-node.yml asks for it
     if QUEUED not in [l["name"] for l in p["labels"]]:
         if dry: print("dry: would take its place in the queue"); return
         gh(f"issues/{n}/labels", "POST", **{"labels[]": QUEUED})
@@ -217,6 +244,7 @@ def go(n, approved, repair, dry):
         if act == "merge": break
         time.sleep(30)
     fetch(); level2 = allowed(); head = git("rev-parse", f"origin/{ref}").strip()
+    if not same_work(given, head): sys.exit(f"The branch is no longer what it was at {given[:9]}: what was checked and approved is not what would be merged. Run this again, with a new word if one is due")
     if LEVELS.index(level2) > LEVELS.index(level): sys.exit(f"The level rose from {level} to {level2} since it was approved: ask again")
     if verdict(head)[0] != "green": sys.exit("The branch moved after its checks: run this again")
     sha = gh(f"pulls/{n}/merge", "PUT", sha=head, merge_method="merge")["sha"]; print("Merged", sha[:9], flush=True)
@@ -231,10 +259,10 @@ def go(n, approved, repair, dry):
 
 def turn(sha):
     """One word for deploy-node.yml. A merge that a newer one already carries is not installed; after a failure only a repair is."""
-    if gh(f"commits/{TRUNK}")["sha"] != sha: return "superseded"
-    runs = runs_of_deploy(); mine = next((r["at"] for r in runs if r["sha"] == sha), time.time())
-    if not halted([r for r in runs if r["at"] < mine and r["sha"] != sha]): return "go"
-    return "go" if any(REPAIR in [l["name"] for l in p["labels"]] for p in gh(f"commits/{sha}/pulls")) else "halted"
+    runs = runs_of_deploy(); mine = next((r for r in runs if r["sha"] == sha), {"at": time.time(), "try": 1})
+    if halted([r for r in runs if r["at"] < mine["at"] and r["sha"] != sha]) and not any(REPAIR in [l["name"] for l in p["labels"]] for p in gh(f"commits/{sha}/pulls")): return "halted"
+    if gh(f"commits/{TRUNK}")["sha"] == sha: return "go"
+    return "superseded" if mine["try"] == 1 else "halted"      # a failed one run again under a newer merge installs nothing, so it must not turn green
 
 
 def notes(sha, tag):

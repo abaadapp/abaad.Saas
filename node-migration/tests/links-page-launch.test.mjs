@@ -2,6 +2,7 @@
 // which leave with the page and come back with it.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,6 +34,14 @@ test('what it runs takes its own lock: nothing of ours tells live.sh that it is 
   const d = mkdtempSync(join(tmpdir(), 'abaad-lock-')), code = source.replace(/^\[ .*\|\| stop .*$/gm, '').replace(/^H=.*$/m, `W=${d}; L=${d}/live.sh; H=${d}`).replace(/^(site\(\) \{)/m, 'bash "$L"; exit 0\n$1')
   writeFileSync(join(d, 'live.sh'), 'echo "live.sh sees: ${HELD-nothing}"'); writeFileSync(join(d, 'launch.sh'), code)
   for (const env of [{}, { HELD: '1' }]) { const r = spawnSync('bash', [join(d, 'launch.sh'), 'open'], { encoding: 'utf8', env: { ...process.env, ...env } }); assert.match(r.stdout + r.stderr, /live\.sh sees: nothing/) }
+})
+
+test('called by a short name from its own folder, with a package beside it, it finds itself and the package', () => {
+  const d = mkdtempSync(join(tmpdir(), 'abaad-short-')), code = source.replace(/^\[ .*\|\| stop .*$/gm, '').replace(/^H=.*$/m, `W=${d}; L=${d}/live.sh; H=${d}`)
+  writeFileSync(join(d, 'bio.txz'), 'package'); writeFileSync(join(d, 'launch.sh'), code.replace(/^(site\(\) \{)/m, 'echo "sum $(sha256sum < "$2" | cut -c1-8)"; exit 0\n$1'))
+  const call = (...a) => { const r = spawnSync('bash', a, { cwd: d, encoding: 'utf8' }); return r.stdout + r.stderr }, sum = createHash('sha256').update('package').digest('hex').slice(0, 8)
+  for (const [name, pack] of [['launch.sh', 'bio.txz'], ['./launch.sh', './bio.txz'], [join(d, 'launch.sh'), join(d, 'bio.txz')]]) assert.match(call(name, 'install', pack, 'x'), new RegExp(`sum ${sum}`), name)
+  writeFileSync(join(d, 'launch.sh'), code); assert.match(call('launch.sh'), /launch\.sh close/)
 })
 
 describe('the two permissions of the page in the saved lists', async () => {

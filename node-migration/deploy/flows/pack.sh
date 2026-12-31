@@ -9,6 +9,12 @@ stop() { echo "STOP  $*" >&2; exit 1; }
 git -C "$R" merge-base --is-ancestor "$F" "$T" || stop "the installed one is not inside this one: something of it would be lost"
 # ما لا تحمله هذه الحزمة: المكتباتُ وما يشغّله root
 git -C "$R" diff --quiet "$F" "$T" -- node-migration/server/package-lock.json package-lock.json node-migration/deploy/production node-migration/deploy/live/live.sh node-migration/deploy/live/web.sh node-migration/deploy/live/worker.sh node-migration/deploy/live/units || stop "the libraries or what runs the server changed too"
+# بعد التركيب يقارن بابُ GitHub كلَّ دمجٍ بهذا الإيداع: فيجب أن يكون في المستودع
+[ -n "$(git -C "$R" branch -r --contains "$T")" ] || stop "push first: GitHub must know this commit"
+# ما ينتظر كلمةَ المالك، وتبديلٌ في القاعدة ليس من هذه الجداول الثلاثة: لا تحمله db/ هنا
+held=$(cd "$R/node-migration/deploy" && ls -d */HOLD 2> /dev/null || true); [ -z "$held" ] || stop "held for the owner: $held"
+shape() { git -C "$R" show "$1:node-migration/tests/world/schema.sql" | perl -00 -ne 's/\n+\z//; s/\n/\\n/g; print "$_\n" unless /\bpublic\.whatsapp_flow/'; }
+[ "$(shape "$F" | sha256sum)" = "$(shape "$T" | sha256sum)" ] || stop "the database changed beyond the three tables: this package does not carry it"
 W=$(mktemp -d); trap 'git -C "$R" worktree prune; rm -rf "$W"' EXIT
 # build <إيداع> <مجلّد>: ما يبنيه package.sh نفسُه، بأدوات ذلك الإيداع
 build() {

@@ -68,7 +68,7 @@ class FromGit(unittest.TestCase):
 
     def test_a_branch_cannot_open_the_door_for_itself(self):
         self.put("scripts/flow/policy.json", json.dumps({**POLICY, "alone_at_night": "anything", "high": [], "medium": [], "high_domains": []})); self.put(APP + "finance/a.ts", "b\n"); self.commit()
-        lv, why = flow.level_of("base"); self.assertEqual(lv, "high"); self.assertEqual({p for l, p, _ in why if l == "high"}, {"scripts/flow/policy.json", APP + "finance/a.ts"}); self.assertIs(flow.policy_of("base")["alone_at_night"], POLICY["alone_at_night"])
+        lv, why = flow.level_of("base"); self.assertEqual(lv, "high"); self.assertEqual({p for l, p, _ in why if l == "high"}, {"scripts/flow/policy.json", APP + "finance/a.ts"}); self.assertEqual(flow.policy_of("base")["alone_at_night"], POLICY["alone_at_night"])
 
     def test_a_file_moved_out_of_a_guarded_place_is_still_seen_there(self):
         self.g("mv", APP + "finance/a.ts", "resources.txt"); self.commit(); self.assertNotEqual(flow.level_of("base")[0], "low")

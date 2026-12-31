@@ -22,7 +22,7 @@ step "a package of others that needs PHP" other; step "so nothing is taken out" 
 step "the site does not answer after it: PHP comes back alone" broken packages /usr/bin/php8.4
 step "the packages are taken out" exit packages; LINES_=4 step "nothing of PHP or Laravel is left; .env, storage and public are" gone; in_ low "$s"; quiet_shop
 echo "── Abaad without them ──"
-papers; step "an image of a product" image; step "a backup" tool create; step "it opens, and matches its manifest" tool verify latest --decrypt; step "the machine is quiet enough for the tool (it asks for a load under 1)" calm; step "it restores into a database apart" tool restore-test latest
+papers; step "an image of a product" image; step "a backup" tool create; step "it opens, and matches its manifest" tool verify latest --decrypt; step "the machine is quiet enough for the tool (it asks for a load under 0.7)" calm; step "it restores into a database apart" tool restore-test latest
 mac "without PHP, and the code in the kept folder"
 in_ prepare two; ok $? "another package is made"; step "it is installed" install two; step "and back" back; step "one owner for each" one 5; w=$(in_ epoch); sleep 75; in_ ran "$w" > $V/ran; grep -qP '\tran\t0' $V/ran && ! awk -F'\t' '$3=="error"||($4!=""&&$4!="0")' $V/ran | grep .; ok $? "the schedule works" $V/ran; quiet_shop
 count "until here: nothing lost and nothing twice"

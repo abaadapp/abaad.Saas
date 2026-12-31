@@ -34,7 +34,8 @@ whole() {
   bash "$LIVE" show | grep -q '^ONE OWNER FOR EACH: yes'; ck $? "one owner for each"; bash "$LIVE" can-read > /dev/null 2>&1; ck $? "Node reads the database"; }
 ready() {
   local n; [ ! -e "$H/PAUSED" ] && [ ! -s /var/lib/abaad-backup/restore.state ]; ck $? "nothing is paused, and no restore is in the middle"; [ -z "$(procs)" ]; ck $? "PHP does not run"
-  n=$(awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo); [ "$n" -ge $NEED_MB ]; ck $? "memory available: $n MB ($NEED_MB needed)"; n=$(df -m --output=avail /root | tail -1 | tr -d ' '); [ "$n" -ge 1500 ]; ck $? "free disk: $n MB (1500 needed)"
+  # المتاحُ يتأرجح من نفسه: يُنتظر دقيقةً أن يبلغ الحدّ، ولا يُنزل الحدّ
+  for _ in $(seq "${WAIT:-12}"); do n=$(awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo); [ "$n" -lt $NEED_MB ] || break; sleep 5; done; [ "$n" -ge $NEED_MB ]; ck $? "memory available: $n MB ($NEED_MB needed)"; n=$(df -m --output=avail /root | tail -1 | tr -d ' '); [ "$n" -ge 1500 ]; ck $? "free disk: $n MB (1500 needed)"
   [ "$(find /var/backups/abaad -name 'abaad-*.dump.cms' -mmin -90 2> /dev/null | wc -l)" -gt 0 ]; ck $? "a backup of the last hour and a half (abaad-backup create)"; whole; }
 # من يمسك ملفًّا في ما يُنقل، أو يذكره
 held() { local x p; for p in /proc/[0-9]*; do { readlink "$p/cwd" "$p/exe" "$p"/fd/*; awk '{print $6}' "$p/maps"; } 2> /dev/null | sort -u | while IFS= read -r x; do case "$x" in "$A"/*) stays "$(cut -d/ -f1 <<< "${x#"$A"/}")" || echo "$(cat "$p/comm" 2> /dev/null) $x" ;; esac; done; done | sort -u; }
@@ -91,10 +92,12 @@ code() {
 packages_back() {
   local u s r p; kept || { echo "the kept packages are not whole"; return 1; }; rm -f "$K/policy"; [ ! -e /usr/sbin/policy-rc.d ] || mv /usr/sbin/policy-rc.d "$K/policy"; printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d
   tar -C / -xzpf "$K/config.tgz"; apt-get install -y -qq --no-install-recommends --no-remove --allow-downgrades -o DPkg::Lock::Timeout=120 -o Dpkg::Options::=--force-confold "$K"/debs/*.deb > "$K/back.log" 2>&1; r=$?; rm -f /usr/sbin/policy-rc.d; [ ! -e "$K/policy" ] || mv "$K/policy" /usr/sbin/policy-rc.d
-  [ $r = 0 ] || { tail -8 "$K/back.log"; return 1; }; tar -C / -xzpf "$K/config.tgz"; apt-mark auto $(names < "$K/list") > /dev/null; [ ! -s "$K/manual" ] || apt-mark manual $(cat "$K/manual") > /dev/null; update-alternatives --set-selections < "$K/alternatives" > /dev/null 2>&1
+  [ $r = 0 ] || { tail -8 "$K/back.log"; return 1; }; tar -C / -xzpf "$K/config.tgz"
+  # ما زاده التركيبُ في إعداد PHP ولم يكن فيه (نسخٌ للمقارنة يكتبها النظام)
+  comm -13 <(tar -tzf "$K/config.tgz" | sed 's#/$##' | sort) <(find /etc/php ! -type d | sed 's#^/##' | sort) | while IFS= read -r u; do rm -f -- "/${u:?}"; done; apt-mark auto $(names < "$K/list") > /dev/null; [ ! -s "$K/manual" ] || apt-mark manual $(cat "$K/manual") > /dev/null; update-alternatives --set-selections < "$K/alternatives" > /dev/null 2>&1
   # يعود كما كان: متوقّفًا إن كان متوقّفًا
   while read -r u s; do [ "$s" = enabled ] && systemctl enable --quiet "$u" 2> /dev/null || systemctl disable --quiet "$u" 2> /dev/null; done < "$K/enabled"; systemctl daemon-reload; [ ! -e "$K/bin/composer" ] || mv "$K/bin/composer" /usr/local/bin/composer
-  cmp -s <(php_now) "$K/list"; ck $? "the same packages, at the same versions ($(php_now | wc -l))"; tar -C / --compare -zf "$K/config.tgz" > "$K/back.diff" 2>&1; ck $? "the same settings"; head -5 "$K/back.diff"
+  cmp -s <(php_now) "$K/list"; ck $? "the same packages, at the same versions ($(php_now | wc -l))"; tar -C / --compare -zf "$K/config.tgz" > "$K/back.diff" 2>&1; ck $? "the same settings"; head -5 "$K/back.diff"; [ -z "$(comm -13 <(tar -tzf "$K/config.tgz" | sed 's#/$##' | sort) <(find /etc/php | sed 's#^/##' | sort))" ]; ck $? "and nothing beside them"
   for p in $(ls /usr/sbin/php-fpm* 2> /dev/null); do "$p" -t > /dev/null 2>&1; ck $? "$(basename "$p") reads its settings"; done; [ $bad = 0 ] && rm -f "$K/packages.done"; return $bad; }
 packages() {
   local was now x P; [ ! -e "$K/packages.done" ] || [ -n "$(php_now)" ] || { echo "PACKAGES-OK already"; return 0; }; [ -e "$K/code.done" ]; ck $? "the code is away (php-exit.sh code)"; kept; ck $? "the packages are kept, and whole (php-exit.sh keep)"; cmp -s <(php_now) "$K/list"; ck $? "what is kept is what is installed"

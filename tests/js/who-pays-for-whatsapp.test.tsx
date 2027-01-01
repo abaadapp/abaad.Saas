@@ -77,6 +77,24 @@ describe('التاجر', () => {
         expect(last(router.post)?.[0]).toBe('/admin.integrations.whatsapp.billing.request');
     });
 
+    it('يفتح صفحة البطاقة عند Meta بزرّ، ثمّ يعود فيُكمل — ولا خانةَ لبطاقةٍ هنا', async () => {
+        const user = userEvent.setup();
+        const { container } = render(<WhatsappBilling billing={MINE} mayManage />);
+        expect(screen.getByTestId('wa-billing-request')).toHaveTextContent('اطلب التحقق');
+        await user.click(screen.getByRole('link', { name: 'أضف بطاقتك في Meta' }));
+        expect(screen.getByTestId('wa-billing-request')).toHaveTextContent('أضفت بطاقتي — أكمل');
+        expect(container.querySelector('input')).toBeNull();
+        await user.click(screen.getByTestId('wa-billing-request'));
+        expect(last(router.post)?.[0]).toBe('/admin.integrations.whatsapp.billing.request');
+    });
+
+    it('ومن طلب التحقق قبل أن يضيف بطاقته يجد الرابطَ أمامه، ولا يُطلب منه الطلبُ ثانيةً', () => {
+        render(<WhatsappBilling billing={{ ...MINE, state: 'pending', label: 'بانتظار التحقق', who: 'abaad', may_request: false, requested_at: '2027-01-01 01:39' }} mayManage />);
+        expect(screen.getByRole('link', { name: 'أضف بطاقتك في Meta' })).toHaveAttribute('target', '_blank');
+        expect(screen.getByTestId('wa-billing-steps')).toHaveTextContent('1001');
+        expect(screen.queryByTestId('wa-billing-request')).toBeNull();
+    });
+
     it('ويعيد المحاولة حين تُردّ وسيلةُ دفعه وحدها', async () => {
         const user = userEvent.setup();
         render(<WhatsappBilling billing={{ ...MINE, state: 'problem', label: 'مشكلة في الفوترة', may_request: false, may_retry: true, text: 'ردّت Meta رسالة' }} mayManage />);

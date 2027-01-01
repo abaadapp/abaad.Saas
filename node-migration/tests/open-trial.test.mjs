@@ -2,6 +2,7 @@
 // Whoever pays keeps what the plan holds and nothing of the trial (owner, 2027-01-01).
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
+import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { today, world } from './kit.mjs'
@@ -45,7 +46,7 @@ describe('the day of signing up', () => {
   })
   test('the door says what the trial is, and the page of services says that all is open', async () => {
     const v = w.visitor(), page = (await v('/register')).text; assert.match(page, /everything(&quot;|"):true/)
-    const { me } = await signUp(), p = (await me.get('/admin/subscription/addons')).json.props; assert.equal(p.trial, true); assert.equal(p.everything, true); assert.deepEqual([...new Set(p.available.map((a) => a.active))], [true]); assert.equal(p.may_request, false)
+    const { me } = await signUp(), p = (await me.get('/admin/subscription/addons')).json.props; assert.equal(p.trial, true); assert.equal(p.everything, true); assert.ok(p.available.length); assert.equal(p.available.some((a) => a.active), false, 'open now, and still asked for'); assert.equal(p.may_request, false)
     assert.equal(p.active.length, 4); assert.deepEqual([...new Set(p.active.map((a) => a.ends_at))], [shift(14)], 'a grant of the trial ends with it')
   })
   test('a second branch, a fourth employee: there is room, and it has an end', async () => {
@@ -104,4 +105,69 @@ describe('who was there before', () => {
     const a = await agreement(shop.id); assert.equal(a.terms.open_trial, undefined); assert.deepEqual(Object.entries(a.features).filter(([, v]) => v).map(([k]) => k), ['website']); assert.deepEqual(await granted(shop.id), []); assert.notEqual((await me.get('/pos/setup')).status, 200)
   })
   test('the books of everybody are sound', () => w.sound())
+})
+describe('once for an email and once for a device', () => {
+  /** A browser with its own cookies: what it was given at the door goes with it every time, the session too */
+  const browser = () => {
+    const jar = {}, keep = (r) => { for (const c of r.headers.getSetCookie()) { const [k, v] = c.split(';')[0].split(/=(.*)/s); jar[k] = v }; return r }, cookie = () => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ')
+    const go = async (path, body) => keep(await fetch(w.base + path, { method: body ? 'POST' : 'GET', redirect: 'manual', body: body && JSON.stringify(body), headers: { Accept: 'text/html', Cookie: cookie(), Referer: w.base + '/register', ...(body ? { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(jar['XSRF-TOKEN'] ?? '') } : {}) } }))
+    return { jar, go, leave: () => { for (const k of Object.keys(jar)) if (k !== 'abaad_trial_device') delete jar[k] },
+      signUp: async (email, shop = 'متجر ' + email) => { await w.calm(); await go('/register'); await go('/register', { name: 'صاحب', shop, type: 'محل ورود', email, phone: '91234500', password: 'test-only-1', team_size: null }); return (await w.q('select * from businesses where name = $1', [shop]))[0] ?? null } }
+  }
+  const said = async (b) => (await (await b.go('/register')).text())
+  const over = (shop) => w.q('update businesses set ends_at = $2 where id = $1', [shop.id, shift(-1)])
+  test('when his days are over his email opens nothing: signing in leads to the closed account, signing up again is refused', async () => {
+    const b = browser(), shop = await b.signUp('once@poc.test'); assert.ok(shop); await over(shop)
+    const back = browser(); await back.go('/login'); await back.go('/login', { email: 'once@poc.test', password: 'test-only-1' })
+    for (const p of ['/admin/dashboard', '/admin/products', '/pos']) { const r = await back.go(p); assert.equal(r.status, 302, p); assert.match(r.headers.get('location'), /subscription-expired/, p) }
+    for (const [i, same] of ['once@poc.test', 'ONCE@poc.test', 'once+2@poc.test'].entries()) assert.equal(await browser().signUp(same, 'ثانية ' + i), null, same)
+  })
+  test('nor after he has changed the email of his account, nor with the dots that Gmail does not read', async () => {
+    const shop = await browser().signUp('a.b.trial@gmail.com'); assert.ok(shop); await w.q("update users set email = 'else@poc.test' where business_id = $1", [shop.id]); await w.q("update businesses set email = 'else@poc.test' where id = $1", [shop.id])
+    assert.equal(await browser().signUp('abtrial@gmail.com', 'نقاط'), null); assert.equal(await browser().signUp('a.b.trial@gmail.com', 'نفسه'), null)
+  })
+  test('the same device, another email: refused and told at the first step; another device is not', async () => {
+    const b = browser(), shop = await b.signUp('device1@poc.test'); assert.ok(shop); b.leave()
+    assert.match(await said(b), /تجربة مجانية من هذا الجهاز/); b.leave(); assert.equal(await b.signUp('device2@poc.test'), null)
+    const other = browser(); assert.doesNotMatch(await said(other), /تجربة مجانية من هذا الجهاز/); assert.ok(await other.signUp('device2@poc.test'))
+  })
+  test('pressed five times at once: one shop', async () => {
+    const b = browser(); await w.calm(); await b.go('/register'); const n = async () => (await w.one("select count(*)::int n from businesses where name like 'معًا%'")).n
+    await Promise.all([1, 2, 3, 4, 5].map((i) => b.go('/register', { name: 'صاحب', shop: 'معًا ' + i, type: 'محل ورود', email: `together${i}@poc.test`, phone: '91234500', password: 'test-only-1' }))); assert.equal(await n(), 1)
+  })
+  test('what is kept is a print, not the email nor the mark; a refused sign-up leaves nothing; the platform can lift the rule of the device', async () => {
+    const b = browser(), shop = await b.signUp('print@poc.test'), kept = await w.q("select key, value from settings where business_id = $1 and key like 'signup_%' order by key", [shop.id])
+    assert.deepEqual(kept.map((k) => k.key), ['signup_device', 'signup_email']); for (const k of kept) assert.match(k.value, /^[0-9a-f]{64}$/)
+    b.leave(); assert.equal(await b.signUp('print2@poc.test'), null); assert.equal((await w.q("select 1 from users where email = 'print2@poc.test'")).length, 0)
+    await setting('self_signup_once_per_device', '0'); b.leave(); const again = await b.signUp('print2@poc.test'); await setting('self_signup_once_per_device', null); assert.ok(again)
+  })
+})
+describe('what the trial opened ends with it', () => {
+  test('the reply of its WhatsApp stops the morning after, and goes on when the platform gives more days', async () => {
+    const { shop } = await signUp(); w.outside.calls.length = 0; w.outside.rules = [{ url: '/messages', answer: () => ({ json: { messages: [{ id: 'wamid.o' + Math.random() }] } }) }]
+    await w.q("update businesses set whatsapp_enabled = true, whatsapp_mode = 'business_own', whatsapp_own_allowed = true, whatsapp_conversations_enabled = true, whatsapp_inbox_enabled = true where id = $1", [shop.id])
+    await w.q("insert into whatsapp_connections (owner_type, business_id, waba_id, phone_number_id, display_phone_number, access_token, status, supports_inbox, billing_exempt, connected_at, created_at, updated_at) values ('business', $1, '777', '7771', '+968 6000 0077', $2, 'active', true, true, now(), now(), now())", [shop.id, w.sealed('t')])
+    const me = await w.as('new' + n); await me.post('/admin/integrations/whatsapp/automations', { name: 'x', match: 'contains', keywords: ['price'], excluded: [], reply_ar: 'السعر 12', reply_en: 'It costs 12', buttons: [], cooldown_minutes: 1, status: 'published' })
+    let m = 0; const asks = async () => { const from = '9689111' + String(1000 + ++m), body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '777', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { display_phone_number: '968', phone_number_id: '7771' }, contacts: [{ profile: { name: 'x' }, wa_id: from }], messages: [{ from, id: 'wamid.t' + m, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: 'price' } }] } }] }] })
+      const was = w.outside.calls.length; assert.equal((await fetch(w.base + '/webhooks/whatsapp', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': 'sha256=' + createHmac('sha256', 'meta-secret').update(body).digest('hex') }, body })).status, 200); return w.outside.calls.slice(was).filter((c) => c.url.includes('/messages')).length }
+    assert.equal(await asks(), 1, 'in the trial it answers')
+    // Its days pass: the shop's date and that of all that was opened for it are one
+    assert.deepEqual(await w.q("select distinct ends_at::date::text e from business_addons where business_id = $1", [shop.id]), [{ e: shop.ends_at }])
+    await w.q('update businesses set ends_at = $2 where id = $1', [shop.id, shift(-1)]); await w.q('update business_addons set ends_at = $2 where business_id = $1', [shop.id, shift(-1)]); assert.equal(await asks(), 0, 'the account is closed')
+    await boss.post(`/super-admin/businesses/${shop.id}/trial/extend`, { days: 7, reason: 'طلب التاجر مهلة' }); assert.equal(await asks(), 1, 'given more days')
+  })
+  test('the limit that the trial passed is said before the money is taken, not after', async () => {
+    const { shop, me } = await signUp(), J = { headers: { Accept: 'application/json' } }, last = () => w.one('select * from signup_requests where converts_business_id = $1 order by id desc limit 1', [shop.id]); for (const name of ['الأول', 'الثاني']) await me.post('/admin/branches', { name, active: true })
+    await boss.post(`/super-admin/businesses/${shop.id}/trial/convert`); const draft = await last(), act = async (what, body) => boss.post(`/super-admin/signup-requests/${draft.id}/${what}`, body, J)
+    await boss.put(`/super-admin/signup-requests/${draft.id}`, { payload: { ...draft.payload, business: { ...draft.payload.business, city: 'مسقط' }, subscription: { mode: 'paid', plan_id: BASIC, cycle: 'monthly' } } }, J); assert.ok((await act('issue')).status < 400)
+    const r = await act('approve'); assert.equal(r.status, 422, r.text.slice(0, 300)); assert.match(JSON.stringify(r.json ?? r.text), /الفروع/); assert.notEqual((await last()).approval_status, 'approved'); assert.notEqual((await act('payment', { amount: (await last()).total, method: 'تحويل بنكي', reference: 'R-2', paid_at: today() })).status, 200); assert.notEqual((await last()).payment_status, 'paid')
+  })
+  test('what is open to him now can still be asked for, for afterwards', async () => {
+    const { shop, me } = await signUp(), { id } = await w.one("select id from subscription_addons where capability = 'whatsapp_api'"); await me.post('/admin/subscription/addons', { addon_id: id, cycle: 'monthly', quantity: 1 })
+    assert.deepEqual(await w.q('select subscription_addon_id a, status from addon_orders where business_id = $1', [shop.id]), [{ a: id, status: 'requested' }])
+  })
+  test('ten shops an hour from one address, and no more', async () => {
+    await w.calm(); const from = async (i) => { await w.q("delete from cache where key not like '%signup-opened%'"); const jar = Object.fromEntries((await fetch(w.base + '/register')).headers.getSetCookie().map((c) => c.split(';')[0].split(/=(.*)/s).slice(0, 2))); await fetch(w.base + '/register', { method: 'POST', redirect: 'manual', body: JSON.stringify({ name: 'صاحب', shop: 'كثير ' + i, type: 'محل ورود', email: `many${i}@poc.test`, phone: '91234500', password: 'test-only-1' }), headers: { 'Content-Type': 'application/json', Accept: 'text/html', Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; '), 'X-XSRF-TOKEN': decodeURIComponent(jar['XSRF-TOKEN']) } }) }
+    for (let i = 1; i <= 12; i++) await from(i); assert.equal((await w.one("select count(*)::int n from businesses where name like 'كثير %'")).n, 10); await w.calm()
+  })
 })

@@ -1,4 +1,5 @@
 /** C12 — app/Support/Addons/AddonOrders.php: الطلبُ فالاعتمادُ فالفاتورةُ فالسدادُ فالاستحقاق */
+import { TRIAL_REASON } from '../../settings/open_trial.js'
 import type { Shop } from '../../settings/business.js'
 import { K } from '../constants.js'
 import * as Agreements from './agreements.js'
@@ -44,7 +45,8 @@ export async function request(x: P, business: Row, addon: Row, cycle: string, gi
   if (!C.CYCLES.includes(cycle)) throw badCycle(x)
   const quantity = counted(addon.unit) ? given : 1
   if (quantity < 1 || quantity > C.MAX_QUANTITY) throw range(x)
-  const active = counted(addon.unit) ? null : await activeFor(x, business.id, addon.id)
+  const held = counted(addon.unit) ? null : await activeFor(x, business.id, addon.id)
+  const active = held?.reason === TRIAL_REASON ? null : held // ما فُتح للتجربة لا يمنع شراءه لما بعدها
   if (active) throw new DomainException(x.__('«:n» مفعّلةٌ لمتجرك:until.', { n: addon.name, until: active.ends_at ? ' ' + x.__('حتى :d', { d: active.ends_at }) : '' }))
   const unit = addon.pricing === C.QUOTE ? null : addon.pricing === C.FREE ? 0 : unitPrice(addon, cycle)
   if (addon.pricing === C.PAID && !(unit! > 0)) throw new DomainException(x.__('«:n» لم تُسعَّر بعد — تواصل مع أبعاد.', { n: addon.name }))

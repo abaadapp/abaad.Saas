@@ -20,10 +20,12 @@ export const TRIAL_REASON = 'التجربة المفتوحة'
 const LIMITS = { branches: 'max_branches', employees: 'max_employees', products: 'max_products' } as const
 /** سقوفُ التجربة: تكفي لرؤية الفروع والموظّفين، والتسجيلُ مفتوحٌ للعموم على خادمٍ واحد. وباقةٌ أوسعُ تبقى على سعتها */
 const ROOM: Record<keyof typeof LIMITS, number> = { branches: 5, employees: 20, products: 2000 }
-/** ما يفتحه مديرُ المنصّة لمتجرٍ من صفحته، واحدًا واحدًا */
+/**
+ * ما يفتحه مديرُ المنصّة لمتجرٍ من صفحته، واحدًا واحدًا. و`boutique_components_enabled` ليس منها: إطفاؤه بعد أن تُربط به باقةٌ
+ * يُسقط حصّةَ البوتيك من بيعها، وفتحُه ينتظر اعتمادَ معالجته الضريبيّة (businesses.ts › assertComponentsMayOpen)
+ */
 const FLAGS = [
   'boutiques_enabled',
-  'boutique_components_enabled',
   'gift_orders_enabled',
   'order_notes_and_edits_enabled',
   'thermal_delivery_note_enabled',
@@ -52,11 +54,11 @@ export function sealed(shop: Shop, keys: string[], open = false) {
 
 /** الإضافاتُ والمفاتيح؛ والميزاتُ يكتبها sealAgreement بـopen في المعاملة نفسِها */
 export async function openTrial(q: Queryable, businessId: number): Promise<void> {
-  // بلا نهايةٍ هنا: المدّةُ مدّةُ المتجر، فتمديدُ المدير لها يمدّ كلَّ ما فيها
+  // تنتهي بنهاية المتجر: من أُقفل حسابُه لا يبقى ردُّه الآليُّ يعمل في واتساب، وذلك البابُ يسأل الإضافةَ لا الحساب
   await q.query(
     `insert into business_addons (business_id, subscription_addon_id, quantity, source, cycle, unit_price, starts_at, ends_at, renews, reason, created_at, updated_at)
-     select $1, a.id, 1, 'grant', null, 0, (now() at time zone '${C.APP_TZ}')::date, null, false, $2, ${NOW}, ${NOW}
-       from subscription_addons a where a.capability is not null and not (a.capability = any($3)) order by a.id`,
+     select $1, a.id, 1, 'grant', null, 0, (now() at time zone '${C.APP_TZ}')::date, b.ends_at, false, $2, ${NOW}, ${NOW}
+       from subscription_addons a join businesses b on b.id = $1 where a.capability is not null and not (a.capability = any($3)) order by a.id`,
     [businessId, TRIAL_REASON, NOT_GRANTED]
   )
   await q.query(
@@ -65,6 +67,14 @@ export async function openTrial(q: Queryable, businessId: number): Promise<void>
   )
 }
 
+/** مُدّت التجربةُ أو قُصّرت: ما فُتح لها يتبعها. ومن لا تجربةَ مفتوحةً له لا صفَّ له هنا */
+export async function followTrial(q: Queryable, businessId: number): Promise<void> {
+  await q.query(
+    `update business_addons e set ends_at = b.ends_at, updated_at = ${NOW} from businesses b
+      where b.id = e.business_id and e.business_id = $1 and e.source = 'grant' and e.reason = $2 and e.cancelled_at is null and e.ends_at is distinct from b.ends_at`,
+    [businessId, TRIAL_REASON]
+  )
+}
 /** يُغلق ما فتحته التجربةُ ويبقى ما في الباقة. false: لا تجربةَ مفتوحةً هنا، ولم يُمسّ شيء */
 export async function closeTrial(q: Queryable, businessId: number): Promise<boolean> {
   const held = (
@@ -83,6 +93,8 @@ export async function closeTrial(q: Queryable, businessId: number): Promise<bool
   await q.query(`update businesses set ${FLAGS.map((f) => `${f} = false`).join(', ')} where id = $1`, [
     businessId,
   ])
+  // وأوراقُ التجهيز المنتظرة لا صندوقَ يأخذها بعد الآن (businesses.ts › cancelPendingPrints)
+  await q.query(`update print_jobs set status = 'cancelled', cancelled_at = ${NOW}, updated_at = ${NOW} where business_id = $1 and status = 'pending'`, [businessId])
   const shop = (await loadShop(businessId, q))!
   const now = sealed(shop, Object.keys(shop.agreement!.features ?? {}))
   const features: Row = { ...shop.agreement!.features }

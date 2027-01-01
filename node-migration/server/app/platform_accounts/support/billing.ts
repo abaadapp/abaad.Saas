@@ -1,5 +1,5 @@
 /** C12 — app/Support/Billing.php: فاتورةُ التجديد والترقية، والسدادُ وما يمنحه، والإلغاء. ومعها WhatsAppPacks::settle وInvoiceCorrectionsSwitch */
-import { closeTrial } from '../../settings/open_trial.js'
+import { closeTrial, followTrial } from '../../settings/open_trial.js'
 import { loadShop } from '../../settings/business.js'
 import { K } from '../constants.js'
 import { archiveInvoice } from './archive.js'
@@ -97,7 +97,9 @@ async function start(x: P, invoice: Row, renewal: Row): Promise<void> {
 export async function saveBusiness(x: P, business: Row, changes: Row): Promise<boolean> {
   const plan = 'plan_id' in changes ? changes.plan_id : business.plan_id, sector = 'sector_id' in changes ? changes.sector_id : business.sector_id
   if (String(plan) !== String(business.plan_id) || String(sector) !== String(business.sector_id)) await assertPlanFits(x, sector, plan)
-  return x.save('businesses', business, changes, BUSINESS)
+  const saved = await x.save('businesses', business, changes, BUSINESS)
+  if ('ends_at' in changes) await followTrial(x.plain, Number(business.id))
+  return saved
 }
 async function settleLegacy(x: P, invoice: Row): Promise<void> {
   if (!invoice.created_at) return

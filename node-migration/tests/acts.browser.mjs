@@ -124,6 +124,7 @@ describe('a merchant signs up from the website', () => {
     await p.getByRole('button', { name: 'ابدأ إدارة متجرك' }).tap(); await p.waitForURL((u) => u.pathname.startsWith('/admin')); await p.waitForLoadState('networkidle'); await shot(p, 'signup-home')
     for (const [url, n] of [['/admin/subscription/addons', 'services'], ['/admin/integrations', 'integrations'], ['/admin/integrations/instagram', 'instagram'], ['/pos', 'till']]) { const r = await p.goto(w.base + url, { waitUntil: 'networkidle' }); assert.equal(r.status(), 200, url); await shot(p, 'signup-' + n); assert.ok((await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 1, url + ' scrolls sideways') }
     assert.deepEqual(bad, []); await w.q("update businesses set ends_at = (now() at time zone 'Asia/Muscat')::date - 1 where name = 'ورد سالم'")
-    await p.goto(w.base + '/admin/products', { waitUntil: 'networkidle' }); assert.notEqual(new URL(p.url()).pathname, '/admin/products'); await shot(p, 'signup-closed'); await v.close()
+    await p.goto(w.base + '/admin/products', { waitUntil: 'networkidle' }); assert.notEqual(new URL(p.url()).pathname, '/admin/products'); await shot(p, 'signup-closed')
+    await p.getByRole('button', { name: 'تسجيل الخروج' }).tap(); await p.waitForURL((u) => ['/', '/login'].includes(u.pathname)); await p.goto(w.base + '/register', { waitUntil: 'networkidle' }); await p.getByText('سبق أن فُتحت تجربة مجانية من هذا الجهاز').waitFor(); await shot(p, 'signup-twice'); await v.close()
   })
 })

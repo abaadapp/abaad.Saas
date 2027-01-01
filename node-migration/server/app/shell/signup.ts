@@ -9,11 +9,12 @@ import { openTrial, sealed } from '../settings/open_trial.js'
 import { hashPassword } from '../settings/password.js'
 import { exists, first, insertRow, scalar, transaction } from '../settings/rows.js'
 import { K } from '../t4/env.js'
-import { refuseField, route, stampLogin, counted, year } from './auth.js'
+import { refuseField, route, stampLogin, counted, throttled, year } from './auth.js'
 import { platform } from './config.js'
 import { S } from './constants.js'
 import { rememberBusiness } from './pos_terminal.js'
 import * as Limit from './rate_limiter.js'
+import { deviceMark, deviceUsed, markOnce, refusedOnce } from './trial_once.js'
 import { abort, type Handler, type Web } from './web.js'
 
 type Row = Record<string, any>
@@ -25,6 +26,7 @@ export const signupOpen = async (): Promise<boolean> =>
   (await platform(S.SIGNUP.SWITCH, '1')) !== '0'
 /** أتفتح التجربةُ النظامَ كلَّه؟ الأصلُ نعم (المالك، 2027-01-01)، ومن أراد الأساسيّةَ وحدها كتب 0 في إعدادات المنصّة */
 const trialIsOpen = async (): Promise<boolean> => (await platform('self_signup_open_trial', '1')) !== '0'
+const DEVICE_USED = 'سبق أن فُتحت تجربة مجانية من هذا الجهاز. سجّل الدخول بحسابك، أو تواصل مع فريق أبعاد للاشتراك.'
 const basicPlan = (on?: On) =>
   first('select * from plans where code = $1 limit 1', [C.PLAN_CODE_BASIC], on)
 
@@ -164,9 +166,13 @@ async function register(w: Web, data: Row): Promise<Row | null> {
   const plan = await basicPlan()
   if (!plan || !(await signupReady())) return null
   const passwordHash = await hashPassword(data.password)
+  const mark = deviceMark(w)
   return transaction(async (tx) => {
     const policy = await policyForNew(tx)
     if (policy !== ADDONS) return null
+    const again = await refusedOnce(tx, data.email, mark)
+    if (again === 'email') refuseField(w, 'email', w.t('سبق أن أُخذت تجربة مجانية بهذا البريد. سجّل الدخول به، أو تواصل مع فريق أبعاد للاشتراك.'))
+    if (again === 'device') refuseField(w, 'signup', w.t(DEVICE_USED))
     const business: Row = {
       name: trim(data.shop),
       type: data.type,
@@ -186,6 +192,7 @@ async function register(w: Web, data: Row): Promise<Row | null> {
     }
     business.id = await insertRow(tx, 'businesses', business)
     const owner = await provisionOwner(tx, business, data.email, passwordHash, trim(data.name))
+    await markOnce(tx, business.id, data.email, mark)
     const open = await trialIsOpen()
     await sealAgreement(tx, business.id, S.SIGNUP.PATH, 'trial', null, open)
     if (open) await openTrial(tx, business.id)
@@ -231,12 +238,17 @@ export const show: Handler = async (w) => {
       year: await year(),
       trial: { days: S.SIGNUP.TRIAL_DAYS, plan: plan?.name ?? null, everything: await trialIsOpen() },
       closed: !(await signupReady()),
+      // يُقال من أوّل خطوة، لا بعد أن يملأ كلَّ شيء
+      used: (await deviceUsed(deviceMark(w))) ? w.t(DEVICE_USED) : null,
     },
   }
 }
 export const store: Handler = async (w) => {
   if (!(await signupOpen())) abort(404)
   const key = `signup:${w.ip}`
+  // وما فُتح يُعدّ وحدَه: النجاحُ يمحو العدّادَ الأوّل، فلا يبقى ما يوقف من يفتح متاجرَ ببرنامج
+  const opened = `signup-opened:${w.ip}`
+  await throttled(w, opened, 10, 'signup')
   // قبل التحقّق: من يُغرق البابَ لا يرسل بيانًا صالحًا
   await counted(w, key, 5, 900)
   const data = await w.request.validateSet(rules.store())
@@ -248,6 +260,7 @@ export const store: Handler = async (w) => {
       w.t('التسجيل غير متاح الآن. تواصل مع فريق أبعاد وسنفتح حسابك.')
     )
   await Limit.clear(key)
+  await Limit.take(opened, 10, 3600)
   await w.login(row)
   await w.session.regenerate()
   const user = w.user!

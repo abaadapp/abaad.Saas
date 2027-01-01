@@ -194,7 +194,7 @@ async function forMerchant(w: Web, whatsapp_links: { label: string; url: string 
   const shop = w.shop!
   const { business: b, plan } = shop
   const trial = await onTrial(b)
-  // التجربةُ المفتوحة: كلُّ ما يُعرض هنا مفتوحٌ له الآن، فلا يُقال له «استفسر»
+  // التجربةُ المفتوحة: يُقال له إنّ كلَّ ما يُعرض هنا مفتوحٌ له حتى تنتهي
   const everything = trial && Boolean(shop.agreement?.terms?.open_trial)
   const [held, open] = [await activeRows(w.bid), await openOrders(w.bid)]
   const live = await exists(
@@ -242,10 +242,9 @@ async function forMerchant(w: Web, whatsapp_links: { label: string; url: string 
     available: addons
       .filter((a) => mode(a) === Catalog.ELIGIBLE && a.for_sale && a.for_new_merchants)
       .filter((a) => Orders.offeredTo(shop, a))
-      .map((a) => offer(w, a, held, open, trial, false))
-      .map((o) => (everything ? { ...o, active: true } : o)),
-    // مِنَحُ التجربة بلا نهايةٍ في صفّها، ونهايتُها نهايةُ المتجر: فلا يُقال للتاجر «بلا نهاية»
-    active: held.map((e) => entitlementRow(everything && e.reason === TRIAL_REASON ? { ...e, to_day: b.ends_at } : e)),
+      // ما فُتح للتجربة يبقى يُطلب: به يُعرف ما يريده بعدها
+      .map((a) => offer(w, a, held.filter((e) => e.reason !== TRIAL_REASON), open, trial, false)),
+    active: held.map(entitlementRow),
     addons_total: {
       monthly: total('monthly'),
       semiannual: total('semiannual'),

@@ -1,3 +1,4 @@
+// حُرّر بيد منذ 2027-01-01 (followTrial): لا يُشغَّل المولّدُ فوقه
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { Controller } from './Controller.js'
@@ -12,6 +13,8 @@ import { Tenancy } from './Tenancy.js'
 import { Pagination } from './Pagination.js'
 import { NewMerchantSubscription } from './NewMerchantSubscription.js'
 import { Billing } from './Billing.js'
+import { followTrial } from '../../../../settings/open_trial.js'
+import { ctx } from '../../runtime/ctx.js'
 import { R, F, DB, Inertia } from '../../runtime/index.js'
 
 export class TrialController extends Controller {
@@ -45,6 +48,8 @@ return null;
 $from = (R.t(R.call(R.prop($business, "ends_at"), "isFuture", [], true)) ? R.call(R.prop($business, "ends_at"), "copy", []) : R.call(F.now(), "startOfDay", []));
 $until = R.call($from, "addDays", [R.int(R.at($data, "days"))]);
 (await R.call($business, "update", [R.m(["ends_at", R.call($until, "toDateString", [])], ["status", "نشط"])]));
+// بيد (2027-01-01): ما فُتح للتجربة يتبع نهايتَها — settings/open_trial.ts
+await followTrial(ctx().db as any, Number(R.prop($business, "id")));
 (await Activity.log("updated", ((((((("مدّد تجربة «" + R.s(R.prop($business, "name"))) + "» ") + R.s(R.at($data, "days"))) + " يومًا حتى ") + R.s(R.call($until, "toDateString", []))) + " — ") + F.mb_substr(F.trim(R.at($data, "reason")), 0, 150)), R.m(["business_id", null], ["subject_id", R.prop($business, "id")], ["subject_type", "business"])));
 return $until; })));
 return R.call(F.back(), "with", ["toast", (R.t($until) ? R.m(["msg", F.__("مُدّدت التجربة حتى :d", R.m(["d", R.call($until, "toDateString", [])]))], ["type", "success"]) : R.m(["msg", F.__("هذه الشركة ليست في تجربة — جدّد اشتراكها بفاتورته.")], ["type", "warning"]))]);

@@ -94,5 +94,6 @@ This file records durable product and engineering decisions so future work does 
 - Context: A merchant who signed up by himself had fourteen days on Basic alone: no till, no add-ons, no integrations. He could not see what he was asked to pay for.
 - Decision: Everything is open to him for the fourteen days, the integrations too; then the account closes as before, with its data kept. Once he pays, what his plan and his bought add-ons hold stays, and the rest goes.
 - Why: The owner's word.
-- Consequences: New sign-ups only. The session chose the room of a trial (5 branches, 20 employees, 2000 products) and a platform setting that turns it off. The switches that hold an integration for the whole platform (Instagram, campaigns, automations) still decide.
+- The same day he added: once the days are over the same email opens nothing, neither by signing in nor by signing up again, and one trial for a device; in Node, without PHP.
+- Consequences: New sign-ups only. A device is known by a cookie, which a person can clear; a network address or a print of the browser was not taken, since thousands share one on the telephone networks. The session chose the room of a trial (5 branches, 20 employees, 2000 products) and a platform setting that turns it off. The switches that hold an integration for the whole platform (Instagram, campaigns, automations) still decide.
 - Revisit when: the owner sets another length or another room.

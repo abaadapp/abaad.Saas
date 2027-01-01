@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslate } from '@/lib/i18n';
-import { catchMetaWindow } from '@/lib/metaWindow';
 
 /** ما يعرفه الخادمُ عن التطبيق وإعداد التسجيل — ولا سرَّ فيه */
 export interface EmbeddedConfig {
@@ -252,7 +250,6 @@ interface Props {
  * وليس ممّا يُخزَّن، والرمزُ لا يمرّ من هنا أصلًا.
  */
 export default function EmbeddedSignup({ config, kind = 'cloud_api', onCode, onCancel, onError, preload = false, children }: Props) {
-    const t = useTranslate();
     const [busy, setBusy] = useState(false);
 
     useEffect(() => {
@@ -326,8 +323,7 @@ export default function EmbeddedSignup({ config, kind = 'cloud_api', onCode, onC
         waiting.current = true;
 
         const launch = (fb: FacebookSdk) => {
-            // وعلى الهاتف لا يخطفها تطبيقُ فيسبوك (`metaWindow`)
-            catchMetaWindow(() => fb.login(
+            fb.login(
                 (response) => {
                     waiting.current = false;
                     const code = response?.authResponse?.code;
@@ -356,7 +352,7 @@ export default function EmbeddedSignup({ config, kind = 'cloud_api', onCode, onC
                     // بحسب نوع الرقم الذي اختاره التاجر (`launchExtras`)
                     extras: launchExtras(config, kind),
                 },
-            ), isMetaOrigin, t('جارٍ فتح Meta…'));
+            );
 
             if (check.current) clearTimeout(check.current);
             check.current = setTimeout(() => {
@@ -383,7 +379,7 @@ export default function EmbeddedSignup({ config, kind = 'cloud_api', onCode, onC
                 setBusy(false);
                 onError?.(null);
             });
-    }, [busy, config, kind, onCode, onError, t]);
+    }, [busy, config, kind, onCode, onError]);
 
     return <>{children({ open, busy })}</>;
 }

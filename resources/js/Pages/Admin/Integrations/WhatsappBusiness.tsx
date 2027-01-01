@@ -10,9 +10,7 @@ import WhatsappLinkCard, { type LinkHealth, type WhatsappLink } from '@/Pages/Ad
 import WhatsappAutoReply, { type AutoReplySettings, type AutoReplyState } from '@/Pages/Admin/Integrations/partials/WhatsappAutoReply';
 import type { EmbeddedConfig } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
 import LinkProgress from '@/Pages/Admin/Integrations/partials/LinkProgress';
-import { LinkedDialog } from '@/Pages/Admin/Integrations/partials/LinkDialog';
-import { BothPlaces } from '@/Pages/Admin/Integrations/partials/LinkWays';
-import { keepInBrowser } from '@/lib/metaWindow';
+import LinkWays, { BothPlaces } from '@/Pages/Admin/Integrations/partials/LinkWays';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 
@@ -42,7 +40,7 @@ interface Props {
 }
 
 /** ‏‏ما بعد الربط — ثلاثةُ أبوابٍ ليبدأ الرقمُ بالعمل، ولا يظهر منها إلّا ما فُتح للمتجر */
-export function NextSteps({ app, card = true }: { app: Pick<BusinessApp, 'campaigns' | 'automations' | 'flows'>; card?: boolean }) {
+export function NextSteps({ app }: { app: Pick<BusinessApp, 'campaigns' | 'automations'> }) {
     const t = useTranslate();
     const row = 'flex items-center gap-3 px-4 py-3.5 hover:bg-[#fafafa]';
     const inside = (n: number, title: string, line: string) => (
@@ -56,7 +54,6 @@ export function NextSteps({ app, card = true }: { app: Pick<BusinessApp, 'campai
         </>
     );
     const steps = [
-        ...(app.flows ? [{ key: 'flows', href: route('admin.integrations.whatsapp.flows', { app: 'business' }), title: 'شغّل رسائل متجرك', line: 'استلمنا طلبك، طلبك جاهز، الفاتورة، التذكير: كلٌّ بضغطة.' }] : []),
         ...(app.automations ? [{ key: 'automations', href: route('admin.integrations.whatsapp.automations'), title: 'جهّز ردودك التلقائية', line: 'ابدأ من قالب: السعر، ساعات العمل، حالة الطلب.' }] : []),
         ...(app.campaigns ? [{ key: 'templates', href: route('admin.marketing.whatsapp.campaigns', { tab: 'templates', app: 'business' }), title: 'أرسل قوالب عروضك للمراجعة', line: 'تستعملها في حملاتك بعد موافقة واتساب عليها.' }] : []),
     ];
@@ -65,9 +62,9 @@ export function NextSteps({ app, card = true }: { app: Pick<BusinessApp, 'campai
         <SettingsSection title="الخطوات التالية" description="ليبدأ هذا الرقم بالعمل.">
             <div className="divide-y divide-[#f0f0f0] overflow-hidden rounded-[14px] border border-[var(--ui-border,#e8e8e8)]" data-testid="business-next">
                 {steps.map((s, i) => <Link key={s.key} href={s.href} className={row}>{inside(i + 1, s.title, s.line)}</Link>)}
-                {card && <a href="https://business.facebook.com/billing_hub" onClick={(e) => keepInBrowser(e, t('جارٍ فتح Meta…'))} target="_blank" rel="noopener noreferrer" className={row}>
+                <a href="https://business.facebook.com/billing_hub" target="_blank" rel="noopener noreferrer" className={row}>
                     {inside(steps.length + 1, 'أضف وسيلة دفع في Meta', 'بدونها تتوقف الردود من أبعاد بعد أن تنتهي المجانية لهذا الشهر، ولا تخرج الحملات.')}
-                </a>}
+                </a>
             </div>
         </SettingsSection>
     );
@@ -85,8 +82,6 @@ export default function IntegrationsWhatsappBusiness() {
     const linked = app.link.state !== 'disconnected';
     // ‏‏رُبط ولا يرسل لأنّ دفعَه لم يثبت: بطاقتُه أوّلُ ما يراه بعد نافذة الربط، لا في أسفل الصفحة
     const paying = linked && ! app.sends && app.billing !== null && app.billing !== undefined && app.billing.state !== 'proven';
-    // ‏‏بلا بطاقة وردودُه المجانيّة باقية: تخرج ردودُه، فلا يُقال إنّه لا يرسل
-    const replies = Boolean(app.billing?.free && app.billing.free.used < app.billing.free.stop_at);
     const billing = app.billing && <WhatsappBilling billing={app.billing} mayManage={app.may_manage} kind="business_app" />;
 
     return (
@@ -97,7 +92,6 @@ export default function IntegrationsWhatsappBusiness() {
                 actions={<StatusPill state={app.sends ? 'ready' : linked ? 'progress' : 'off'} label={app.sends ? t('مربوط') : linked ? t('لم يكتمل') : t('غير مربوط')} connected={app.sends} />}
             />
             <SettingsPage>
-                <LinkedDialog kind="coexistence" state={app.link.state} number={app.link.display_phone_number} flows={app.flows} automations={app.automations} campaigns={app.campaigns} paid={app.sends} />
                 {/* ‏‏الحملاتُ والقوالبُ والردودُ التلقائيّة مشتركةٌ بين الرقمين. وقبل ربط هذا الرقم لا تُرسم: ما تفتحه يخرج من رقم API */}
                 {linked && <WhatsappTabs active="settings" campaigns={app.campaigns} automations={app.automations} flows={app.flows} home="business" />}
                 {! linked && ! app.available && (
@@ -107,9 +101,8 @@ export default function IntegrationsWhatsappBusiness() {
                 )}
 
                 {paying && <>{(app.billing!.free || ['unverified', 'pending'].includes(app.billing!.state)) && <LinkProgress state={app.billing!.state} self={app.billing!.self} free={Boolean(app.billing!.free)} />}{billing}</>}
-                {/* ‏‏ومن بقيت بطاقتُه يُعرض طلبُها فوق، فلا يُعاد هنا */}
-                {(app.link.state === 'connected' || (app.link.state === 'billing_unproven' && (app.flows || app.automations || app.campaigns))) && <NextSteps app={app} card={app.link.state === 'connected'} />}
-                {['connected', 'billing_unproven'].includes(app.link.state) && <BothPlaces number={app.link.display_phone_number} sends={app.sends} free={replies} />}
+                {! linked && app.available && <LinkWays active="business" />}
+                {['connected', 'billing_unproven'].includes(app.link.state) && <BothPlaces number={app.link.display_phone_number} sends={app.sends} />}
                 {(linked || app.available) && (
                     <WhatsappLinkCard
                         link={app.link}
@@ -120,10 +113,10 @@ export default function IntegrationsWhatsappBusiness() {
                         ownApp={null}
                         fixedKind="coexistence"
                         disconnectKind="business_app"
-                        freeReplies={replies}
                     />
                 )}
 
+                {app.link.state === 'connected' && <NextSteps app={app} />}
 
                 {! paying && billing}
 

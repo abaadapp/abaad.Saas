@@ -52,13 +52,3 @@ test('between midnight and noon of the first day a reply counts in both months',
   await billing(); await writes('api', '96891110001', 'مرحبا'); await w.q("delete from whatsapp_flow_marks where kind = 'free'"); await reply(); const [{ value, last }] = await w.q("select value, to_char(now() at time zone 'Asia/Muscat' - interval '12 hours' - interval '1 month', 'YYYY-MM') last from whatsapp_flow_marks where kind = 'free'"); assert.match(value, /^\d{4}-\d\d:1:[01]$/)
   await w.q("update whatsapp_flow_marks set value = $1 where kind = 'free'", [`${last}:700:60`]); await reply(); assert.equal(await used(), 61)
 })
-test('the conversations page says the truth: replies leave, then the month is spent, and a stopped platform says it does not send', async () => {
-  const page = async () => { const { line, channels } = (await owner.get('/admin/whatsapp-inbox')).json.props; return [line.usable, line.free, channels[0].sends, channels[0].free] }
-  await billing(); await writes('api', '96891110001', 'مرحبا'); await w.q("delete from whatsapp_flow_marks where kind = 'free'"); assert.deepEqual(await page(), [true, 'open', true, 'open']); await reply(); await count(1000); assert.deepEqual(await page(), [false, 'spent', false, 'spent'])
-  await count(1); const off = (v) => w.q("update settings set value = $1 where business_id is null and key = 'whatsapp_enabled'", [v]); await off('0'); await w.q('delete from cache'); assert.deepEqual(await page(), [false, null, false, null], 'the platform closed WhatsApp'); await off('1'); await w.q('delete from cache'); await stop(); assert.deepEqual(await page(), [false, null, false, null])
-})
-test('a shop whose notices still go from Abaad’s number hears of its own number; a demo shop is not told that its replies leave', async () => {
-  const line = async () => { const { usable, free } = (await owner.get('/admin/whatsapp-inbox')).json.props.line; return [usable, free] }, shop = (set) => w.q(`update businesses set ${set} where id = 1`)
-  await billing(); await writes('api', '96891110001', 'مرحبا'); await w.q("delete from whatsapp_flow_marks where kind = 'free'"); await shop("whatsapp_mode = 'abaad_shared'"); assert.equal((await line())[1], 'open'); w.outside.calls.length = 0; await reply(); assert.deepEqual(sent().map((c) => c.url.includes('/6101/')), [true]); await count(1000); assert.equal((await line())[1], 'spent')
-  await shop("whatsapp_mode = 'business_own', is_demo = true"); await count(1); w.outside.calls.length = 0; assert.deepEqual(await line(), [false, null]); await reply(); assert.equal(sent().length, 0); await shop('is_demo = false')
-})

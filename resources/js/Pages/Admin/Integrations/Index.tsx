@@ -54,20 +54,6 @@ const TONE: Record<string, SetupState> = {
     unbuilt: 'off',
 };
 
-/** تُربط من نافذةٍ في صفحتها: «ربط» يفتحها مباشرة */
-const DIALOG = ['whatsapp', 'whatsapp_business', 'instagram'];
-
-/** واتساب بطاقةٌ واحدة قبل أن يُربط: طريقةُ الربط تُختار في نافذتها. ومن ربط رقمًا فلكلِّ رقمٍ بطاقتُه */
-export function shown(apps: App[]): App[] {
-    const of = (key: string) => apps.find((a) => a.key === key);
-    const off = (a?: App) => a?.status.state === 'off' && a.licensed && a.built;
-    const api = of('whatsapp');
-    // والخادمُ لا يرسل بطاقة API لمن لم يبدأ بها
-    if (! off(of('whatsapp_business')) || (api && ! off(api))) return apps;
-
-    return apps.filter((a) => a.key !== 'whatsapp').map((a) => (a.key === 'whatsapp_business' ? { ...a, name: 'واتساب', line: 'اربط رقمك: رقم تطبيق واتساب للأعمال في هاتفك، أو رقمًا مخصصًا لأبعاد.' } : a));
-}
-
 function AppCard({ app }: { app: App }) {
     const t = useTranslate();
 
@@ -78,7 +64,7 @@ function AppCard({ app }: { app: App }) {
                 <ToolMark tool={app.key} name={app.name} tint={app.tint} size={48} className="shrink-0" />
 
                 <div className="min-w-0">
-                    <h3 className="truncate font-bold text-[#111]">{t(app.name)}</h3>
+                    <h3 className="truncate font-bold text-[#111]">{app.name}</h3>
                     {/* العنوان لاتينيّ في صفحةٍ عربية: بلا dir ينقلب أوّلُه إلى آخره */}
                     <p
                         className="mt-0.5 flex items-center gap-1 text-[12px] text-[#9ca3af]"
@@ -90,7 +76,7 @@ function AppCard({ app }: { app: App }) {
                 </div>
             </div>
 
-            <p className="mt-4 grow text-[13px] leading-relaxed text-[#6b7280]">{t(app.line)}</p>
+            <p className="mt-4 grow text-[13px] leading-relaxed text-[#6b7280]">{app.line}</p>
 
             <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--ui-border,#e8e8e8)] pt-4">
                 {/*
@@ -102,9 +88,7 @@ function AppCard({ app }: { app: App }) {
                  */}
                 {app.built && app.route ? (
                     <Button asChild variant="outline" size="sm">
-                        {app.licensed && app.status.state === 'off' && DIALOG.includes(app.key)
-                            ? <Link href={route(app.route, { link: 1 })} data-testid={`link-${app.key}`}>{t('ربط')}</Link>
-                            : <Link href={route(app.route)}>{t('عرض التكامل')}</Link>}
+                        <Link href={route(app.route)}>{t('عرض التكامل')}</Link>
                     </Button>
                 ) : (
                     <span className="text-[12px] text-[#9ca3af]">{t('يهيّئه أبعاد قريبًا')}</span>
@@ -143,7 +127,7 @@ export default function Integrations() {
             />
 
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {shown(apps).map((app) => (
+                {apps.map((app) => (
                     <AppCard key={app.key} app={app} />
                 ))}
             </div>

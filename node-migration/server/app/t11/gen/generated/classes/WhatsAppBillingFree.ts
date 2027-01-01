@@ -32,7 +32,7 @@ return true; })));
 
   /**
    * أله أن يردّ بلا بطاقة؟ — رقمُ التاجر على تطبيق أبعاد، وقالت Meta إنّ الحساب له لا لأبعاد ولا لشريك، ولم يوقفه أبعاد، ولم تردّ Meta
-   * رسالةً منه بسبب الدفع، وليس متجرًا تجريبيًّا (لا يخرج منه شيءٌ بلا تجربة). و«بلا بطاقة» سببُ وقفٍ عند غيره، وهو هنا الحالُ المقصودة
+   * رسالةً منه بسبب الدفع. و«بلا بطاقة» سببُ وقفٍ عند غيره، وهو هنا الحالُ المقصودة
    */
   static async allows($c: any): Promise<boolean> {
 if (!(await this.on()) || !R.t((await WhatsAppBillingLock.applies($c))) || !R.t(R.call($c, "isConnected", []))) return false;
@@ -40,7 +40,7 @@ if (F.in_array(R.prop($c, "link_problem"), WhatsAppBillingLock.LINK_BROKEN, true
 const $row = (await WhatsAppBillingLock.row($c)), $state = R.s(R.prop($row, "state") ?? ""), $facts = R.arr(R.prop($row, "facts"));
 if (!(F.in_array($state, R.l(WhatsAppBillingLock.UNVERIFIED, WhatsAppBillingLock.PENDING), true) || (R.same($state, WhatsAppBillingLock.PROBLEM) && R.same(R.prop($row, "code"), WhatsAppOwnApp.NO_PAYMENT_METHOD)))) return false;
 if (!R.t(WhatsAppBillingLock.known($row)) || (R.at($facts, "abaad_access") ?? null) === "owned" || (R.at($facts, "partner_owned") ?? false) === true || (R.at($facts, "token_sends") ?? null) === false || (R.at($facts, "phone_in_account") ?? null) === false) return false;
-return (await WhatsAppBillingSelf.held($row)) == null && (await WhatsAppBillingTrials.of($c)) == null && (await WhatsAppBillingTrials.recipient($c, "")) == null && !(await this.refused($row));
+return (await WhatsAppBillingSelf.held($row)) == null && (await WhatsAppBillingTrials.of($c)) == null && !(await this.refused($row));
   }
   /** ردّت Meta ردًّا منه بسبب الدفع؟ — من السجلّ لا من رمز الصفّ: القراءةُ التالية تكتب «لا بطاقة» فوقه، فيعود يحاول مع كلّ رسالة */
   static async refused($row: any): Promise<boolean> {

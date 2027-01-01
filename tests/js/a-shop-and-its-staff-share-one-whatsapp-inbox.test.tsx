@@ -294,37 +294,3 @@ describe('شاشة الموظفين: محادثات واتساب لعدّة مو
         expect(screen.getByTestId('inbox-roster-empty')).toHaveTextContent('عند إضافته');
     });
 });
-
-describe('رقمٌ بلا بطاقة', () => {
-    const line = (usable: boolean, free: string | null) => ({ mode: 'business_own', number: '+968 7000 0001', usable, free, status: 'active', expires_at: null });
-    const readiness = { connected: true, ready: false, steps: [] };
-
-    it('تخرج ردودُه المجانيّة فلا يُقال له إنّه لا يرسل', () => {
-        draw({ line: line(true, 'open'), readiness });
-
-        expect(screen.getByTestId('inbox-free-open')).toHaveTextContent('تخرج مجانًا');
-        expect(screen.queryByTestId('inbox-line-down')).toBeNull();
-        expect(screen.queryByTestId('inbox-readiness')).toBeNull();
-    });
-
-    it('وانتهت ردودُ الشهر فيُقال ذلك بعينه، ومن لا يملك الربط لا يُدَلّ عليه', () => {
-        draw({ line: line(false, 'spent'), readiness, mayManage: false });
-
-        expect(screen.getByTestId('inbox-free-spent')).toHaveTextContent('انتهت ردودك المجانية لهذا الشهر');
-        expect(screen.queryByTestId('inbox-line-down')).toBeNull();
-        expect(screen.queryByText('أضف بطاقتك')).toBeNull();
-    });
-
-    it('وتعثّرُ وصول رسائله لا يُخفى', () => {
-        draw({ line: line(true, 'open'), readiness: { ...readiness, steps: [{ key: 'delivery', label: 'رسائلك تصل زبائنك', done: false, detail: null, hint: null }] } });
-
-        expect(screen.getByTestId('inbox-readiness')).toBeInTheDocument();
-    });
-
-    it('ومن ليس عليها يبقى له التنبيهُ كما كان', () => {
-        draw({ line: line(false, null), readiness });
-
-        expect(screen.getByTestId('inbox-line-down')).toBeInTheDocument();
-        expect(screen.getByTestId('inbox-readiness')).toBeInTheDocument();
-    });
-});

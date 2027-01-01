@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppPhoneLink): لا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { WhatsAppMerchantLink } from './WhatsAppMerchantLink.js'
@@ -34,7 +34,7 @@ return ((((($connection != null) && R.same(R.prop($connection, "status"), WhatsA
 return (await WhatsAppMerchantLink.coexistence());
   }
 
-  static async connect($business: any, $actor: any, $code: any, $wabaId: any = null, $phoneNumberId: any = null, $type: any = WhatsAppOnboarding.CLOUD_API): Promise<any> {
+  static async connect($business: any, $actor: any, $code: any, $wabaId: any = null, $phoneNumberId: any = null, $type: any = WhatsAppOnboarding.CLOUD_API, $redirect: any = null): Promise<any> {
 let $wantsApp: any, $kindWanted: any, $exchange: any, $token: any, $check: any, $field: any, $message: any, $waba: any, $existing: any, $numbers: any, $chosen: any, $hook: any, $refusal: any, $connection: any, $numberId: any, $kind: any, $unregistered: any, $why: any; $code = R.s($code); if ($wabaId != null) $wabaId = R.s($wabaId); if ($phoneNumberId != null) $phoneNumberId = R.s($phoneNumberId); $type = R.s($type); 
 WhatsAppOnboarding._linkKind = null;
 $wantsApp = (R.same($type, WhatsAppOnboarding.COEXISTENCE) && R.t((await WhatsAppOnboarding.coexistenceOpen())));
@@ -42,7 +42,7 @@ $kindWanted = (R.t($wantsApp) ? WhatsAppConnection.KIND_BUSINESS_APP : WhatsAppC
 if (R.t(WhatsAppOwnApp.holds((await WhatsAppConnections.forBusinessKind(R.prop($business, "id"), $kindWanted))))) {
 return R.m(["ok", false], ["connection", null], ["field", "code"], ["pending", false], ["webhook", null], ["message", F.__("متجرك مربوط بتطبيقك الخاص على Meta — لا يبدّله الربط عبر تطبيق أبعاد. إن أردت الانتقال فافصل التكامل أوّلًا.")]);
 }
-$exchange = (await WhatsAppEmbeddedSignup.exchange($code));
+$exchange = (await WhatsAppEmbeddedSignup.exchange($code, $redirect));
 if (!R.t(R.at($exchange, "ok"))) {
 return (await WhatsAppOnboarding.fail($business, "code", F.__("تعذّر إكمال الربط مع ميتا — أعد المحاولة."), $exchange));
 }
@@ -118,7 +118,8 @@ let $connection: any; $field = R.s($field); $message = R.s($message);
 WhatsAppOnboarding.log("onboarding_failed", R.prop($business, "id"), $meta);
 $connection = ((WhatsAppOnboarding._linkKind != null) ? (await WhatsAppConnections.forBusinessKind(R.prop($business, "id"), WhatsAppOnboarding._linkKind)) : (await WhatsAppConnections.forBusiness(R.prop($business, "id"))));
 if (R.t($connection)) {
-(await R.call(R.call($connection, "forceFill", [R.m(["last_error_code", R.s((R.at($meta, "code") ?? "unknown"))], ["last_error_message", F.mb_substr(R.s((R.at($meta, "message") ?? "")), 0, 500)], ["last_error_at", F.now()])]), "save", []));
+// «أُبقي الربطُ القائم» كلمتُنا لا كلمةُ Meta: سببُها يصل التاجرَ في `message`، ولا تُعرض «ميتا تقول»
+(await R.call(R.call($connection, "forceFill", [R.m(["last_error_code", R.s((R.at($meta, "code") ?? "unknown"))], ["last_error_message", (R.same(R.at($meta, "message"), "kept existing connection") ? null : F.mb_substr(R.s((R.at($meta, "message") ?? "")), 0, 500))], ["last_error_at", F.now()])]), "save", []));
 }
 return R.m(["ok", false], ["connection", null], ["field", $field], ["message", $message], ["pending", false]);
   }

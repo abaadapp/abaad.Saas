@@ -1,6 +1,6 @@
 {
     "generated_from": "laravel-ref (git archive HEAD + laravel-patches)",
-    "count": 1056,
+    "count": 1059,
     "routes": [
         {
             "key": "GET /",
@@ -13638,7 +13638,7 @@
                 "panel",
                 "ability",
                 "plan",
-                "throttle:10,1"
+                "throttle:10,1,whatsapp-link"
             ],
             "middleware_resolved": [
                 "web",
@@ -13649,7 +13649,7 @@
                 "panel",
                 "ability",
                 "plan",
-                "throttle:10,1"
+                "throttle:10,1,whatsapp-link"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppOnboardingController@callback",
             "source": "app/Http/Controllers/Admin/WhatsAppOnboardingController.php:84",
@@ -13666,6 +13666,96 @@
                 "sends_mail": false
             },
             "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/integrations/whatsapp/embedded-signup/start",
+            "method": "POST",
+            "uri": "/admin/integrations/whatsapp/embedded-signup/start",
+            "name": "admin.integrations.whatsapp.embedded.start",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:10,1,whatsapp-link"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:10,1,whatsapp-link"
+            ],
+            "action": "App\\Http\\Controllers\\Admin\\WhatsAppOnboardingController@phoneStart",
+            "source": "node-migration/server/app/t11/gen/generated/classes/WhatsAppOnboardingController.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": false,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "GET /admin/integrations/whatsapp/embedded-signup/return",
+            "method": "GET",
+            "uri": "/admin/integrations/whatsapp/embedded-signup/return",
+            "name": "admin.integrations.whatsapp.embedded.return",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:10,1,whatsapp-link"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:10,1,whatsapp-link"
+            ],
+            "action": "App\\Http\\Controllers\\Admin\\WhatsAppOnboardingController@phoneReturn",
+            "source": "node-migration/server/app/t11/gen/generated/classes/WhatsAppOnboardingController.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": false,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
             "ref_patch": false
         },
         {
@@ -48799,6 +48889,41 @@
                 "sends_mail": false
             },
             "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /super-admin/whatsapp/merchant-link/phone",
+            "method": "POST",
+            "uri": "/super-admin/whatsapp/merchant-link/phone",
+            "name": "super-admin.whatsapp.merchant-link.phone",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\WhatsAppMerchantLinkController@phone",
+            "source": "node-migration/server/app/t11/gen/generated/classes/WhatsAppMerchantLinkController.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
             "ref_patch": false
         },
         {

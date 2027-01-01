@@ -36,7 +36,7 @@ const boss = await w.as('super')
 describe('the day of signing up', () => {
   test('fourteen days, everything agreed to be open, and every page of it opens', async () => {
     const { shop, me } = await signUp(); assert.ok(me.signedIn); assert.equal(shop.registration_source, 'self_signup'); assert.equal(shop.ends_at, shift(14))
-    const a = await agreement(shop.id); assert.deepEqual([...new Set(Object.values(a.features))], [true]); assert.ok(Object.keys(a.features).length >= 13); assert.deepEqual(caps(a), [5, 20, 2000])
+    const a = await agreement(shop.id); assert.deepEqual([...new Set(Object.values(a.features))], [true]); assert.ok(Object.keys(a.features).length >= 13); assert.deepEqual(caps(a), [1, 3, 2000])
     assert.deepEqual(await granted(shop.id), ['gift_orders', 'instagram', 'whatsapp_api', 'whatsapp_business_app'])
     const got = await open(me, GATED); assert.deepEqual(Object.entries(got).filter(([, s]) => s !== 200), [])
   })
@@ -51,9 +51,12 @@ describe('the day of signing up', () => {
     const { me } = await signUp(), p = (await me.get('/admin/subscription/addons')).json.props; assert.equal(p.trial, true); assert.equal(p.everything, true); assert.ok(p.available.length); assert.equal(p.available.some((a) => a.active), false, 'open now, and still asked for'); assert.equal(p.may_request, false)
     assert.equal(p.active.length, 4); assert.deepEqual([...new Set(p.active.map((a) => a.ends_at))], [shift(14)], 'a grant of the trial ends with it')
   })
-  test('a second branch, a fourth employee: there is room, and it has an end', async () => {
-    const { shop, me } = await signUp(); for (let i = 1; i <= 6; i++) await me.post('/admin/branches', { name: 'فرع ' + i, active: true })
-    const { n } = await w.one('select count(*) n from branches where business_id = $1 and deleted_at is null', [shop.id]); assert.equal(n, 5)
+  test('one branch and three employees, and no more', async () => {
+    const { shop, me } = await signUp(); for (let i = 1; i <= 2; i++) await me.post('/admin/branches', { name: 'فرع ' + i, active: true })
+    const { n } = await w.one('select count(*) n from branches where business_id = $1 and deleted_at is null', [shop.id]); assert.equal(n, 1)
+    for (let i = 1; i <= 4; i++) await me.post('/admin/employees', { name: 'موظف ' + i, login_username: `staff${shop.id}x${i}`, email: `staff${shop.id}${i}@poc.test`, phone: '9222000' + i, role: 'cashier', job_title: 'كاشير', password: 'test-only-1', password_confirmation: 'test-only-1', status: 'نشط' })
+    // The owner is one of the three, as on every plan
+    assert.deepEqual((await w.q('select role from users where business_id = $1 order by id', [shop.id])).map((u) => u.role), ['admin', 'cashier', 'cashier'])
   })
 })
 describe('the end', () => {
@@ -179,7 +182,7 @@ describe('what the trial opened ends with it', () => {
     assert.equal(await sweep(), 0, 'the flow of a closed account'); assert.equal(await dm(), 0, 'the Instagram of a closed account'); await setting('whatsapp_flows', null)
   })
   test('the limit that the trial passed is said before the money is taken, not after', async () => {
-    const { shop, me } = await signUp(), J = { headers: { Accept: 'application/json' } }, last = () => w.one('select * from signup_requests where converts_business_id = $1 order by id desc limit 1', [shop.id]); for (const name of ['الأول', 'الثاني']) await me.post('/admin/branches', { name, active: true })
+    const { shop } = await signUp(), J = { headers: { Accept: 'application/json' } }, last = () => w.one('select * from signup_requests where converts_business_id = $1 order by id desc limit 1', [shop.id]); for (const name of ['الأول', 'الثاني']) await w.q('insert into branches (business_id, name, created_at, updated_at) values ($1, $2, now(), now())', [shop.id, name])
     await boss.post(`/super-admin/businesses/${shop.id}/trial/convert`); const draft = await last(), act = async (what, body) => boss.post(`/super-admin/signup-requests/${draft.id}/${what}`, body, J)
     await boss.put(`/super-admin/signup-requests/${draft.id}`, { payload: { ...draft.payload, business: { ...draft.payload.business, city: 'مسقط' }, subscription: { mode: 'paid', plan_id: BASIC, cycle: 'monthly' } } }, J); assert.ok((await act('issue')).status < 400)
     const r = await act('approve'); assert.equal(r.status, 422, r.text.slice(0, 300)); assert.match(JSON.stringify(r.json ?? r.text), /الفروع/); assert.notEqual((await last()).approval_status, 'approved'); assert.notEqual((await act('payment', { amount: (await last()).total, method: 'تحويل بنكي', reference: 'R-2', paid_at: today() })).status, 200); assert.notEqual((await last()).payment_status, 'paid')

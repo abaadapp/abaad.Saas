@@ -18,8 +18,8 @@ const { PLAN, CUSTOM, UNLIMITED } = C.AGREEMENT
 const TRIAL = 'trial'
 export const TRIAL_REASON = 'التجربة المفتوحة'
 const LIMITS = { branches: 'max_branches', employees: 'max_employees', products: 'max_products' } as const
-/** سقوفُ التجربة: تكفي لرؤية الفروع والموظّفين، والتسجيلُ مفتوحٌ للعموم على خادمٍ واحد. وباقةٌ أوسعُ تبقى على سعتها */
-const ROOM: Record<keyof typeof LIMITS, number> = { branches: 5, employees: 20, products: 2000 }
+/** سقوفُ التجربة: فرعٌ واحدٌ وثلاثةُ موظّفين (المالك، 2027-01-01) ولو كانت الباقةُ أوسع، والمنتجاتُ اختيارُنا */
+const ROOM: Record<keyof typeof LIMITS, number> = { branches: 1, employees: 3, products: 2000 }
 /**
  * ما يفتحه مديرُ المنصّة لمتجرٍ من صفحته، واحدًا واحدًا. و`boutique_components_enabled` ليس منها: إطفاؤه بعد أن تُربط به باقةٌ
  * يُسقط حصّةَ البوتيك من بيعها، وفتحُه ينتظر اعتمادَ معالجته الضريبيّة (businesses.ts › assertComponentsMayOpen)
@@ -46,7 +46,7 @@ export function sealed(shop: Shop, keys: string[], open = false) {
   const limitSources: Row = {}
   for (const key of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) {
     const cap = Number(shop.plan?.[LIMITS[key]] ?? 0)
-    limits[key] = cap ? { mode: CUSTOM, value: open ? Math.max(cap, ROOM[key]) : cap } : { mode: UNLIMITED }
+    limits[key] = open ? { mode: CUSTOM, value: ROOM[key] } : cap ? { mode: CUSTOM, value: cap } : { mode: UNLIMITED }
     limitSources[key] = open ? TRIAL : PLAN
   }
   return { features, sources, limits, limitSources }

@@ -1,3 +1,4 @@
+// حُرّر بيد منذ 2027-01-01 (closeTrial): لا يُشغَّل المولّدُ فوقه
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { SignupRequest } from './SignupRequest.js'
@@ -34,6 +35,8 @@ import { Demo } from './Demo.js'
 import { Currency } from './Currency.js'
 import { SubscriptionAgreement } from './SubscriptionAgreement.js'
 import { AgreementEditor } from './AgreementEditor.js'
+import { closeTrial } from '../../../../settings/open_trial.js'
+import { ctx } from '../../runtime/ctx.js'
 import { R, F, DomainException, DB, ValidationException, Validator, Str, Storage, Rule } from '../../runtime/index.js'
 
 export class SignupRequests {
@@ -161,6 +164,9 @@ R.raise(new DomainException(F.__("في المتجر :u من «:l» والحدُ�
 (await R.call(R.call($business, "forceFill", [R.add(F.array_filter(R.m(["name", (R.at($biz, "name") ?? null)], ["name_en", (R.at($biz, "name_en") ?? null)], ["type", (R.at($biz, "type") ?? null)], ["city", (R.at($biz, "city") ?? null)], ["address", (R.at($biz, "address") ?? null)], ["owner_name", (R.at(R.at($payload, "owner"), "name") ?? null)], ["phone", (R.at($biz, "phone") ?? (R.at(R.at($payload, "owner"), "phone") ?? null))], ["email", (R.at(R.at($payload, "owner"), "email") ?? null)]), "filled"), R.m(["plan_id", R.prop($plan, "id")], ["sector_id", ((await Sectors.primary($sectorIds, R.prop($plan, "id"))) ?? R.prop($plan, "sector_id"))], ["pricing_policy", (F.in_array((R.at($terms, "policy") ?? null), PricingPolicy.POLICIES, true) ? R.at($terms, "policy") : R.prop($business, "pricing_policy"))]))]), "save", []));
 (await Sectors.sync($business, $sectorIds));
 (await SignupRequests.moveLogo($request, $business));
+// بيد (2027-01-01): ما فتحته التجربةُ يُغلق قبل أن يُكتب الاتفاقُ المدفوع وتُفعَّل إضافاتُه — settings/open_trial.ts
+await closeTrial(ctx().db as any, Number(R.prop($business, "id")));
+(await R.call($business, "refresh", []));
 Entitlements.flush();
 (await SignupRequests.writeAgreement($business, $request, $doc, $quote, $terms, NewMerchantSubscription.PAID, $by));
 $bought = F.array_column(F.array_filter(R.at($quote, "lines"), (($l: any): any => (R.at($l, "type") === "addon"))), "addon_id");

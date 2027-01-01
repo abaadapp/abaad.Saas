@@ -25,7 +25,8 @@ interface Props {
     teamSizes: { value: string; label: string }[];
     year: number;
     /** عقدُ التجربة من الخادم (`Signup::TRIAL_DAYS` واسمُ الباقة برمزها) — لا نصٌّ هنا */
-    trial?: { days: number; plan: string | null };
+    /** everything: النظامُ كلُّه مفتوحٌ في التجربة، والتطبيقاتُ التكامليّة منه */
+    trial?: { days: number; plan: string | null; everything?: boolean };
     /** البابُ متوقّف: السياسةُ الجديدة ليست ما سيُختم (`Signup::ready`) — يُقال قبل أن يُملأ شيء */
     closed?: boolean;
 }
@@ -503,11 +504,22 @@ export default function Register() {
                         */}
                         {trial?.plan && !closed && (
                             <div className="rounded-[10px] bg-[#f5f5f4] px-3 py-2.5 text-[12.5px] text-[#4b4b4b]">
-                                <p data-trial-note>{t('تجربة مجانية لمدة :days يومًا على :plan', { days: trial.days, plan: t(trial.plan) })}</p>
-                                {/* والأساسيّةُ المعلنة بلا نقطة البيع (`addons_v1`) — يُقال قبل التسجيل لا بعده */}
-                                <p className="mt-1 text-[12px] text-[#6b7280]" data-trial-without-pos>
-                                    {t('لا تشمل التجربة نقطة البيع POS ولا الإضافات، ويفعّلها فريق أبعاد عند الاشتراك.')}
-                                </p>
+                                {trial.everything ? (
+                                    <>
+                                        <p data-trial-note>{t('تجربة مجانية لمدة :days يومًا لكل خدمات أبعاد', { days: trial.days })}</p>
+                                        <p className="mt-1 text-[12px] text-[#6b7280]" data-trial-everything>
+                                            {t('تشمل نقطة البيع والموقع الإلكتروني والتطبيقات التكاملية. وبعد انتهائها يتوقف الحساب حتى تشترك، وبياناتك محفوظة.')}
+                                        </p>
+                                    </>
+                                ) : (
+                                    <>
+                                        <p data-trial-note>{t('تجربة مجانية لمدة :days يومًا على :plan', { days: trial.days, plan: t(trial.plan) })}</p>
+                                        {/* والأساسيّةُ المعلنة بلا نقطة البيع (`addons_v1`) — يُقال قبل التسجيل لا بعده */}
+                                        <p className="mt-1 text-[12px] text-[#6b7280]" data-trial-without-pos>
+                                            {t('لا تشمل التجربة نقطة البيع POS ولا الإضافات، ويفعّلها فريق أبعاد عند الاشتراك.')}
+                                        </p>
+                                    </>
+                                )}
                             </div>
                         )}
                     </div>

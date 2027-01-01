@@ -96,6 +96,8 @@ interface Props {
     mayBuy: boolean;
     /** تجربةٌ مجّانيّة لم تُدفع — الإضافاتُ فيها للعرض والاستفسار، وفريقُ أبعاد يفعّلها */
     trial?: boolean;
+    /** التجربةُ المفتوحة: كلُّ الخدمات مفعّلةٌ له حتى تنتهي */
+    everything?: boolean;
     /** بابُ إنستقرام لمن باقتُه بلا التطبيقات التكامليّة — وغيرُه يصله من صفحتها */
     instagramUrl?: string | null;
     currency: Currency;
@@ -140,7 +142,7 @@ const GRID = 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3';
  */
 export default function SubscriptionAddons() {
     const props = usePage<PageProps<Props>>().props;
-    const { policy, plan, subscription, showcase = [], included, available, active, orders, addons_total, may_request, mayBuy, trial = false, instagramUrl = null, currency } = props;
+    const { policy, plan, subscription, showcase = [], included, available, active, orders, addons_total, may_request, mayBuy, trial = false, everything = false, instagramUrl = null, currency } = props;
     const t = useTranslate();
     const [ask, confirmDialog] = useConfirm();
     const [buying, setBuying] = useState<MerchantAddon | null>(null);
@@ -261,7 +263,9 @@ export default function SubscriptionAddons() {
 
                     {trial && (
                         <p className="mt-4 rounded-[10px] bg-[#f5f3ff] px-4 py-3 text-[13px] leading-6 text-[#5b21b6]" data-testid="trial-addons-note">
-                            {t('أنت في التجربة المجانية. الإضافات هنا للعرض والاستفسار، وفريق أبعاد يفعّل ما تحتاجه بعد الاتفاق على اشتراكك.')}
+                            {everything
+                                ? t('أنت في التجربة المجانية، وكل الخدمات مفتوحة لك حتى تنتهي. وعند الاشتراك يبقى لك ما تختاره في اشتراكك.')
+                                : t('أنت في التجربة المجانية. الإضافات هنا للعرض والاستفسار، وفريق أبعاد يفعّل ما تحتاجه بعد الاتفاق على اشتراكك.')}
                         </p>
                     )}
 

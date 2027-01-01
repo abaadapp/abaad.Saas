@@ -21,6 +21,7 @@ paths:
 - `businesses.pricing_policy` (`legacy` or `addons_v1`) is stamped at creation and never stamped again: `S/Addons/PricingPolicy.php`.
 - **An existing shop keeps its features, limits and price:** `T:AnExistingShopKeepsItsSubscriptionWhenAddonsLaunch`.
 - Every door that creates a company calls `S/Agreements/NewCompanyAgreement.php::seal` (owner, 2026-12-16). For a new company WhatsApp Business, WhatsApp API and Instagram are three separate paid add-ons on every plan; till and website are add-ons on Basic.
+- **Who signs up from the website sees everything for fourteen days, the integrations too; then the account closes until he pays** (owner, 2027-01-01). Written as data that every reader already reads (agreement with source `trial` and `terms.open_trial`, grants, the shop's switches) by `N/settings/open_trial.ts`; the first paid subscription takes it away at every door of payment (`closeTrial`), and `subscriptions:expire` catches a forgotten one. Room: 5 branches, 20 employees, 2000 products. Platform setting `self_signup_open_trial` = `0` brings back a trial of Basic alone for the next sign-ups. Shops that the platform creates are not touched. `node-migration/tests/open-trial.test.mjs`.
 - Limits are asked at creation, never of what already exists. An inactive employee does not count.
 - A plan with null capabilities opens everything except branch operations, which need an explicit grant.
 - Opening paid access by hand needs a written grant: `S/Addons/AdminGrants.php`.

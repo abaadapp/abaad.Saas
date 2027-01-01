@@ -1,4 +1,5 @@
 /** C12 — app/Support/Billing.php: فاتورةُ التجديد والترقية، والسدادُ وما يمنحه، والإلغاء. ومعها WhatsAppPacks::settle وInvoiceCorrectionsSwitch */
+import { closeTrial } from '../../settings/open_trial.js'
 import { loadShop } from '../../settings/business.js'
 import { K } from '../constants.js'
 import { archiveInvoice } from './archive.js'
@@ -70,6 +71,7 @@ export async function markPaid(x: P, given: Row): Promise<Row> {
       if (renewal) await start(x, invoice, renewal); else await settleLegacy(x, invoice)
     }
     await x.save('invoices', invoice, { status: B.PAID })
+    if ((invoice.kind ?? B.KIND_SUBSCRIPTION) === B.KIND_SUBSCRIPTION) await closeTrial(x.plain, Number(invoice.business_id))
     await settlePack(x, invoice)
     await AddonOrders.settle(x, invoice)
     await x.log('created', 'سجّل سداد الفاتورة: ' + invoice.number, { business_id: null, subject_id: invoice.id })

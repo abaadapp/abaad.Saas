@@ -3,8 +3,9 @@ import type { PoolClient } from 'pg'
 import * as rules from '../core/validation/generated/auth_register_controller.js'
 import { jsonEncode, lower, trim } from '../core/validation/php.js'
 import { NOW } from '../settings/activity.js'
-import { loadShop, planGives } from '../settings/business.js'
+import { loadShop } from '../settings/business.js'
 import { C } from '../settings/constants.js'
+import { openTrial, sealed } from '../settings/open_trial.js'
 import { hashPassword } from '../settings/password.js'
 import { exists, first, insertRow, scalar, transaction } from '../settings/rows.js'
 import { K } from '../t4/env.js'
@@ -22,6 +23,8 @@ const { ADDONS, LEGACY } = C.PRICING
 /** Signup::open — مفتاحُ المنصّة، والأصلُ مفتوح */
 export const signupOpen = async (): Promise<boolean> =>
   (await platform(S.SIGNUP.SWITCH, '1')) !== '0'
+/** أتفتح التجربةُ النظامَ كلَّه؟ الأصلُ نعم (المالك، 2027-01-01)، ومن أراد الأساسيّةَ وحدها كتب 0 في إعدادات المنصّة */
+const trialIsOpen = async (): Promise<boolean> => (await platform('self_signup_open_trial', '1')) !== '0'
 const basicPlan = (on?: On) =>
   first('select * from plans where code = $1 limit 1', [C.PLAN_CODE_BASIC], on)
 
@@ -95,32 +98,19 @@ export async function provisionOwner(
     password: passwordHash,
   })
 }
-const LIMITS = { branches: 'max_branches', employees: 'max_employees', products: 'max_products' }
 /** NewCompanyAgreement::seal — ما تفتحه الباقةُ اليوم يُختم في عقد المتجر، ومعه نسختُه الأولى */
 export async function sealAgreement(
   tx: PoolClient,
   businessId: number,
   path: string,
   mode: string | null,
-  by: { id: number; name: string } | null = null
+  by: { id: number; name: string } | null = null,
+  open = false
 ): Promise<void> {
   if (await exists('select 1 from subscription_agreements where business_id = $1', [businessId], tx))
     return
   const shop = (await loadShop(businessId, tx))!
-  const { PLAN, CUSTOM, UNLIMITED } = C.AGREEMENT
-  const features: Row = {}
-  const sources: Row = {}
-  for (const key of S.AGREEMENT_FEATURES as string[]) {
-    features[key] = planGives(shop, key)
-    sources[key] = PLAN
-  }
-  const limits: Row = {}
-  const limitSources: Row = {}
-  for (const [key, column] of Object.entries(LIMITS)) {
-    const cap = Number(shop.plan?.[column] ?? 0)
-    limits[key] = cap ? { mode: CUSTOM, value: cap } : { mode: UNLIMITED }
-    limitSources[key] = PLAN
-  }
+  const { features, sources, limits, limitSources } = sealed(shop, S.AGREEMENT_FEATURES, open)
   const terms = {
     sources,
     limit_sources: limitSources,
@@ -130,6 +120,8 @@ export async function sealAgreement(
     path,
     document: null,
     quote: null,
+    // ما فُتح للتجربة وحدَها: يُغلقه closeTrial بأوّل اشتراكٍ مدفوع
+    ...(open ? { open_trial: true } : {}),
   }
   const plan = shop.business.plan_id
   const { rows } = await tx.query(
@@ -194,7 +186,9 @@ async function register(w: Web, data: Row): Promise<Row | null> {
     }
     business.id = await insertRow(tx, 'businesses', business)
     const owner = await provisionOwner(tx, business, data.email, passwordHash, trim(data.name))
-    await sealAgreement(tx, business.id, S.SIGNUP.PATH, 'trial')
+    const open = await trialIsOpen()
+    await sealAgreement(tx, business.id, S.SIGNUP.PATH, 'trial', null, open)
+    if (open) await openTrial(tx, business.id)
     await starterCategories(tx, business.id, business.type)
     if (data.team_size)
       await insertRow(tx, 'settings', {
@@ -235,7 +229,7 @@ export const show: Handler = async (w) => {
       })),
       teamSizes: S.SIGNUP.TEAM_SIZES.map((value) => ({ value, label: w.t(value) })),
       year: await year(),
-      trial: { days: S.SIGNUP.TRIAL_DAYS, plan: plan?.name ?? null },
+      trial: { days: S.SIGNUP.TRIAL_DAYS, plan: plan?.name ?? null, everything: await trialIsOpen() },
       closed: !(await signupReady()),
     },
   }

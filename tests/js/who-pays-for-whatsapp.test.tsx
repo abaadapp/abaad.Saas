@@ -83,6 +83,7 @@ describe('التاجر', () => {
         expect(screen.getByTestId('wa-billing-request')).toHaveTextContent('اطلب التحقق');
         await user.click(screen.getByRole('link', { name: 'أضف بطاقتك في Meta' }));
         expect(screen.getByTestId('wa-billing-request')).toHaveTextContent('أضفت بطاقتي — أكمل');
+        expect(screen.getByTestId('wa-billing-login')).toHaveTextContent('ادخل بالحساب الذي ربطت به الرقم');
         expect(container.querySelector('input')).toBeNull();
         await user.click(screen.getByTestId('wa-billing-request'));
         expect(last(router.post)?.[0]).toBe('/admin.integrations.whatsapp.billing.request');

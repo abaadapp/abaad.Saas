@@ -125,6 +125,7 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
                     <Button asChild variant={went ? 'outline' : undefined} className="w-full sm:w-auto">
                         <a href={PAYMENT_PAGE} target="_blank" rel="noreferrer" onClick={() => setWent(true)} data-testid="wa-billing-pay"><CreditCard />{t('أضف بطاقتك في Meta')}</a>
                     </Button>
+                    <p className="text-[12px] leading-relaxed text-[#374151]" data-testid="wa-billing-login">{t('قد تطلب Meta الدخول أولًا: ادخل بالحساب الذي ربطت به الرقم، ولا تنشئ حسابًا جديدًا — الحساب الجديد لا يرى رقمك.')}</p>
                     <p className="text-[12px] text-[#6b7280]">{t('تكتب بطاقتك في صفحة Meta نفسها. أبعاد لا يراها ولا يحفظها.')}</p>
                 </div>
             )}

@@ -2,6 +2,7 @@
 // Tests of Node that stand alone: no Laravel, no PHP, no network. One command, under five minutes:
 //
 //   node node-migration/tests/run.mjs [part of a file's name …] [--keep]
+//   node node-migration/tests/run.mjs --part=1/2              every second file, for two machines side by side; all the parts together are all the files
 //   node node-migration/tests/run.mjs --browser [part …]     the screens themselves in Chromium (*.browser.mjs): builds them first, needs Playwright
 //   node node-migration/tests/run.mjs --shape change.sql      a change of the database's shape: writes world/schema.sql anew, runs nothing
 //
@@ -23,7 +24,9 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
 }
 const shape = process.argv.includes('--shape') ? resolve(process.argv[process.argv.indexOf('--shape') + 1] ?? die('--shape needs a file')) : null
 const words = process.argv.slice(2).filter((a) => !a.startsWith('--')), keep = process.argv.includes('--keep'), browser = process.argv.includes('--browser'), t0 = Date.now()
-const files = readdirSync(HERE).filter((f) => f.endsWith(browser ? '.browser.mjs' : '.test.mjs') && (!words.length || shape || words.some((w) => f.includes(w)))).sort()
+const slice = process.argv.find((a) => a.startsWith('--part=')), [part, of] = slice ? slice.slice(7).split('/').map(Number) : [1, 1]
+if (!(Number.isInteger(part) && Number.isInteger(of) && part >= 1 && part <= of)) die('--part=1/2, not ' + slice)
+const files = readdirSync(HERE).filter((f) => f.endsWith(browser ? '.browser.mjs' : '.test.mjs') && (!words.length || shape || words.some((w) => f.includes(w)))).sort().filter((_, i) => i % of === part - 1)
 if (!files.length) die('no test file is named like: ' + words.join(' ')) // nothing run is not a pass
 
 const PG = [process.env.PGBIN, '/usr/lib/postgresql/16/bin', '/opt/homebrew/opt/postgresql@16/bin', '/usr/local/opt/postgresql@16/bin'].find((d) => d && existsSync(join(d, 'initdb')))

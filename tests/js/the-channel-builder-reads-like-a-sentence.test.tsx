@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router as core } from '@inertiajs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -118,10 +118,8 @@ describe('«واتساب بزنس»', () => {
     };
     const CONFIG = { configured: true, app_id: '1', config_id: '2', graph_version: 'v26.0', feature_type: '', session_info_version: '3', coexistence_open: true };
 
-    it('يقول قبل الربط ما ستطلبه Meta، ولا يقوله لمن رُبط ولا قبل أن يختار', () => {
+    it('يقول قبل الربط ما ستطلبه Meta، ولا يقوله لمن رُبط ولا في «واتساب API»', () => {
         const a = render(<WhatsappLinkCard link={LINK} config={CONFIG} mayManage fixedKind="coexistence" />);
-        fireEvent.click(screen.getByTestId('open-link'));
-        fireEvent.click(screen.getByTestId('link-method-app'));
         expect(within(screen.getByTestId('link-steps')).getAllByRole('listitem')).toHaveLength(3);
         expect(screen.getByTestId('link-billing')).toHaveTextContent('رسوم Meta على حسابك أنت');
         a.unmount();

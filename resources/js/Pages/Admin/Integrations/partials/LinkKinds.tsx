@@ -1,6 +1,5 @@
 import { AlertTriangle, Server, Smartphone } from 'lucide-react';
 import type { EmbeddedConfig, OnboardingKind } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
-import { keepInBrowser } from '@/lib/metaWindow';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -116,7 +115,7 @@ export default function LinkKinds({ config, kind, onKind, keepApi = false }: Pro
 }
 
 /** ما ستطلبه Meta ثمّ على من رسومُها — تقرؤه البطاقتان هنا، وصفحةُ «واتساب بزنس» بنوعها الواحد */
-export function LinkSteps({ kind, steps = STEPS[kind] }: { kind: OnboardingKind; steps?: string[] }) {
+export function LinkSteps({ kind }: { kind: OnboardingKind }) {
     const t = useTranslate();
 
     return (
@@ -125,7 +124,7 @@ export function LinkSteps({ kind, steps = STEPS[kind] }: { kind: OnboardingKind;
             <div className="mt-4 rounded-[12px] bg-[#fafafa] p-4" data-testid="link-steps" data-kind={kind}>
                 <p className="mb-3 text-[13px] font-semibold text-[#111]">{t('ما الذي ستطلبه Meta')}</p>
                 <ol className="space-y-3">
-                    {steps.map((step, i) => (
+                    {STEPS[kind].map((step, i) => (
                         <li key={i} className="flex items-start gap-3 text-[13px] leading-relaxed text-[#374151]">
                             <span className="flex size-6 shrink-0 items-center justify-center rounded-[8px] border border-[var(--ui-border,#e8e8e8)] bg-white text-[12px] font-semibold tabular-nums">
                                 {i + 1}
@@ -150,7 +149,7 @@ export function LinkSteps({ kind, steps = STEPS[kind] }: { kind: OnboardingKind;
             {/* ورسومُ Meta على التاجر نفسه — يُقال قبل الربط لا بعد أن تقف الردود */}
             <p className="mt-3 text-[12px] leading-relaxed text-[#6b7280]" data-testid="link-billing">
                 {t('رسوم Meta على حسابك أنت مباشرة، لا على أبعاد: أوّل 1,000 ردّ في الشهر مجّانًا لكل رقم، وبعدها تحتاج وسيلة دفع في حسابك عند Meta لتستمر الردود. والإشعارات والحملات تُحتسب كلّ رسالة.')}{' '}
-                <a href="https://business.facebook.com/billing_hub" onClick={(e) => keepInBrowser(e, t('جارٍ فتح Meta…'))} target="_blank" rel="noopener noreferrer" className="font-medium text-[#111] underline underline-offset-2">
+                <a href="https://business.facebook.com/billing_hub" target="_blank" rel="noopener noreferrer" className="font-medium text-[#111] underline underline-offset-2">
                     {t('الفوترة في Meta')}
                 </a>
             </p>

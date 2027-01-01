@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (دخولُ الهاتف عند Meta): لا يُعاد توليدُه فوقه
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { Controller } from './Controller.js'
 import { Demo } from './Demo.js'
@@ -38,7 +38,7 @@ $business = (await this.business());
 if (!R.t(this.mayManage())) {
 return R.call(F.back(), "withErrors", [R.m(["instagram", F.__("ربط إنستقرام لصاحب الحساب.")])]);
 }
-return Inertia.location((await InstagramLink.authorizeUrl($business, R.call($request, "user", []), R.same(R.s(R.call($request, "input", ["phone"])), "1"))));
+return Inertia.location((await InstagramLink.authorizeUrl($business, R.call($request, "user", []))));
   }
 
   async disconnect(): Promise<any> {

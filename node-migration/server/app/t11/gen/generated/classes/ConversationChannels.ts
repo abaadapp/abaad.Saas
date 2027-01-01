@@ -1,9 +1,8 @@
-// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppBillingFree): لا يُعاد توليدُه فوقه
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { WhatsAppFeature } from './WhatsAppFeature.js'
 import { WhatsAppMode } from './WhatsAppMode.js'
-import { WhatsAppBillingFree } from './WhatsAppBillingFree.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
 import { WhatsAppLink } from './WhatsAppLink.js'
 import { WhatsAppInbox } from './WhatsAppInbox.js'
@@ -57,16 +56,9 @@ L1: for (const [k1, v1] of R.each($lines)) {
 $key = k1;
 $line = v1;
 $state = (await WhatsAppLink.state($line));
-const $free = (await ConversationChannels.free($business, $line));
-$out = R.put($out, [R.NEXT], R.m(["key", $key], ["provider", "whatsapp"], ["label", (R.same($key, ConversationChannels.WHATSAPP_BUSINESS) ? F.__("واتساب بزنس") : F.__("واتساب API"))], ["number", R.prop($line, "display_phone_number")], ["state", $state], ["state_label", WhatsAppLink.label($state)], ["sends", ((await WhatsAppConnections.resolveConnection($business, $line)) != null || $free === "open")], ["free", $free], ["unread", (await WhatsAppInbox.unreadChats($business, $user, ((F.count($lines) > 1) ? $key : null)))], ["settings_url", F.route((R.same($key, ConversationChannels.WHATSAPP_BUSINESS) ? "admin.integrations.whatsapp.business" : "admin.integrations.whatsapp"))]));
+$out = R.put($out, [R.NEXT], R.m(["key", $key], ["provider", "whatsapp"], ["label", (R.same($key, ConversationChannels.WHATSAPP_BUSINESS) ? F.__("واتساب بزنس") : F.__("واتساب API"))], ["number", R.prop($line, "display_phone_number")], ["state", $state], ["state_label", WhatsAppLink.label($state)], ["sends", ((await WhatsAppConnections.resolveConnection($business, $line)) != null)], ["unread", (await WhatsAppInbox.unreadChats($business, $user, ((F.count($lines) > 1) ? $key : null)))], ["settings_url", F.route((R.same($key, ConversationChannels.WHATSAPP_BUSINESS) ? "admin.integrations.whatsapp.business" : "admin.integrations.whatsapp"))]));
 }
 return $out;
-  }
-
-  /** البدايةُ المجانيّة لهذا الرقم: `open` ردودُه تخرج بلا بطاقة، و`spent` انتهت ردودُ الشهر، و`null` لمن ليس عليها */
-  static async free($business: any, $line: any): Promise<any> {
-if (!R.t($line) || (await WhatsAppFeature.blockReason($business)) != null || !(await WhatsAppBillingFree.using($line))) return null;
-return (await WhatsAppBillingFree.spent($line)) ? "spent" : "open";
   }
 
   static ofChat($lines: any, $chat: any): any {

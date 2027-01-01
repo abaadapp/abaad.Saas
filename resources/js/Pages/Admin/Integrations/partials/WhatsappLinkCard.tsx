@@ -1,4 +1,4 @@
-import { router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { KeyRound, MessageSquare, PlugZap, RefreshCw, Smartphone, Unplug } from 'lucide-react';
 import { useCallback, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -11,8 +11,7 @@ import OwnAppLink, { type OwnAppView } from '@/Pages/Admin/Integrations/partials
 import { useTranslate } from '@/lib/i18n';
 import BusinessAccountNotice, { problemOf, type BusinessProblem } from '@/Pages/Admin/Integrations/partials/BusinessAccountNotice';
 import EmbeddedSignup, { type EmbeddedConfig, type OnboardingKind, type SignupAssets } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
-import LinkDialog, { linkSent, useLinkError, wantsLink, WAYS, type LinkMethod } from '@/Pages/Admin/Integrations/partials/LinkDialog';
-import LinkKinds, { initialKind } from '@/Pages/Admin/Integrations/partials/LinkKinds';
+import LinkKinds, { initialKind, LinkSteps } from '@/Pages/Admin/Integrations/partials/LinkKinds';
 import { cn } from '@/lib/utils';
 
 /** حالُ الربط كما حسبها الخادم — انظر App\Support\WhatsAppLink */
@@ -204,10 +203,6 @@ function Facts({ fold, children }: { fold: boolean; children: ReactNode }) {
 
 interface Props {
     link: WhatsappLink;
-    /** البداية المجانيّة: بلا بطاقة وتخرج ردودُه */
-    freeReplies?: boolean;
-    /** أمفتوحٌ لهذا المتجر ربطُ تطبيق الهاتف؟ — وبغيابه ما في إعداد المنصّة */
-    withApp?: boolean;
     /** أيستقبل؟ — من الخادم، ولا يُحسب هنا */
     health?: LinkHealth | null;
     config: EmbeddedConfig;
@@ -239,21 +234,14 @@ interface Props {
  * ضغطةً: لا حساب مطوّرين، ولا رمزٌ دائمٌ يُصنع بيد التاجر ويُلصق في حقلٍ
  * يمرّ بالمتصفّح.
  */
-export default function WhatsappLinkCard({ link, health = null, config, mayManage, sharedAllowed = true, ownApp = null, stillShared = false, freeReplies = false, withApp = config.coexistence_open === true, fixedKind, disconnectKind }: Props) {
+export default function WhatsappLinkCard({ link, health = null, config, mayManage, sharedAllowed = true, ownApp = null, stillShared = false, fixedKind, disconnectKind }: Props) {
     const own = ownApp?.enabled === true;
     const t = useTranslate();
     const [sending, setSending] = useState(false);
     // ‏‏لم يكتمل الربط: ألأنّ الرقمَ على واتساب العادي؟
     const [refused, setRefused] = useState<BusinessProblem | null>(null);
     const keepApi = link.state !== 'disconnected' && ! link.coexistence;
-    // ‏‏رقمٌ لم يُربط في صفحة تطبيقه: نافذةُ الربط بخطواتها (`LinkDialog`)، وما عداها زرٌّ كما كان
-    const offer = fixedKind !== undefined && ! own && mayManage && config.configured && link.state === 'disconnected';
-    const url = usePage().url;
-    const [choosing, setChoosing] = useState(() => offer && wantsLink(url));
-    const [method, setMethod] = useState<LinkMethod | null>(null);
-    const failed = useLinkError();
-    const [picked, setKind] = useState<OnboardingKind>(() => fixedKind ?? initialKind(config, keepApi));
-    const kind = (offer && WAYS.find((w) => w.key === method)?.kind) || picked;
+    const [kind, setKind] = useState<OnboardingKind>(() => fixedKind ?? initialKind(config, keepApi));
     /* نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog */
     const [ask, dialog] = useConfirm();
 
@@ -266,24 +254,16 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
     const submit = useCallback((code: string, assets: SignupAssets) => {
         setSending(true);
         setRefused(null);
-        linkSent(kind);
 
         router.post(
             route('admin.integrations.whatsapp.embedded.callback'),
             { code, waba_id: assets.waba_id ?? '', phone_number_id: assets.phone_number_id ?? '', type: kind },
             {
                 preserveScroll: true,
-                // ‏‏رُبط بالطريقة الأخرى: صفحتُه صفحةُ التطبيق الآخر
-                onSuccess: (page) => {
-                    if (Object.keys(page.props.errors ?? {}).length > 0) return linkSent(null);
-                    setChoosing(false);
-                    if (fixedKind && kind !== fixedKind) router.visit(route(kind === 'coexistence' ? 'admin.integrations.whatsapp.business' : 'admin.integrations.whatsapp'));
-                },
-                onError: () => linkSent(null),
                 onFinish: () => setSending(false),
             },
         );
-    }, [kind, fixedKind]);
+    }, [kind]);
 
     const [checking, setChecking] = useState(false);
     // ‏‏«واتساب بزنس» يقول الحالَ بجملة، والأختامُ تحت «تفاصيل»، ولا معرّفَ حسابٍ فيه
@@ -297,7 +277,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
     return (
         <SettingsSection
             title="ربط واتساب"
-            description={offer ? 'اربط رقمك لترد على عملائك من أبعاد، وتخرج رسائل متجرك وحدها.' : (fixedKind ? fixedKind === 'coexistence' : config.coexistence_open && ! keepApi)
+            description={(fixedKind ? fixedKind === 'coexistence' : config.coexistence_open && ! keepApi)
                     ? 'اربط رقم تطبيق واتساب للأعمال الخاص بمتجرك — ثم نتحقق من وصول رسائل عملائك قبل أن نقول إنه يستقبل.'
                     : 'اربط رقم واتساب API الخاص بمتجرك عبر تطبيق أبعاد — ثم نتحقق من وصول رسائل عملائك قبل أن نقول إنه يستقبل.'}
             icon={Smartphone}
@@ -319,9 +299,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                 {state === 'connected' && (stillShared ? t('رقمك مربوط، ورسائلك ما زالت تخرج من رقم أبعاد.') : t('رقمك مربوط، والرسائل تخرج منه.'))}
                 {state === 'connecting' && t('تمّ التفويض — وحسابك لم يُظهر رقمًا بعد. تكتمل عادةً خلال دقائق.')}
                 {state === 'billing_unproven' &&
-                    (freeReplies
-                        ? t('رقمك مربوط، وردودك لمن راسلك خلال 24 ساعة تخرج مجانًا. الإشعارات والحملات تحتاج بطاقتك عند Meta.')
-                        : ownApp?.connection
+                    (ownApp?.connection
                         ? t('رُبط رقمك بتطبيقك، ولم يثبت أنّ رسائل حسابك تُحتسب عليك عند ميتا — لا تخرج رسالة حتى يثبت. أرسل لأبعاد ما يثبت وسيلة الدفع في حسابك.')
                         : t('رقمك مربوط، ولا تخرج منه رسالة حتى تثبت جهة رسومه عند Meta — راجع «رسوم واتساب» أدناه.'))}
                 {state === 'needs_registration' &&
@@ -491,13 +469,14 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
             {/* ٤ · كيف يربط رقمه — بطاقتان يختار منهما، ثمّ ما ستطلبه Meta (`LinkKinds`) */}
             {! own && ! fixedKind && mayManage && config.configured && <LinkKinds config={config} kind={kind} onKind={setKind} keepApi={keepApi} />}
             {/* ‏‏و«واتساب بزنس» بنوعه الواحد يقول قبل الربط ما ستطلبه Meta — وكانت خطواتُه لا تظهر */}
+            {! own && fixedKind === 'coexistence' && mayManage && config.configured && state === 'disconnected' && <LinkSteps kind="coexistence" />}
 
             {/* والرقمُ على واتساب العادي لا يُربط: يُقال قبل النافذة، ويبقى ظاهرًا إن لم يكتمل الربط */}
-            {! own && mayManage && config.configured && ! offer && kind === 'coexistence' && (refused || (state === 'disconnected' && ! plain)) && (
+            {! own && mayManage && config.configured && kind === 'coexistence' && (state === 'disconnected' || refused) && (
                 <BusinessAccountNotice channel="whatsapp" problem={refused ?? 'before'} className="mt-4" />
             )}
 
-            <PageActions className={offer ? 'mt-1' : 'mt-5'}>
+            <PageActions className="mt-5">
                 {! own && mayManage && config.configured && (
                     <EmbeddedSignup
                         config={config}
@@ -515,16 +494,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                             toast.error(t(m === 'popup_blocked' ? 'لم تنفتح نافذة ميتا — منعها المتصفّح. اسمح بالنوافذ المنبثقة لهذا الموقع (Safari: الإعدادات ← المواقع ← النوافذ المنبثقة) ثم اضغط مرّة أخرى.' : 'تعذّر فتح نافذة ميتا — أعد المحاولة.'));
                         }}
                     >
-                        {({ open, busy }) => offer ? (
-                            <>
-                                <Button type="button" onClick={() => { setMethod(null); setRefused(null); setChoosing(true); }} data-testid="open-link">
-                                    <PlugZap />
-                                    {t('ربط واتساب')}
-                                </Button>
-                                <LinkDialog open={choosing} onOpenChange={setChoosing} method={method} onMethod={(m) => { setRefused(null); setMethod(m); }}
-                                    withApp={withApp} refused={refused} error={failed} onLink={open} busy={busy || sending} />
-                            </>
-                        ) : (
+                        {({ open, busy }) => (
                             <Button type="button" variant={plain && connected ? 'outline' : 'primary'} onClick={open} loading={busy || sending} data-testid="connect-whatsapp">
                                 {state === 'disconnected' ? <PlugZap /> : <RefreshCw />}
                                 {t(state !== 'disconnected' ? 'إعادة تفويض واتساب' : kind === 'coexistence' ? 'ربط واتساب مع التطبيق' : 'ربط واتساب API')}
@@ -580,8 +550,6 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                     </Button>
                 )}
             </PageActions>
-
-            {offer && <p className="mt-3 text-[12px] leading-relaxed text-[#6b7280]" data-testid="link-short">{t('أول 1,000 رد مجاني كل شهر. ورسوم Meta على حسابك أنت، لا على أبعاد.')}</p>}
 
             {dialog}
         </SettingsSection>

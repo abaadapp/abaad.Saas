@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (دخولُ الهاتف عند Meta): لا يُعاد توليدُه فوقه
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { ChannelAutomationRun } from './ChannelAutomationRun.js'
 import { InstagramPlatform } from './InstagramPlatform.js'
@@ -28,13 +28,11 @@ $businessId = R.int($businessId); $sourceKey = R.s($sourceKey);
 return (await R.call(R.call(ChannelAutomationRun.query().where("business_id", $businessId), "where", ["source_key", InstagramLink.sealedKey($businessId, $sourceKey)]), "exists", []));
   }
 
-  /** `$phone`: نطاقُ الهاتف عند Meta، فلا يخطف تطبيقُ فيسبوك صفحةَ الدخول (`resources/js/lib/metaWindow.ts`) */
-  static async authorizeUrl($business: any, $user: any, $phone: boolean = false): Promise<any> {
+  static async authorizeUrl($business: any, $user: any): Promise<any> {
 let $state: any; 
 $state = Str.random(40);
 (await Cache.put(InstagramLink.stateKey($state), R.m(["business_id", R.int(R.prop($business, "id"))], ["user_id", R.int(R.prop($user, "id"))]), R.call(F.now(), "addMinutes", [InstagramLink.STATE_TTL_MINUTES])));
-const $dialog = R.s(F.config("services.instagram.dialog_url"));
-return ((($phone ? $dialog.replace("://www.", "://m.") : $dialog) + "?") + R.s(F.http_build_query(R.m(["client_id", InstagramPlatform.appId()], ["config_id", (await InstagramPlatform.configId())], ["redirect_uri", InstagramLink.redirectUri()], ["response_type", "code"], ["state", $state], ["prompt", "login"], ...($phone ? [["display", "touch"]] : [])))));
+return ((R.s(F.config("services.instagram.dialog_url")) + "?") + R.s(F.http_build_query(R.m(["client_id", InstagramPlatform.appId()], ["config_id", (await InstagramPlatform.configId())], ["redirect_uri", InstagramLink.redirectUri()], ["response_type", "code"], ["state", $state], ["prompt", "login"]))));
   }
 
   static async available($business: any): Promise<any> {

@@ -302,7 +302,7 @@ describe('رقمٌ بلا بطاقة', () => {
     it('تخرج ردودُه المجانيّة فلا يُقال له إنّه لا يرسل', () => {
         draw({ line: line(true, 'open'), readiness });
 
-        expect(screen.getByTestId('inbox-free-open')).toHaveTextContent('ردودك تخرج مجانًا');
+        expect(screen.getByTestId('inbox-free-open')).toHaveTextContent('تخرج مجانًا');
         expect(screen.queryByTestId('inbox-line-down')).toBeNull();
         expect(screen.queryByTestId('inbox-readiness')).toBeNull();
     });
@@ -313,6 +313,12 @@ describe('رقمٌ بلا بطاقة', () => {
         expect(screen.getByTestId('inbox-free-spent')).toHaveTextContent('انتهت ردودك المجانية لهذا الشهر');
         expect(screen.queryByTestId('inbox-line-down')).toBeNull();
         expect(screen.queryByText('أضف بطاقتك')).toBeNull();
+    });
+
+    it('وتعثّرُ وصول رسائله لا يُخفى', () => {
+        draw({ line: line(true, 'open'), readiness: { ...readiness, steps: [{ key: 'delivery', label: 'رسائلك تصل زبائنك', done: false, detail: null, hint: null }] } });
+
+        expect(screen.getByTestId('inbox-readiness')).toBeInTheDocument();
     });
 
     it('ومن ليس عليها يبقى له التنبيهُ كما كان', () => {

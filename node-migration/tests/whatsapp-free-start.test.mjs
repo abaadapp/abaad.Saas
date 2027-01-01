@@ -57,3 +57,8 @@ test('the conversations page says the truth: replies leave, then the month is sp
   await billing(); await writes('api', '96891110001', 'مرحبا'); await w.q("delete from whatsapp_flow_marks where kind = 'free'"); assert.deepEqual(await page(), [true, 'open', true, 'open']); await reply(); await count(1000); assert.deepEqual(await page(), [false, 'spent', false, 'spent'])
   await count(1); const off = (v) => w.q("update settings set value = $1 where business_id is null and key = 'whatsapp_enabled'", [v]); await off('0'); await w.q('delete from cache'); assert.deepEqual(await page(), [false, null, false, null], 'the platform closed WhatsApp'); await off('1'); await w.q('delete from cache'); await stop(); assert.deepEqual(await page(), [false, null, false, null])
 })
+test('a shop whose notices still go from Abaad’s number hears of its own number; a demo shop is not told that its replies leave', async () => {
+  const line = async () => { const { usable, free } = (await owner.get('/admin/whatsapp-inbox')).json.props.line; return [usable, free] }, shop = (set) => w.q(`update businesses set ${set} where id = 1`)
+  await billing(); await writes('api', '96891110001', 'مرحبا'); await w.q("delete from whatsapp_flow_marks where kind = 'free'"); await shop("whatsapp_mode = 'abaad_shared'"); assert.equal((await line())[1], 'open'); w.outside.calls.length = 0; await reply(); assert.deepEqual(sent().map((c) => c.url.includes('/6101/')), [true]); await count(1000); assert.equal((await line())[1], 'spent')
+  await shop("whatsapp_mode = 'business_own', is_demo = true"); await count(1); w.outside.calls.length = 0; assert.deepEqual(await line(), [false, null]); await reply(); assert.equal(sent().length, 0); await shop('is_demo = false')
+})

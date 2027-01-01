@@ -237,6 +237,8 @@ export default function WhatsAppInbox() {
     const usable = switchable && channel ? channel.sends : line.usable;
     // رقمٌ بلا بطاقة تخرج ردودُه المجانيّة: لا يُقال له «لا يرسل» ولا «غير مكتمل»
     const free = (switchable && channel ? channel.free : line.free) ?? null;
+    // خطواتُ الربط تصف رقمَ المتجر: ما ينقصها لمن هو عليها هو البطاقة، فلا تُعرض — إلّا إن تعثّر وصولُ رسائله
+    const quiet = line.mode === 'business_own' && !!line.free && !readiness.steps.some((s) => s.key === 'delivery' && !s.done);
 
     useEffect(() => setReplyAllowed(canReply), [canReply]);
     useEffect(() => {
@@ -340,8 +342,8 @@ export default function WhatsAppInbox() {
                     >
                         <span>
                             {free === 'spent'
-                                ? t('انتهت ردودك المجانية لهذا الشهر: تُقرأ المحادثات ولا يخرج رد حتى أول الشهر القادم أو تضيف بطاقتك عند Meta.')
-                                : t('ردودك تخرج مجانًا لمن راسلك خلال 24 ساعة. أما إشعارات الطلبات والفواتير والعروض فتحتاج بطاقتك عند Meta.')}
+                                ? t('انتهت ردودك المجانية لهذا الشهر: تُقرأ المحادثات ولا يخرج رد من رقم متجرك حتى أول الشهر القادم أو تضيف بطاقتك عند Meta.')
+                                : t('ردودك من رقم متجرك تخرج مجانًا لمن راسله خلال 24 ساعة. أما الإشعارات والفواتير والعروض منه فتحتاج بطاقتك عند Meta.')}
                         </span>
                         {mayManage && (
                             <Link className="font-medium underline underline-offset-2" href={channel?.settings_url ?? connectUrl ?? route('admin.integrations.whatsapp')}>
@@ -360,7 +362,7 @@ export default function WhatsAppInbox() {
                 )}
 
                 {/* وما ينقص الربطَ بخطواته وأين يُصلَح — والمحادثاتُ تحته تُقرأ كما هي */}
-                {!readiness.ready && !free && (
+                {!readiness.ready && !quiet && (
                     <details className="mb-2 shrink-0" data-testid="inbox-readiness">
                         <summary className="cursor-pointer text-[13px] font-medium text-[#92400e]">
                             {t('ربط واتساب غير مكتمل — اعرض ما ينقص وكيف يُصلَح')}

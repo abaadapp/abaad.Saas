@@ -78,7 +78,8 @@ $mode = (await WhatsAppFeature.effectiveMode($business));
 $connection = (R.same($mode, WhatsAppMode.BUSINESS_OWN) ? (await WhatsAppConnections.forBusiness(R.prop($business, "id"))) : (await WhatsAppConnections.platform()));
 $view = (await WhatsAppConnections.publicView($connection));
 $lines = (R.same($mode, WhatsAppMode.BUSINESS_OWN) ? R.call(R.call((await R.call((await WhatsAppConnections.allForBusiness(R.prop($business, "id"))), "map", [(async ($c: any) => R.add((await WhatsAppConnections.publicView($c)), R.m(["sends", ((await WhatsAppConnections.resolveConnection($business, $c)) != null)])))])), "values", []), "all", []) : R.l());
-const $free = (R.same($mode, WhatsAppMode.BUSINESS_OWN) ? (await ConversationChannels.free($business, $connection)) : null);
+// رقمُ التاجر يردّ مجانًا ولو بقيت إشعاراتُه على رقم أبعاد (`WhatsAppInbox.check`)
+const $free = (await ConversationChannels.free($business, (R.same($mode, WhatsAppMode.BUSINESS_OWN) ? $connection : (await WhatsAppConnections.forBusiness(R.prop($business, "id"))))));
 return R.m(["lines", $lines], ["mode", $mode], ["number", (R.same($mode, WhatsAppMode.BUSINESS_OWN) ? (R.at($view, "display_phone_number") ?? null) : null)], ["usable", ((await WhatsAppConnections.resolve($business)) != null || $free === "open")], ["free", $free], ["status", (R.at($view, "status") ?? null)], ["expires_at", (R.at($view, "expires_at") ?? null)]);
   }
 

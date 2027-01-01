@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AFTER_TAP_MS, afterTap, asOnComputer, catchMetaWindow, keepInBrowser } from '@/lib/metaWindow';
+import { AFTER_TAP_MS, afterTap, catchMetaWindow, forPhone, keepInBrowser } from '@/lib/metaWindow';
 import { isMetaOrigin } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
 
 /**
@@ -38,7 +38,7 @@ describe('على الهاتف', () => {
         const { win, replace } = popup();
         open.mockReturnValue(win);
         let got: Window | null = null;
-        catchMetaWindow(() => { got = window.open(PHONE, 'f1', 'width=600'); }, isMetaOrigin, 'جارٍ');
+        catchMetaWindow(() => { got = window.open(DIALOG, 'f1', 'width=600'); }, isMetaOrigin, 'جارٍ');
 
         expect(open).toHaveBeenCalledExactlyOnceWith('', 'f1', 'width=600');
         expect(got).toBe(win);
@@ -46,14 +46,14 @@ describe('على الهاتف', () => {
         vi.advanceTimersByTime(1000);
         expect(replace).not.toHaveBeenCalled();
         vi.advanceTimersByTime(AFTER_TAP_MS - 1000);
-        expect(replace).toHaveBeenCalledExactlyOnceWith(DIALOG);
+        expect(replace).toHaveBeenCalledExactlyOnceWith(PHONE);
         expect(window.open).toBe(open);
     });
 
-    it('والصفحةُ صفحةُ الكمبيوتر بعينها، وما عدا نافذةَ الدخول لا يُمسّ', () => {
-        expect(asOnComputer(PHONE)).toBe(DIALOG);
-        expect(asOnComputer(DIALOG)).toBe(DIALOG);
-        expect(asOnComputer('https://business.facebook.com/billing_hub?x=1')).toBe('https://business.facebook.com/billing_hub?x=1');
+    it('ومن نطاق الهاتف الذي لا يخطفه التطبيق، وما عدا نافذةَ الدخول لا يُمسّ', () => {
+        expect(forPhone(DIALOG)).toBe(PHONE);
+        expect(forPhone(PHONE)).toBe(PHONE);
+        for (const other of ['https://business.facebook.com/billing_hub?x=1', 'https://facebook.com.evil.test/dialog/oauth?x=1']) expect(forPhone(other)).toBe(other);
     });
 
     it('وما ليس لـMeta يُفتح كما هو، ويعود الفتحُ كما كان ولو لم تُفتح نافذة', () => {

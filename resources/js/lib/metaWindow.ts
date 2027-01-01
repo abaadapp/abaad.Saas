@@ -24,6 +24,11 @@ export function openAfterTap(url: string, words: string, open: Open = window.ope
     if (!win) return null;
 
     try {
+        // بلا هذا يرسمها الهاتفُ بعرض الكمبيوتر فيُقطع الكلام
+        const width = win.document.createElement('meta');
+        width.name = 'viewport';
+        width.content = 'width=device-width, initial-scale=1';
+        win.document.head.append(width);
         win.document.title = words;
         win.document.body.textContent = words;
         win.document.body.style.cssText = 'font:18px system-ui;text-align:center;margin-top:30vh;color:#111';

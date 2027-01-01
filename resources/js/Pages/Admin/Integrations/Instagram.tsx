@@ -13,6 +13,7 @@ import BioShortcut from '@/Pages/Admin/Bio/partials/BioShortcut';
 import BusinessAccountNotice from '@/Pages/Admin/Integrations/partials/BusinessAccountNotice';
 import { Dialog, DialogContent, DialogFooter } from '@/Components/ui/dialog';
 import { HelpLine, LinkHead, wantsLink } from '@/Pages/Admin/Integrations/partials/LinkDialog';
+import { afterTap } from '@/lib/metaWindow';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 
@@ -67,7 +68,12 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
 
     const url = usePage().url;
     const [opening, setOpening] = useState(() => ! linked && canLink && view.may_manage && wantsLink(url));
-    const connect = () => router.post(route('admin.integrations.instagram.connect'));
+    const [going, setGoing] = useState(false);
+    // ‏‏على الهاتف يبقى الدخولُ في المتصفّح ولا يخطفه تطبيقُ فيسبوك (`metaWindow`)
+    const connect = () => {
+        setGoing(true);
+        afterTap(() => router.post(route('admin.integrations.instagram.connect'), {}, { onError: () => setGoing(false), onSuccess: () => setGoing(false) }));
+    };
     const disconnect = async () => {
         if (await ask({ message: 'فصل حساب إنستقرام @:name؟ لا يصل منه شيء بعد الفصل، وتعيد ربطه متى شئت.', values: { name: link?.username ?? '' }, danger: true, action: 'فصل' })) {
             router.post(route('admin.integrations.instagram.disconnect'), {}, { preserveScroll: true });
@@ -119,7 +125,7 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
                                     </div>
                                     <HelpLine />
                                     <DialogFooter className="sticky bottom-0 border-t border-[#f0f0f0] bg-white pt-4">
-                                        <Button type="button" onClick={connect} data-testid="ig-connect"><LogIn />{t('تسجيل الدخول عبر Instagram')}</Button>
+                                        <Button type="button" onClick={connect} loading={going} data-testid="ig-connect"><LogIn />{t('تسجيل الدخول عبر Instagram')}</Button>
                                         <Button type="button" variant="outline" onClick={() => setOpening(false)}>{t('إلغاء')}</Button>
                                     </DialogFooter>
                                 </DialogContent>
@@ -190,7 +196,7 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
                                 {t('فصل الحساب')}
                             </Button>
                             {canLink && (link.state === 'needs_relink' || link.missing_permissions.length > 0 || ! link.subscribed) ? (
-                                <Button type="button" onClick={connect} data-testid="ig-relink-button">
+                                <Button type="button" onClick={connect} loading={going} data-testid="ig-relink-button">
                                     <LogIn />
                                     {t('أعد الربط')}
                                 </Button>

@@ -44,6 +44,12 @@ export function openAfterTap(url: string, words: string, open: Open = window.ope
     return win;
 }
 
+/** صفحتُنا نفسُها تنتقل إلى Meta (ربطُ إنستقرام): على الهاتف بعد أن ينتهي أثرُ الضغطة، وعلى غيره حالًا */
+export function afterTap(go: () => void): void {
+    if (!onPhone()) return go();
+    window.setTimeout(go, AFTER_TAP_MS);
+}
+
 /** رابطُ صفحةٍ عند Meta: على الهاتف ينتقل وحده، وعلى غيره رابطٌ كما هو */
 export function keepInBrowser(event: { preventDefault(): void; currentTarget: HTMLAnchorElement }, words: string): void {
     if (!onPhone()) return;

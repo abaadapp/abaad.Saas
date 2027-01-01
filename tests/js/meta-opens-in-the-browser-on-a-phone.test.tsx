@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AFTER_TAP_MS, asOnComputer, catchMetaWindow, keepInBrowser } from '@/lib/metaWindow';
+import { AFTER_TAP_MS, afterTap, asOnComputer, catchMetaWindow, keepInBrowser } from '@/lib/metaWindow';
 import { isMetaOrigin } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
 
 /**
@@ -62,6 +62,19 @@ describe('على الهاتف', () => {
         expect(open.mock.calls[0][0]).toBe('https://facebook.com.evil.test/x');
         vi.advanceTimersByTime(AFTER_TAP_MS);
         expect(window.open).toBe(open);
+    });
+
+    it('وربطُ إنستقرام ينتقل بعد أثر الضغطة، وعلى الكمبيوتر حالًا', () => {
+        const go = vi.fn();
+        const phone = agent(IPHONE);
+        afterTap(go);
+        vi.advanceTimersByTime(1000);
+        expect(go).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(AFTER_TAP_MS - 1000);
+        expect(go).toHaveBeenCalledTimes(1);
+        phone.mockReturnValue('Mozilla/5.0 (Windows NT 10.0) Chrome/140');
+        afterTap(go);
+        expect(go).toHaveBeenCalledTimes(2);
     });
 
     it('ونافذةٌ منعها المتصفّح تُردّ كما هي', () => {

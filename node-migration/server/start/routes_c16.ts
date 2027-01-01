@@ -9,7 +9,7 @@ const platform = (...names: string[]) => Object.fromEntries(names.map((n) => ['s
 const ROUTES = {
   ...panel('integrations.index', 'integrations.connect', 'integrations.whatsapp', 'integrations.whatsapp.business'),
   ...panel(...['autoReply', 'automations', 'automations.store', 'automations.update', 'automations.status', 'automations.destroy', 'billing.request', 'billing.retry', 'connect', 'disconnect',
-    'embedded.callback', 'guidedOrders', 'mode', 'numbers', 'packs.request', 'register', 'test'].map((n) => 'integrations.whatsapp.' + n)),
+    'embedded.callback', 'embedded.start', 'embedded.return', 'guidedOrders', 'mode', 'numbers', 'packs.request', 'register', 'test'].map((n) => 'integrations.whatsapp.' + n)),
   ...panel(...['instagram', 'instagram.connect', 'instagram.callback', 'instagram.disconnect', 'instagram.automations', 'instagram.automations.posts', 'instagram.automations.store',
     'instagram.automations.update', 'instagram.automations.status', 'instagram.automations.destroy'].map((n) => 'integrations.' + n)),
   // الثابتةُ قبل ‎{chat}‎
@@ -18,7 +18,7 @@ const ROUTES = {
     'webhooks.instagram.deletion', 'instagram.deletion.status', 'clientLink.show', 'clientLink.connect', 'clientLink.register', 'clientLink.open'),
   // لوحةُ المنصّة (32)
   ...platform('automations.switch', 'whatsappFlows.switch', 'whatsappCampaigns.switch', 'instagram.credentials', 'instagram.mode', 'instagram.automations', ...['app-webhook.check', 'billing-lock.launch', 'billing-lock.self', 'billing-lock.free', 'billing-lock.relock', 'billing-trial.open', 'billing-trial.close', 'billing-trial.pass', 'merchant-link.mode',
-    'merchant-link.auto-sender', 'merchant-link.coexistence', 'merchant-link.config', 'merchant-link.pilot', 'packs.cancel', 'packs.approve', 'sales.connect', 'sales.disconnect', 'shared.connect', 'shared.disconnect', 'shared-cost', 'support-inbox'].map((n) => 'whatsapp.' + n),
+    'merchant-link.auto-sender', 'merchant-link.coexistence', 'merchant-link.phone', 'merchant-link.config', 'merchant-link.pilot', 'packs.cancel', 'packs.approve', 'sales.connect', 'sales.disconnect', 'shared.connect', 'shared.disconnect', 'shared-cost', 'support-inbox'].map((n) => 'whatsapp.' + n),
     ...['update', 'billing', 'billing.estimate', 'billing.read', 'billing.reopen', 'billing.retry', 'check', 'clientLink.store', 'clientLink.destroy'].map((n) => 'businesses.whatsapp.' + n)),
 }
 registerFromManifest(ROUTES)

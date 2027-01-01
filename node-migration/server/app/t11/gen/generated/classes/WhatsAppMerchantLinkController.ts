@@ -1,13 +1,14 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppPhoneLink): لا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { Controller } from './Controller.js'
 import { WhatsAppSender } from './WhatsAppSender.js'
 import { WhatsAppMerchantLink } from './WhatsAppMerchantLink.js'
+import { WhatsAppPhoneLink } from './WhatsAppPhoneLink.js'
 import { R, F, Rule } from '../../runtime/index.js'
 
 export class WhatsAppMerchantLinkController extends Controller {
   static fqcn = "App\\Http\\Controllers\\SuperAdmin\\WhatsAppMerchantLinkController"
-  static sig: Record<string, string[]> = {"mode":["*request"],"coexistence":["*request"],"autoSender":["*request"],"pilot":["*request"],"configId":["*request"]}
+  static sig: Record<string, string[]> = {"mode":["*request"],"coexistence":["*request"],"autoSender":["*request"],"pilot":["*request"],"configId":["*request"],"phone":["*request"]}
 
   async autoSender($request: any): Promise<any> {
 let $on: any, $changed: any; 
@@ -35,6 +36,11 @@ if (!R.t(R.at($r, "ok"))) {
 return R.call(F.back(), "withErrors", [R.m(["config_id", R.at($r, "message")])]);
 }
 return R.call(F.back(), "with", ["toast", R.m(["msg", (R.t(R.at($r, "changed")) ? F.__("حُفظ رقم إعداد الربط المدمج.") : F.__("رقم إعداد الربط المدمج كما هو — لم يتغيّر شيء."))], ["type", (R.t(R.at($r, "changed")) ? "success" : "info")])]);
+  }
+
+  async phone($request: any): Promise<any> {
+const $on = R.t(R.at((await R.call($request, "validate", [R.m(["enabled", R.l("required", "boolean")])])), "enabled")), $changed = (await WhatsAppPhoneLink.set($on));
+return R.call(F.back(), "with", ["toast", R.m(["msg", (!$changed ? F.__("الربط من الهاتف كما هو — لم يتغيّر شيء.") : ($on ? F.__("فُتح الربط من الهاتف.") : F.__("أُقفل الربط من الهاتف. الربط من الكمبيوتر كما هو.")))], ["type", ($changed ? "success" : "info")])]);
   }
 
   async mode($request: any): Promise<any> {

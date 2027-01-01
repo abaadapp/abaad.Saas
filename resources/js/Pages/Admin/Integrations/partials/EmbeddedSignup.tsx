@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { onPhone } from '@/lib/phone';
 
 /** ما يعرفه الخادمُ عن التطبيق وإعداد التسجيل — ولا سرَّ فيه */
 export interface EmbeddedConfig {
@@ -13,6 +14,8 @@ export interface EmbeddedConfig {
     version?: string | null;
     /** أمفتوحٌ مسارُ التعايش على الخادم؟ — `WhatsAppOnboarding::coexistenceOpen` */
     coexistence_open?: boolean;
+    /** أمفتوحٌ الربطُ من الهاتف في التبويب نفسه؟ — `WhatsAppPhoneLink::open` */
+    phone_open?: boolean;
 }
 
 /**
@@ -174,6 +177,8 @@ let ready: FacebookSdk | null = null;
 
 /** المدّةُ التي تُنتظر فيها نافذةُ ميتا لتأخذ التركيز — بعدها يُقال إنّ المتصفّح منعها */
 export const POPUP_CHECK_MS = 3000;
+/** عاد إلى صفحتنا من الهاتف ولم يصل شيء: يُمهَل ما قد يصل متأخّرًا، ثمّ يُفكّ الزرّ */
+export const RETURN_MS = 1500;
 
 function loadSdk(appId: string, version: string): Promise<FacebookSdk> {
     if (sdk) return sdk;
@@ -232,6 +237,11 @@ interface Props {
      * ضعيفة، فتُمنع النافذةُ بلا رسالة. وهذه صفحةٌ لا تُفتح إلّا للربط.
      */
     preload?: boolean;
+    /**
+     * الربطُ من الهاتف: يطلب من الخادم صفحةَ Meta ويذهب إليها في التبويب نفسه (`WhatsAppPhoneLink`).
+     * وبغيابه، أو قبل فتحه، يبقى الهاتفُ على نافذة الأداة كما كان.
+     */
+    onPhoneStart?: (kind: OnboardingKind, failed: () => void) => void;
     /** يُرسم بالحال: مُعطَّلًا أثناء الفتح وأثناء انتظار الخادم */
     children: (state: { open: () => void; busy: boolean }) => React.ReactNode;
 }
@@ -249,7 +259,7 @@ interface Props {
  * ولا يمسّ `localStorage` ولا `sessionStorage`: الكودُ عمرُه ثلاثون ثانية
  * وليس ممّا يُخزَّن، والرمزُ لا يمرّ من هنا أصلًا.
  */
-export default function EmbeddedSignup({ config, kind = 'cloud_api', onCode, onCancel, onError, preload = false, children }: Props) {
+export default function EmbeddedSignup({ config, kind = 'cloud_api', onCode, onCancel, onError, preload = false, onPhoneStart, children }: Props) {
     const [busy, setBusy] = useState(false);
 
     useEffect(() => {
@@ -315,10 +325,40 @@ export default function EmbeddedSignup({ config, kind = 'cloud_api', onCode, onC
         if (check.current) clearTimeout(check.current);
     }, []);
 
+    /*
+     * ‏‏على الهاتف لا يبقى الزرُّ معلَّقًا: من ذهب إلى Meta (أو إلى تطبيق فيسبوك) وعاد بلا نتيجة يُفكّ له الزرُّ ويُقال له.
+     * والرمزُ إن وصل بعدها يُسلَّم كالمعتاد. ومن رجع بزرّ المتصفّح تعود إليه الصفحةُ كما تركها، والزرُّ يدور.
+     */
+    const failed = useRef(onError);
+    failed.current = onError;
+    useEffect(() => {
+        if (!busy || !onPhone()) return;
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const release = () => {
+            waiting.current = false;
+            setBusy(false);
+            failed.current?.('returned');
+        };
+        const seen = () => {
+            if (timer) clearTimeout(timer);
+            timer = document.visibilityState === 'visible' ? setTimeout(release, RETURN_MS) : null;
+        };
+        const shown = (e: PageTransitionEvent) => { if (e.persisted) release(); };
+        document.addEventListener('visibilitychange', seen);
+        window.addEventListener('pageshow', shown);
+
+        return () => {
+            if (timer) clearTimeout(timer);
+            document.removeEventListener('visibilitychange', seen);
+            window.removeEventListener('pageshow', shown);
+        };
+    }, [busy]);
+
     const open = useCallback(() => {
         if (busy || !config.configured) return;
 
         setBusy(true);
+        if (onPhoneStart && config.phone_open && onPhone()) return onPhoneStart(kind, () => setBusy(false));
         assets.current = {};
         waiting.current = true;
 
@@ -379,7 +419,7 @@ export default function EmbeddedSignup({ config, kind = 'cloud_api', onCode, onC
                 setBusy(false);
                 onError?.(null);
             });
-    }, [busy, config, kind, onCode, onError]);
+    }, [busy, config, kind, onCode, onError, onPhoneStart]);
 
     return <>{children({ open, busy })}</>;
 }

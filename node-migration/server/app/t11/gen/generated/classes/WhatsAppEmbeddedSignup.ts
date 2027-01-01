@@ -1,7 +1,8 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppPhoneLink): لا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { WhatsAppMerchantLink } from './WhatsAppMerchantLink.js'
 import { WhatsAppOnboarding } from './WhatsAppOnboarding.js'
+import { WhatsAppPhoneLink } from './WhatsAppPhoneLink.js'
 import { R, F, Http } from '../../runtime/index.js'
 
 export class WhatsAppEmbeddedSignup {
@@ -89,10 +90,11 @@ $error = R.arr((R.at($payload, "error") ?? R.l()));
 return R.l(R.s((R.at($error, "code") ?? "meta_error")), WhatsAppEmbeddedSignup.scrub(R.s((R.at($error, "message") ?? F.__("لم تقبل ميتا الطلب.")))));
   }
 
-  static async exchange($code: any): Promise<any> {
+  /** `$redirect`: عنوانُ الرجوع لمن دخل من عنوانٍ كتبناه (الهاتف) — تطلبه Meta كما أُرسل. ونافذةُ الأداة بلا عنوان */
+  static async exchange($code: any, $redirect: any = null): Promise<any> {
 let $response: any, $e: any, $token: any, $seconds: any; $code = R.s($code); 
 try {
-$response = (await R.call(R.call(Http.timeout(WhatsAppEmbeddedSignup.timeout()), "acceptJson", []), "get", [(R.s(WhatsAppEmbeddedSignup.base()) + "/oauth/access_token"), R.m(["client_id", F.config("whatsapp.app_id")], ["client_secret", F.config("whatsapp.app_secret")], ["code", $code])]));
+$response = (await R.call(R.call(Http.timeout(WhatsAppEmbeddedSignup.timeout()), "acceptJson", []), "get", [(R.s(WhatsAppEmbeddedSignup.base()) + "/oauth/access_token"), R.m(["client_id", F.config("whatsapp.app_id")], ["client_secret", F.config("whatsapp.app_secret")], ["code", $code], ...($redirect == null ? [] : [["redirect_uri", $redirect]]))]));
 } catch (err: any) {
 R.fatal(err);
 {
@@ -281,7 +283,7 @@ return R.m(["ok", true], ["numbers", R.arr((R.call($response, "json", ["data"]) 
 
   static async publicConfig(): Promise<any> {
 
-return R.m(["configured", (await WhatsAppEmbeddedSignup.configured())], ["app_id", R.s(F.config("whatsapp.app_id"))], ["config_id", (await WhatsAppMerchantLink.configId())], ["graph_version", R.s(F.config("whatsapp.api_version"))], ["feature_type", R.s(F.config("whatsapp.feature_type"))], ["session_info_version", R.s(F.config("whatsapp.session_info_version"))], ["version", F.config("whatsapp.es_version")], ["coexistence_open", (await WhatsAppOnboarding.coexistenceOpen())]);
+return R.m(["configured", (await WhatsAppEmbeddedSignup.configured())], ["app_id", R.s(F.config("whatsapp.app_id"))], ["config_id", (await WhatsAppMerchantLink.configId())], ["graph_version", R.s(F.config("whatsapp.api_version"))], ["feature_type", R.s(F.config("whatsapp.feature_type"))], ["session_info_version", R.s(F.config("whatsapp.session_info_version"))], ["version", F.config("whatsapp.es_version")], ["coexistence_open", (await WhatsAppOnboarding.coexistenceOpen())], ["phone_open", (await WhatsAppPhoneLink.open())]);
   }
 
   static async register($phoneNumberId: any, $token: any, $pin: any): Promise<any> {

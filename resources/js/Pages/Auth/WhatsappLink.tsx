@@ -125,6 +125,7 @@ export default function WhatsappLinkPage() {
                                 setNote(t('أُلغي الربط قبل أن يكتمل.'));
                             }}
                             onError={(m, code) => {
+                                if (m === 'returned') return setNote(t('لم يكتمل الربط من الهاتف. أعد المحاولة، أو افتح هذا الرابط من الكمبيوتر.'));
                                 const known = problemOf(code);
                                 setRefused(known);
                                 if (known) return setNote(null);

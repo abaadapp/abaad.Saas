@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppPhoneLink): لا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { WhatsAppBillingTrials } from './WhatsAppBillingTrials.js'
 import { Setting } from './Setting.js'
@@ -8,6 +8,7 @@ import { Business } from './Business.js'
 import { WhatsAppSender } from './WhatsAppSender.js'
 import { ActivityLog } from './ActivityLog.js'
 import { WhatsAppCoexistence } from './WhatsAppCoexistence.js'
+import { WhatsAppPhoneLink } from './WhatsAppPhoneLink.js'
 import { R, F, DB } from '../../runtime/index.js'
 
 export class WhatsAppMerchantLink {
@@ -236,7 +237,7 @@ $history = R.put($history, [R.NEXT], R.m(["at", R.call(R.prop($log, "created_at"
 }
 }
 $configId = (await WhatsAppMerchantLink.configId());
-return R.m(["mode", (await WhatsAppMerchantLink.mode())], ["default", WhatsAppMerchantLink.fallbackMode()], ["platform", (F.in_array(R.prop($modeRow, "value"), WhatsAppMerchantLink.MODES, true) ? R.prop($modeRow, "value") : null)], ["readable", $readable], ["config_id", $configId], ["config_source", (R.t($fromScreen) ? "platform" : (($configId !== "") ? "server" : "none"))], ["app_id_ready", F.filled(F.config("whatsapp.app_id"))], ["app_secret_ready", F.filled(F.config("whatsapp.app_secret"))], ["ready", (await WhatsAppEmbeddedSignup.configured())], ["coexistence", (await WhatsAppMerchantLink.coexistence())], ["pilot", R.call(R.call((await R.call(R.call(Business.query().whereIn("id", (await WhatsAppMerchantLink.pilot())), "orderBy", ["id"]), "get", [R.l("id", "name")])), "map", [(($b: any): any => R.m(["id", R.int(R.prop($b, "id"))], ["name", R.s(R.prop($b, "name"))]))]), "all", [])], ["pilot_max", (await WhatsAppMerchantLink.pilotMax())], ["billing", (await WhatsAppMerchantLink.billingState())], ["held", (R.same((await WhatsAppMerchantLink.wanted()), WhatsAppMerchantLink.ABAAD_APP) && !R.same((await WhatsAppMerchantLink.mode()), WhatsAppMerchantLink.ABAAD_APP))], ["auto_sender", (await WhatsAppSender.enabled())], ["coexistence_fields", WhatsAppCoexistence.FIELDS], ["history", R.cp($history)]);
+return R.m(["mode", (await WhatsAppMerchantLink.mode())], ["default", WhatsAppMerchantLink.fallbackMode()], ["platform", (F.in_array(R.prop($modeRow, "value"), WhatsAppMerchantLink.MODES, true) ? R.prop($modeRow, "value") : null)], ["readable", $readable], ["config_id", $configId], ["config_source", (R.t($fromScreen) ? "platform" : (($configId !== "") ? "server" : "none"))], ["app_id_ready", F.filled(F.config("whatsapp.app_id"))], ["app_secret_ready", F.filled(F.config("whatsapp.app_secret"))], ["ready", (await WhatsAppEmbeddedSignup.configured())], ["coexistence", (await WhatsAppMerchantLink.coexistence())], ["pilot", R.call(R.call((await R.call(R.call(Business.query().whereIn("id", (await WhatsAppMerchantLink.pilot())), "orderBy", ["id"]), "get", [R.l("id", "name")])), "map", [(($b: any): any => R.m(["id", R.int(R.prop($b, "id"))], ["name", R.s(R.prop($b, "name"))]))]), "all", [])], ["pilot_max", (await WhatsAppMerchantLink.pilotMax())], ["billing", (await WhatsAppMerchantLink.billingState())], ["held", (R.same((await WhatsAppMerchantLink.wanted()), WhatsAppMerchantLink.ABAAD_APP) && !R.same((await WhatsAppMerchantLink.mode()), WhatsAppMerchantLink.ABAAD_APP))], ["auto_sender", (await WhatsAppSender.enabled())], ["coexistence_fields", WhatsAppCoexistence.FIELDS], ["phone", (await WhatsAppPhoneLink.state())], ["history", R.cp($history)]);
   }
 
   static async wanted(): Promise<any> {

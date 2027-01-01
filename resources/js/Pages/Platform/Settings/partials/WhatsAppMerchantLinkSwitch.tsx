@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { router } from '@inertiajs/react';
 import { Check, X } from 'lucide-react';
 import { useConfirm } from '@/Components/ConfirmDialog';
+import CopyButton from '@/Components/CopyButton';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
@@ -41,6 +42,8 @@ export interface WhatsAppLinkState {
     auto_sender?: boolean;
     /** ‏حقولُ إشعارات Meta التي يحتاجها ذلك الخيار */
     coexistence_fields?: string[];
+    /** ‏الربطُ من الهاتف: عنوانُ الرجوع الذي يُكتب في Meta، وأفُتح بعدها؟ */
+    phone?: { open: boolean; redirect_uri: string };
     history: { at: string; by: string; what: string }[];
 }
 
@@ -121,6 +124,20 @@ export default function WhatsAppMerchantLinkSwitch({ state, locale }: { state: W
             onSuccess: () => setErrors({}),
             onError: (e) => setErrors(e as typeof errors),
         });
+
+    const [phoneBusy, setPhoneBusy] = useState(false);
+    const phoneOpen = state.phone?.open === true;
+    const flipPhone = async () => {
+        const ok = await confirm({
+            title: phoneOpen ? t('إقفال الربط من الهاتف') : t('فتح الربط من الهاتف'),
+            message: phoneOpen
+                ? t('يعود الهاتف إلى نافذة Meta كما كان. الربط من الكمبيوتر والأرقام المربوطة لا تتغيّر.')
+                : t('افتحه بعد أن تضيف عنوان الرجوع في لوحة Meta. قبل ذلك ترفض Meta كل ربط من الهاتف.'),
+            action: phoneOpen ? t('إقفال') : t('فتح'),
+        });
+        if (!ok) return;
+        router.post(route('super-admin.whatsapp.merchant-link.phone'), { enabled: !phoneOpen }, { preserveScroll: true, onStart: () => setPhoneBusy(true), onFinish: () => setPhoneBusy(false) });
+    };
 
     const [autoBusy, setAutoBusy] = useState(false);
     const autoOn = state.auto_sender !== false;
@@ -284,6 +301,17 @@ export default function WhatsAppMerchantLinkSwitch({ state, locale }: { state: W
                         <p className="basis-full text-[12px] text-[#b91c1c]" data-testid="wa-pilot-error">{errors.pilot}</p>
                     )}
                 </form>
+            )}
+
+            {state.phone && (
+                <div className="mt-4 space-y-2 rounded-[12px] border border-[var(--ui-border,#e8e8e8)] px-4 py-3" data-testid="wa-phone">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-sm text-[#111]">{t('الربط من الهاتف')}: <strong data-testid="wa-phone-state">{phoneOpen ? t('مفتوح للتجّار') : t('مقفل')}</strong></span>
+                        <Button data-testid="wa-phone-flip" variant={phoneOpen ? 'outline' : 'primary'} loading={phoneBusy} onClick={() => void flipPhone()}>{phoneOpen ? t('إقفال') : t('فتح')}</Button>
+                    </div>
+                    <p className="text-[12px] leading-relaxed text-[#6b7280]">{t('انسخ هذا العنوان إلى لوحة Meta أولًا: Facebook Login for Business ‹ Settings ‹ Valid OAuth Redirect URIs، ثم افتحه.')}</p>
+                    <p className="flex flex-wrap items-center gap-2"><bdi dir="ltr" className="break-all text-[12px] font-medium text-[#374151]" data-testid="wa-phone-uri">{state.phone.redirect_uri}</bdi><CopyButton text={state.phone.redirect_uri} name="انسخ عنوان الرجوع" size="icon-sm" /></p>
+                </div>
             )}
 
             {/* ‏‏وخيارُ البقاء في تطبيق واتساب للأعمال — يُفتح بعد النقل إلى تطبيق أبعاد */}

@@ -81,7 +81,7 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
     const launch = async () => {
         const yes = await confirm({
             title: t('أطلق النقل لكلّ التجّار الجدد؟'),
-            message: t('يُفتح مسار تطبيق أبعاد لكلّ التجّار الجدد دون تجربة رسوم حقيقية. كلّ رقمٍ جديدٍ يبقى مقفلًا حتى تراجع دليل فوترته، وتستطيع إعادة القفل في أيّ وقت.'),
+            message: t('يُفتح مسار تطبيق أبعاد لكلّ التجّار الجدد دون تجربة رسوم حقيقية. يردّ كلّ رقمٍ مجانًا حتى حدّه الشهري، ثم يعمل كلّه حين يضيف التاجر بطاقته. وتستطيع إعادة القفل في أيّ وقت.'),
             action: t('أطلق'),
             danger: true,
         });
@@ -134,7 +134,7 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
                 <Badge variant={state.launched ? 'success' : 'danger'}>{state.launched ? t('ثبتت الفوترة المباشرة') : t('النقل مقفل')}</Badge>
             </div>
             <p className="mt-1 text-[12px] leading-relaxed text-[#6b7280]">
-                {t('لا يُنقل التجّار الجدد إلى تطبيق أبعاد قبل أن يظهر رسم رسالة حقيقية على حساب التاجر في Meta ولا يظهر على حساب أبعاد. ولكل متجر بعدها مراجعته.')}
+                {t('لا يُنقل التجّار الجدد إلى تطبيق أبعاد قبل أن يظهر رسم رسالة حقيقية على حساب التاجر في Meta ولا يظهر على حساب أبعاد، أو بقرارك.')}
             </p>
 
             {state.decision && (
@@ -190,7 +190,7 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
                 >
                     <p className="font-medium text-[#111]">{t('الإطلاق بقرارك (بلا تجربة)')}</p>
                     <p className="text-[12px] leading-relaxed text-[#6b7280]">
-                        {t('يُفتح مسار تطبيق أبعاد لكلّ التجّار الجدد دون تجربة رسوم حقيقية. يبقى كلّ رقمٍ جديدٍ مقفلًا حتى تراجع دليل فوترته، وتُعيد القفل متى شئت.')}
+                        {t('يُفتح مسار تطبيق أبعاد لكلّ التجّار الجدد، ومن يسجّل من الموقع، دون تجربة رسوم حقيقية. ولا يلزمك بعده شيء لكلّ تاجر.')}
                     </p>
                     <label className="flex flex-col gap-1 text-[12px] text-[#6b7280]">
                         {t('سبب القرار')}
@@ -198,7 +198,7 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
                     </label>
                     <label className="flex items-start gap-2 text-[12px] text-[#374151]">
                         <input type="checkbox" className="mt-0.5" checked={ack} onChange={(e) => setAck(e.target.checked)} data-testid="wa-launch-ack" />
-                        <span>{t('أقرّ بأنّه لم تُجرَ تجربة رسوم حقيقية، وأنّ كلّ رقمٍ جديد يبقى مقفلًا حتى أراجع دليل فوترته، وأنّ أبعاد قد تتحمّل رسمًا إن احتسبته Meta على حسابها، وأنّي أستطيع إعادة القفل في أيّ وقت.')}</span>
+                        <span>{t('أقرّ بأنّه لم تُجرَ تجربة رسوم حقيقية، وأنّ التجّار يشغّلون أرقامهم بأنفسهم بلا مراجعتي، وأنّ أبعاد قد تتحمّل رسمًا إن احتسبته Meta على حسابها، وأنّي أستطيع إعادة القفل في أيّ وقت.')}</span>
                     </label>
                     <Button type="submit" size="sm" disabled={why.trim().length < 10 || !ack} data-testid="wa-launch-button">{t('أطلق النقل')}</Button>
                 </form>

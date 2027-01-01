@@ -41,7 +41,7 @@ return (_t1 = (R.at($e, "state") ?? null), (R.same(_t1, null)) ? this.refuse("wh
   async launch($request: any): Promise<any> {
 let $data: any; 
 $data = (await R.call($request, "validate", [R.m(["reason", R.l("required", "string", "min:10", "max:200")], ["acknowledge", R.l("accepted")]), R.l(), R.m(["reason", F.__("السبب")], ["acknowledge", F.__("الإقرار")])]));
-return (R.t((await WhatsAppBillingTrials.launchByDecision(R.call($request, "user", []), R.at($data, "reason")))) ? this.said(F.__("أُطلق النقل بقرارك — يُفتح لكلّ التجّار الجدد، وكلّ رقمٍ يبقى مقفلًا حتى تراجع دليل فوترته.")) : this.refuse("reason", F.__("النقل مفتوح أصلًا.")));
+return (R.t((await WhatsAppBillingTrials.launchByDecision(R.call($request, "user", []), R.at($data, "reason")))) ? this.said(F.__("أُطلق النقل بقرارك — يُفتح لكلّ التجّار الجدد، ويشغّلون أرقامهم بأنفسهم.")) : this.refuse("reason", F.__("النقل مفتوح أصلًا.")));
   }
 
   async open($request: any): Promise<any> {

@@ -23,6 +23,8 @@ const signUp = async () => {
   await w.q("update users set password = (select password from users where email = 'admin_a@poc.test') where email = $1", [who + '@poc.test'])
   return { shop, me: await w.as(who) }
 }
+/** What the door says to this visitor, as its data: the whole page needs the built screens, and they are not built for these tests */
+const door = async (Cookie = '', version = '1') => { const r = await fetch(w.base + '/register', { headers: { 'X-Inertia': 'true', 'X-Inertia-Version': version, 'X-Requested-With': 'XMLHttpRequest', Cookie } }), j = await r.json(); return r.status === 409 ? door(Cookie, j.version) : j.props }
 const shopOf = (id) => w.one('select * from businesses where id = $1', [id]), agreement = (id) => w.one('select features, limits, terms, version, reference_plan_id from subscription_agreements where business_id = $1', [id])
 const caps = (a) => ['branches', 'employees', 'products'].map((k) => a.limits[k].value)
 const granted = (id) => w.q("select a.capability from business_addons b join subscription_addons a on a.id = b.subscription_addon_id where b.business_id = $1 and b.cancelled_at is null order by 1", [id]).then((r) => r.map((x) => x.capability))
@@ -45,7 +47,7 @@ describe('the day of signing up', () => {
     assert.deepEqual(all.filter((p) => wide[p] === 200 && mine[p] !== 200).map((p) => `${p} ${mine[p]}`), [])
   })
   test('the door says what the trial is, and the page of services says that all is open', async () => {
-    const v = w.visitor(), page = (await v('/register')).text; assert.match(page, /everything(&quot;|"):true/)
+    const { trial } = await door(); assert.deepEqual([trial.days, trial.everything], [14, true])
     const { me } = await signUp(), p = (await me.get('/admin/subscription/addons')).json.props; assert.equal(p.trial, true); assert.equal(p.everything, true); assert.ok(p.available.length); assert.equal(p.available.some((a) => a.active), false, 'open now, and still asked for'); assert.equal(p.may_request, false)
     assert.equal(p.active.length, 4); assert.deepEqual([...new Set(p.active.map((a) => a.ends_at))], [shift(14)], 'a grant of the trial ends with it')
   })
@@ -114,7 +116,7 @@ describe('once for an email and once for a device', () => {
     return { jar, go, leave: () => { for (const k of Object.keys(jar)) if (k !== 'abaad_trial_device') delete jar[k] },
       signUp: async (email, shop = 'متجر ' + email) => { await w.calm(); await go('/register'); await go('/register', { name: 'صاحب', shop, type: 'محل ورود', email, phone: '91234500', password: 'test-only-1', team_size: null }); return (await w.q('select * from businesses where name = $1', [shop]))[0] ?? null } }
   }
-  const said = async (b) => (await (await b.go('/register')).text())
+  const said = async (b) => (await door(Object.entries(b.jar).map(([k, v]) => `${k}=${v}`).join('; '))).used ?? ''
   const over = (shop) => w.q('update businesses set ends_at = $2 where id = $1', [shop.id, shift(-1)])
   test('when his days are over his email opens nothing: signing in leads to the closed account, signing up again is refused', async () => {
     const b = browser(), shop = await b.signUp('once@poc.test'); assert.ok(shop); await over(shop)
@@ -163,7 +165,7 @@ describe('what the trial opened ends with it', () => {
     const r = await act('approve'); assert.equal(r.status, 422, r.text.slice(0, 300)); assert.match(JSON.stringify(r.json ?? r.text), /الفروع/); assert.notEqual((await last()).approval_status, 'approved'); assert.notEqual((await act('payment', { amount: (await last()).total, method: 'تحويل بنكي', reference: 'R-2', paid_at: today() })).status, 200); assert.notEqual((await last()).payment_status, 'paid')
   })
   test('what is open to him now can still be asked for, for afterwards', async () => {
-    const { shop, me } = await signUp(), { id } = await w.one("select id from subscription_addons where capability = 'whatsapp_api'"); await me.post('/admin/subscription/addons', { addon_id: id, cycle: 'monthly', quantity: 1 })
+    const { shop, me } = await signUp(), { id } = await w.one("select id from subscription_addons where capability = 'whatsapp_api'"); await me.post('/admin/subscription/addons', { code: 'whatsapp_api', cycle: 'monthly', quantity: 1 })
     assert.deepEqual(await w.q('select subscription_addon_id a, status from addon_orders where business_id = $1', [shop.id]), [{ a: id, status: 'requested' }])
   })
   test('ten shops an hour from one address, and no more', async () => {

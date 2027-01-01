@@ -62,7 +62,7 @@ describe('أتمتة أحداث واتساب', () => {
 
     it('القالبُ يُعدَّل ويُعاين بمثاله ويُنشر بما اختير وحده', async () => {
         const user = userEvent.setup();
-        render(<FlowsScreen view={VIEW} />);
+        render(<FlowsScreen view={{ ...VIEW, flows: [] }} />);
         await user.click(screen.getByTestId('recipe-ready'));
         expect(screen.getByTestId('flow-preview-text')).toHaveTextContent('أهلًا سارة، طلبك 1024 جاهز.');
         await user.click(within(screen.getByTestId('flow-statuses')).getByRole('button', { name: 'ملغي' }));
@@ -74,7 +74,7 @@ describe('أتمتة أحداث واتساب', () => {
 
     it('حدثُ التسويق يُلزم بالإقرار ويُرى زرُّ الإيقاف في معاينته، وتسقط شروطُ الحدث السابق', async () => {
         const user = userEvent.setup();
-        render(<FlowsScreen view={VIEW} />);
+        render(<FlowsScreen view={{ ...VIEW, flows: [] }} />);
         await user.click(screen.getByTestId('recipe-ready'));
         await user.selectOptions(screen.getByLabelText('الحدث'), 'birthday');
         expect(screen.getByTestId('flow-consent')).not.toBeChecked();
@@ -99,21 +99,51 @@ describe('أتمتة أحداث واتساب', () => {
         expect(screen.queryByTestId('flow-delete')).toBeNull();
     });
 
+    it('الجاهزُ يُشغَّل بضغطةٍ بنصّه، ويُوقَف بضغطة، ويُعدَّل ما شُغّل منه لا نسخةٌ جديدة', async () => {
+        const user = userEvent.setup();
+        const { unmount } = render(<FlowsScreen view={{ ...VIEW, flows: [] }} />);
+        await user.click(within(screen.getByTestId('quick-ready')).getByRole('switch'));
+        const [url, data] = vi.mocked(router.post).mock.calls[0];
+        expect(url).toContain('admin.integrations.whatsapp.flows.store');
+        expect(data).toMatchObject({ publish: true, event: 'board_status', purpose: 'service', conditions: { statuses: ['جاهز'] }, body_ar: 'أهلًا {الاسم}، طلبك {رقم_الطلب} جاهز.' });
+        unmount();
+
+        render(<FlowsScreen view={VIEW} />);
+        const row = screen.getByTestId('quick-ready');
+        expect(within(row).getByRole('switch')).toBeChecked();
+        expect(row).toHaveTextContent('قيد مراجعة واتساب');
+        await user.click(within(row).getByRole('switch'));
+        expect(vi.mocked(router.post).mock.calls[1].slice(0, 2)).toEqual([expect.stringContaining('flows.status/7'), { status: 'paused' }]);
+        await user.click(screen.getByTestId('recipe-ready'));
+        expect(screen.getByTestId('flow-preview-text')).toHaveTextContent('طلبك 1024 جاهز لدينا.');
+    });
+
+    it('بلا رقمٍ مربوط لا مفتاح يُضغط ويُدلّ على الربط، والعرضُ لا يُشغَّل بضغطةٍ بلا إقرار', () => {
+        const offer = { key: 'birthday', name: 'تهنئة', event: 'birthday', description: 'y', body_ar: 'كل عام وأنت بخير يا {الاسم}!', body_en: '' };
+        render(<FlowsScreen view={{ ...VIEW, flows: [], lines: [], sender: { kind: null, number: null, blocked: null }, recipes: [...VIEW.recipes, offer] }} home="business" />);
+        expect(within(screen.getByTestId('quick-ready')).getByRole('switch')).toBeDisabled();
+        expect(within(screen.getByTestId('flows-sender')).getByRole('link')).toHaveAttribute('href', expect.stringContaining('whatsapp.business'));
+        expect(screen.queryByTestId('quick-birthday')).toBeNull();
+        expect(within(screen.getByTestId('flow-recipes')).getByTestId('recipe-birthday')).toBeInTheDocument();
+    });
+
     it('ما كتبه أحدٌ في قيمةٍ لا يُقرأ متغيّرًا، والفارغُ من الشروط لا يُرسل', () => {
         expect(fill('مرحبًا {المتجر} و{مجهول}', 'ar', { ...VIEW, store: { ar: '{الاسم}', en: '' } })).toBe('مرحبًا {الاسم} و{مجهول}');
         expect(payload({ name: 'x', event: 'board_status', purpose: 'service', line: '', conditions: { statuses: [], min_total: '', language: 'ar' }, timing: {}, body_ar: '', body_en: '', consent: false }, false).conditions).toEqual({ language: 'ar' });
         expect(templateSays(null).label).toBe('لم يُرسل للمراجعة');
     });
 
-    it('طريقتا الربط تُعرضان معًا، ورقمُ التعايش يقول مكانيه ولا يدّعي إرسالًا مقفلًا', () => {
+    it('الطريقةُ الأخرى سطرٌ لا سؤال، ورقمُ التعايش يقول مكانيه ولا يدّعي إرسالًا مقفلًا', () => {
         render(<><LinkWays active="api" /><BothPlaces number="+968 6000 0002" sends={false} /></>);
         expect(screen.getByTestId('link-way-business')).toHaveAttribute('href', expect.stringContaining('whatsapp.business'));
         expect(screen.getByTestId('both-places')).toHaveTextContent('ويبدأ الإرسال حين تثبت جهة الرسوم');
+        render(<BothPlaces number={null} sends={false} free />);
+        expect(screen.getAllByTestId('both-places')[1]).toHaveTextContent('المحادثات والردود تعمل مجانًا');
     });
 
     it('كلُّ نصٍّ في الشاشات الجديدة له إنجليزيّتُه', () => {
         const en = JSON.parse(readFileSync('lang/en.json', 'utf8')) as Record<string, string>, at = 'resources/js/Pages/Admin/Integrations/';
-        const missing = ['WhatsappFlows.tsx', 'partials/FlowBuilder.tsx', 'partials/FlowLog.tsx', 'partials/LinkWays.tsx'].flatMap((f) => [...readFileSync(at + f, 'utf8').matchAll(/t\('([^']*[\u0600-\u06ff][^']*)'|(?:title|label|hint|note)="([^"]*[\u0600-\u06ff][^"]*)"|(?:label|title|line): '([^']*[\u0600-\u06ff][^']*)'/g)].map((m) => m[1] ?? m[2] ?? m[3]).filter((s) => ! (s in en)));
+        const missing = ['WhatsappFlows.tsx', 'partials/FlowBuilder.tsx', 'partials/FlowLog.tsx', 'partials/LinkWays.tsx', 'partials/QuickFlows.tsx', 'WhatsappBusiness.tsx'].flatMap((f) => [...readFileSync(at + f, 'utf8').matchAll(/t\('([^']*[\u0600-\u06ff][^']*)'|(?:title|label|hint|note)="([^"]*[\u0600-\u06ff][^"]*)"|(?:label|title|line): '([^']*[\u0600-\u06ff][^']*)'/g)].map((m) => m[1] ?? m[2] ?? m[3]).filter((s) => ! (s in en)));
         const catalog = [...readFileSync('node-migration/server/app/flows/catalog.ts', 'utf8').matchAll(/(?:label|hint|name|description): '([^']*[\u0600-\u06ff][^']*)'/g)].map((m) => m[1]).filter((s) => ! (s in en));
         expect([...missing, ...catalog]).toEqual([]);
     });

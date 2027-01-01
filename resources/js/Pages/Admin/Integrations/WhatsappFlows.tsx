@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { LayoutTemplate, Pencil, Plus, RefreshCw, Trash2, Workflow } from 'lucide-react';
 import { useState } from 'react';
 import BackLink from '@/Components/BackLink';
@@ -13,6 +13,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { useTranslate } from '@/lib/i18n';
 import FlowBuilder from '@/Pages/Admin/Integrations/partials/FlowBuilder';
 import FlowLog from '@/Pages/Admin/Integrations/partials/FlowLog';
+import QuickFlows, { isQuick } from '@/Pages/Admin/Integrations/partials/QuickFlows';
 import { blank, CUSTOM, customStart, fromRecipe, fromRow, type FlowDraft, type FlowRow, type FlowsView, type FlowTemplate } from '@/Pages/Admin/Integrations/partials/flows';
 import type { PageProps } from '@/types';
 
@@ -48,11 +49,13 @@ export function FlowsScreen({ view, campaigns = false, automations = false, home
             <div className="rounded-[12px] bg-[#fafafa] px-4 py-3 text-[13px] leading-relaxed text-[#374151]" data-testid="flows-sender">
                 {view.sender.number || view.sender.kind
                     ? <p>{t('تخرج من رقم متجرك')}: {t(whatsappAppName(view.sender.kind === 'business_app' ? 'business' : 'api'))} <span dir="ltr">{view.sender.number}</span>. {t('ورسوم Meta على حسابك أنت مباشرة.')}</p>
-                    : <p>{t('تخرج من رقم متجرك وحده — اربطه أولًا.')}</p>}
+                    : <p>{t('تخرج من رقم متجرك وحده — اربطه أولًا.')} <Link href={route(whatsappSettingsRoute(home))} className="font-semibold text-[#111] underline underline-offset-2">{t('اربط رقمك')}</Link></p>}
                 {view.sender.kind === 'business_app' && <p className="mt-0.5 text-[12px] text-[#047857]">{t('الرقم نفسه يعمل على هاتفك وفي أبعاد معًا، ولا يحتاج رقم API آخر.')}</p>}
                 {view.sender.blocked && <p className="mt-1 text-[12px] text-[#b45309]" data-testid="flows-blocked">{view.sender.blocked}</p>}
             </div>
             {Object.values(errors).map((e) => <p key={e} className="rounded-[10px] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#b91c1c]" data-testid="flows-error">{e}</p>)}
+
+            <QuickFlows view={view} onEdit={(r, f) => setEditing(f ? { draft: fromRow(f), id: f.id } : { draft: fromRecipe(r, eventOf(r.event), t), id: null })} />
 
             {view.flows.length > 0 && (
                 <Panel title="أتمتاتك" icon={Workflow} testId="flow-list"
@@ -85,15 +88,15 @@ export function FlowsScreen({ view, campaigns = false, automations = false, home
                 </Panel>
             )}
 
-            <Panel title="قوالب تبدأ منها" icon={LayoutTemplate} testId="flow-recipes">
-                <p className="mb-4 text-[13px] text-[#6b7280]">{t('اختر قالبًا وعدّل ما تريد قبل تشغيله.')}</p>
+            <Panel title="اصنع أتمتتك" icon={LayoutTemplate} testId="flow-recipes">
+                <p className="mb-4 text-[13px] text-[#6b7280]">{t('لأي شيء آخر في متجرك: اختر وعدّل ما تريد قبل تشغيله.')}</p>
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     <button type="button" disabled={! view.may_manage || full} onClick={() => setEditing({ draft: { ...blank(CUSTOM), conditions: customStart(view) }, id: null })} data-testid="recipe-custom"
                         className="rounded-[14px] border border-[#111] p-4 text-start disabled:opacity-50">
                         <span className="block text-[14px] font-semibold text-[#111]">{t(CUSTOM.label)}</span>
                         <span className="mt-1 block text-[12px] leading-relaxed text-[#6b7280]">{t('المخزون، المصروفات، الورديات، الموردون، الموظفون… بشروطك، ولمن تريد.')}</span>
                     </button>
-                    {view.recipes.map((r) => (
+                    {view.recipes.filter((r) => ! isQuick(r, view.events)).map((r) => (
                         <button key={r.key} type="button" disabled={! view.may_manage || full} onClick={() => setEditing({ draft: fromRecipe(r, eventOf(r.event), t), id: null })} data-testid={`recipe-${r.key}`}
                             className="rounded-[14px] border border-[var(--ui-border,#e8e8e8)] p-4 text-start hover:border-[#111] disabled:opacity-50">
                             <span className="block text-[14px] font-semibold text-[#111]">{t(r.name)}</span>

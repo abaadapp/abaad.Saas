@@ -120,4 +120,20 @@ describe('what the books do not hold, or hold otherwise', () => {
     const { id } = await w.one("insert into journal_entries (business_id, number, entry_date, description, source, posted, created_at, updated_at) values (1, 'M-1', $1, 'مبيعات الشهر', 'مبيعات', true, now(), now()) returning id", [today()]); await w.q('insert into journal_lines (journal_entry_id, account_id, debit, credit) values ($1, $2, 2.5, 0), ($1, $3, 0, 2.5)', [id, await acc('cash'), await acc('sales')])
     assert.deepEqual(await money(), was); assert.deepEqual(await report('sales', 'range=today&channel=pos'), [20, 5.5, 14.5]); assert.equal(said(await card('net_profit', 'range=today'), 'لم تُرحَّل'), null)
   })
+  test('a month posted in one entry whose orders are not here stays in sales by its entry', async () => {
+    const then = back(70), { id } = await w.one("insert into journal_entries (business_id, number, entry_date, description, source, posted, created_at, updated_at) values (1, 'M-0', $1, 'مبيعات الشهر', 'مبيعات', true, now(), now()) returning id", [then]); await w.q('insert into journal_lines (journal_entry_id, account_id, debit, credit) values ($1, $2, 100, 0), ($1, $3, 0, 100)', [id, await acc('cash'), await acc('sales')])
+    for (const name of ['sales', 'profit']) assert.deepEqual(await report(name, `period=custom&from=${then}&to=${then}`), [100, 0, 100], name); assert.deepEqual(await day(), [20, 5.5, 14.5])
+  })
+  // tax 5% is added: a rose refused by the books is 2.625, 0.125 of it tax, 1.100 its cost: 1.400 earned, not 1.525
+  test('the tax of a sale that waits is not profit of its channel', async () => {
+    await w.vat(1, 5); const read = async () => (await props('/admin/reports/sales?range=today&channel=pos')).summary, was = await read()
+    await w.q("insert into settings (business_id, key, value, created_at, updated_at) values (1, 'books_closed_through', $1, now(), now())", [today()]); await sell(1, 'taxed'); await w.q("delete from settings where business_id = 1 and key = 'books_closed_through'")
+    const now = await read(); assert.deepEqual(['gross_sales', 'tax', 'net_revenue', 'cogs', 'profit'].map((k) => Math.round((now[k] - was[k]) * 1000)), [2625, 125, 2500, 1100, 1400])
+  })
+  // two sales stand in the hour they were made while their revenue is not there: the 2.625 that waits, and the 2.500 posted by the month in one entry,
+  // whose revenue stands at 00:00. So that hour is 5.125 over, 00:00 is 2.500 under, and every other hour, the credit note's too, adds up
+  test('every hour of the profit report adds up across its line, the credit note among them, but for the two sales with no entry of their own', async () => {
+    const off = (await props('/admin/reports/profit?range=today')).rows.map((r) => Math.round((r.sales + (r.other_income ?? 0) - r.tax - r.net_revenue) * 1000)).filter((v) => v !== 0)
+    assert.deepEqual(off, [-2500, 5125])
+  })
 })

@@ -21,7 +21,10 @@ select (current_database() ~ '^abaad_restoretest_[0-9]{14}$') as ok \gset
 -- what every posted entry adds to sales (its tax too, where it has revenue), to revenue, and to the other costs of goods
 create temp table entry_worth as
 select e.id, e.business_id as shop, e.entry_date as day, e.reverses_id, e.source, e.sourceable_type, e.sourceable_id,
-  (e.sourceable_id is null and (e.source = :sale or exists (select 1 from journal_entries s where s.id = e.reverses_id and s.source = :sale))) as month_in_one,
+  (e.sourceable_id is null and exists (select 1 from journal_entries m where m.id = coalesce(e.reverses_id, e.id) and m.source = :sale
+    and exists (select 1 from orders o where o.business_id = m.business_id and not o.is_held and o.status <> :cancelled and o.total <> 0
+      and o.ordered_at >= date_trunc('month', m.entry_date) and o.ordered_at < date_trunc('month', m.entry_date) + interval '1 month'
+      and not exists (select 1 from journal_entries i where i.sourceable_type = :an_order and i.sourceable_id = o.id and i.source = :sale and i.posted and i.reverses_id is null and i.reversed_at is null)))) as month_in_one,
   coalesce(sum(l.credit - l.debit) filter (where a.type = :revenue and (a.system_key is null or a.system_key not in ('other_income', 'boutique_shares'))), 0)
     + case when bool_or(a.type = :revenue) then coalesce(sum(l.credit - l.debit) filter (where a.system_key = 'tax_payable'), 0) else 0 end as worth,
   coalesce(sum(l.credit - l.debit) filter (where a.type = :revenue), 0) as revenue,
@@ -99,7 +102,7 @@ from compared group by 1, 2 having bool_or(abs(before) + abs(gross) + abs(undone
 
 \echo
 \echo == 3. why a net may differ from the card of today (all shops, all days)
-select (select count(*) from unposted where not by_month) as sales_waiting_for_an_entry, (select count(*) from unposted where by_month) as sales_posted_by_the_month, (select count(*) from entry_worth where month_in_one) as entries_of_a_month,
+select (select count(*) from unposted where not by_month) as sales_waiting_for_an_entry, (select count(*) from unposted where by_month) as sales_posted_by_the_month, (select count(*) from entry_worth where month_in_one) as entries_of_a_month, (select count(*) from entry_worth where source = :sale and sourceable_id is null and not month_in_one) as months_without_orders,
   (select count(*) from orders o join journal_entries e on e.sourceable_type = :an_order and e.sourceable_id = o.id and e.source = :sale and e.posted and e.reverses_id is null and e.reversed_at is null join entry_worth w on w.id = e.id where not o.is_held and o.status <> 'ملغي' and abs(w.worth - o.total) > 0.0005) as orders_whose_entry_differs,
   (select count(*) from orders o join journal_entries e on e.sourceable_type = :an_order and e.sourceable_id = o.id and e.source = :sale and e.posted and e.reverses_id is null and e.reversed_at is null where not o.is_held and o.status <> 'ملغي' and e.entry_date <> o.ordered_at::date) as orders_dated_apart,
   (select count(*) from entry_worth where abs(worth) > 0.0005 and not month_in_one and (sourceable_type is null or sourceable_type !~ :a_paper)) as entries_by_hand,

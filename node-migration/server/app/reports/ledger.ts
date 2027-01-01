@@ -26,7 +26,7 @@ import {
   type T,
 } from './php.js'
 import { q, one, type Ctx } from './context.js'
-import { type Frag, list, NONE, pluck, raw, sql, when } from './sql.js'
+import { compile, type Frag, list, NONE, pluck, raw, sql, when } from './sql.js'
 import type { Period } from './period.js'
 
 const { STR, CLASS } = C
@@ -62,8 +62,17 @@ export const OUTPUT_TAX = sql`
   and ra.type = ${STR.REVENUE_TYPE})`
 const CREDIT = raw('journal_lines.credit - journal_lines.debit')
 const DEBIT = raw('journal_lines.debit - journal_lines.credit')
-const total = async (c: Ctx, what: Frag, from: Frag): Promise<number> =>
-  fl(await pluck(one(c, sql`select sum(${what}) as aggregate${from}`), 'aggregate'))
+/** المجموعُ نفسُه يُسأل مرّاتٍ في الصفحة الواحدة (البطاقة والربح والتنبيه): يُقرأ مرّةً لكلّ سياق، والسياقُ طلبُ صفحةٍ يقرأ ولا يكتب */
+const sums = new WeakMap<Ctx, Map<string, Promise<number>>>()
+const total = (c: Ctx, what: Frag, from: Frag): Promise<number> => {
+  const ask = sql`select sum(${what}) as aggregate${from}`
+  const { text, values } = compile(ask)
+  const key = text + JSON.stringify(values)
+  const known = sums.get(c) ?? new Map<string, Promise<number>>()
+  sums.set(c, known)
+  if (!known.has(key)) known.set(key, pluck(one(c, ask), 'aggregate').then(fl))
+  return known.get(key)!
+}
 
 export const netRevenue = async (c: Ctx, w: Win) =>
   r3(await total(c, CREDIT, posted(c, w, REVENUE)))
@@ -87,9 +96,12 @@ export const operatingExpenses = async (c: Ctx, w: Omit<Win, 'branch'>) =>
 // و«حصص البوتيك» تُطرح من الإيراد لا من المبيعات.
 const NOT_A_SALE = list(['other_income', 'boutique_shares'])
 const SOLD_ACCOUNT = sql`(accounts.type = ${STR.REVENUE_TYPE} and (accounts.system_key is null or accounts.system_key not in (${NOT_A_SALE})))`
-/** قيدُ مبيعات شهرٍ ملخَّصة (لا طلبَ له)، أو عكسُه */
-const SUMMARISED = sql`(journal_entries.sourceable_id is null and (journal_entries.source = ${SALE_SOURCE}
-  or exists (select 1 from journal_entries as summary_entry where summary_entry.id = journal_entries.reverses_id and summary_entry.source = ${SALE_SOURCE})))`
+/** قيدُ مبيعات شهرٍ ملخَّصة (لا طلبَ له)، أو عكسُه — وطلباتُ ذلك الشهر في النظام بلا قيود، فتُقرأ بدلَه. وشهرٌ لا طلباتِ له هنا (قبل الانضمام) يبقى بقيده */
+const SUMMARISED = sql`(journal_entries.sourceable_id is null and exists (select 1 from journal_entries as month_entry
+  where month_entry.id = coalesce(journal_entries.reverses_id, journal_entries.id) and month_entry.source = ${SALE_SOURCE}
+  and exists (select 1 from orders as sold_then where sold_then.business_id = month_entry.business_id and sold_then.is_held = false and sold_then.status <> ${STR.CANCELLED} and sold_then.total <> 0
+  and sold_then.ordered_at >= date_trunc('month', month_entry.entry_date) and sold_then.ordered_at < date_trunc('month', month_entry.entry_date) + interval '1 month'
+  and not exists (select 1 from journal_entries as its_own where its_own.sourceable_type = ${CLASS.Order} and its_own.sourceable_id = sold_then.id and its_own.source = ${SALE_SOURCE} and its_own.posted = true and its_own.reverses_id is null and its_own.reversed_at is null))))`
 const SALES = sql`
   and (${SOLD_ACCOUNT}
   or (accounts.system_key = 'tax_payable'
@@ -216,9 +228,10 @@ export const salesSidesByDoor = async (c: Ctx, w: Win) =>
     null,
     true
   )
-/** ضريبةُ المخرجات لقناةٍ بعينها — من قيود طلباتها */
+/** ضريبةُ المخرجات لقناةٍ بعينها — من قيود طلباتها، ومن الطلب نفسِه إن لم يكن له قيد: مبيعاتُها تضمّه، فضريبتُه منها لا ربح */
 export const channelTax = async (c: Ctx, w: Win, channel: string) =>
-  r3(await total(c, CREDIT, posted(c, w, sql`${OUTPUT_TAX}${onChannel(channel)}`, ORDER_OF_ENTRY)))
+  r3((await total(c, CREDIT, posted(c, w, sql`${OUTPUT_TAX}${onChannel(channel)}`, ORDER_OF_ENTRY)))
+    + ((await waits(c, w)) ? await total(c, raw('orders.tax'), unposted(c, w, channel)) : 0))
 /** والساعةُ من لحظة الطلب كما في `creditByBucket`؛ وما لا طلبَ له في أوّل اليوم */
 export async function salesSidesByBucket(
   c: Ctx,
@@ -228,7 +241,7 @@ export async function salesSidesByBucket(
 ): Promise<Map<string, Sides>> {
   const key =
     u === 'hour'
-      ? sql`COALESCE(${bucketSql('COALESCE(orders.ordered_at, orders.created_at)', 'hour')}, '00')`
+      ? sql`case when journal_entries.sourceable_type = ${CLASS.Order} then COALESCE(${bucketSql('COALESCE(orders.ordered_at, orders.created_at)', 'hour')}, '00') else '00' end`
       : bucketSql('journal_entries.entry_date', u)
   const sold = bucketSql(u === 'hour' ? 'COALESCE(orders.ordered_at, orders.created_at)' : 'orders.ordered_at', u)
   return sidesBy(c, w, key, sold, channel, u === 'hour')

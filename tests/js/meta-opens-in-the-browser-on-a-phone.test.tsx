@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AFTER_TAP_MS, catchMetaWindow, keepInBrowser } from '@/lib/metaWindow';
+import { AFTER_TAP_MS, asOnComputer, catchMetaWindow, keepInBrowser } from '@/lib/metaWindow';
 import { isMetaOrigin } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
 
 /**
@@ -8,7 +8,8 @@ import { isMetaOrigin } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup
  */
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1';
-const DIALOG = 'https://www.facebook.com/v26.0/dialog/oauth?app_id=1';
+const PHONE = 'https://m.facebook.com/v26.0/dialog/oauth?app_id=1&display=touch&extras=%7B%22setup%22%3A%7B%7D%7D';
+const DIALOG = 'https://www.facebook.com/v26.0/dialog/oauth?app_id=1&display=popup&extras=%7B%22setup%22%3A%7B%7D%7D';
 const agent = (ua: string) => vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
 
 function popup() {
@@ -37,7 +38,7 @@ describe('على الهاتف', () => {
         const { win, replace } = popup();
         open.mockReturnValue(win);
         let got: Window | null = null;
-        catchMetaWindow(() => { got = window.open(DIALOG, 'f1', 'width=600'); }, isMetaOrigin, 'جارٍ');
+        catchMetaWindow(() => { got = window.open(PHONE, 'f1', 'width=600'); }, isMetaOrigin, 'جارٍ');
 
         expect(open).toHaveBeenCalledExactlyOnceWith('', 'f1', 'width=600');
         expect(got).toBe(win);
@@ -47,6 +48,12 @@ describe('على الهاتف', () => {
         vi.advanceTimersByTime(AFTER_TAP_MS - 1000);
         expect(replace).toHaveBeenCalledExactlyOnceWith(DIALOG);
         expect(window.open).toBe(open);
+    });
+
+    it('والصفحةُ صفحةُ الكمبيوتر بعينها، وما عدا نافذةَ الدخول لا يُمسّ', () => {
+        expect(asOnComputer(PHONE)).toBe(DIALOG);
+        expect(asOnComputer(DIALOG)).toBe(DIALOG);
+        expect(asOnComputer('https://business.facebook.com/billing_hub?x=1')).toBe('https://business.facebook.com/billing_hub?x=1');
     });
 
     it('وما ليس لـMeta يُفتح كما هو، ويعود الفتحُ كما كان ولو لم تُفتح نافذة', () => {

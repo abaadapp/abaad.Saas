@@ -92,7 +92,9 @@ describe('قائمة التكاملات', () => {
     it('واتساب بطاقةٌ واحدة قبل الربط، وبطاقتان بعده', () => {
         expect(shown([app('whatsapp', 'off'), app('whatsapp_business', 'off'), app('paymob', 'off')]).map((a) => a.name)).toEqual(['واتساب', 'paymob']);
         expect(shown([app('whatsapp', 'partial'), app('whatsapp_business', 'off')])).toHaveLength(2);
-        expect(shown([app('whatsapp', 'off')])).toHaveLength(1);
+        expect(shown([app('whatsapp', 'off')])[0].name).toBe('whatsapp');
+        expect(shown([app('whatsapp_business', 'off')])[0].name).toBe('واتساب');
+        expect(shown([app('whatsapp_business', 'ready')])[0].name).toBe('whatsapp_business');
         expect([wantsLink('/x?link=1'), wantsLink('/x?link=12'), wantsLink('/x')]).toEqual([true, false, false]);
     });
 });

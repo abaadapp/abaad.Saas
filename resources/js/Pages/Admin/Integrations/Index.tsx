@@ -59,8 +59,11 @@ const DIALOG = ['whatsapp', 'whatsapp_business', 'instagram'];
 
 /** واتساب بطاقةٌ واحدة قبل أن يُربط: طريقةُ الربط تُختار في نافذتها. ومن ربط رقمًا فلكلِّ رقمٍ بطاقتُه */
 export function shown(apps: App[]): App[] {
-    const off = (key: string) => apps.some((a) => a.key === key && a.status.state === 'off' && a.licensed && a.built);
-    if (! off('whatsapp') || ! off('whatsapp_business')) return apps;
+    const of = (key: string) => apps.find((a) => a.key === key);
+    const off = (a?: App) => a?.status.state === 'off' && a.licensed && a.built;
+    const api = of('whatsapp');
+    // والخادمُ لا يرسل بطاقة API لمن لم يبدأ بها
+    if (! off(of('whatsapp_business')) || (api && ! off(api))) return apps;
 
     return apps.filter((a) => a.key !== 'whatsapp').map((a) => (a.key === 'whatsapp_business' ? { ...a, name: 'واتساب', line: 'اربط رقمك: رقم تطبيق واتساب للأعمال في هاتفك، أو رقمًا مخصصًا لأبعاد.' } : a));
 }

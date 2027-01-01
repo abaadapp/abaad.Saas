@@ -233,4 +233,16 @@ class Turn(unittest.TestCase):
         self.assertEqual(self.ask("b", "c", [("c", None), ("b", None), ("a", "failure")]), "halted", "red, not superseded and green"); self.assertEqual(self.ask("a", "b", [("b", "failure"), ("a", None), ("z", "success")], again=2), "halted", "run again under a newer merge")
 
 
+class Parts(unittest.TestCase):
+    def test_every_part_of_the_checks_is_run_before_a_merge_and_before_an_install(self):
+        import re
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[2] / ".github/workflows"
+        for name in ("abaad-verify.yml", "deploy-node.yml"):
+            what = re.findall(r"'((?:server|screens) \d/\d)'", re.search(r"^ +what: \[(.*'server.*)\]$", (root / name).read_text(), re.M)[1])
+            for kind in ("server", "screens"):
+                parts = sorted(w.split()[1] for w in what if w.startswith(kind)); n = len(parts)
+                self.assertGreater(n, 0, name); self.assertEqual(parts, [f"{i}/{n}" for i in range(1, n + 1)], f"{name}: a part of {kind} that nobody runs")
+            self.assertIn("if: matrix.what == 'server 1/2'", (root / name).read_text(), f"{name}: the tests of the install")
+
 if __name__ == "__main__": unittest.main()

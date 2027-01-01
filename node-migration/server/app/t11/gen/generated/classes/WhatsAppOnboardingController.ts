@@ -110,9 +110,10 @@ return (R.same($type, WhatsAppOnboarding.COEXISTENCE) && !R.t((await WhatsAppOnb
   async phoneStart($request: any): Promise<any> {
 const $business = (await this.business()), $back = ($why: any) => R.call(F.back(), "withErrors", [R.m(["code", $why])]);
 if (!R.t(this.mayManage())) return $back(F.__("ربط واتساب لصاحب الحساب أو مديره."));
-const $type = R.at((await R.call($request, "validate", [R.m(["type", R.l("required", "string", ("in:" + F.implode(",", WhatsAppOnboarding.TYPES)))])])), "type");
+const $data = (await R.call($request, "validate", [R.m(["type", R.l("required", "string", ("in:" + F.implode(",", WhatsAppOnboarding.TYPES)))], ["from", R.l("nullable", "string", "in:app,browser")])])), $type = R.at($data, "type");
 const $why = (await this.phoneRefusal($business, $type));
 if ($why != null) return $back($why);
+(await WhatsAppPhoneLink.trace($business, "بدأ الربط من الهاتف — " + WhatsAppPhoneLink.device(R.call($request, "userAgent", []), R.at($data, "from"))));
 return Inertia.location((await WhatsAppPhoneLink.begin($business, R.call($request, "user", []), $type)));
   }
 
@@ -124,6 +125,8 @@ const $user = R.call($request, "user", []), $type = (await WhatsAppPhoneLink.cla
 // والإذنُ يُسأل ثانيةً: قد يُغلق الطريقُ وهو عند Meta. ولا يُبدَّل الرمزُ قبله
 const $why = ($type == null ? F.__("انتهت صلاحية طلب الربط — اضغط زر الربط من جديد.") : (await this.phoneRefusal($business, $type)));
 const $r = ($why != null ? WhatsAppPhoneLink.no($why) : (await WhatsAppPhoneLink.finish($business, $user, $type!, R.call($request, "query", ["code"]), R.call($request, "query", ["error"]))));
+// وعنوانٌ فُتح ثانيةً أو ليس له لا يُكتب: كان يقول «لم يكتمل» بعد ربطٍ اكتمل
+if ($type != null) (await WhatsAppPhoneLink.trace($business, !R.t(R.at($r, "ok")) ? "عاد من Meta ولم يكتمل الربط من الهاتف: " + R.s(R.at($r, "message")) : (R.t(R.at($r, "pending")) ? "عاد من Meta وبقيت خطوة في الربط من الهاتف" : "عاد من Meta واكتمل الربط من الهاتف")));
 const $app = ($type == null || R.same($type, WhatsAppOnboarding.COEXISTENCE)) && R.t((await WhatsAppBusinessApp.visible($business)));
 const $to = R.call(F.redirect(), "route", [($app ? "admin.integrations.whatsapp.business" : "admin.integrations.whatsapp")]);
 if (!R.t(R.at($r, "ok"))) return R.call($to, "withErrors", [R.m(["code", R.s(R.at($r, "message"))])]);

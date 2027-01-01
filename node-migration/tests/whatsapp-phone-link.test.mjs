@@ -92,4 +92,13 @@ describe('who may', () => {
   test('linking a second number leaves the first, and the neighbour hears nothing', async () => {
     meta(true); await back({ code: CODE, state: (await start('coexistence')).searchParams.get('state') }); await start('coexistence', neighbour); assert.deepEqual((await links()).map((c) => c.business_id), [1])
   })
+  test('where it stopped is written for the platform: from which phone it began and how it came back, with no code and no secret', async () => {
+    const said = async () => (await w.q("select business_id, description from activity_logs where description like 'واتساب — بدأ الربط%' or description like 'واتساب — عاد من Meta%' order by id")).map((r) => [r.business_id, r.description])
+    await w.q("delete from activity_logs"); meta(true); const state = (await start('coexistence')).searchParams.get('state'); await back({ code: CODE, state })
+    const lines = await said(); assert.equal(lines.length, 2); assert.ok(lines.every(([b, d]) => b === 1 && !d.includes(CODE) && !d.includes(state))); assert.match(lines[1][1], /واكتمل الربط من الهاتف/)
+    await back({ code: CODE, state }); assert.equal((await said()).length, 2, 'the same address again says nothing')
+    assert.ok(JSON.stringify((await boss.get('/super-admin/activity')).json.props).includes('بدأ الربط من الهاتف'))
+    await w.q("delete from whatsapp_connections where owner_type = 'business'"); meta(true); w.outside.rules.find((r) => r.url === '/610/phone_numbers').answer = { json: { data: [] } }; await back({ code: CODE, state: (await start('coexistence')).searchParams.get('state') }); assert.match((await said()).at(-1)[1], /بقيت خطوة/)
+    meta(true); await back({ error: 'access_denied', state: (await start('coexistence')).searchParams.get('state') }); assert.match((await said()).at(-1)[1], /لم يكتمل الربط من الهاتف/)
+  })
 })

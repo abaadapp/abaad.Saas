@@ -55,6 +55,12 @@ const $clean = (F.is_string($code) ? R.s($code).replace(/#_$/, "").trim() : "");
 if ($clean.length < 10 || $clean.length > 2000) return this.no(F.__("لم يكتمل الربط — لم يصل رمز من Meta. أعد المحاولة."));
 return (await WhatsAppOnboarding.connect($business, $user, $clean, null, null, $type, this.redirectUri()));
   }
+  /** أين وقف الربطُ من الهاتف، لمدير المنصّة في سجلّ نشاطها. «بدأ» بلا «عاد»: لم يرجع من Meta، أو رجع في متصفّحٍ لم يدخل فيه. ولا رمزَ هنا ولا عنوان */
+  static async trace($business: any, $what: string): Promise<void> { (await Activity.log("settings", F.mb_substr("واتساب — " + $what, 0, 250), R.m(["business_id", R.prop($business, "id")]))); }
+  static device($agent: any, $from: any): string {
+const $a = R.s($agent), $os = /iPhone|iPad|iPod|Macintosh/.test($a) ? "iPhone أو iPad" : (/Android/i.test($a) ? "Android" : "جهاز آخر");
+return $os + (R.same($from, "app") ? "، من أيقونة أبعاد" : (/FxiOS|EdgiOS|Firefox|EdgA|OPT|OPR|SamsungBrowser/.test($a) ? "، من متصفّح آخر" : (/CriOS|Chrome/.test($a) ? "، من Chrome" : (/Safari/.test($a) ? "، من Safari" : "، من متصفّح آخر"))));
+  }
   static no($message: any): any { return R.m(["ok", false], ["message", $message]) }
 }
 R.register(WhatsAppPhoneLink)

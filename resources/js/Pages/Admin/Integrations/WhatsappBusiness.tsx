@@ -9,6 +9,7 @@ import WhatsappBilling, { type MerchantBilling } from '@/Components/WhatsappBill
 import WhatsappLinkCard, { type LinkHealth, type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
 import WhatsappAutoReply, { type AutoReplySettings, type AutoReplyState } from '@/Pages/Admin/Integrations/partials/WhatsappAutoReply';
 import type { EmbeddedConfig } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
+import LinkProgress from '@/Pages/Admin/Integrations/partials/LinkProgress';
 import LinkWays, { BothPlaces } from '@/Pages/Admin/Integrations/partials/LinkWays';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
@@ -79,6 +80,9 @@ export default function IntegrationsWhatsappBusiness() {
     const { business_app: app } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const linked = app.link.state !== 'disconnected';
+    // ‏‏رُبط ولا يرسل لأنّ دفعَه لم يثبت: بطاقتُه أوّلُ ما يراه بعد نافذة الربط، لا في أسفل الصفحة
+    const paying = linked && ! app.sends && app.billing !== null && app.billing !== undefined && app.billing.state !== 'proven';
+    const billing = app.billing && <WhatsappBilling billing={app.billing} mayManage={app.may_manage} kind="business_app" />;
 
     return (
         <AdminLayout title="واتساب بزنس">
@@ -96,6 +100,7 @@ export default function IntegrationsWhatsappBusiness() {
                     </p>
                 )}
 
+                {paying && <>{['unverified', 'pending'].includes(app.billing!.state) && <LinkProgress state={app.billing!.state} />}{billing}</>}
                 {! linked && app.available && <LinkWays active="business" />}
                 {['connected', 'billing_unproven'].includes(app.link.state) && <BothPlaces number={app.link.display_phone_number} sends={app.sends} />}
                 {(linked || app.available) && (
@@ -113,7 +118,7 @@ export default function IntegrationsWhatsappBusiness() {
 
                 {app.link.state === 'connected' && <NextSteps app={app} />}
 
-                {app.billing && <WhatsappBilling billing={app.billing} mayManage={app.may_manage} kind="business_app" />}
+                {! paying && billing}
 
                 {app.auto_reply && (
                     <WhatsappAutoReply

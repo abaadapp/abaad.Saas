@@ -17,7 +17,7 @@ const ROUTES = {
   ...open('webhooks.whatsapp.verify', 'webhooks.whatsapp', 'webhooks.whatsapp.own.verify', 'webhooks.whatsapp.own', 'webhooks.instagram.verify', 'webhooks.instagram', 'webhooks.instagram.deauthorize',
     'webhooks.instagram.deletion', 'instagram.deletion.status', 'clientLink.show', 'clientLink.connect', 'clientLink.register', 'clientLink.open'),
   // لوحةُ المنصّة (32)
-  ...platform('automations.switch', 'whatsappFlows.switch', 'whatsappCampaigns.switch', 'instagram.credentials', 'instagram.mode', 'instagram.automations', ...['app-webhook.check', 'billing-lock.launch', 'billing-lock.relock', 'billing-trial.open', 'billing-trial.close', 'billing-trial.pass', 'merchant-link.mode',
+  ...platform('automations.switch', 'whatsappFlows.switch', 'whatsappCampaigns.switch', 'instagram.credentials', 'instagram.mode', 'instagram.automations', ...['app-webhook.check', 'billing-lock.launch', 'billing-lock.self', 'billing-lock.relock', 'billing-trial.open', 'billing-trial.close', 'billing-trial.pass', 'merchant-link.mode',
     'merchant-link.auto-sender', 'merchant-link.coexistence', 'merchant-link.config', 'merchant-link.pilot', 'packs.cancel', 'packs.approve', 'sales.connect', 'sales.disconnect', 'shared.connect', 'shared.disconnect', 'shared-cost', 'support-inbox'].map((n) => 'whatsapp.' + n),
     ...['update', 'billing', 'billing.estimate', 'billing.read', 'billing.reopen', 'billing.retry', 'check', 'clientLink.store', 'clientLink.destroy'].map((n) => 'businesses.whatsapp.' + n)),
 }

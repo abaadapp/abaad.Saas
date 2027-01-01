@@ -96,6 +96,15 @@ describe('التاجر', () => {
         expect(screen.queryByTestId('wa-billing-request')).toBeNull();
     });
 
+    it('وحين يُفتح له أن يُكمل وحده: لا صورةَ يرسلها ولا مراجعةَ ينتظرها، ولو كان طلبُه معلّقًا', async () => {
+        const user = userEvent.setup();
+        render(<WhatsappBilling billing={{ ...MINE, state: 'pending', self: true, may_request: true, requested_at: '2027-01-01 01:39' }} mayManage />);
+        expect(screen.getByTestId('wa-billing')).not.toHaveTextContent('أرسل لفريق أبعاد');
+        expect(screen.getByTestId('wa-billing-text')).toHaveTextContent('أضف بطاقتك عند Meta ثم شغّل رقمك من هنا');
+        await user.click(screen.getByRole('button', { name: 'أضفت بطاقتي — شغّل رقمي' }));
+        expect(last(router.post)?.[0]).toBe('/admin.integrations.whatsapp.billing.request');
+    });
+
     it('ويعيد المحاولة حين تُردّ وسيلةُ دفعه وحدها', async () => {
         const user = userEvent.setup();
         render(<WhatsappBilling billing={{ ...MINE, state: 'problem', label: 'مشكلة في الفوترة', may_request: false, may_retry: true, text: 'ردّت Meta رسالة' }} mayManage />);
@@ -119,6 +128,19 @@ describe('التاجر', () => {
         expect(container).toBeEmptyDOMElement();
         rerender(<WhatsappSender sender={{ ...none, billing: null, own_app: true }} audience="merchant" mayManage />);
         expect(container).toBeEmptyDOMElement();
+    });
+});
+
+describe('المنصّة تفتح للتاجر أن يُكمل وحده', () => {
+    it('مقفلٌ حتى تُسجَّل تجربةٌ ناجحة، ثمّ يُفتح بعد تأكيد', async () => {
+        const user = userEvent.setup();
+        const { rerender } = render(<WhatsAppBillingLock state={{ ...LOCK, self: { on: false, ready: false } }} pilot={[]} />);
+        expect(screen.getByTestId('wa-self-flip')).toBeDisabled();
+        rerender(<WhatsAppBillingLock state={{ ...LOCK, self: { on: false, ready: true } }} pilot={[]} />);
+        await user.click(screen.getByTestId('wa-self-flip'));
+        expect(router.post).not.toHaveBeenCalled();
+        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'افتحه' }));
+        expect(last(router.post)?.slice(0, 2)).toEqual(['/super-admin.whatsapp.billing-lock.self', { enabled: true }]);
     });
 });
 

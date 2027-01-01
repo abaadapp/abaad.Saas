@@ -8,9 +8,9 @@ import { cn } from '@/lib/utils';
  *
  * ولا خانةَ بطاقةٍ في نافذة الربط نفسها: Meta تضيفها في صفحةٍ لها بعدها. ولا يُقال «يعمل» قبل أن يُفتح القفل.
  */
-export default function LinkProgress({ state }: { state: BillingState }) {
-    const t = useTranslate(), at = state === 'pending' ? 2 : 1;
-    const steps = ['رُبط رقمك', 'أضف بطاقتك في Meta', 'نراجع الدفع وتعمل الأتمتة'];
+export default function LinkProgress({ state, self = false }: { state: BillingState; self?: boolean }) {
+    const t = useTranslate(), at = state === 'pending' && ! self ? 2 : 1;
+    const steps = ['رُبط رقمك', 'أضف بطاقتك في Meta', self ? 'تعمل الأتمتة' : 'نراجع الدفع وتعمل الأتمتة'];
 
     return (
         <section data-testid="link-progress">

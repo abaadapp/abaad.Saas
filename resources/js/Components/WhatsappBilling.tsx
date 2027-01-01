@@ -29,6 +29,8 @@ export interface MerchantBilling {
     text: string | null;
     who: 'merchant' | 'abaad' | 'meta' | null;
     trial: boolean;
+    /** فُتح للتاجر أن يُكمل وحده: لا يرسل صورةً ولا ينتظر مراجعة (`WhatsAppBillingSelf`) */
+    self?: boolean;
     may_request: boolean;
     may_retry: boolean;
     requested_at: string | null;
@@ -67,6 +69,7 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
     // ‏‏فُتحت صفحةُ Meta من هنا: فالزرُّ التالي «أضفتها — أكمل»
     const [went, setWent] = useState(false);
     // ‏‏ومن طلب التحقّق قبل أن يضيف بطاقته يبقى الطريقُ إليها أمامه
+    const self = billing.self === true;
     const payable = billing.may_request || billing.may_retry || billing.state === 'pending';
 
     const send = (what: 'request' | 'retry') =>
@@ -98,7 +101,7 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
                         : 'mt-2 rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[12px] leading-relaxed text-[#92400e]'}
                     data-testid="wa-billing-text"
                 >
-                    {billing.text}
+                    {self && billing.state !== 'problem' ? t('أضف بطاقتك عند Meta ثم شغّل رقمك من هنا.') : billing.text}
                     <span className="block">{t('لا تخرج رسالة من رقمك حتى يكتمل ذلك — ولا تخرج من رقم آخر بدلًا منه.')}</span>
                 </p>
             )}
@@ -113,8 +116,8 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
                 <div className="mt-3 space-y-2 rounded-[12px] bg-[#fafafa] p-3" data-testid="wa-billing-steps">
                     <ol className="list-inside list-decimal space-y-1 text-[12px] leading-relaxed text-[#374151]">
                         <li>{t('اضغط الزر، واختر حسابك هذا في صفحة Meta، ثم أضف بطاقتك.')}</li>
-                        <li>{t(billing.may_retry ? 'عد إلى هنا واضغط «أعد المحاولة».' : billing.may_request ? 'عد إلى هنا واضغط «أضفت بطاقتي — أكمل».' : 'عد إلى هنا — طلبك وصل، ولا تحتاج إلى إعادته.')}</li>
-                        {! billing.may_retry && <li>{t('أرسل لفريق أبعاد صورة صفحة الدفع تُظهر معرّف الحساب ووسيلة الدفع، وأخفِ رقم البطاقة.')}</li>}
+                        <li>{t(self ? 'عد إلى هنا واضغط «أضفت بطاقتي — شغّل رقمي».' : billing.may_retry ? 'عد إلى هنا واضغط «أعد المحاولة».' : billing.may_request ? 'عد إلى هنا واضغط «أضفت بطاقتي — أكمل».' : 'عد إلى هنا — طلبك وصل، ولا تحتاج إلى إعادته.')}</li>
+                        {! billing.may_retry && ! self && <li>{t('أرسل لفريق أبعاد صورة صفحة الدفع تُظهر معرّف الحساب ووسيلة الدفع، وأخفِ رقم البطاقة.')}</li>}
                     </ol>
                     {billing.account && (
                         <p className="flex flex-wrap items-center gap-2 text-[12px] text-[#374151]">
@@ -130,7 +133,7 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
                 </div>
             )}
 
-            {billing.state === 'pending' && billing.requested_at && (
+            {billing.state === 'pending' && ! self && billing.requested_at && (
                 <p className="mt-2 text-[12px] text-[#6b7280]" data-testid="wa-billing-requested">
                     {t('طلبت التحقق في')} <span dir="ltr">{billing.requested_at}</span>
                 </p>
@@ -145,7 +148,7 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
 
             {mayManage && billing.may_request && (
                 <Button type="button" variant={went ? undefined : 'outline'} className="mt-3 w-full sm:w-auto" loading={busy === 'request'} onClick={() => send('request')} data-testid="wa-billing-request">
-                    {t(went ? 'أضفت بطاقتي — أكمل' : 'اطلب التحقق')}
+                    {t(self ? 'أضفت بطاقتي — شغّل رقمي' : went ? 'أضفت بطاقتي — أكمل' : 'اطلب التحقق')}
                 </Button>
             )}
             {mayManage && billing.may_retry && (

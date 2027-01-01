@@ -1,6 +1,6 @@
 {
     "generated_from": "laravel-ref (git archive HEAD + laravel-patches)",
-    "count": 1054,
+    "count": 1055,
     "routes": [
         {
             "key": "GET /",
@@ -48458,6 +48458,41 @@
                 "sends_mail": false
             },
             "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /super-admin/whatsapp/billing-lock/self",
+            "method": "POST",
+            "uri": "/super-admin/whatsapp/billing-lock/self",
+            "name": "super-admin.whatsapp.billing-lock.self",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\WhatsAppBillingController@self",
+            "source": "node-migration/server/app/t11/gen/generated/classes/WhatsAppBillingController.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": true,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
             "ref_patch": false
         },
         {

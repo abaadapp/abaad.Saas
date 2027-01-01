@@ -7,11 +7,12 @@ import { WhatsAppConnections } from './WhatsAppConnections.js'
 import { WhatsAppPrices } from './WhatsAppPrices.js'
 import { WhatsAppBillingLock } from './WhatsAppBillingLock.js'
 import { Activity } from './Activity.js'
+import { WhatsAppBillingSelf } from './WhatsAppBillingSelf.js'
 import { R, F, Rule } from '../../runtime/index.js'
 
 export class WhatsAppBillingController extends Controller {
   static fqcn = "App\\Http\\Controllers\\SuperAdmin\\WhatsAppBillingController"
-  static sig: Record<string, string[]> = {"read":["*request","#id"],"reopen":["*request","#id"],"retry":["*request","#id"],"estimate":["*request","#id"],"sharedCost":[],"open":["*request"],"close":["*request","@App\\Models\\WhatsAppBillingTrial"],"pass":["*request","@App\\Models\\WhatsAppBillingTrial"],"launch":["*request"],"relock":["*request"]}
+  static sig: Record<string, string[]> = {"read":["*request","#id"],"reopen":["*request","#id"],"retry":["*request","#id"],"estimate":["*request","#id"],"sharedCost":[],"open":["*request"],"close":["*request","@App\\Models\\WhatsAppBillingTrial"],"pass":["*request","@App\\Models\\WhatsAppBillingTrial"],"launch":["*request"],"self":["*request"],"relock":["*request"]}
 
   async close($request: any, $trial: any): Promise<any> {
 
@@ -96,6 +97,12 @@ let $c: any, $r: any; $id = R.int($id);
 $c = (await this.connection($id, $request));
 $r = (($c == null) ? R.m(["ok", false], ["message", F.__("لا وصلة مكتملة لهذا المتجر بعد.")]) : (await WhatsAppBillingLock.retry($c, R.call($request, "user", []))));
 return (R.t(R.at($r, "ok")) ? this.said(R.at($r, "message")) : this.refuse("whatsapp", R.at($r, "message")));
+  }
+
+  async self($request: any): Promise<any> {
+const $on = R.t(R.at((await R.call($request, "validate", [R.m(["enabled", R.l("required", "boolean")])])), "enabled")), $r = (await WhatsAppBillingSelf.set($on));
+if (!R.t(R.at($r, "ok"))) return this.refuse("self", R.at($r, "message"));
+return this.said(($on ? F.__("صار التاجر يكمل وحده بعد إضافة بطاقته.") : F.__("عادت مراجعة الفوترة إلى فريق أبعاد. الأرقام العاملة لا تتغيّر.")));
   }
 
   said($msg: any, $type: any = "success"): any {

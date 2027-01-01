@@ -24,6 +24,8 @@ export interface TrialMessage {
 /** قفلُ الفوترة: أمفتوحٌ النقل، والتجربةُ وما خرج فيها — انظر `App\Support\WhatsAppBillingTrials::state` */
 export interface BillingLockState {
     launched: boolean;
+    /** أيُكمل التاجرُ وحده بعد إضافة بطاقته؟ و‎ready‎: نجحت تجربةٌ حقيقيّة فيجوز فتحُه (`WhatsAppBillingSelf::state`) */
+    self?: { on: boolean; ready: boolean };
     /** أُطلق بقرار مدير المنصّة بلا تجربة — من وكيف ولماذا (`WhatsAppBillingTrials::decision`) */
     decision?: { by: string; at: string | null; why: string } | null;
     passed: { business: string; at: string | null; by: string | null; kind: string; reference: string | null; amount: string | null } | null;
@@ -98,6 +100,18 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
             onError: (e) => setError(first(e as Record<string, string>)),
         });
 
+    const self = async (enabled: boolean) => {
+        const yes = await confirm({
+            title: t('إكمال التاجر وحده'),
+            message: t(enabled
+                ? 'يعمل رقم التاجر فور تأكيده أنه أضاف بطاقته، بلا مراجعتك. يبقى مقفلًا من قالت Meta إن حسابه ليس له، ويتوقف من ردّت Meta رسالته بسبب الدفع. لا تقول لنا Meta على من يقع الرسم، فراقب «الفوترة والمدفوعات» في حساب أبعاد.'
+                : 'يعود كل تاجر جديد إلى مراجعتك قبل أن يرسل. الأرقام العاملة لا تتوقف.'),
+            action: t(enabled ? 'افتحه' : 'أقفله'),
+        });
+
+        if (yes) router.post(route('super-admin.whatsapp.billing-lock.self'), { enabled }, { preserveScroll: true, onSuccess: () => setError(null), onError: (e) => setError(first(e as Record<string, string>)) });
+    };
+
     return (
         <section className="mt-4 rounded-[12px] border border-[var(--ui-border,#e8e8e8)] px-4 py-3 text-[13px]" data-testid="wa-lock" data-launched={state.launched ? '1' : '0'}>
             <div className="flex flex-wrap items-center gap-2">
@@ -132,6 +146,16 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
                         <Button type="submit" variant="outline" size="sm" disabled={reason.trim().length < 3} data-testid="wa-lock-relock">{t('أعد القفل')}</Button>
                     </form>
                 </>
+            )}
+
+            {state.self && (
+                <div className="mt-3 flex flex-wrap items-start justify-between gap-3 border-t border-[#f0f0f0] pt-3" data-testid="wa-self" data-on={state.self.on ? '1' : '0'}>
+                    <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2 font-medium text-[#111]">{t('التاجر يكمل وحده بعد بطاقته')}<Badge variant={state.self.on ? 'success' : 'neutral'}>{t(state.self.on ? 'مفتوح' : 'مقفل')}</Badge></p>
+                        <p className="mt-1 text-[12px] leading-relaxed text-[#6b7280]">{t(state.self.ready ? 'يضيف بطاقته عند Meta، ويضغط زرًا في أبعاد، فيعمل رقمه بلا انتظارك.' : 'يُفتح بعد أن تسجّل هنا نجاح تجربة حقيقية واحدة.')}</p>
+                    </div>
+                    <Button type="button" variant="outline" size="sm" disabled={! state.self.on && ! state.self.ready} onClick={() => void self(! state.self!.on)} data-testid="wa-self-flip">{t(state.self.on ? 'أقفله' : 'افتحه')}</Button>
+                </div>
             )}
 
             {!state.launched && (

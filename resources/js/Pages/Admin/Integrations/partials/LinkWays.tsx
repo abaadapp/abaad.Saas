@@ -1,23 +1,5 @@
-import { Link } from '@inertiajs/react';
 import { Check, Server, Smartphone } from 'lucide-react';
 import { useTranslate } from '@/lib/i18n';
-
-/** الطريقةُ الأخرى سطرًا واحدًا تحت الزرّ: لا سؤالَ قبل الربط (قرارُ المالك 2027-01-01) */
-const OTHER = {
-    api: { key: 'business', question: 'رقمك على تطبيق واتساب للأعمال في هاتفك؟', line: 'اربطه ويبقى على هاتفك', route: 'admin.integrations.whatsapp.business' },
-    business: { key: 'api', question: 'تريد رقمًا جديدًا للنظام وحده؟', line: 'اربط رقم API', route: 'admin.integrations.whatsapp' },
-} as const;
-
-export default function LinkWays({ active }: { active: 'api' | 'business' }) {
-    const t = useTranslate(), other = OTHER[active];
-
-    return (
-        <p className="text-[13px] leading-relaxed text-[#6b7280]" data-testid="link-ways">
-            {t(other.question)}{' '}
-            <Link href={route(other.route)} className="font-semibold text-[#111] underline underline-offset-2" data-testid={`link-way-${other.key}`}>{t(other.line)}</Link>
-        </p>
-    );
-}
 
 /** رقمُ التعايش المربوط: يعمل في موضعين، ويُقال ذلك صراحةً */
 export function BothPlaces({ number, sends, free = false }: { number: string | null; sends: boolean; free?: boolean }) {

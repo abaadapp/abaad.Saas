@@ -10,7 +10,8 @@ import WhatsappLinkCard, { type LinkHealth, type WhatsappLink } from '@/Pages/Ad
 import WhatsappAutoReply, { type AutoReplySettings, type AutoReplyState } from '@/Pages/Admin/Integrations/partials/WhatsappAutoReply';
 import type { EmbeddedConfig } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
 import LinkProgress from '@/Pages/Admin/Integrations/partials/LinkProgress';
-import LinkWays, { BothPlaces } from '@/Pages/Admin/Integrations/partials/LinkWays';
+import { LinkedDialog } from '@/Pages/Admin/Integrations/partials/LinkDialog';
+import { BothPlaces } from '@/Pages/Admin/Integrations/partials/LinkWays';
 import { keepInBrowser } from '@/lib/metaWindow';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
@@ -96,6 +97,7 @@ export default function IntegrationsWhatsappBusiness() {
                 actions={<StatusPill state={app.sends ? 'ready' : linked ? 'progress' : 'off'} label={app.sends ? t('مربوط') : linked ? t('لم يكتمل') : t('غير مربوط')} connected={app.sends} />}
             />
             <SettingsPage>
+                <LinkedDialog kind="coexistence" state={app.link.state} number={app.link.display_phone_number} flows={app.flows} automations={app.automations} campaigns={app.campaigns} paid={app.sends} />
                 {/* ‏‏الحملاتُ والقوالبُ والردودُ التلقائيّة مشتركةٌ بين الرقمين. وقبل ربط هذا الرقم لا تُرسم: ما تفتحه يخرج من رقم API */}
                 {linked && <WhatsappTabs active="settings" campaigns={app.campaigns} automations={app.automations} flows={app.flows} home="business" />}
                 {! linked && ! app.available && (
@@ -121,8 +123,6 @@ export default function IntegrationsWhatsappBusiness() {
                         freeReplies={replies}
                     />
                 )}
-
-                {! linked && app.available && <LinkWays active="business" />}
 
 
                 {! paying && billing}

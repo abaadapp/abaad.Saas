@@ -1,5 +1,6 @@
 import { InstagramTabs } from '@/Components/ChannelTabs';
 import { Link, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import { AlertTriangle, Bot, Camera as InstagramIcon, LogIn, Unlink } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
@@ -10,6 +11,8 @@ import { useConfirm } from '@/Components/ConfirmDialog';
 import { Button } from '@/Components/ui/button';
 import BioShortcut from '@/Pages/Admin/Bio/partials/BioShortcut';
 import BusinessAccountNotice from '@/Pages/Admin/Integrations/partials/BusinessAccountNotice';
+import { Dialog, DialogContent, DialogFooter } from '@/Components/ui/dialog';
+import { HelpLine, LinkHead, wantsLink } from '@/Pages/Admin/Integrations/partials/LinkDialog';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 
@@ -62,6 +65,8 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
     const linked = link !== null && link.state !== 'revoked';
     const canLink = view.can_link !== false;
 
+    const url = usePage().url;
+    const [opening, setOpening] = useState(() => ! linked && canLink && view.may_manage && wantsLink(url));
     const connect = () => router.post(route('admin.integrations.instagram.connect'));
     const disconnect = async () => {
         if (await ask({ message: 'فصل حساب إنستقرام @:name؟ لا يصل منه شيء بعد الفصل، وتعيد ربطه متى شئت.', values: { name: link?.username ?? '' }, danger: true, action: 'فصل' })) {
@@ -83,39 +88,46 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
             )}
 
             {! linked && canLink && (
-                <SettingsSection title="ربط إنستقرام" description="سجّل الدخول عبر Instagram لربط حساب متجرك — لا رمز يُنسخ ولا إعداد في Meta." icon={InstagramIcon}>
-                    <div className="overflow-hidden rounded-[14px] border border-[var(--ui-border,#e8e8e8)] bg-[#f7f7f7]">
-                        <p className="px-4 py-2.5 text-[13px] text-[#6b7280]">{t('الأذونات المطلوبة')}</p>
-                        <ul className="divide-y divide-[#f0f0f0] rounded-[13px] bg-white" data-testid="ig-permissions">
-                            {[
-                                ['الاطلاع على حسابك ومنشوراته', 'يعرض اسم حسابك وصورته، وتختار منشورًا لأتمتته.'],
-                                ['قراءة الرسائل الخاصة وإرسالها', 'تقرأ رسالة زبونك، وترسل ردك الذي كتبته عليها.'],
-                                ['قراءة التعليقات والرد عليها', 'يصل من يعلّق ردك على الخاص، ويُكتب تحت تعليقه.'],
-                            ].map(([title, line]) => (
-                                <li key={title} className="px-4 py-3.5">
-                                    <p className="text-[14px] font-semibold text-[#111]">{t(title)}</p>
-                                    <p className="mt-0.5 text-[13px] leading-relaxed text-[#6b7280]">{t(line)}</p>
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
+                <SettingsSection title="ربط إنستقرام" description="اربط حساب متجرك لتصل تعليقاته ورسائله أبعاد، وترد عليها." icon={InstagramIcon}>
                     {link?.state === 'revoked' && (
                         <p className="mt-4 text-[12px] text-[#6b7280]" data-testid="ig-revoked">{t('كان مربوطًا بـ @:name ثم فُصل.', { name: link.username })}</p>
                     )}
-                    {view.may_manage && <BusinessAccountNotice channel="instagram" className="mt-4" />}
-                    <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                        {view.may_manage ? (
-                            <>
-                                <p className="text-[12px] text-[#6b7280]">{t('اجعل حسابك عامًا لتصل تعليقاته.')}</p>
-                                <Button type="button" onClick={connect} data-testid="ig-connect">
-                                    <LogIn />
-                                    {t('تسجيل الدخول عبر Instagram')}
-                                </Button>
-                            </>
-                        ) : (
-                            <p className="text-[12px] text-[#9ca3af]">{t('ربط إنستقرام لصاحب الحساب.')}</p>
-                        )}
-                    </div>
+                    {view.may_manage ? (
+                        <>
+                            <Button type="button" onClick={() => setOpening(true)} data-testid="ig-open-link"><InstagramIcon />{t('ربط إنستقرام')}</Button>
+                            <Dialog open={opening} onOpenChange={setOpening}>
+                                <DialogContent className="max-w-[calc(100vw-1.5rem)] sm:max-w-xl" data-testid="ig-dialog">
+                                    <LinkHead tool="instagram" name="Instagram" title={t('ربط إنستقرام')} line={t('سجّل الدخول عبر Instagram لربط حساب متجرك — لا رمز يُنسخ ولا إعداد في Meta.')} />
+                                    <div className="mx-5 mb-4 space-y-4">
+                                        <div className="overflow-hidden rounded-[14px] border border-[var(--ui-border,#e8e8e8)] bg-[#f7f7f7]">
+                                            <p className="px-4 py-2.5 text-[13px] text-[#6b7280]">{t('الأذونات المطلوبة')}</p>
+                                            <ul className="divide-y divide-[#f0f0f0] rounded-[13px] bg-white" data-testid="ig-permissions">
+                                                {[
+                                                    ['الاطلاع على حسابك ومنشوراته', 'يعرض اسم حسابك وصورته، وتختار منشورًا لأتمتته.'],
+                                                    ['قراءة الرسائل الخاصة وإرسالها', 'تقرأ رسالة زبونك، وترسل ردك الذي كتبته عليها.'],
+                                                    ['قراءة التعليقات والرد عليها', 'يصل من يعلّق ردك على الخاص، ويُكتب تحت تعليقه.'],
+                                                ].map(([title, line]) => (
+                                                    <li key={title} className="px-4 py-3.5">
+                                                        <p className="text-[14px] font-semibold text-[#111]">{t(title)}</p>
+                                                        <p className="mt-0.5 text-[13px] leading-relaxed text-[#6b7280]">{t(line)}</p>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                        <BusinessAccountNotice channel="instagram" />
+                                        <p className="text-[12px] text-[#6b7280]">{t('اجعل حسابك عامًا لتصل تعليقاته.')}</p>
+                                    </div>
+                                    <HelpLine />
+                                    <DialogFooter className="sticky bottom-0 border-t border-[#f0f0f0] bg-white pt-4">
+                                        <Button type="button" onClick={connect} data-testid="ig-connect"><LogIn />{t('تسجيل الدخول عبر Instagram')}</Button>
+                                        <Button type="button" variant="outline" onClick={() => setOpening(false)}>{t('إلغاء')}</Button>
+                                    </DialogFooter>
+                                </DialogContent>
+                            </Dialog>
+                        </>
+                    ) : (
+                        <p className="text-[12px] text-[#9ca3af]">{t('ربط إنستقرام لصاحب الحساب.')}</p>
+                    )}
                 </SettingsSection>
             )}
 

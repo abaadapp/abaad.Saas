@@ -175,7 +175,7 @@ async function valuesOf(e: Engine, business: any, r: Row, body: string, lang: La
 const windowOpen = async (x: Ctx, bid: number, line: Line, phone: string): Promise<boolean> =>
   (await x.one('select 1 from whatsapp_inbound_messages where business_id = $1 and whatsapp_connection_id = $2 and from_phone = $3 and received_at > $4 limit 1', [bid, line.id, phone, stamp(now().minus({ minutes: WINDOW_MINUTES }))])) !== null
 
-type Shop = { business: any; senders: Map<string, { line: Line | null; why: string | null }> }
+type Shop = { business: any; senders: Map<string, { line: Line | null; why: string | null; free?: boolean }> }
 async function send(x: Ctx, e: Engine, shop: Shop, f: Row | null, r: Row): Promise<'sent' | 'no' | 'later'> {
   const end = async (status: 'skipped' | 'failed', reason: string, more: Row = {}): Promise<'no'> => { await save(x, r.id, { status, reason: reason.slice(0, 60), ...more }); return 'no' }
   if (!f || f.status !== 'published' || f.event !== r.event || r.created_at < f.published_at) return end('skipped', 'flow_stopped')
@@ -185,14 +185,15 @@ async function send(x: Ctx, e: Engine, shop: Shop, f: Row | null, r: Row): Promi
   if (gone) return end('skipped', gone)
 
   if (!shop.senders.has(f.line ?? '')) shop.senders.set(f.line ?? '', await e.sender(shop.business, f.line))
-  const { line, why } = shop.senders.get(f.line ?? '')!
-  if (!line || why) return end('skipped', why ?? 'no_connection')
+  const { line, why, free: replies } = shop.senders.get(f.line ?? '')!
+  if (!line || (why && !replies)) return end('skipped', why ?? 'no_connection')
 
   const wanted: Lang = r.language === 'en' ? 'en' : 'ar', lang: Lang = wanted === 'en' ? (f.body_en ? 'en' : 'ar') : f.body_ar ? 'ar' : 'en', body = (lang === 'en' ? f.body_en : f.body_ar) as string
   const tpl = templateState(f, lang, line)
   // ما صنّفته Meta تسويقًا يُعامَل تسويقًا، ولو كتبه التاجرُ خدمة
   // والنصُّ الحرُّ ليس قالبًا: يُسأل عن النافذة أوّلًا
   const free = f.purpose !== 'marketing' && (await windowOpen(x, r.business_id, line, phone)), marketing = f.purpose === 'marketing' || (!free && tpl?.category === 'MARKETING')
+  if (why && !free) return end('skipped', why)
   if (marketing && (await e.optedOut(r.business_id, phone))) return end('skipped', 'opted_out')
   if (marketing && !f.consent_at) return end('skipped', 'consent_missing')
   // جودةُ الرقم حمراء: التسويقُ يزيدها هبوطًا وقد يُوقف الرقم. وإشعارُ الطلب يبقى

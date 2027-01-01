@@ -100,7 +100,7 @@ export default function IntegrationsWhatsappBusiness() {
                     </p>
                 )}
 
-                {paying && <>{['unverified', 'pending'].includes(app.billing!.state) && <LinkProgress state={app.billing!.state} self={app.billing!.self} />}{billing}</>}
+                {paying && <>{(app.billing!.free || ['unverified', 'pending'].includes(app.billing!.state)) && <LinkProgress state={app.billing!.state} self={app.billing!.self} free={Boolean(app.billing!.free)} />}{billing}</>}
                 {! linked && app.available && <LinkWays active="business" />}
                 {['connected', 'billing_unproven'].includes(app.link.state) && <BothPlaces number={app.link.display_phone_number} sends={app.sends} />}
                 {(linked || app.available) && (

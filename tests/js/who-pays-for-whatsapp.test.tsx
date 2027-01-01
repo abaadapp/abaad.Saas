@@ -105,6 +105,20 @@ describe('التاجر', () => {
         expect(last(router.post)?.[0]).toBe('/admin.integrations.whatsapp.billing.request');
     });
 
+    it('البداية المجانيّة: كم بقي له، وما الذي تحتاج بطاقةً من أوّل رسالة، وتنبيهٌ قبل أن تقف', () => {
+        const free = (used: number) => ({ ...MINE, free: { used, limit: 1000, stop_at: 950 } });
+        const { rerender } = render(<WhatsappBilling billing={free(320)} mayManage />);
+        expect(screen.getByTestId('wa-free')).toHaveAttribute('data-state', 'ok');
+        expect(screen.getByTestId('wa-free')).toHaveTextContent('320 من 1000 هذا الشهر');
+        expect(screen.getByTestId('wa-free')).toHaveTextContent('إشعارات الطلبات والفواتير والعروض فتحتاج بطاقة من أول رسالة');
+        expect(screen.queryByTestId('wa-billing-text')).toBeNull();
+        expect(screen.getByTestId('wa-billing-pay')).toBeInTheDocument();
+        rerender(<WhatsappBilling billing={free(810)} mayManage />);
+        expect(screen.getByTestId('wa-free')).toHaveAttribute('data-state', 'near');
+        rerender(<WhatsappBilling billing={free(950)} mayManage />);
+        expect(screen.getByTestId('wa-free')).toHaveTextContent('توقفت ردودك من أبعاد حتى تضيف بطاقتك أو يبدأ الشهر الجديد');
+    });
+
     it('ويعيد المحاولة حين تُردّ وسيلةُ دفعه وحدها', async () => {
         const user = userEvent.setup();
         render(<WhatsappBilling billing={{ ...MINE, state: 'problem', label: 'مشكلة في الفوترة', may_request: false, may_retry: true, text: 'ردّت Meta رسالة' }} mayManage />);

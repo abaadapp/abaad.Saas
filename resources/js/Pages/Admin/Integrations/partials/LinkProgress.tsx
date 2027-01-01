@@ -8,13 +8,13 @@ import { cn } from '@/lib/utils';
  *
  * ولا خانةَ بطاقةٍ في نافذة الربط نفسها: Meta تضيفها في صفحةٍ لها بعدها. ولا يُقال «يعمل» قبل أن يُفتح القفل.
  */
-export default function LinkProgress({ state, self = false }: { state: BillingState; self?: boolean }) {
+export default function LinkProgress({ state, self = false, free = false }: { state: BillingState; self?: boolean; free?: boolean }) {
     const t = useTranslate(), at = state === 'pending' && ! self ? 2 : 1;
     const steps = ['رُبط رقمك', 'أضف بطاقتك في Meta', self ? 'تعمل الأتمتة' : 'نراجع الدفع وتعمل الأتمتة'];
 
     return (
         <section data-testid="link-progress">
-            <h2 className="text-[16px] font-bold text-[#111]">{t(at === 1 ? 'بقيت بطاقتك ليعمل رقمك' : 'نراجع دفعك ثم يعمل رقمك')}</h2>
+            <h2 className="text-[16px] font-bold text-[#111]">{t(free ? 'ردودك تعمل — أضف بطاقتك لتعمل الإشعارات والأتمتة كلها' : at === 1 ? 'بقيت بطاقتك ليعمل رقمك' : 'نراجع دفعك ثم يعمل رقمك')}</h2>
             <ol className="mt-3 grid gap-2 sm:grid-cols-3">
                 {steps.map((s, i) => (
                     <li key={s} aria-current={i === at ? 'step' : undefined} className={cn('flex items-center gap-2 rounded-[12px] border px-3 py-2.5 text-[13px]', i === at ? 'border-[#111] font-semibold text-[#111]' : 'border-[var(--ui-border,#e8e8e8)] text-[#6b7280]')}>

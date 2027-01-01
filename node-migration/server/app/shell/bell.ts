@@ -28,7 +28,7 @@ import { platformNews } from './platform_bell.js'
 import { rawRows } from './tenant_tables.js'
 import { httpQuery } from './urls.js'
 import type { Web } from './web.js'
-import { linkedByLink, senderNews, type Home, type SenderNews } from './whatsapp_news.js'
+import { freeReplies, linkedByLink, senderNews, type Home, type SenderNews } from './whatsapp_news.js'
 
 type Row = Record<string, any>
 export type Item = {
@@ -207,6 +207,9 @@ class Bell {
       this.number(`wa-sender-down-${b.id}`, 'رسائل واتساب متجرك لا تخرج: :why', b, b.since ?? this.t('الآن'), 'danger', b.home)
     for (const r of this.sender.waiting)
       this.number(`wa-sender-wait-${r.id}`, 'رقمك مربوط ولم يصر رقم إرسال متجرك بعد: :why', r, r.at, 'warning', r.home)
+    // ردودُه المجانيّة: عند 800 وعند وقوفها، مرّةً لكلٍّ في الشهر
+    for (const f of await freeReplies(this.w.bid, this.w.locale, report))
+      this.number(`wa-free-${f.id}-${f.month}-${f.spent ? 'spent' : 'near'}`, f.spent ? 'توقفت ردود واتساب المجانية لهذا الشهر — أضف بطاقتك عند Meta لتكمل' : 'استخدمت :used من 1000 رد واتساب مجاني هذا الشهر — أضف بطاقتك عند Meta كي لا تتوقف ردودك', { used: f.used }, this.t('الآن'), f.spent ? 'danger' : 'warning', f.home)
     // وعلّةُ الرقم المعروضةُ تُغني: سببُ ما لم يصل واحد
     if (this.sender.broken.length) return
     const d = await this.delivery()

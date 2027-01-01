@@ -28,7 +28,7 @@ return R.isA($row, "App\\Models\\WhatsAppOptOut");
 
   static async confirm($connection: any, $row: any, $stop: any, $arabic: any): Promise<any> {
 let $reason: any, $text: any, $r: any; $stop = R.t($stop); $arabic = R.t($arabic); 
-$reason = (await WhatsAppAutoReply.blocked($connection, $row));
+$reason = (await WhatsAppAutoReply.blocked($connection, $row, true));
 if (($reason != null)) {
 (await R.call(R.call($row, "forceFill", [R.m(["reply_status", WhatsAppInboundMessage.SKIPPED], ["reply_reason", F.mb_substr(("optout_" + R.s($reason)), 0, 60)])]), "save", []));
 return null;

@@ -31,6 +31,8 @@ export interface MerchantBilling {
     trial: boolean;
     /** فُتح للتاجر أن يُكمل وحده: لا يرسل صورةً ولا ينتظر مراجعة (`WhatsAppBillingSelf`) */
     self?: boolean;
+    /** البداية المجانيّة: يردّ بلا بطاقة حتى حدّ الشهر (`WhatsAppBillingFree`) */
+    free?: { used: number; limit: number; stop_at: number } | null;
     /** شغّله التاجرُ بتأكيده: لا يُقال إنّ جهة رسومه ثبتت */
     self_confirmed?: boolean;
     may_request: boolean;
@@ -62,6 +64,28 @@ export default function WhatsappBilling({ billing, mayManage, kind }: { billing:
     }
 
     return <BillingLine billing={billing} mayManage={mayManage} kind={kind} />;
+}
+
+/** كم بقي له من ردود الشهر المجانيّة، وما الذي لا تشمله: يعرف قبل أن يتوقّف */
+function FreeReplies({ free }: { free: NonNullable<MerchantBilling['free']> }) {
+    const t = useTranslate(), spent = free.used >= free.stop_at, near = free.used >= free.limit * 0.8;
+
+    return (
+        <div className={`mt-3 rounded-[12px] p-3 ${spent ? 'bg-[#fef2f2]' : near ? 'bg-[#fffbeb]' : 'bg-[#ecfdf5]'}`} data-testid="wa-free" data-state={spent ? 'spent' : near ? 'near' : 'ok'}>
+            <p className="flex flex-wrap justify-between gap-2 text-[13px] font-semibold text-[#111]">
+                <span>{t(spent ? 'انتهت ردودك المجانية لهذا الشهر' : 'ردودك تعمل مجانًا الآن')}</span>
+                <span className="tabular-nums">{t(':used من :limit هذا الشهر', { used: free.used, limit: free.limit })}</span>
+            </p>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={free.limit} aria-valuenow={free.used} aria-label={t('الردود المجانية')}>
+                <div className={`h-full rounded-full ${spent ? 'bg-[#b91c1c]' : near ? 'bg-[#b45309]' : 'bg-[#047857]'}`} style={{ width: `${Math.min(100, (free.used / free.limit) * 100)}%` }} />
+            </div>
+            <ul className="mt-2 space-y-1 text-[12px] leading-relaxed text-[#374151]">
+                <li>{t(spent ? 'توقفت ردودك من أبعاد حتى تضيف بطاقتك أو يبدأ الشهر الجديد.' : 'تتوقف عند :n رد إن لم تضف بطاقتك، كي لا تُحسب عليك رسالة. أضفها قبلها لتكمل بلا انقطاع.', { n: free.stop_at })}</li>
+                <li>{t('المجاني ردّ على من راسلك خلال 24 ساعة. أما إشعارات الطلبات والفواتير والعروض فتحتاج بطاقة من أول رسالة.')}</li>
+                <li>{t('ما تكتبه من تطبيق واتساب على هاتفك مجاني ولا يُحسب من العدد.')}</li>
+            </ul>
+        </div>
+    );
 }
 
 function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilling, 'lines'>; mayManage: boolean; kind?: 'api' | 'business_app' }) {
@@ -96,7 +120,9 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
                 {t('تدفع رسوم رسائلك لـMeta مباشرة من وسيلة الدفع في حسابك. أبعاد لا تدفعها عنك ولا تخصمها من رصيد رسائلك لديها.')}
             </p>
 
-            {billing.text && (
+            {billing.free && <FreeReplies free={billing.free} />}
+
+            {billing.text && ! billing.free && (
                 <p
                     className={billing.state === 'problem' || billing.state === 'recheck'
                         ? 'mt-2 rounded-[10px] bg-[#fef2f2] px-3 py-2 text-[12px] leading-relaxed text-[#b91c1c]'

@@ -1,5 +1,6 @@
 // مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppBillingSelf): لا يُعاد توليدُه فوقه
 /* eslint-disable */
+import { WhatsAppBillingFree } from './WhatsAppBillingFree.js'
 import { Controller } from './Controller.js'
 import { WhatsAppBillingTrials } from './WhatsAppBillingTrials.js'
 import { Business } from './Business.js'
@@ -12,7 +13,7 @@ import { R, F, Rule } from '../../runtime/index.js'
 
 export class WhatsAppBillingController extends Controller {
   static fqcn = "App\\Http\\Controllers\\SuperAdmin\\WhatsAppBillingController"
-  static sig: Record<string, string[]> = {"read":["*request","#id"],"reopen":["*request","#id"],"retry":["*request","#id"],"estimate":["*request","#id"],"sharedCost":[],"open":["*request"],"close":["*request","@App\\Models\\WhatsAppBillingTrial"],"pass":["*request","@App\\Models\\WhatsAppBillingTrial"],"launch":["*request"],"self":["*request"],"relock":["*request"]}
+  static sig: Record<string, string[]> = {"read":["*request","#id"],"reopen":["*request","#id"],"retry":["*request","#id"],"estimate":["*request","#id"],"sharedCost":[],"open":["*request"],"close":["*request","@App\\Models\\WhatsAppBillingTrial"],"pass":["*request","@App\\Models\\WhatsAppBillingTrial"],"launch":["*request"],"self":["*request"],"freeStart":["*request"],"relock":["*request"]}
 
   async close($request: any, $trial: any): Promise<any> {
 
@@ -97,6 +98,12 @@ let $c: any, $r: any; $id = R.int($id);
 $c = (await this.connection($id, $request));
 $r = (($c == null) ? R.m(["ok", false], ["message", F.__("لا وصلة مكتملة لهذا المتجر بعد.")]) : (await WhatsAppBillingLock.retry($c, R.call($request, "user", []))));
 return (R.t(R.at($r, "ok")) ? this.said(R.at($r, "message")) : this.refuse("whatsapp", R.at($r, "message")));
+  }
+
+  async freeStart($request: any): Promise<any> {
+const $on = R.t(R.at((await R.call($request, "validate", [R.m(["enabled", R.l("required", "boolean")])])), "enabled"));
+(await WhatsAppBillingFree.set($on));
+return this.said(($on ? F.__("فُتحت البداية المجانية — يرد التاجر على عملائه بلا بطاقة حتى حدّها الشهري.") : F.__("أُقفلت البداية المجانية. من ليست له بطاقة يتوقف ردّه.")));
   }
 
   async self($request: any): Promise<any> {

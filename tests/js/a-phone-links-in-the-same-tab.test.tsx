@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import EmbeddedSignup, { resetSdkForTests, RETURN_MS, type EmbeddedConfig } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
 import WhatsappLinkCard, { type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
 import WhatsAppMerchantLinkSwitch, { type WhatsAppLinkState } from '@/Pages/Platform/Settings/partials/WhatsAppMerchantLinkSwitch';
+import { isMeta, LEAVE_MS, leaveForMeta } from '@/lib/leave';
 import { onPhone } from '@/lib/phone';
 import { pageProps } from './setup';
 
@@ -40,7 +41,7 @@ describe('من الهاتف', () => {
         expect(login).not.toHaveBeenCalled();
         const [url, body] = vi.mocked(router.post).mock.calls[0];
         expect(url).toContain('whatsapp.embedded.start');
-        expect(body).toEqual({ type: 'coexistence' });
+        expect(body).toEqual({ type: 'coexistence', from: 'browser' });
     });
 
     it('ذهب وعاد بلا نتيجة: الزرُّ يُفكّ ويُدلّ على الكمبيوتر، ولا يُقال قبل أن يعود', () => {
@@ -122,4 +123,77 @@ it('مديرُ المنصّة يرى عنوان الرجوع ويفتح الها
     expect(router.post).not.toHaveBeenCalled();
     fireEvent.click((await screen.findAllByRole('button', { name: 'فتح' })).at(-1)!);
     await waitFor(() => expect(vi.mocked(router.post).mock.calls[0]?.slice(0, 2)).toEqual([expect.stringContaining('merchant-link.phone'), { enabled: true }]));
+});
+
+describe('الذهابُ إلى Meta لا يرث الضغطة (وإلّا فتح iOS تطبيقَ فيسبوك)', () => {
+    const META = new URL('https://www.facebook.com/v26.0/dialog/oauth?state=</script><b>"x');
+    afterEach(() => document.querySelectorAll('iframe[data-leave]').forEach((f) => f.remove()));
+
+    it('ينتقل إطارٌ معزولٌ لا يشارك الصفحةَ أصلَها، والعنوانُ لا يكسر برنامجه', () => {
+        expect(leaveForMeta(META)).not.toBeNull();
+        expect(leaveForMeta(META)).not.toBeNull();
+        const frames = document.querySelectorAll<HTMLIFrameElement>('iframe[data-leave]');
+        expect(frames).toHaveLength(1);
+        expect(frames[0].getAttribute('sandbox')).toBe('allow-scripts allow-top-navigation');
+        expect(frames[0].srcdoc.match(/<\/script>/g)).toHaveLength(1);
+    });
+
+    it('ولا يذهب إلى غير Meta', () => {
+        for (const url of ['https://app.test/x', 'https://facebook.com.evil.test/', 'https://notfacebook.com/', 'http://www.facebook.com/', 'javascript:alert(1)']) {
+            expect(isMeta(new URL(url)), url).toBe(false);
+            expect(leaveForMeta(new URL(url))).toBeNull();
+        }
+        expect(document.querySelector('iframe[data-leave]')).toBeNull();
+    });
+
+    it('والبطاقةُ تمنع انتقالَ Inertia وتذهب به هي، وما ليس إلى Meta يبقى لها', () => {
+        agent(AGENTS['Safari على iPhone']);
+        card();
+        fireEvent.click(button());
+        const [name, heard] = vi.mocked(router.on).mock.calls.at(-1)!;
+        expect(name).toBe('location');
+        const go = (url: URL) => { const e = new CustomEvent('inertia:location', { cancelable: true, detail: { url } }); (heard as unknown as (e: Event) => void)(e); return e.defaultPrevented; };
+        expect(go(new URL('https://app.test/login'))).toBe(false);
+        expect(go(META)).toBe(true);
+        expect(document.querySelector('iframe[data-leave]')).not.toBeNull();
+    });
+
+    it('من ترك الصفحة لا يُسحب إلى Meta، ومهلةُ المحاولة الأولى لا تقطع الثانية، وما لم يذهب يُقال له', () => {
+        vi.useFakeTimers();
+        agent(AGENTS['Safari على iPhone']);
+        const { unmount } = card();
+        const press = () => { fireEvent.click(button()); const heard = vi.mocked(router.on).mock.calls.at(-1)![1] as unknown as (e: Event) => void; act(() => heard(new CustomEvent('x', { cancelable: true, detail: { url: META } }))); };
+        press();
+        act(() => { vi.advanceTimersByTime(LEAVE_MS - 3000); });
+        comeBack();
+        press();
+        act(() => { vi.advanceTimersByTime(5000); });
+        expect(button()).toBeDisabled();
+        act(() => { vi.advanceTimersByTime(LEAVE_MS); });
+        expect(button()).toBeEnabled();
+        expect(screen.getByTestId('phone-help')).toBeInTheDocument();
+        press();
+        expect(document.querySelector('iframe[data-leave]')).not.toBeNull();
+        unmount();
+        expect(document.querySelector('iframe[data-leave]')).toBeNull();
+    });
+
+    it.each([['iPhone', AGENTS['Safari على iPhone'], 0], ['iPad', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15', 5]])('من الأيقونة على %s وعاد بلا نتيجة: يُعرض عليه Safari، ولا يُعرض في المتصفّح', (_, ua, touch) => {
+        vi.useFakeTimers();
+        agent(ua);
+        Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: touch });
+        const { unmount } = card();
+        fireEvent.click(button());
+        comeBack();
+        expect(screen.queryByTestId('phone-safari')).toBeNull();
+        unmount();
+        Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+        try {
+            card();
+            fireEvent.click(button());
+            expect(vi.mocked(router.post).mock.calls.at(-1)?.[1]).toEqual({ type: 'coexistence', from: 'app' });
+            comeBack();
+            expect(screen.getByRole('link', { name: 'افتح في Safari' })).toHaveAttribute('href', expect.stringMatching(/^(x-safari-https|http):/));
+        } finally { for (const k of ['standalone', 'maxTouchPoints']) delete (navigator as unknown as Record<string, unknown>)[k]; }
+    });
 });

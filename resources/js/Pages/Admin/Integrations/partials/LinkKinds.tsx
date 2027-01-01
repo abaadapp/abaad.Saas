@@ -116,7 +116,7 @@ export default function LinkKinds({ config, kind, onKind, keepApi = false }: Pro
 }
 
 /** ما ستطلبه Meta ثمّ على من رسومُها — تقرؤه البطاقتان هنا، وصفحةُ «واتساب بزنس» بنوعها الواحد */
-export function LinkSteps({ kind }: { kind: OnboardingKind }) {
+export function LinkSteps({ kind, steps = STEPS[kind] }: { kind: OnboardingKind; steps?: string[] }) {
     const t = useTranslate();
 
     return (
@@ -125,7 +125,7 @@ export function LinkSteps({ kind }: { kind: OnboardingKind }) {
             <div className="mt-4 rounded-[12px] bg-[#fafafa] p-4" data-testid="link-steps" data-kind={kind}>
                 <p className="mb-3 text-[13px] font-semibold text-[#111]">{t('ما الذي ستطلبه Meta')}</p>
                 <ol className="space-y-3">
-                    {STEPS[kind].map((step, i) => (
+                    {steps.map((step, i) => (
                         <li key={i} className="flex items-start gap-3 text-[13px] leading-relaxed text-[#374151]">
                             <span className="flex size-6 shrink-0 items-center justify-center rounded-[8px] border border-[var(--ui-border,#e8e8e8)] bg-white text-[12px] font-semibold tabular-nums">
                                 {i + 1}

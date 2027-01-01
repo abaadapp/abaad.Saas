@@ -44,6 +44,12 @@ export function openAfterTap(url: string, words: string, open: Open = window.ope
     return win;
 }
 
+/** صفحتُنا نفسُها تنتقل إلى Meta (ربطُ إنستقرام): على الهاتف بعد أن ينتهي أثرُ الضغطة، وعلى غيره حالًا */
+export function afterTap(go: () => void): void {
+    if (!onPhone()) return go();
+    window.setTimeout(go, AFTER_TAP_MS);
+}
+
 /** رابطُ صفحةٍ عند Meta: على الهاتف ينتقل وحده، وعلى غيره رابطٌ كما هو */
 export function keepInBrowser(event: { preventDefault(): void; currentTarget: HTMLAnchorElement }, words: string): void {
     if (!onPhone()) return;
@@ -53,6 +59,19 @@ export function keepInBrowser(event: { preventDefault(): void; currentTarget: HT
 
     win.opener = null;
     event.preventDefault();
+}
+
+/**
+ * نافذةُ الربط كما تُفتح على الكمبيوتر. عدّةُ Meta تطلب من الهاتف نسختَها المختصرة (`m.facebook.com` و`display=touch`)، والمالك يريد
+ * الصفحةَ نفسها التي يراها على اللابتوب فيدخل ويكتب رقمه (2027-01-01). وما عدا عنوانَ نافذة الدخول يبقى كما هو.
+ */
+export function asOnComputer(url: string): string {
+    const u = new URL(url);
+    if (!/\/dialog\//.test(u.pathname)) return url;
+    if (['m.facebook.com', 'touch.facebook.com', 'facebook.com'].includes(u.hostname)) u.hostname = 'www.facebook.com';
+    if (u.searchParams.get('display') !== 'popup') u.searchParams.set('display', 'popup');
+
+    return u.toString();
 }
 
 /**
@@ -76,7 +95,7 @@ export function catchMetaWindow(launch: () => void, isMeta: (origin: string) => 
         if (!isMeta(origin)) return real.call(window, url, name, features);
         back();
 
-        return openAfterTap(String(url), words, real.bind(window), name, features);
+        return openAfterTap(asOnComputer(String(url)), words, real.bind(window), name, features);
     };
 
     window.open = ours;

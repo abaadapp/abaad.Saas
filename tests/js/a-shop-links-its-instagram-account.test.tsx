@@ -27,6 +27,7 @@ describe('إنستقرام عند التاجر', () => {
     it('قبل الربط: الأذوناتُ الثلاثة وزرُّ تسجيل الدخول', async () => {
         const user = userEvent.setup();
         render(<InstagramScreen view={VIEW} />);
+        await user.click(screen.getByTestId('ig-open-link'));
 
         expect(within(screen.getByTestId('ig-permissions')).getAllByRole('listitem')).toHaveLength(3);
         await user.click(screen.getByTestId('ig-connect'));
@@ -36,6 +37,7 @@ describe('إنستقرام عند التاجر', () => {
     it('من لا يملك الإدارة لا يرى زرّ الربط', () => {
         render(<InstagramScreen view={{ ...VIEW, may_manage: false }} />);
 
+        expect(screen.queryByTestId('ig-open-link')).toBeNull();
         expect(screen.queryByTestId('ig-connect')).toBeNull();
     });
 
@@ -67,7 +69,7 @@ describe('إنستقرام عند التاجر', () => {
     it('بعد الفصل يعود زرُّ الربط ويُقال ما كان', () => {
         render(<InstagramScreen view={{ ...VIEW, link: { ...LINK, state: 'revoked' } }} />);
 
-        expect(screen.getByTestId('ig-connect')).toBeInTheDocument();
+        expect(screen.getByTestId('ig-open-link')).toBeInTheDocument();
         expect(screen.getByTestId('ig-revoked')).toHaveTextContent('@rose.shop');
     });
 });

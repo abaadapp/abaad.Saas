@@ -14,7 +14,7 @@ import { PasswordInput } from '@/Components/ui/password-input';
 import { useTranslate } from '@/lib/i18n';
 import { ConnectGate, ConnectSteps, type Readiness } from '@/Components/Connect';
 import WhatsappSender, { type SenderView } from '@/Components/WhatsappSender';
-import LinkWays from '@/Pages/Admin/Integrations/partials/LinkWays';
+import { LinkedDialog } from '@/Pages/Admin/Integrations/partials/LinkDialog';
 import WhatsappLinkCard, { type LinkHealth, type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
 import WhatsappNumbersCard, { showsNumbers, type NumbersView } from '@/Pages/Admin/Integrations/partials/WhatsappNumbersCard';
 import WhatsappAutoReply, { type AutoReplySettings, type AutoReplyState } from '@/Pages/Admin/Integrations/partials/WhatsappAutoReply';
@@ -177,6 +177,7 @@ export default function IntegrationsWhatsapp() {
             sharedAllowed={automation.shared_allowed && automation.effective_mode === 'abaad_shared'}
             ownApp={automation.own_app ?? null}
             fixedKind="cloud_api"
+            withApp={automation.business_app_open === true && automation.embedded.coexistence_open === true}
             disconnectKind="api"
             stillShared={automation.sender?.sends_from === 'shared'}
         />
@@ -202,9 +203,9 @@ export default function IntegrationsWhatsapp() {
             />
 
             <SettingsPage>
+                <LinkedDialog kind="cloud_api" state={automation.link.state} number={automation.link.display_phone_number} flows={automation.flows === true} automations={Boolean(automation.keyword_automations)} campaigns={automation.campaigns === true} paid={automation.link.state === 'connected'} />
                 <WhatsappTabs active="settings" campaigns={automation.campaigns === true} automations={Boolean(automation.keyword_automations)} flows={automation.flows === true} from />
                 {toLink && linkCard}
-                {automation.business_app_open === true && automation.link.state === 'disconnected' && <LinkWays active="api" />}
                 {automation.first_campaign && <FirstCampaignSteps steps={automation.first_campaign} />}
 
                 <ConnectSteps

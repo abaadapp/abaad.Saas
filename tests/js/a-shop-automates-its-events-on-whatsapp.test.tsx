@@ -4,7 +4,7 @@ import { router } from '@inertiajs/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { FlowsScreen, templateSays } from '@/Pages/Admin/Integrations/WhatsappFlows';
-import LinkWays, { BothPlaces } from '@/Pages/Admin/Integrations/partials/LinkWays';
+import { BothPlaces } from '@/Pages/Admin/Integrations/partials/LinkWays';
 import { payload, render as fill, type FlowRow, type FlowsView } from '@/Pages/Admin/Integrations/partials/flows';
 
 vi.mock('@/Components/Field', async () => {
@@ -133,9 +133,8 @@ describe('أتمتة أحداث واتساب', () => {
         expect(templateSays(null).label).toBe('لم يُرسل للمراجعة');
     });
 
-    it('الطريقةُ الأخرى سطرٌ لا سؤال، ورقمُ التعايش يقول مكانيه ولا يدّعي إرسالًا مقفلًا', () => {
-        render(<><LinkWays active="api" /><BothPlaces number="+968 6000 0002" sends={false} /></>);
-        expect(screen.getByTestId('link-way-business')).toHaveAttribute('href', expect.stringContaining('whatsapp.business'));
+    it('رقمُ التعايش يقول مكانيه ولا يدّعي إرسالًا مقفلًا', () => {
+        render(<BothPlaces number="+968 6000 0002" sends={false} />);
         expect(screen.getByTestId('both-places')).toHaveTextContent('ويبدأ الإرسال حين تثبت جهة الرسوم');
         render(<BothPlaces number={null} sends={false} free />);
         expect(screen.getAllByTestId('both-places')[1]).toHaveTextContent('المحادثات والردود تعمل مجانًا');
@@ -143,7 +142,7 @@ describe('أتمتة أحداث واتساب', () => {
 
     it('كلُّ نصٍّ في الشاشات الجديدة له إنجليزيّتُه', () => {
         const en = JSON.parse(readFileSync('lang/en.json', 'utf8')) as Record<string, string>, at = 'resources/js/Pages/Admin/Integrations/';
-        const missing = ['WhatsappFlows.tsx', 'partials/FlowBuilder.tsx', 'partials/FlowLog.tsx', 'partials/LinkWays.tsx', 'partials/QuickFlows.tsx', 'WhatsappBusiness.tsx'].flatMap((f) => [...readFileSync(at + f, 'utf8').matchAll(/t\('([^']*[\u0600-\u06ff][^']*)'|(?:title|label|hint|note)="([^"]*[\u0600-\u06ff][^"]*)"|(?:label|title|line): '([^']*[\u0600-\u06ff][^']*)'/g)].map((m) => m[1] ?? m[2] ?? m[3]).filter((s) => ! (s in en)));
+        const missing = ['WhatsappFlows.tsx', 'partials/FlowBuilder.tsx', 'partials/FlowLog.tsx', 'partials/LinkWays.tsx', 'partials/QuickFlows.tsx', 'WhatsappBusiness.tsx', 'partials/LinkDialog.tsx', 'Instagram.tsx'].flatMap((f) => [...readFileSync(at + f, 'utf8').matchAll(/t\('([^']*[\u0600-\u06ff][^']*)'|(?:title|label|hint|note)="([^"]*[\u0600-\u06ff][^"]*)"|(?:label|title|line): '([^']*[\u0600-\u06ff][^']*)'/g)].map((m) => m[1] ?? m[2] ?? m[3]).filter((s) => ! (s in en)));
         const catalog = [...readFileSync('node-migration/server/app/flows/catalog.ts', 'utf8').matchAll(/(?:label|hint|name|description): '([^']*[\u0600-\u06ff][^']*)'/g)].map((m) => m[1]).filter((s) => ! (s in en));
         expect([...missing, ...catalog]).toEqual([]);
     });

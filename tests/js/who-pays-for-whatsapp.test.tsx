@@ -113,6 +113,9 @@ describe('التاجر', () => {
         expect(screen.getByTestId('wa-free')).toHaveTextContent('إشعارات الطلبات والفواتير والعروض فتحتاج بطاقة من أول رسالة');
         expect(screen.queryByTestId('wa-billing-text')).toBeNull();
         expect(screen.getByTestId('wa-billing-pay')).toBeInTheDocument();
+        rerender(<WhatsappBilling billing={{ ...free(0), state: 'problem', label: 'مشكلة في الفوترة' }} mayManage />);
+        expect(screen.getByTestId('wa-billing')).toHaveTextContent('بقيت بطاقتك');
+        expect(screen.getByTestId('wa-billing')).not.toHaveTextContent('مشكلة في الفوترة');
         rerender(<WhatsappBilling billing={free(810)} mayManage />);
         expect(screen.getByTestId('wa-free')).toHaveAttribute('data-state', 'near');
         rerender(<WhatsappBilling billing={free(1000)} mayManage />);

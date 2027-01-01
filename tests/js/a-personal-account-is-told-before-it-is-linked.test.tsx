@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { InstagramScreen } from '@/Pages/Admin/Integrations/Instagram';
 import { readSignupEvent, resetSdkForTests, type EmbeddedConfig } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
@@ -21,6 +21,8 @@ const LINK: WhatsappLink = {
 
 const notice = () => screen.queryByTestId('business-account-notice');
 const card = (over: Partial<Parameters<typeof WhatsappLinkCard>[0]> = {}) => render(<WhatsappLinkCard link={LINK} config={CONFIG} mayManage fixedKind="coexistence" {...over} />);
+/** نافذةُ الربط على الطريقة الأولى: تطبيقُ الهاتف */
+const app = () => { card(); fireEvent.click(screen.getByTestId('open-link')); fireEvent.click(screen.getByTestId('link-method-app')); };
 const meta = (event: string, data: Record<string, unknown> = {}, origin = 'https://www.facebook.com') =>
     act(() => void window.dispatchEvent(new MessageEvent('message', { origin, data: JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', event, data }) })));
 
@@ -29,15 +31,14 @@ afterEach(() => document.querySelectorAll('script[src*="facebook"]').forEach((s)
 
 describe('واتساب بزنس', () => {
     it('قبل الربط يقول إنّ واتساب العادي لا يُربط وكيف يُنقل الرقم — والزرُّ يبقى يعمل', () => {
-        card();
+        app();
 
-        expect(notice()).toHaveAttribute('data-problem', 'before');
-        expect(notice()).toHaveTextContent('الرقم الذي على واتساب العادي لا يُربط');
+        expect(screen.getByTestId('link-chosen')).toHaveTextContent('الرقم الذي على واتساب العادي لا يُربط. سجّله في تطبيق واتساب للأعمال أولًا.');
         expect(screen.getByTestId('connect-whatsapp')).toBeEnabled();
     });
 
     it('Meta قالت إنّ الرقم ليس في واتساب للأعمال: يُقال يقينًا', () => {
-        card();
+        app();
         meta('ERROR', { error_message: 'x', error_code: '2655095' });
 
         expect(notice()).toHaveAttribute('data-problem', 'sure');
@@ -45,18 +46,18 @@ describe('واتساب بزنس', () => {
     });
 
     it('أُغلقت النافذة بلا سبب: يُقال احتمالًا لا يقينًا', () => {
-        card();
+        app();
         meta('CANCEL', { current_step: 'PHONE_NUMBER_SETUP' });
 
         expect(notice()).toHaveAttribute('data-problem', 'maybe');
     });
 
     it('خطأٌ آخر من Meta، ورسالةٌ من غيرها: لا يُتّهم الرقم', () => {
-        card();
+        app();
         meta('ERROR', { error_message: 'x', error_code: '2655094' });
         meta('ERROR', { error_code: '2655095' }, 'https://evil-facebook.com');
 
-        expect(notice()).toHaveAttribute('data-problem', 'before');
+        expect(notice()).toBeNull();
     });
 
     it('ولا يظهر لرقم API المستقلّ، ولا لمن رُبط، ولا لمن لا يملك الربط', () => {
@@ -83,6 +84,7 @@ describe('واتساب بزنس', () => {
 describe('إنستقرام', () => {
     it('قبل الربط يقول إنّ الحساب الشخصيّ لا يُربط وكيف يُحوَّل', () => {
         render(<InstagramScreen view={{ link: null, may_manage: true, scopes: [] }} />);
+        fireEvent.click(screen.getByTestId('ig-open-link'));
 
         expect(notice()).toHaveTextContent('يلزم حساب إنستقرام احترافي');
         expect(notice()).toHaveTextContent('التبديل إلى حساب احترافي');

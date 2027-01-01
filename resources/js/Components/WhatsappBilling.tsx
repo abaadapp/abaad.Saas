@@ -115,7 +115,8 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
                     {t('رسوم واتساب')}
                     {kind && <> — {kind === 'business_app' ? t('رقم تطبيق واتساب للأعمال') : t('رقم API')}</>}
                 </p>
-                <StatusPill state={BILLING_PILL[billing.state]} label={billing.label} />
+                {/* ‏‏ردودُه تعمل مجانًا ولم يضف بطاقته: ليست مشكلةً ولا خطأ */}
+                {billing.free ? <StatusPill state="progress" label="بقيت بطاقتك" /> : <StatusPill state={BILLING_PILL[billing.state]} label={billing.label} />}
             </div>
             <p className="mt-1 leading-relaxed text-[#6b7280]">
                 {t('تدفع رسوم رسائلك لـMeta مباشرة من وسيلة الدفع في حسابك. أبعاد لا تدفعها عنك ولا تخصمها من رصيد رسائلك لديها.')}

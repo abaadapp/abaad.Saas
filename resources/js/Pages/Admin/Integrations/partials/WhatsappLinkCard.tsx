@@ -1,6 +1,6 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import { KeyRound, MessageSquare, PlugZap, RefreshCw, Smartphone, Unplug } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import StatusPill, { type SetupState } from '@/Components/StatusPill';
 import { useConfirm } from '@/Components/ConfirmDialog';
@@ -11,8 +11,7 @@ import OwnAppLink, { type OwnAppView } from '@/Pages/Admin/Integrations/partials
 import { useTranslate } from '@/lib/i18n';
 import BusinessAccountNotice, { problemOf, type BusinessProblem } from '@/Pages/Admin/Integrations/partials/BusinessAccountNotice';
 import EmbeddedSignup, { type EmbeddedConfig, type OnboardingKind, type SignupAssets } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
-import { isInstalledApp } from '@/lib/installed-app';
-import { LEAVE_MS, leaveForMeta } from '@/lib/leave';
+import { useMetaTrip } from '@/hooks/useMetaTrip';
 import PhoneHelp from '@/Pages/Admin/Integrations/partials/PhoneHelp';
 import LinkKinds, { initialKind, LinkSteps } from '@/Pages/Admin/Integrations/partials/LinkKinds';
 import { cn } from '@/lib/utils';
@@ -272,29 +271,12 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
     const said = (usePage().props.errors ?? {}) as Record<string, string>;
     const refusal = said.code ?? said.waba_id ?? said.phone_number_id;
     const [came, setCame] = useState(false);
-    /** يُلغي ذهابًا إلى Meta لم يقع بعد: عند محاولةٍ ثانية، ومع ترك الصفحة */
-    const stay = useRef<() => void>(() => {});
-    useEffect(() => () => stay.current(), []);
+    const { go, cancel } = useMetaTrip();
     const phoneStart = useCallback((wanted: OnboardingKind, failed: () => void) => {
         setRefused(null);
         setCame(false);
-        // العنوانُ يأتي من الخادم، والذهابُ إليه هنا: Inertia تذهب بالضغطة نفسِها، فيفتح iOS تطبيقَ فيسبوك (`leaveForMeta`)
-        stay.current();
-        const off = router.on('location', (e) => {
-            const cancel = leaveForMeta(e.detail.url);
-            if (!cancel) return;
-            e.preventDefault();
-            // لم تذهب الصفحةُ بعد مهلة: الزرُّ يعود ويُقال له، ولا يبقى يدور
-            const late = setTimeout(() => {
-                if (document.visibilityState !== 'visible') return;
-                stay.current();
-                failed();
-                setCame(true);
-            }, LEAVE_MS);
-            stay.current = () => { clearTimeout(late); cancel(); };
-        });
-        router.post(route('admin.integrations.whatsapp.embedded.start'), { type: wanted, from: isInstalledApp() ? 'app' : 'browser' }, { preserveScroll: true, onSuccess: failed, onError: failed, onHttpException: failed, onNetworkError: failed, onFinish: off });
-    }, []);
+        go(route('admin.integrations.whatsapp.embedded.start'), { type: wanted }, { failed, late: () => setCame(true) });
+    }, [go]);
 
     const [checking, setChecking] = useState(false);
     // ‏‏«واتساب بزنس» يقول الحالَ بجملة، والأختامُ تحت «تفاصيل»، ولا معرّفَ حسابٍ فيه
@@ -523,7 +505,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                         preload
                         onPhoneStart={phoneStart}
                         onError={(m, code) => {
-                            if (m === 'returned') { stay.current(); return setCame(true); }
+                            if (m === 'returned') { cancel(); return setCame(true); }
                             const known = problemOf(code);
                             setRefused(known);
                             if (known) return;

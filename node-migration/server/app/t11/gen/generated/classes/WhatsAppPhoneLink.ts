@@ -15,7 +15,13 @@ import { R, F, DB, Cache, Str } from '../../runtime/index.js'
 export class WhatsAppPhoneLink {
   static fqcn = "App\\Support\\WhatsAppPhoneLink"
   static get KEY(): any { return "whatsapp_phone_link" }
-  static get DIALOG(): any { return "https://www.facebook.com" }
+  /**
+   * عنوانُ الهاتف `m.` لا `www.`: مع `www.` تدور صفحةُ الدخول عند Meta بين العنوانين على iPhone («Too many redirects»)، ومع `m.` وصل المالكُ
+   * من Safari على هاتفه إلى صفحة الربط (2027-01-02). وتوصي به Meta لمتصفّح الهاتف في Business Login (Meta Business Extension › Mobile).
+   */
+  static get DIALOG(): any { return "https://m.facebook.com" }
+  /** عنوانُ الدخول نفسُه، لهاتف */
+  static onPhone($url: any): string { return R.s($url).replace(/^https:\/\/www\.facebook\.com\//, this.DIALOG + "/") }
   /** ما يمهله التاجرُ في صفحات Meta. والرمزُ يُبدَّل فورَ رجوعه */
   static get STATE_MINUTES(): any { return 20 }
 
@@ -56,7 +62,7 @@ if ($clean.length < 10 || $clean.length > 2000) return this.no(F.__("لم يكت
 return (await WhatsAppOnboarding.connect($business, $user, $clean, null, null, $type, this.redirectUri()));
   }
   /** أين وقف الربطُ من الهاتف، لمدير المنصّة في سجلّ نشاطها. «بدأ» بلا «عاد»: لم يرجع من Meta، أو رجع في متصفّحٍ لم يدخل فيه. ولا رمزَ هنا ولا عنوان */
-  static async trace($business: any, $what: string): Promise<void> { (await Activity.log("settings", F.mb_substr("واتساب — " + $what, 0, 250), R.m(["business_id", R.prop($business, "id")]))); }
+  static async trace($business: any, $what: string, $channel: string = "واتساب"): Promise<void> { (await Activity.log("settings", F.mb_substr($channel + " — " + $what, 0, 250), R.m(["business_id", R.prop($business, "id")]))); }
   static device($agent: any, $from: any): string {
 const $a = R.s($agent), $os = /iPhone|iPad|iPod|Macintosh/.test($a) ? "iPhone أو iPad" : (/Android/i.test($a) ? "Android" : "جهاز آخر");
 return $os + (R.same($from, "app") ? "، من أيقونة أبعاد" : (/FxiOS|EdgiOS|Firefox|EdgA|OPT|OPR|SamsungBrowser/.test($a) ? "، من متصفّح آخر" : (/CriOS|Chrome/.test($a) ? "، من Chrome" : (/Safari/.test($a) ? "، من Safari" : "، من متصفّح آخر"))));

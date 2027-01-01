@@ -25,6 +25,7 @@ import { MessageComposer } from '@/Components/conversations/Composer';
 import { ConversationDetailsPanel, DetailIdentity, DetailLine, DetailSection } from '@/Components/conversations/Details';
 import GuidedOrderBar, { type GuidedOrder } from '@/Pages/Admin/WhatsAppInbox/partials/GuidedOrderBar';
 import ChannelSwitch, { ChannelState, type Channel } from '@/Pages/Admin/WhatsAppInbox/partials/ChannelSwitch';
+import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
 
 /** محادثةٌ في القائمة — انظر `WhatsAppInbox::page` */
@@ -154,7 +155,7 @@ interface Props {
     params: { q: string; c: string | null; f?: 'all' | 'unread'; /** القناةُ أمام القارئ — `null` لمتجرٍ بقناةٍ واحدة */ ch?: string | null };
     thread: Thread | null;
     canReply: boolean;
-    line: { mode: string; number: string | null; usable: boolean; status: string | null; expires_at: string | null; lines?: { kind: 'api' | 'business_app'; status: string }[] };
+    line: { mode: string; number: string | null; usable: boolean; free?: 'open' | 'spent' | null; status: string | null; expires_at: string | null; lines?: { kind: 'api' | 'business_app'; status: string }[] };
     /** خطواتُ الربط وحالُ كلٍّ — `WhatsAppFeature::readiness` */
     readiness: Readiness;
     /** يملك الربطَ فيُدَلّ عليه */
@@ -234,6 +235,8 @@ export default function WhatsAppInbox() {
     const channel = channels.length > 1 ? (channels.find((c) => c.key === params.ch) ?? channels[0]) : (channels[0] ?? null);
     const switchable = channels.length > 1;
     const usable = switchable && channel ? channel.sends : line.usable;
+    // رقمٌ بلا بطاقة تخرج ردودُه المجانيّة: لا يُقال له «لا يرسل» ولا «غير مكتمل»
+    const free = (switchable && channel ? channel.free : line.free) ?? null;
 
     useEffect(() => setReplyAllowed(canReply), [canReply]);
     useEffect(() => {
@@ -330,7 +333,25 @@ export default function WhatsAppInbox() {
                 {/* المحادثةُ المفتوحة لا تنتقل مع القناة: رقمُها غيرُ رقم الأخرى */}
                 <ChannelSwitch channels={channels} active={channel?.key ?? null} onSwitch={(ch) => { setPane('list'); go({ ch, c: null, page: null }); }} />
 
-                {!usable && (
+                {free && (
+                    <div
+                        className={cn('mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-[8px] border px-4 py-2.5 text-[13px]', free === 'spent' ? 'border-[#fde68a] bg-[#fffbeb] text-[#92400e]' : 'border-[#e5e7eb] bg-[#f9fafb] text-[#374151]')}
+                        data-testid={`inbox-free-${free}`}
+                    >
+                        <span>
+                            {free === 'spent'
+                                ? t('انتهت ردودك المجانية لهذا الشهر: تُقرأ المحادثات ولا يخرج رد حتى أول الشهر القادم أو تضيف بطاقتك عند Meta.')
+                                : t('ردودك تخرج مجانًا لمن راسلك خلال 24 ساعة. أما إشعارات الطلبات والفواتير والعروض فتحتاج بطاقتك عند Meta.')}
+                        </span>
+                        {mayManage && (
+                            <Link className="font-medium underline underline-offset-2" href={channel?.settings_url ?? connectUrl ?? route('admin.integrations.whatsapp')}>
+                                {t('أضف بطاقتك')}
+                            </Link>
+                        )}
+                    </div>
+                )}
+
+                {!usable && !free && (
                     <div className="mb-2 shrink-0 rounded-[8px] border border-[#fde68a] bg-[#fffbeb] px-4 py-2.5 text-[13px] text-[#92400e]" data-testid="inbox-line-down">
                         {line.mode === 'business_own'
                             ? t('رقم متجرك لا يرسل الآن — تُقرأ المحادثات ولا يخرج رد حتى يُعاد الربط. ولا يُرسل من رقم آخر.')
@@ -339,7 +360,7 @@ export default function WhatsAppInbox() {
                 )}
 
                 {/* وما ينقص الربطَ بخطواته وأين يُصلَح — والمحادثاتُ تحته تُقرأ كما هي */}
-                {!readiness.ready && (
+                {!readiness.ready && !free && (
                     <details className="mb-2 shrink-0" data-testid="inbox-readiness">
                         <summary className="cursor-pointer text-[13px] font-medium text-[#92400e]">
                             {t('ربط واتساب غير مكتمل — اعرض ما ينقص وكيف يُصلَح')}

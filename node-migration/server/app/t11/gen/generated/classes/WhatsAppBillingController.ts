@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppBillingSelf): لا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { Controller } from './Controller.js'
 import { WhatsAppBillingTrials } from './WhatsAppBillingTrials.js'

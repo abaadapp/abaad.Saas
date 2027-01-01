@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppBillingSelf): لا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { WhatsAppPrices } from './WhatsAppPrices.js'
 import { WhatsAppBillingTrial } from './WhatsAppBillingTrial.js'
@@ -224,6 +224,7 @@ let $done: any; $why = R.s($why);
 $done = R.cp((await R.call(R.call(WhatsAppBillingTrial.query().where("state", WhatsAppBillingTrial.PASSED), "whereNull", ["revoked_at"]), "update", [R.m(["revoked_at", F.now()], ["revoked_by_name", F.mb_substr(R.s(R.prop($by, "name")), 0, 120)], ["revoked_why", F.mb_substr(F.trim($why), 0, 200)], ["updated_at", F.now()])])));
 $done = R.add($done, (await R.call(R.call(Setting.query().where("business_id", null), "where", ["key", WhatsAppBillingTrials.DECISION_KEY]), "delete", [])));
 if ((R.cmp($done, 0) > 0)) {
+(await WhatsAppBillingSelf.set(false)); // وما فُتح للتاجر يُغلق معه: لا يعود وحده مع التجربة التالية
 (await WhatsAppBillingLock.event(null, "relocked", null, $by, R.m(["why", F.mb_substr(F.trim($why), 0, 200)])));
 (await Activity.log("settings", ("واتساب — أُعيد قفل نقل التجّار الجدد إلى تطبيق أبعاد: " + F.mb_substr(F.trim($why), 0, 200))));
 }

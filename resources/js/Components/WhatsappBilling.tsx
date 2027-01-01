@@ -31,6 +31,8 @@ export interface MerchantBilling {
     trial: boolean;
     /** فُتح للتاجر أن يُكمل وحده: لا يرسل صورةً ولا ينتظر مراجعة (`WhatsAppBillingSelf`) */
     self?: boolean;
+    /** شغّله التاجرُ بتأكيده: لا يُقال إنّ جهة رسومه ثبتت */
+    self_confirmed?: boolean;
     may_request: boolean;
     may_retry: boolean;
     requested_at: string | null;
@@ -141,7 +143,7 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
 
             {billing.state === 'proven' && (
                 <p className="mt-2 text-[12px] text-[#047857]" data-testid="wa-billing-proven">
-                    {billing.owner ? t('تُحتسب على: :owner', { owner: billing.owner }) : t('تُحتسب على حسابك')}
+                    {billing.self_confirmed ? t('أكّدت أن بطاقتك مضافة عند Meta') : billing.owner ? t('تُحتسب على: :owner', { owner: billing.owner }) : t('تُحتسب على حسابك')}
                     {billing.proven_at && <> · <span dir="ltr">{billing.proven_at}</span></>}
                 </p>
             )}

@@ -46,7 +46,7 @@ export async function world({ connections = 1, settings = {} } = {}) {
       const parts = []; for await (const c of req) parts.push(c)
       const text = Buffer.concat(parts).toString(), url = req.url.slice(1); let body = text; try { body = JSON.parse(text) } catch {}
       w.outside.calls.push({ method: req.method, url, body, auth: req.headers.authorization })
-      const rule = w.outside.rules.find((r) => url.includes(r.url)), { status = 200, json = {}, down } = typeof rule?.answer === 'function' ? rule.answer({ url, body }) : (rule?.answer ?? { status: 418 })
+      const rule = w.outside.rules.find((r) => url.includes(r.url)), { status = 200, json = {}, down } = typeof rule?.answer === 'function' ? await rule.answer({ url, body }) : (rule?.answer ?? { status: 418 })
       if (down) return req.socket.destroy()
       res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(json))
     })

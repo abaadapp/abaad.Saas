@@ -53,3 +53,25 @@ test('the trial is taken back, or the switch is closed: the next one waits for A
   await w.q('update whatsapp_billing_trials set revoked_at = null'); await boss.post(SWITCH, { enabled: false }); await w.q('delete from whatsapp_billings'); assert.equal((await press()).state, 'pending')
 })
 test('another shop presses: nothing of this one changes', async () => { await on(); await neighbour.post(DONE, { kind: 'business_app' }); assert.equal((await w.q('select 1 from whatsapp_billings')).length, 0) })
+
+const reopen = () => boss.post('/super-admin/businesses/1/whatsapp/billing/reopen', { reason: 'يُراجع', kind: 'business_app' })
+const now = async (...a) => { await w.q('delete from cache'); return a.length ? owner.post(...a) : row() }
+test('Abaad stopped it, then the card is taken off and put back, or Meta refuses late: the stop is still Abaad’s', async () => {
+  await on(); await press(); await reopen(); assert.equal((await row()).code, 'billing_revoked'); meta({ funding: {} }); await press(); meta(); assert.notEqual((await press()).state, 'proven'); assert.notEqual((await press()).state, 'proven'); assert.equal((await card()).self, false)
+  await w.q("update whatsapp_billings set state = 'problem', code = 'billing_payment_refused'"); await now('/admin/integrations/whatsapp/billing/retry', { kind: 'business_app' }); assert.deepEqual([(await row()).state, (await row()).code], ['recheck', 'billing_revoked'])
+})
+test('Abaad stops it while Meta is being asked: the stop stands', async () => {
+  await on(); let once = true; const rules = w.outside.rules; w.outside.rules = [{ url: 'primary_funding_id', answer: async () => { if (once) { once = false } else await reopen(); return { json: { id: '610', primary_funding_id: 'F1' } } } }, ...rules]
+  await press(); assert.equal((await w.q("select 1 from whatsapp_billing_events where code = 'billing_revoked'")).length, 1, 'the stop came in between'); assert.notEqual((await row()).state, 'proven')
+})
+test('opened twice at once it closes at once, and a new lock of the platform closes it for good', async () => {
+  await passed(); const two = await w.as('super'); for (let i = 0; i < 5; i++) { await Promise.all([boss.post(SWITCH, { enabled: true }), two.post(SWITCH, { enabled: true })]); await boss.post(SWITCH, { enabled: false }); assert.equal((await card()).self, false) }
+  assert.equal((await w.q("select 1 from settings where key = 'whatsapp_billing_self'")).length, 1)
+  await boss.post(SWITCH, { enabled: true }); await boss.post('/super-admin/whatsapp/billing-lock/relock', { reason: 'يُراجع' }); await passed(); assert.equal((await card()).self, false)
+})
+test('a partner comes into an account that has not started: Abaad looks first', async () => {
+  await on(); await w.q("insert into whatsapp_billings (business_id, waba_id, state, created_at, updated_at) values (1, '610', 'unverified', now(), now())"); const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '610', changes: [{ field: 'account_update', value: { event: 'PARTNER_ADDED', waba_info: { waba_id: '610', owner_business_id: '42', solution_partner_business_ids: ['777'] } } }] }] })
+  await fetch(w.base + '/webhooks/whatsapp', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': 'sha256=' + createHmac('sha256', 'meta-secret').update(body).digest('hex') }, body }); assert.equal((await press()).state, 'pending')
+})
+test('Meta does not say whose the account is: the merchant is told that Abaad looks at it, not to add his card again', async () => { await on(); meta({ fails: true }); await press(); const c = await card(); assert.deepEqual([c.self, c.may_request, c.who], [false, false, 'abaad']) })
+test('who went on alone is not called proven', async () => { await on(); await press(); const c = await card(); assert.deepEqual([c.label, c.self_confirmed], ['يعمل بتأكيد التاجر', true]) })

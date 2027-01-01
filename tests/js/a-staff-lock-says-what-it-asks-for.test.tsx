@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import EmployeeForm, { type EmployeeFormValues } from '@/Pages/Admin/Employees/partials/EmployeeForm';
 import type { Branch } from '@/types/models';
+import { served } from './served-by-node';
 
 /**
  * شاشةُ الموظّف تقول القفلَ الذي يفرضه الخادم — لا قفلًا آخر.
@@ -14,15 +13,15 @@ import type { Branch } from '@/types/models';
  * وشاشةٌ تعِد بأربعةٍ وخادمٌ يردّ عليها أسوأُ من الاثنين: التاجرُ يكتب ما
  * قيل له فيُردّ، فيظنّ العطبَ في النظام ويعيد المحاولة.
  *
- * ولذلك يُقرأ ملفُّ المتحكّم نفسُه هنا: حارسٌ يكتب القاعدةَ بيده يصير نسخةً
+ * ولذلك تُقرأ قواعدُ المتحكّم التي يخدمها Node نفسُها هنا: حارسٌ يكتب القاعدةَ بيده يصير نسخةً
  * ثانيةً تفترق يومَ تُبدَّل. فالمقياسُ أن **ما تقوله الشاشة هو ما يفرضه
  * الخادم** — انظر `permissions-return-to-the-job-title` على المنوال نفسِه.
  */
 
-const CONTROLLER = readFileSync(
-    resolve(process.cwd(), 'app/Http/Controllers/Admin/EmployeeController.php'),
-    'utf8',
-);
+const CONTROLLER = served('app/core/validation/generated/admin_employee_controller.ts');
+
+/** قاعدةُ كلمة المرور في كلّ موضعٍ: التوظيفُ والتعديلُ، بتاريخ تعيينٍ وبلاه */
+const PASSWORD_RULES = [...CONTROLLER.matchAll(/'password': \[([\s\S]*?)\n\s*\],/g)].map((m) => m[1]);
 
 const BRANCHES = [{ id: 1, name: 'الرئيسي' }] as unknown as Branch[];
 
@@ -83,9 +82,14 @@ describe('قفلُ الموظّف يُقال قبل أن يُفرض', () => {
     });
 
     it('وما تقوله الشاشةُ هو ما يفرضه الخادم', () => {
-        expect(CONTROLLER).toContain("'min:8'");
-        expect(CONTROLLER).toContain("'regex:/[A-Za-z]/'");
-        expect(CONTROLLER).toContain("'regex:/[0-9]/'");
+        // أربعةُ مواضع — وقاعدةٌ تسقط من أحدها لا تسترها أخواتُها
+        expect(PASSWORD_RULES).toHaveLength(4);
+
+        for (const rule of PASSWORD_RULES) {
+            expect(rule).toContain("'min:8'");
+            expect(rule).toContain("'regex:/[A-Za-z]/'");
+            expect(rule).toContain("'regex:/[0-9]/'");
+        }
         // ولا يبقى البابُ القديم مفتوحًا في موضعٍ منهما
         expect(CONTROLLER).not.toContain("'min:4'");
     });

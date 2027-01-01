@@ -89,6 +89,8 @@ class RecoveryNeverSaysWhichAccountsExistTest extends TestCase
     /** كلُّ حالٍ تُجيب كالعدم: البدايةُ، والشاشةُ، والرمزُ الخاطئ حتى بعد إبطاله، وإعادةُ الإرسال */
     public function test_every_step_looks_the_same_whoever_is_asked_for(): void
     {
+        // تمشي الساعةُ هنا نحو ساعتين ونصف، والشاشةُ تقول السنة: في آخر ليلةٍ منها كان يقارن سنةً بالتي بعدها
+        $this->travelTo('2026-06-15 12:00:00');
         $walk = function (string $login): array {
             $start = $this->post(route('recovery.start'), ['email' => $login]);
             $out = ['start' => $this->seen($start)];

@@ -28,6 +28,8 @@ export const SCHEDULE: Entry[] = [
   at('instagram:refresh-tokens', '30 4 * * *'),
   at('whatsapp:run-campaigns', '* * * * *', { overlap: 10, background: true, when: 'WhatsAppCampaigns::waiting' }),
   at('whatsapp:run-campaigns --templates', '40 * * * *', { background: true, when: 'WhatsAppCampaigns::templatesWaiting' }),
+  at('whatsapp:run-flows', '* * * * *', { overlap: 10, background: true, when: 'WhatsAppFlows::waiting' }),
+  at('whatsapp:run-flows --templates', '50 * * * *', { overlap: 10, background: true, when: 'WhatsAppFlows::waiting' }),
   at('whatsapp:adopt-numbers', '* * * * *', { overlap: 10, background: true, when: 'WhatsAppSender::waiting' }),
   at('whatsapp:adopt-numbers --watch', '25 * * * *', { background: true, when: 'WhatsAppSender::watching' }),
   at('instagram:answer-pending', '*/5 * * * *', { when: 'InstagramPlatform::mode !== off' }),
@@ -109,6 +111,27 @@ export function ownedByNode(list: string | null = env('SCHEDULE_OWNED_BY_NODE', 
   const names = (list ?? '').split(',').map((v) => v.trim()).filter(Boolean)
   for (const n of names) if (!SCHEDULE.some((e) => e.command === n)) throw new Error(`SCHEDULE_OWNED_BY_NODE: no such schedule entry: ${n}`)
   return SCHEDULE.filter((e) => names.includes(e.command))
+}
+/**
+ * بعد Laravel لا مجدولَ غيرُه: ABAAD_NODE_SCHEDULE=all في بيئة العمليّة يعطيه كلَّ ما يستطيع تشغيلَه، وABAAD_NODE_SCHEDULE_EXCEPT ما يبقى مطفأً بقرارِ المالك.
+ * null = لم يُعطَ الكلّ، فالقائمةُ المشتركة هي الحكم. وقيمةٌ أخرى أو اسمٌ مجهول يرميان
+ */
+export function ownsAll(): { except: string[] } | null {
+  const v = process.env.ABAAD_NODE_SCHEDULE ?? '', except = (process.env.ABAAD_NODE_SCHEDULE_EXCEPT ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+  if (v === '') { if (except.length) throw new Error('ABAAD_NODE_SCHEDULE_EXCEPT is set without ABAAD_NODE_SCHEDULE=all'); return null }
+  if (v !== 'all') throw new Error(`ABAAD_NODE_SCHEDULE must be "all": "${v}"`)
+  for (const n of except) if (!SCHEDULE.some((e) => e.command === n)) throw new Error(`ABAAD_NODE_SCHEDULE_EXCEPT: no such schedule entry: ${n}`)
+  return { except }
+}
+/**
+ * ما حلّ موعدُه والعاملُ متوقّفٌ (تركيبٌ أو إعادةُ تشغيل)، قبل `t` بأقلَّ من `minutes`: لكلّ أمرٍ آخرُ موعدٍ له. المطالبةُ (claimRun) تمنع أن يُعاد ما جرى.
+ * لا يُستدرك ما يعود من نفسه في المدّة نفسها، ولا ما كان قبل منتصف الليل: تقريرُ اليوم لا يُكتب عن غيره.
+ */
+export function missedBefore(t: DateTime, minutes: number, owned: Entry[]): { entry: Entry; due: DateTime }[] {
+  const local = t.setZone(APP_TZ).startOf('minute'), out: { entry: Entry; due: DateTime }[] = [], soon = new Set<Entry>()
+  for (let i = 1; i <= minutes; i++) for (const e of dueAt(local.plus({ minutes: i }))) soon.add(e)
+  for (let i = 0; i < minutes; i++) { const due = local.minus({ minutes: i }); if (!due.hasSame(local, 'day')) break; for (const entry of dueAt(due)) if (owned.includes(entry) && !soon.has(entry) && !out.some((v) => v.entry === entry)) out.push({ entry, due }) }
+  return out.reverse()
 }
 /**
  * القفلُ لا يحمي إلّا إن كان مكانًا واحدًا يراه الطرفان: مخزنُ الكاش في Laravel قاعدةُ البيانات نفسُها، بجدول الأقفال واتّصاله الافتراضيّين.

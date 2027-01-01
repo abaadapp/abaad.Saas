@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import EmployeeForm, { type EmployeeFormValues } from '@/Pages/Admin/Employees/partials/EmployeeForm';
 import type { Branch } from '@/types/models';
+import { served } from './served-by-node';
 
 /**
  * «اتبع صلاحيات الوظيفة» — مقبضٌ لم يكن في الشاشة.
@@ -18,18 +19,15 @@ import type { Branch } from '@/types/models';
  * فمن خُصّصت صلاحياتُه مرّةً بقي عليها ولو رُقّي. وصاحبُ الباقة الأساسية —
  * وهي لا تبيع التخصيص — لا يجد الحالَ التي اشتراها.
  *
- * ═══ ولمَ يُقرأ ملفُّ المتحكّم نفسُه ═══
+ * ═══ ولمَ تُقرأ قواعدُ المتحكّم نفسُها ═══
  *
  * القاعدةُ في الخادم تقول متى تُطلب القائمة. وحارسٌ يكتبها بيده يصير نسخةً
- * ثانيةً من العقد تفترق يوم تُبدَّل. فيُقرأ `EmployeeController` ويُطلب أن
+ * ثانيةً من العقد تفترق يوم تُبدَّل. فتُقرأ `admin_employee_controller` ويُطلب أن
  * تكون القاعدة `required_if` — لا `required_with` التي تعمل على **حضور**
  * الحقل فتردّ «اتبع الوظيفة» وهي لم تطلب شيئًا.
  */
 
-const CONTROLLER = readFileSync(
-    resolve(process.cwd(), 'app/Http/Controllers/Admin/EmployeeController.php'),
-    'utf8',
-);
+const CONTROLLER = served('app/core/validation/generated/admin_employee_controller.ts');
 
 const BRANCHES = [{ id: 1, name: 'الرئيسي' }] as unknown as Branch[];
 
@@ -208,7 +206,8 @@ describe('والشاشةُ تقرأ ما يقرؤه الخادم', () => {
      * `$request->boolean()` نفسُها التي يُكتب بها الصفّ.
      */
     it('القاعدة في الخادم تقرأ قيمةَ العلم لا حضورَه', () => {
-        expect(CONTROLLER).toContain("'permissions' => ['required_if_accepted:manual_permissions', 'array']");
+        // التوظيفُ والتعديلُ، بتاريخ تعيينٍ وبلاه — أربعةٌ كلُّها
+        expect(CONTROLLER.match(/'permissions': \['required_if_accepted:manual_permissions', 'array'\]/g)).toHaveLength(4);
         expect(CONTROLLER).not.toContain("'required_with:manual_permissions'");
         expect(CONTROLLER).not.toContain("'required_if:manual_permissions,1'");
     });

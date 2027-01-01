@@ -20,8 +20,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  *   const w = await world()
  * One connection to the database: a request that asks for a second while it holds the first waits for itself, and fails
  * here. A file that lets many come at one moment asks for as many as the live server has: { connections: 5 }
+ * `settings`: lines of the server's own env file that the example does not hold, such as a launch switch
  */
-export async function world({ connections = 1 } = {}) {
+export async function world({ connections = 1, settings = {} } = {}) {
   const w = {}
   let pool, child, log, stand, appKey, env, folder
   // The world outside: rules answer, calls are kept. A host nobody expected is answered 418 and stays in `calls`
@@ -37,6 +38,8 @@ export async function world({ connections = 1 } = {}) {
     const admin = new pg.Client({ ...at, database: 'postgres' }); await admin.connect(); await admin.query(`create database ${name} template world`); await admin.end()
     pool = new pg.Pool({ ...at, database: name, max: 4 })
     w.q = async (sql, p = []) => (await pool.query(sql, p)).rows
+    /** Someone else's hand on a row, until it is let go */
+    w.hold = async (sql, p = []) => { const c = await pool.connect(); await c.query('begin'); await c.query(sql, p); return { free: async () => { await c.query('rollback'); c.release() } } }
     w.one = async (sql, p = []) => { const r = await w.q(sql, p); assert.equal(r.length, 1, `one row expected, ${r.length} found: ${sql}`); return r[0] }
 
     stand = createHttp(async (req, res) => {
@@ -52,7 +55,7 @@ export async function world({ connections = 1 } = {}) {
     const port = await freePort(), dir = join(NT_TMP, name); mkdirSync(dir); folder = dir
     w.base = `http://127.0.0.1:${port}`
     const set = { APP_KEY: 'base64:' + appKey.toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4', META_WHATSAPP_APP_ID: '1001', META_WHATSAPP_APP_SECRET: 'meta-secret', META_WHATSAPP_VERIFY_TOKEN: 'meta-verify', META_GRAPH_URL: `http://127.0.0.1:${stand.address().port}/graph.facebook.com` }
-    writeFileSync(join(dir, '.env'), readFileSync(join(NT_TMP, 'env.example'), 'utf8').split('\n').map((l) => { const k = l.split('=')[0]; return k in set ? `${k}=${set[k]}` : l }).join('\n'))
+    writeFileSync(join(dir, '.env'), readFileSync(join(NT_TMP, 'env.example'), 'utf8').split('\n').map((l) => { const k = l.split('=')[0]; return k in set ? `${k}=${set[k]}` : l }).concat(Object.entries(settings).map(([k, v]) => `${k}=${v}`)).join('\n'))
     log = join(dir, 'server.log'); const out = openSync(log, 'a')
     env = {
       PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC', NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), LOG_LEVEL: 'error', APP_KEY: randomBytes(24).toString('hex'), APP_URL: w.base,
@@ -74,12 +77,17 @@ export async function world({ connections = 1 } = {}) {
       assert.deepEqual(await w.q('select exception from failed_jobs'), [])
     }
     let gone; child.on('exit', (c) => { gone = c ?? 'signal' })
+    /** A clean stop, as the service manager asks for it; gives back the exit code */
+    w.stop = () => new Promise((ok) => { if (gone !== undefined) return ok(gone); child.once('exit', ok); child.kill('SIGTERM') })
     for (let i = 0; ; i++) {
       if (await fetch(w.base + '/up', { signal: AbortSignal.timeout(2000) }).then((r) => r.status < 500, () => false)) break
       if (gone !== undefined || i > 300) throw new Error(`the server did not start (${gone ?? 'no answer'})\n` + readFileSync(log, 'utf8').slice(-3000))
       await sleep(200)
     }
   }
+
+  /** A line of the server's env file, changed while it runs: a launch switch closed and opened again */
+  w.switch = (key, value) => { const f = join(folder, '.env'); writeFileSync(f, readFileSync(f, 'utf8').split('\n').filter((l) => !l.startsWith(key + '=')).concat(value ? `${key}=${value}` : []).join('\n')) }
 
   /** What the server wrote to its log: shown when a request ends in 5xx */
   w.log = () => readFileSync(log, 'utf8').slice(-3000)
@@ -122,8 +130,16 @@ export async function world({ connections = 1 } = {}) {
   })
   /** A scheduled command by its name: w.command('2026-03-01 00:10:00', 'subscriptions:expire'). The hour is the shops' own */
   w.command = (now, ...args) => console_('test_entry.ts', args, now)
+  /** A hand that stays and runs one command after another, each at its hour: for a file that passes through many minutes */
+  w.hand = () => {
+    const p = spawn(process.execPath, ['--import=@poppinss/ts-exec', '--import=' + join(import.meta.dirname, 'outside.mjs'), 'app/console/test_hand.ts'], { cwd: SERVER, env }); after(() => p.kill('SIGKILL')); p.unref(); let text = '', wake = null, gone = false
+    p.stdout.on('data', (d) => { text += d; const m = /\n@@(.*)\n/.exec(text); if (m) { text = text.slice(m.index + m[0].length); wake?.(JSON.parse(m[1])) } }); let said = ''; p.stderr.on('data', (d) => { said += d }); p.on('exit', () => { gone = true; wake?.({ code: 1, out: said }) })
+    return (now, ...args) => new Promise((done) => { if (gone) return done({ code: 1, out: said }); wake = (r) => done({ ...r, out: r.out + said }); said = ''; p.stdin.write(JSON.stringify({ now, args }) + '\n') })
+  }
   /** The minutes of the schedule itself, one after another: what is due runs, what is not does not */
   w.minutes = (...at) => console_('test_day.ts', [JSON.stringify(at)], at[0])
+  /** What the worker of the server would own with these settings, and what it would make up for when it starts at that hour */
+  w.owned = async (now, more = {}, minutes = 15) => JSON.parse((await console_('test_owned.ts', [now, String(minutes)], now, more)).out.trim().split('\n').at(-1))
   /** Works the queue until it is empty; at most `most` jobs. Gives back the mail that went out */
   w.queue = async (now, most = 20) => {
     const mail = []

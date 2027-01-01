@@ -16,10 +16,23 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `website-and-paymob.test.mjs` | an order of the website, its prices and refusals; a card through Paymob; payment links; notices that lie, repeat or come late |
 | `pay-points-boutiques-reports.test.mjs` | salaries, loyalty points, a boutique's settlement, and the reports of a day whose numbers are known |
 | `whatsapp-and-papers.test.mjs` | a conversation with a customer through a stand-in of Meta; the PDFs of an order (skipped, and said so, where there is no Chromium) |
+| `after-laravel.test.mjs` | the schedule when Node owns all of it, and what is made up for after an install |
 | `schedule-and-notices.test.mjs` | the commands of the night at an hour of your choice, the schedule and the worker of the server, and what an order or an invoice sends to the customer and the owner |
 | `automations.test.mjs` | automatic replies of WhatsApp and Instagram in two languages, from the signed notice to what leaves for Meta: text, buttons, the public answer, the ready templates |
+| `whatsapp-flows*.test.mjs` | automations of a shop's own events on WhatsApp, for a number of either kind: what is found, sent once, held back and why; who pays; who may; the switch (their ground is `flows-kit.mjs`) |
+| `whatsapp-two-ways.test.mjs` | linking a number for the API alone, or one that stays on the phone: the window of Meta, the history, the echoes, and each way it fails safely |
 | `campaigns.test.mjs` | a WhatsApp campaign to a set number of people: who gets it, who the next one reaches, and that a wrong number reaches nobody |
 | `refunds-and-payouts.test.mjs` | what Paymob says it gave back, whole, in parts, before the payment, or falsely; and its payouts to the bank: once each, held with a reason when the money is in doubt |
+| `links-page.test.mjs` | the links page: its document and what it refuses, its name and the old ones, who may touch it, the closed switch, two saves at once, backup, restore and the way back of its tables |
+| `links-page-public.test.mjs` | the links page as a customer opens it: what is served and what is 404, the old name, prices and stock of this moment, the eleven blocks, hours after midnight, readable colours, our own fonts |
+| `links-page-old.test.mjs` | a page of the old document is drawn byte for byte as before (the fixture in `fixtures/`) |
+| `links-page-freedom.test.mjs` | «صفحتي» made the merchant's own: two languages, header, badges, more blocks, set times, the fourteen designs, and every new press counted |
+| `links-page-pictures.test.mjs` | the upload: what is taken and refused, kept small as WebP, whose it is, 40 pictures and 8 MB, what is removed after seven days |
+| `links-page-contrast.test.mjs` | in a browser: the main button readable in every design and colour; every route of the page known to the browser |
+| `links-page-managers.test.mjs` | a manager with a list saved before the links page: what he inherits, what he does not, and how the owner takes it back |
+| `links-page-publish.test.mjs` | the start screen from the shop's own data, publishing the saved draft only, pausing, earlier versions, the QR code, and who may do each |
+| `links-page-switch.test.mjs` | the plan's own commands that open the page for one shop and close it, on an env file with and without a last newline |
+| `links-page-closed.test.mjs` | the switch closed and the tables absent: 404, and the panel works |
 | `isolation.test.mjs` | every route that carries a number, asked with the number of another shop: read, written, and inside forms |
 
 ## Rules
@@ -35,7 +48,7 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 
 ## Time, queue and mail
 
-`w.command('2027-02-01 06:00:00', 'subscriptions:expire')` runs one command at that hour of the shops and gives back its mail; `w.minutes(...)` passes minutes of the schedule; `w.queue(hour)` works the queue until nothing is due; `w.service('node:worker', { ABAAD_NODE_WORKER: 'alone' }, enough)` starts the real one and stops it. No mail leaves the machine.
+`w.command('2027-02-01 06:00:00', 'subscriptions:expire')` runs one command at that hour of the shops and gives back its mail; `w.minutes(...)` passes minutes of the schedule; `w.hand()` gives a process that stays and runs one command after another, for a file that passes through many minutes; `w.queue(hour)` works the queue until nothing is due; `w.service('node:worker', { ABAAD_NODE_WORKER: 'alone' }, enough)` starts the real one and stops it. No mail leaves the machine.
 
 ## Not covered yet
 

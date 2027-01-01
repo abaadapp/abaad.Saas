@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// كُتب أوّلَ مرّةٍ مولَّدًا من Laravel، ثمّ عُدّل باليد (31 ديسمبر 2026: أتمتةُ أحداث واتساب) — فلا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { Controller } from './Controller.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
@@ -22,6 +22,9 @@ import { MetaWhatsAppClient } from './MetaWhatsAppClient.js'
 import { WhatsAppSender } from './WhatsAppSender.js'
 import { WhatsAppCampaignTemplates } from './WhatsAppCampaignTemplates.js'
 import { R, F, Log, Cache } from '../../runtime/index.js'
+
+import { delivered, templateChanged } from '../../../../flows/hooks.js'
+import { toJs } from '../../../../runtime/core.js'
 
 export class WebhookController extends Controller {
   static fqcn = "App\\Http\\Controllers\\WhatsApp\\WebhookController"
@@ -63,6 +66,7 @@ L1: for (const [, v1] of R.each(R.arr((R.at($value, "statuses") ?? R.l())))) {
 $status = v1;
 $status = R.arr($status);
 (await this.applyStatus($connection, $status));
+(await delivered(Number(R.prop($connection, "id")), R.s(R.at($status, "id") ?? ""), R.s(R.at($status, "status") ?? ""), R.s(R.at(R.at(R.at($status, "errors"), 0), "code") ?? "")));
 (await SignupQuoteWhatsApp.applyStatus($status));
 (await InvoiceSends.applyStatus($status));
 (await WhatsAppPrices.record($connection, $status));
@@ -168,7 +172,12 @@ continue L4;
 }
 if (R.same($field, WebhookController.TEMPLATE_STATUS)) {
 (await WhatsAppCampaignTemplates.statusChanged(R.s((R.at($entry, "id") ?? "")), R.arr((R.at($change, "value") ?? R.l()))));
+(await templateChanged(R.s((R.at($entry, "id") ?? "")), toJs(R.arr((R.at($change, "value") ?? R.l()))), null));
 (await WhatsAppSender.accountChanged(R.s((R.at($entry, "id") ?? ""))));
+continue L4;
+}
+if ($field === "template_category_update") {
+(await templateChanged(R.s((R.at($entry, "id") ?? "")), toJs(R.arr((R.at($change, "value") ?? R.l()))), null));
 continue L4;
 }
 (await this.applyChange(R.arr((R.at($change, "value") ?? R.l())), null, $field));
@@ -192,6 +201,7 @@ L6: for (const [, v6] of R.each(R.arr((R.at($entry, "changes") ?? R.l())))) {
 $change = v6;
 if (R.same((R.at($change, "field") ?? null), WebhookController.TEMPLATE_STATUS)) {
 (await WhatsAppCampaignTemplates.statusChanged(R.s((R.at($entry, "id") ?? "")), R.arr((R.at($change, "value") ?? R.l())), $connection));
+if (R.s(R.prop($connection, "waba_id")) === R.s((R.at($entry, "id") ?? ""))) (await templateChanged(R.s((R.at($entry, "id") ?? "")), toJs(R.arr((R.at($change, "value") ?? R.l()))), Number(R.prop($connection, "business_id"))));
 continue L6;
 }
 (await this.applyChange(R.arr((R.at($change, "value") ?? R.l())), $connection, R.s((R.at($change, "field") ?? "messages"))));

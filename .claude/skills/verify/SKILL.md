@@ -1,9 +1,9 @@
 ---
 name: verify
-description: Prove that a change to Abaad works, by running it, before calling any task done. Backend, frontend, PostgreSQL, real screens in a browser, money, stock, isolation between shops, plans, integrations and Saud's shop. Use after any code change, before a commit that claims a fix, before a pull request, and when the owner asks "is it working?".
+description: ABAAD Verify. Prove that a change to Abaad works, by running it, before calling any task done. Backend, frontend, PostgreSQL, real screens in a browser, money, stock, isolation between shops, plans, integrations and Saud's shop. Use after any code change, before a commit that claims a fix, before a pull request, and when the owner asks "is it working?".
 argument-hint: "[domain… | nothing = what the change touches]"
 ---
-# Verify
+# ABAAD Verify
 
 A task is complete when its **result was seen**, and the evidence is written. Tests passing is part of that, not all of it. Requested: `$ARGUMENTS`.
 
@@ -20,6 +20,14 @@ The owner waits five minutes at most for a result. So, by what the change touche
 | Money, stock, points, isolation, permissions | the same, then the long suite **in the background** | the answer does not wait for it |
 
 At five minutes, answer with what was seen, and name what is still running or was not run. Never "all is checked" before the long one ends; nothing of the last row goes live before it does. Prepare both systems while the code is being written, read the change (review) before the live run, and build once. Laravel's own tests are run only when a Laravel file changed.
+
+**Every screen, in a real browser** (no Laravel, no server, invented data; Node 24, PostgreSQL 16, Playwright):
+
+```bash
+SHOTS=/tmp/shots node node-migration/tests/run.mjs --browser screens-ar      # also screens-en, screens-others, acts; nothing = all
+```
+
+It builds the screens of this checkout and opens each one of the route list, in its language and direction, on a computer and a telephone: a console error, a failed request, an empty or a sideways screen fails. `node-migration/tests/acts.browser.mjs` types, saves, changes, deletes and sells, and reads the row. **A change of what a person does on a screen adds its act there**, with its refusal. Then open the picture and look: a machine does not see what is ugly or false. On GitHub the workflow `ABAAD Verify` runs all of it on every request.
 
 1. **Scope:** `V plan` lists the domains the change touches, their tests and screens, and whether an independent review is due. Use the domains named by the owner if any. Never the whole suite here: that is CI's work, on the pull request.
 2. **Prepare once per cloud session:** `bash .claude/skills/verify/scripts/cloud-setup.sh --pg` (under a minute; PHP 8.4, dependencies, build, PostgreSQL).

@@ -1,0 +1,52 @@
+diff --git a/app/Support/TenantTables.php b/app/Support/TenantTables.php
+index f3fb7249..751c6ee2 100644
+--- a/app/Support/TenantTables.php
++++ b/app/Support/TenantTables.php
+@@ -222,6 +222,8 @@ class TenantTables
+          * ويعود محرّرُه يعرض المنشورَ كأنّ صاحبَه لم يكتب شيئًا.
+          */
+         'store_sites',
++        // صفحة الروابط (على Node): الصفحةُ ثمّ نسخُها ثمّ أسماؤها القديمة — كحلقة websites
++        'bio_pages', 'bio_versions', 'bio_handles',
+         'whatsapp_messages',
+         /*
+          * ودفترُ الوارد يُنسخ مع المتجر — لا لأنّ فيه رسائل، بل لأنّ فيه
+@@ -267,6 +269,7 @@ class TenantTables
+      */
+     public const DEFERRED = [
+         'websites' => ['published_version_id'],
++        'bio_pages' => ['published_version_id'],
+     ];
+ 
+     /**
+--- a/app/Http/Controllers/BackupController.php
++++ b/app/Http/Controllers/BackupController.php
+@@ -354,7 +354,7 @@
+             $paths = RestoreIsolation::ownedPaths($bid);
+             $hosts = RestoreIsolation::ownedHosts($bid);
+ 
+-            $this->wipe($bid);
++            $this->wipe($bid, $data);
+             $this->restoreBusiness($data, $bid, $paths);
+             $this->insertAll($data, $bid, $currentUserId, $paths, $hosts);
+             $this->restoreUsers($data, $bid, $currentUserId, $paths);
+@@ -376,13 +376,18 @@
+      *
+      * والموظّفون لا يُمحون: صاحبُ النشاط يفقد حسابه في منتصف الاستعادة.
+      */
+-    private function wipe(int $bid): void
++    private function wipe(int $bid, array $data): void
+     {
+         foreach (array_reverse(TenantTables::all()) as $table) {
+             if ($table === 'users' || ! Schema::hasTable($table)) {
+                 continue;
+             }
+ 
++            // نسخةٌ أُخذت قبل صفحة الروابط لا تقول عنها شيئًا: فلا تُمحى الصفحةُ ويضيع رابطٌ مطبوع (كما في Node)
++            if (str_starts_with($table, 'bio_') && ! array_key_exists($table, $data)) {
++                continue;
++            }
++
+             TenantTables::scope($table, $bid)->delete();
+         }
+     }

@@ -1,0 +1,100 @@
+name: ABAAD Verify
+# flow.py يقرأ هذا الاسم: حكمٌ لفرعٍ لا يُحسب لفرعٍ آخر
+run-name: ABAAD Verify for ${{ github.base_ref || github.ref_name }}
+
+# ما يُدمج في node-production يُركَّب على الخادم، وكانت اختباراتُ Node لا تجري إلّا بعد الدمج. هنا تجري قبله:
+# البيعُ والمالُ والصلاحياتُ والعزلُ والأنواع، ثمّ الشاشاتُ في متصفّحٍ حقيقيّ بالعربيّة والإنجليزيّة على الحاسوب والهاتف.
+# لا سرّ هنا ولا خادم: بياناتٌ مخترعة على جهازٍ مؤقّت. والحكمُ وظيفةٌ واحدة، «ABAAD Verify»، هي ما يُطلب في حماية الفرع.
+# المنهج: docs/engineering/RELEASE-FLOW.md
+
+on:
+  pull_request:
+    branches: [node-production]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: abaad-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.what.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      # المستوى من الفرق نفسه، بقواعد الفرع المستقبِل لا بقواعد الطلب
+      - id: what
+        env:
+          BASE: origin/${{ github.base_ref || 'node-production' }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 scripts/flow/flow.py risk "$BASE" | tee level.txt
+          { echo "### $(head -1 level.txt)"; echo '~~~'; sed -n '2,40p' level.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+          # وثائقُ وحدها: لا كودَ يُفحص. وما عداها يُفحص كلُّه، فهو في خمس دقائق ولا يُخمَّن أيُّه تأثّر
+          git diff --name-only --no-renames "$BASE...HEAD" > files.txt
+          code=yes; [ -s files.txt ] && ! grep -qvE '^(docs|AI_COMMAND_CENTER)/.*\.md$|^[^/]+\.md$|^\.claude/.*\.md$' files.txt && code=no; echo "code=$code" >> "$GITHUB_OUTPUT"
+      - run: python3 scripts/flow/test_flow.py
+      - run: python3 .claude/skills/verify/scripts/verify.py check
+
+  checks:
+    needs: scope
+    if: needs.scope.outputs.code == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ['server', 'screens 1/4', 'screens 2/4', 'screens 3/4', 'screens 4/4']
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - if: matrix.what == 'server'
+        run: bash node-migration/deploy/github/test.sh
+      - run: bash node-migration/deploy/github/checks.sh ${{ matrix.what }}
+
+  browser:
+    needs: scope
+    if: needs.scope.outputs.code == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ['screens-ar', 'screens-en', 'screens-others acts']
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      # Playwright خارج المستودع: لا مكتبةَ جديدة فيه. والمتصفّحُ Chrome الذي على الجهاز
+      - run: |
+          npm i --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund --silent playwright-core@1.63.0
+          ln -s playwright-core "$RUNNER_TEMP/pw/node_modules/playwright"; google-chrome --version
+      - env:
+          SHOTS: ${{ runner.temp }}/shots
+        run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHROME=/usr/bin/google-chrome node node-migration/tests/run.mjs --browser ${{ matrix.what }}
+      # الصورُ تُحفظ حين يفشل شيءٌ وحين ينجح: من يراجع يفتحها
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "pictures-${{ strategy.job-index }}", path: "${{ runner.temp }}/shots", if-no-files-found: ignore, retention-days: 5 }
+
+  verdict:
+    name: ABAAD Verify
+    needs: [scope, checks, browser]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          CODE: ${{ needs.scope.outputs.code }}
+          GOT: ${{ needs.scope.result }} ${{ needs.checks.result }} ${{ needs.browser.result }}
+        run: |
+          echo "code=$CODE: $GOT"
+          case "$CODE:$GOT" in 'yes:success success success' | 'no:success skipped skipped') ;; *) echo "::error::$GOT"; exit 1 ;; esac

@@ -24,12 +24,16 @@ class NoDeadLinksTest extends TestCase
 
     public function test_no_link_points_at_a_route_that_no_longer_exists(): void
     {
-        $known = collect(Route::getRoutes())->map(fn ($r) => $r->getName())->filter()->flip();
+        $laravel = collect(Route::getRoutes())->map(fn ($r) => $r->getName())->filter()->flip();
+        // والشاشاتُ يخدمها Node وحده: بابُها في سجلّ مساراته هو، ولو كان له اسمٌ في Laravel
+        $node = collect(json_decode(file_get_contents(base_path('node-migration/manifest/routes.json')), true)['routes'])->pluck('name')->filter()->flip();
+        $this->assertGreaterThan(900, $node->count(), 'لم يُقرأ سجلُّ مسارات Node');
         $dead = [];
 
         foreach ($this->sourceFiles() as $file) {
             $code = file_get_contents($file);
             $relative = str_replace(base_path().'/', '', $file);
+            $known = str_starts_with($relative, 'resources/js/') ? $node : $laravel;
 
             /*
              * الاسم الحرفيّ وحده.

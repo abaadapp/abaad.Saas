@@ -208,6 +208,8 @@ class VatReportTest extends TestCase
     public function test_the_rows_are_monthly_because_the_return_is_quarterly(): void
     {
         // من اختار «السنة» يجمع ثلاثةَ أسطرٍ بعينها فيقرأ رُبعَه
+        // وفي يناير يقع «الشهرُ الماضي» في السنة الماضية: يُختار شهرٌ له قبله شهرٌ في سنته
+        $this->travelTo('2026-06-15 12:00:00');
         $this->sale(subtotal: 100, discount: 0, tax: 5);
         $this->sale(subtotal: 50, discount: 0, tax: 2.5)
             ->update(['ordered_at' => now()->subMonthNoOverflow()->startOfMonth()->addDay()]);

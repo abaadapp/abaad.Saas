@@ -99,9 +99,9 @@ const switchRow = (x: Work) => x.one('select id, value, updated_at from settings
 export const onDevice = async (x: Work): Promise<boolean> => K.ON && (await switchRow(x))?.value !== '0'
 export const scope = (c: Ctx) => `${c.bid}:${c.activeBranchId ?? 0}:${c.locale}:${K.FORMAT}`
 const epochOf = (local: string) => (parse(local) - 4 * 3600 * 1000) / 1000
-/** إصدارُ التطبيق: وقتُ كتابة إعداده المخبوء (كلُّ نشرٍ يكتبه) */
+/** إصدارُ التطبيق: إيداعُ الحزمة التي تعمل (ABAAD_RELEASE، يكتبه deploy/live). وبدونه وقتُ كتابة إعداد Laravel المخبوء (كلُّ نشرٍ يكتبه) */
 const CACHED = process.env.ABAAD_LARAVEL_CONFIG_CACHE ?? resolve(pocRoot, 'laravel-ref/bootstrap/cache/config.php')
-const release = () => (existsSync(CACHED) ? String(Math.floor(statSync(CACHED).mtimeMs / 1000)) : '')
+const release = () => process.env.ABAAD_RELEASE || (existsSync(CACHED) ? String(Math.floor(statSync(CACHED).mtimeMs / 1000)) : '')
 
 async function markers(x: Work, bid: number): Promise<{ m: string; latest: number }> {
   const soft: Record<string, boolean> = { products: true, product_variants: true, product_addons: false, categories: false, recipe_items: false }

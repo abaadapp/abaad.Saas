@@ -10,7 +10,7 @@ git fetch -q origin migration/integration && git show origin/migration/integrati
 
 ## Merging
 
-Every session merges its own work into Node, in turn: `bash node-migration/merge.sh` (owner, 2026-12-30, DEC-007). Installing a package stays the owner's act.
+`docs/engineering/RELEASE-FLOW.md`: a request to `node-production`, in the queue (DEC-008). `flow.py status` says what is being released. Every release that reaches a merchant waits for the owner's word. `alone_at_night` is off, and would carry only documents and new tests.
 
 ## Now
 

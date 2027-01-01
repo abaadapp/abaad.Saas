@@ -29,6 +29,7 @@ import {
     LayoutDashboard,
     ScrollText,
     Search,
+    Link2,
     Megaphone,
     MessageCircle,
     MessageSquare,
@@ -50,6 +51,8 @@ export interface NavItem {
     /** صفحتُه وحدها: ما تحت اسمه صفحاتٌ لها أصحابُها، فلا يُضيء لها (`litRoute`) */
     alone?: boolean;
     label: string;
+    /** كلماتٌ يُوجد بها في دليل الصفحات غيرَ اسمه: اسمُه القديم، وما يسمّيه به الناس */
+    words?: string;
     icon: LucideIcon;
     route: string;
     /**
@@ -316,6 +319,8 @@ export const NAV: NavGroup[] = [
                 feature: 'website',
                 covers: ['admin.website.editor'],
             },
+            // مجانيّةٌ لكلّ الباقات فلا `feature`. وقبل إطلاقها لا يرسل الخادمُ قسمَها في الصلاحيات، فلا يظهر البند
+            { label: 'صفحتي', words: 'صفحة الروابط بايو links bio my page', icon: Link2, route: 'admin.bio.index', section: 'bio' },
         ],
     },
     {

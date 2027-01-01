@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Which checks does this change need, and run them.
 
-  verify.py plan [base]              changed files (against base, default origin/main) -> domains, tests, screens, review
+  verify.py plan [base]              changed files (against base, default origin/node-production) -> domains, tests, screens, review
   verify.py run <domain...> [--pg]   the core tests of those domains, on SQLite, or on PostgreSQL with --pg
   verify.py changed [base] [--pg]    tests that the change itself added or edited
   verify.py where <PhpClass> [ref]    every place of that rule on Node: generated copies and hand-written modules
@@ -23,7 +23,7 @@ if Path(PHP).is_dir():
     os.environ["PATH"] = PHP + os.pathsep + os.environ["PATH"]
 
 
-NODE_REF = os.environ.get("VERIFY_NODE_REF", "origin/migration/integration")   # where Node's code lives while main holds Laravel alone
+NODE_REF = os.environ.get("VERIFY_NODE_REF", "origin/node-production")   # where Node's code lives while main holds Laravel alone
 NODE_WORK = "/home/abaad/work/verify"
 
 
@@ -204,7 +204,7 @@ def check():
             m = re.fullmatch(r"([\w.\-]+/[\w./\-*]+?)(?::\d+|::[\w()]+)?", ref)
             if m and m[1].split("/")[0] in tops and m[1].split("/")[0] != "node-migration":
                 p = m[1].rstrip("/")
-                if not (any(ROOT.glob(p)) if "*" in p else Path(p).exists()): problems.append(f"{doc}: `{ref}` does not exist")
+                if not (any(fnmatch.fnmatchcase(f, p) for f in tracked) if "*" in p else Path(p).exists()): problems.append(f"{doc}: `{ref}` does not exist")
             m = re.fullmatch(r"(N/|node-migration/)([\w./\-*]+?)(?:::\w+)?", ref)
             if m and on_node is not None:
                 p = ("node-migration/server/app/" if m[1] == "N/" else m[1]) + m[2].rstrip("/")
@@ -212,14 +212,14 @@ def check():
             m = re.fullmatch(r"T:(\w+)", ref)
             if m and not Path(feature(m[1])).exists(): problems.append(f"{doc}: no test {m[1]}")
             m = re.fullmatch(r"S/([\w./*]+?)(?:::\w+)?", ref)
-            if m and not any(ROOT.glob("app/Support/" + m[1])): problems.append(f"{doc}: no app/Support/{m[1]}")
+            if m and not any(fnmatch.fnmatchcase(f, "app/Support/" + m[1]) for f in tracked) and not Path("app/Support/" + m[1]).exists(): problems.append(f"{doc}: no app/Support/{m[1]}")
     print(*problems, sep="\n") if problems else print(f"ok: {len(DOMAINS)} domains and {len(docs)} documents name only what exists")
     return not problems
 
 
 if __name__ == "__main__":
     a = [x for x in sys.argv[1:] if x != "--pg"]; pg = "--pg" in sys.argv; cmd = a[0] if a else ""
-    base = a[1] if len(a) > 1 else "origin/main"
+    base = a[1] if len(a) > 1 else "origin/node-production"
     if cmd == "plan": plan(base)
     elif cmd == "run": sys.exit(not run(a[1:], pg))
     elif cmd == "changed":

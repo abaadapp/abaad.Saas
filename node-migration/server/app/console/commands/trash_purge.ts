@@ -4,7 +4,7 @@ import { now, stamp } from '../clock.js'
 import { EXPENSE } from '../support/books.js'
 import { deleteFile, forgetImage } from '../support/files.js'
 
-const WINDOW = 90, DISMISSALS = 30, HISTORY = 30
+const WINDOW = 90, DISMISSALS = 30, HISTORY = 30, VISITS = 400
 /** DomainException: رفضٌ معروف، يبقى الصفُّ في المحذوفات. وما عداه يُبلَّغ ويُسمّى صفُّه ولا يوقف البقيّة، ثمّ يخرج الأمرُ بفشل */
 class Kept extends Error {}
 
@@ -100,6 +100,8 @@ export default command({
     }
     await sweep('تنبيهات', 'dismissed_notifications', 'created_at', DISMISSALS, (n) => `سيُمحى ${n} صفَّ إخفاءٍ انقضت مدّته`, (n) => `مُحي ${n} صفَّ إخفاءٍ انقضت مدّته (أقدم من ${DISMISSALS} يومًا)`)
     await sweep('دورات', 'notification_states', 'resolved_at', HISTORY, (n) => `سيُمحى ${n} صفَّ متابعةٍ خرج من السجلّ`, (n) => `مُحي ${n} صفَّ متابعةٍ خرج من السجلّ (أقدم من ${HISTORY} يومًا)`)
+    // مجاميعُ زيارات صفحتي تبقى 400 يوم. وقبل أن يُركَّب جدولُها لا شيء
+    if ((await x.one("select to_regclass('public.bio_visits') is not null as yes"))!.yes) await sweep('زيارات', 'bio_visits', 'day', VISITS, (n) => `سيُمحى ${n} صفَّ إحصاءٍ انقضت مدّته`, (n) => `مُحي ${n} صفَّ إحصاءٍ انقضت مدّته (أقدم من ${VISITS} يومًا)`)
     if (failed.length) { x.line(`تعذّر محوُ ${failed.length} صفًّا بخطأٍ غير متوقَّع: ${failed.join('، ')} — التفاصيل في السجلّ`); return FAILED }
     return OK
   },

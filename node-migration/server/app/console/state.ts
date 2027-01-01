@@ -6,13 +6,14 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { type Ctx, env, envOn } from './ctx.js'
 import { State } from '../products/support/image_store.js'
+import { waiting } from '../flows/run.js'
 import type { Def } from './define.js'
 import { generated, has } from './generated.js'
 import type { Handler } from './queue_worker.js'
 import { COMMANDS } from './registry.js'
 import type { Entry } from './schedule.js'
 
-const EXTERNAL = { commands: ['../t11/gen/commands', '../products/console_commands', '../pdf/console_commands'], handlers: ['../t11/gen/jobs', '../pdf/jobs'] }
+const EXTERNAL = { commands: ['../t11/gen/commands', '../flows/commands', '../products/console_commands', '../pdf/console_commands'], handlers: ['../t11/gen/jobs', '../pdf/jobs'] }
 const here = (f: string) => ['.ts', '.js'].some((x) => existsSync(resolve(import.meta.dirname, f + x)))
 const load = async (list: string[], name: string): Promise<any[]> => { const out: any[] = []; for (const f of list) if (here(f)) { const v = (await import(f + '.js'))[name]; if (v) out.push(v) } return out }
 
@@ -40,6 +41,7 @@ export async function refusal(e: Entry): Promise<string | null> {
 const filled = (k: string) => (env(k) ?? '').trim() !== ''
 /** شروطُ `->when()` بأسمائها في schedule.ts */
 const WHEN: Record<string, (x: Ctx) => Promise<boolean>> = {
+  'WhatsAppFlows::waiting': waiting,
   'GoogleBusiness::configured': async () => ['GOOGLE_BUSINESS_CLIENT_ID', 'GOOGLE_BUSINESS_CLIENT_SECRET', 'GOOGLE_BUSINESS_REDIRECT'].every(filled),
   'config pos.daily_printing_audit': async () => envOn('POS_PRINTING_AUDIT_ENABLED'),
   'config images.backfill': async () => envOn('IMAGES_BACKFILL'),

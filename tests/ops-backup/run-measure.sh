@@ -268,6 +268,14 @@ ZACT="$(psql -X -At -d postgres -c "select count(*) from pg_stat_activity where 
 ZPS="$(ps -axo args= | grep -c '[p]sql.*abaad_rt_')"
 check "M26c timeout during a running query: non-zero, quick, NO psql process, NO backend session left, database/role/RAM all gone" test "$zrc" != 0 -a "$zsecs" -lt 60 -a "$ZACT" = 0 -a "$ZPS" = 0 -a "$(leftovers)" = "dbs=0 roles=0 ram=0 work=0"
 
+# ── a migration that Node added: it is in the live database and never in Laravel's folder ──
+psql -X -q -d abaad -c "insert into migrations (migration, batch) values ('2099_01_01_000000_added_by_node', 99)"
+sleep 1; bash "$TOOL" create >/dev/null 2>&1
+bash "$TOOL" measure latest "$W/who.sql" >"$W/node0.out" 2>&1; n0=$?; NODE_IS=serving bash "$TOOL" measure latest "$W/who.sql" >"$W/node1.out" 2>&1; n1=$?
+check "M26d without Node a backup with an unknown migration is refused; with Node, whose live database names it, it is measured" bash -c "[ $n0 -ne 0 ] && grep -q 'NEWER code' '$W/node0.out' && [ $n1 -eq 0 ] && grep -q 'MEASURE-DONE' '$W/node1.out'"
+check "M26e ...and cleaned up" test "$(leftovers)" = "dbs=0 roles=0 ram=0 work=0"
+psql -X -q -d abaad -c "delete from migrations where migration = '2099_01_01_000000_added_by_node'"
+
 # ── a restored copy that breaks the accounting rules is not measured (this changes 'abaad' on purpose: keep it LAST) ─
 psql -X -q -d abaad -c "insert into journal_entries (business_id, number, description, entry_date, source, posted) values (5, 'BROKEN-1', 'x', current_date, 'y', true)" >/dev/null 2>&1
 psql -X -q -d abaad -c "insert into journal_lines (journal_entry_id, account_id, debit, credit) select max(id), (select id from accounts where business_id = 5 limit 1), 5, 0 from journal_entries" >/dev/null 2>&1

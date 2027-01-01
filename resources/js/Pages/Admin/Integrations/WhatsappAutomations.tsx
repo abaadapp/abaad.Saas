@@ -11,8 +11,8 @@ import type { PageProps } from '@/types';
 export { AutomationsScreen, type AutomationsView } from '@/Pages/Admin/Integrations/partials/AutomationsScreen';
 
 export default function IntegrationsWhatsappAutomations() {
-    const { view, campaigns, home = 'api', lines = [] } = usePage<
-        PageProps<{ view: AutomationsView; campaigns?: boolean; home?: 'api' | 'business'; lines?: { kind: 'api' | 'business_app'; number: string | null }[] }>
+    const { view, campaigns, flows, home = 'api', lines = [] } = usePage<
+        PageProps<{ view: AutomationsView; campaigns?: boolean; flows?: boolean; home?: 'api' | 'business'; lines?: { kind: 'api' | 'business_app'; number: string | null }[] }>
     >().props;
     const t = useTranslate();
 
@@ -28,7 +28,7 @@ export default function IntegrationsWhatsappAutomations() {
                             {/* ‏‏يعود إلى تطبيق التاجر: «واتساب بزنس» لمن لا رقمَ API له، و«واتساب API» لغيره */}
                             <BackLink routeName={whatsappSettingsRoute(home)} href={route(whatsappSettingsRoute(home))} label={whatsappAppName(home)} />
                             <PageHeader title="أتمتة واتساب" subtitle={t('ردود تخرج وحدها حين يكتب زبونك كلمة تحددها')} />
-                            <WhatsappTabs active="automations" campaigns={campaigns === true} automations home={home} from action={action} />
+                            <WhatsappTabs active="automations" campaigns={campaigns === true} automations flows={flows === true} home={home} from action={action} />
                         </div>
                     )}
                     // ‏‏ومن أيّ رقمٍ يخرج الردّ — لمن فتحها من بطاقة تطبيقٍ لم يربطه بعد

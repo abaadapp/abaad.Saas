@@ -1,3 +1,4 @@
+// حُرّر بيدٍ لقسم «صفحة الروابط» (bio) على Node وحده: لا يُعاد توليدُه، فتُمحى (.claude/rules/node.md)
 // مولَّد من Laravel: php c4/gen-constants.php — لا يُحرَّر بيدٍ (c4/run.sh يفشل إن خالف Laravel)
 /* eslint-disable */
 export const C = {
@@ -84,6 +85,7 @@ export const C = {
         "PAYMENT_LINK_CREATE": "paymentLink.create",
         "ATTACHMENT_VIEW": "attachment.view",
         "WEBSITE_CONFIGURE": "website.configure",
+        "BIO_CONFIGURE": "bio.configure",
         "ORDER_WEBSITE_NOTIFY": "order.websiteNotify",
         "PREPARATION_CANCEL": "preparation.cancel",
         "CUSTOMER_INVOICE_PREPARATION_EDIT": "customerInvoice.preparation.edit",
@@ -124,8 +126,23 @@ export const C = {
             "boutique.returns"
         ],
         "RECEIVABLES_UNCOLLECTED_VIEW": "receivables.uncollected.view",
-        "ACTIONS_VERSION": "2027-01",
+        "ACTIONS_VERSION": "2027-02",
+        "INHERITED_SECTIONS": {
+            "bio": {
+                "since": "2027-02",
+                "actions": [
+                    "website.configure"
+                ]
+            }
+        },
         "INHERITED_FROM_SECTIONS": {
+            "bio.configure": {
+                "since": "2027-02",
+                "sections": [],
+                "actions": [
+                    "website.configure"
+                ]
+            },
             "journal.reverse": {
                 "since": "2026-12",
                 "sections": [
@@ -245,6 +262,7 @@ export const C = {
         "ACTIONS": {
             "order.edit": "تعديل فواتير المبيعات وطلبات الموقع",
             "website.configure": "ضبط الموقع: التصميم والصفحات والنطاق",
+            "bio.configure": "ضبط صفحتي ونشرها",
             "order.websiteNotify": "تنبيهُ طلبات الموقع الإلكتروني",
             "preparation.cancel": "إلغاء طلب مبيعات",
             "customerInvoice.preparation.edit": "تعديل بيانات التجهيز والتسليم",
@@ -318,6 +336,10 @@ export const C = {
                 "manager"
             ],
             "website.configure": [
+                "admin",
+                "manager"
+            ],
+            "bio.configure": [
                 "admin",
                 "manager"
             ],
@@ -648,6 +670,7 @@ export const C = {
             "expenses",
             "settings",
             "website",
+            "bio",
             "integrations",
             "suppliers",
             "purchases",
@@ -681,6 +704,7 @@ export const C = {
             "finance": "admin.finance.index",
             "expenses": "admin.expenses.index",
             "website": "admin.website.index",
+            "bio": "admin.bio.index",
             "integrations": "admin.integrations.index",
             "settings": "admin.settings.index",
             "suppliers": "admin.suppliers.index",
@@ -765,6 +789,7 @@ export const C = {
         "expenses": "مصاريف شهرية",
         "settings": "الإعدادات",
         "website": "الموقع الإلكتروني",
+        "bio": "صفحتي",
         "integrations": "التطبيقات التكاملية",
         "suppliers": "الموردين",
         "purchases": "المشتريات",

@@ -9,6 +9,7 @@ import WhatsappBilling, { type MerchantBilling } from '@/Components/WhatsappBill
 import WhatsappLinkCard, { type LinkHealth, type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
 import WhatsappAutoReply, { type AutoReplySettings, type AutoReplyState } from '@/Pages/Admin/Integrations/partials/WhatsappAutoReply';
 import type { EmbeddedConfig } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
+import LinkWays, { BothPlaces } from '@/Pages/Admin/Integrations/partials/LinkWays';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 
@@ -25,6 +26,7 @@ interface BusinessApp {
     /** تبويباتُ الصفحات المشتركة — تظهر لمن فُتحت له (`WhatsAppBusinessApp::view`) */
     campaigns: boolean;
     automations: boolean;
+    flows?: boolean;
     /** رسالةُ الترحيب — تُعدَّل من هنا لا من صفحة «واتساب API»؛ `null` قبل ربط الرقم */
     auto_reply?: AutoReplySettings | null;
     auto_reply_state?: AutoReplyState | null;
@@ -87,13 +89,15 @@ export default function IntegrationsWhatsappBusiness() {
             />
             <SettingsPage>
                 {/* ‏‏الحملاتُ والقوالبُ والردودُ التلقائيّة مشتركةٌ بين الرقمين. وقبل ربط هذا الرقم لا تُرسم: ما تفتحه يخرج من رقم API */}
-                {linked && <WhatsappTabs active="settings" campaigns={app.campaigns} automations={app.automations} home="business" />}
+                {linked && <WhatsappTabs active="settings" campaigns={app.campaigns} automations={app.automations} flows={app.flows} home="business" />}
                 {! linked && ! app.available && (
                     <p className="rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[13px] text-[#b45309]" data-testid="business-app-closed">
                         {t('غير متاح بعد لحسابك.')}
                     </p>
                 )}
 
+                {! linked && app.available && <LinkWays active="business" />}
+                {['connected', 'billing_unproven'].includes(app.link.state) && <BothPlaces number={app.link.display_phone_number} sends={app.sends} />}
                 {(linked || app.available) && (
                     <WhatsappLinkCard
                         link={app.link}

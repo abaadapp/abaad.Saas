@@ -10,15 +10,38 @@ on:
 permissions:
   contents: read
 
-# لا يُلغى تركيبٌ في وسطه. وما دُمج بعده يُنتظر، والمدخلُ لا يقبل إلّا رأسَ الفرع
+# لا يُلغى تركيبٌ في وسطه، ولا منتظرٌ لأنّ غيره وصل بعده: queue: max (وبدونها يُبقي GitHub منتظرًا واحدًا ويلغي ما قبله)
 concurrency:
   group: deploy-node
   cancel-in-progress: false
+  queue: max
 
 jobs:
+  # الدور: دمجٌ يحمله ما بعده لا يُركَّب مرّتين، وبعد نشرٍ فشل لا يُركَّب إلّا إصلاحُه (الوسم release:repair) أو إعادةُ تشغيله حتى يخضرّ
+  turn:
+    if: vars.NODE_DEPLOY == 'on' && github.ref == 'refs/heads/node-production'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      word: ${{ steps.ask.outputs.word }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          w=$(python3 scripts/flow/flow.py turn "$GITHUB_SHA"); echo "$w"; echo "word=$w" >> "$GITHUB_OUTPUT"
+          case "$w" in go) ;; superseded) echo "::notice::a newer merge carries this one" ;; *) echo "::error::the release before this one failed: repair it first (docs/engineering/RELEASE-FLOW.md)"; exit 1 ;; esac
+
   # ما على الخادم الآن: الحزمةُ فرقٌ فوقه
   installed:
-    if: vars.NODE_DEPLOY == 'on' && github.ref == 'refs/heads/node-production'
+    needs: turn
+    if: needs.turn.outputs.word == 'go'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: node-production
@@ -107,6 +130,27 @@ jobs:
       - if: always()
         run: '{ echo "### الخادم"; echo "~~~"; grep -aE "^(PACKAGE-OK|BACKUP-OK|INSTALLED-OK|NOT-INSTALLED|REFUSED|STOP|FAILED|EVERYONE|NODE SERVES|screens|queue|ONE OWNER)" deploy.log; echo "~~~"; } >> "$GITHUB_STEP_SUMMARY" || true'
 
+  # القراءاتُ بعد دقيقةٍ من الخدمة. تحمرّ وتُرسل إلى المالك إن قالت LOOK، ولا ترجع بشيءٍ من نفسها. ويُعاد تشغيلُها وحدَها متى شئنا
+  readings:
+    needs: [build, deploy]
+    # وحين لا يتبدّل ما يعمل فلا يُركَّب شيء: تُقرأ أيضًا
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: node-production
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - env:
+          KEY: ${{ secrets.NODE_DEPLOY_KEY }}
+          KNOWN: ${{ secrets.NODE_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          sleep 60; r=0; bash node-migration/deploy/github/ask.sh readings > readings.log 2> said.log || r=$?
+          cat readings.log; grep -aE '^REFUSED' said.log || true
+          { echo "### القراءات"; echo "~~~"; cat readings.log; echo "~~~"; } >> "$GITHUB_STEP_SUMMARY"
+          if grep -qaE '^REFUSED  (not a request this door knows|the readings are not)' said.log; then echo "::warning::the server's door does not know the readings yet: setup.sh update"; exit 0; fi
+          [ $r = 0 ] && grep -qx READINGS-OK readings.log || { echo "::error::the readings after the install say LOOK, or did not come back"; exit 1; }
+
   # بعد أن يقول الخادمُ إنّه رُكّب، ولا قبل. الترقيمُ يكمل ما قبله: v6.N
   tag:
     needs: deploy
@@ -118,3 +162,22 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - run: bash node-migration/deploy/github/tag.sh "$GITHUB_SHA"
+
+  # ملاحظاتُ الإصدار بعد أن رُكّب ووُسم وقالت القراءاتُ إنّه بخير
+  notes:
+    needs: [tag, readings]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          t=$(git tag --points-at "$GITHUB_SHA" | grep -E '^v6\.[0-9]+$' | head -1); [ -n "$t" ]
+          gh release view "$t" > /dev/null 2>&1 && { echo "written already: $t"; exit 0; }
+          python3 scripts/flow/flow.py notes "$GITHUB_SHA" "$t" > notes.md; cat notes.md
+          gh release create "$t" --verify-tag --title "$t" --notes-file notes.md

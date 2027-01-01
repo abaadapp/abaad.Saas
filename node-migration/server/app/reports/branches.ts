@@ -195,6 +195,8 @@ export async function branches(c: Ctx, p: Period): Promise<Report> {
     unassigned,
     summary: {
       sales: whole.sales,
+      gross_sales: whole.gross_sales,
+      returns: whole.returns,
       orders: count,
       net_revenue: whole.net_revenue,
       cogs: whole.cogs,
@@ -313,6 +315,8 @@ export async function weekly(c: Ctx, given: string | null): Promise<Report> {
     periodLabel: `${ymd(start)} → ${last}`,
     summary: {
       sales: perf.summary.sales,
+      gross_sales: perf.summary.gross_sales,
+      returns: perf.summary.returns,
       net_profit: perf.summary.net_profit,
       orders: perf.summary.orders,
       top_branch: ranked[0]?.branch ?? null,

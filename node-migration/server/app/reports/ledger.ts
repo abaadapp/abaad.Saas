@@ -66,10 +66,122 @@ export const netRevenue = async (c: Ctx, w: Win) =>
   r3(await total(c, CREDIT, posted(c, w, REVENUE)))
 export const outputTax = async (c: Ctx, w: Win) =>
   r3(await total(c, CREDIT, posted(c, w, OUTPUT_TAX)))
+export const OTHER_INCOME = sql` and accounts.system_key = 'other_income'`
+/** دخلٌ ليس بيعًا: يدخل صافي الإيراد والربح، ولا يدخل المبيعات */
+export const otherIncome = async (c: Ctx, w: Win) =>
+  r3(await total(c, CREDIT, posted(c, w, OTHER_INCOME)))
 export const boutiqueShares = async (c: Ctx, w: Win) =>
   r3(await total(c, DEBIT, posted(c, w, SHARES)))
 export const operatingExpenses = async (c: Ctx, w: Omit<Win, 'branch'>) =>
   r3(await total(c, DEBIT, posted(c, { ...w, branch: null }, OPERATING)))
+
+// ── ما بِيع، وما رُدَّ وأُلغي، والصافي: تعريفٌ واحدٌ للبطاقات والرسوم والتقارير والتنبيهات، كلُّه من الدفتر بتاريخ قيده.
+// الصافي إيرادُ الدفتر وضريبتُه كما تقوله التقارير. والمردودُ منه: كلُّ قيدِ عكسٍ (إلغاءُ فاتورةٍ أو طلب)، وكلُّ إشعارٍ دائن،
+// ناقصًا ما أُعيد قيدُه بعد تصحيح (قيدُ بيعٍ ثانٍ للمستند نفسه). وما بِيع = الصافي + المردود. لا قيدَ يتغيّر ولا تاريخ.
+const SALE_SOURCE = 'مبيعات'
+// وليس كلُّ إيرادٍ بيعًا: «إيرادات أخرى» (خصوماتُ مسيرة الرواتب، ربحُ بيع أصل) دخلٌ يدخل الربحَ لا المبيعات، و«حصص البوتيك»
+// تُطرح من الإيراد لا من المبيعات — فلا يدخلان ما بِيع ولا ما رُدّ.
+const NOT_A_SALE = list(['other_income', 'boutique_shares'])
+const SALES = sql`
+  and ((accounts.type = ${STR.REVENUE_TYPE} and (accounts.system_key is null or accounts.system_key not in (${NOT_A_SALE})))
+  or (accounts.system_key = 'tax_payable'
+  and exists (select 1 from journal_lines as rl
+  inner join accounts as ra on ra.id = rl.account_id where rl.journal_entry_id = journal_entries.id
+  and ra.type = ${STR.REVENUE_TYPE})))`
+const UNDONE = sql`(journal_entries.reverses_id is not null
+  or journal_entries.source = ${STR.INV_CREDIT}
+  or (journal_entries.source in (${list([SALE_SOURCE, STR.INV_SOURCE])})
+  and exists (select 1 from journal_entries as first
+  where first.business_id = journal_entries.business_id
+  and first.sourceable_type = journal_entries.sourceable_type
+  and first.sourceable_id = journal_entries.sourceable_id
+  and first.source = journal_entries.source
+  and first.reverses_id is null and first.id < journal_entries.id)))`
+export type Sides = { gross: number; undone: number; net: number }
+const sides = (net: unknown, back: unknown): Sides => ({
+  gross: r3(fl(net) - fl(back)),
+  undone: r3(-fl(back)),
+  net: r3(fl(net)),
+})
+const SIDES = sql`SUM(${CREDIT}) as net, SUM(${CREDIT}) filter (where ${UNDONE}) as back`
+/** قيدُ الطلب يحمل طلبَه: منه قناةُ البيع وساعتُه وطريقةُ دفعه. والقناةُ تحصر القراءةَ في قيود طلباتها — وفاتورةُ العميل لا قناةَ لها */
+const ORDER_OF_ENTRY = sql`
+    left join orders on orders.id = journal_entries.sourceable_id
+    and journal_entries.sourceable_type = ${CLASS.Order}`
+const byChannel = (channel: string | null): boolean => channel !== null && channel !== ''
+/** «invoice» بابُ فواتير العملاء في سجلّ المبيعات: قيودُها وإشعاراتُها وعكسُها، لا قيودُ الطلبات */
+export const INVOICE_DOOR = 'invoice'
+const INVOICE_ENTRIES = list([STR.INV_SOURCE, STR.INV_CREDIT, STR.INV_DEBIT])
+const onChannel = (channel: string | null): Frag =>
+  !byChannel(channel)
+    ? NONE
+    : channel === INVOICE_DOOR
+      ? sql` and (journal_entries.source in (${INVOICE_ENTRIES}) or exists (select 1 from journal_entries as undone_of
+        where undone_of.id = journal_entries.reverses_id and undone_of.source in (${INVOICE_ENTRIES})))`
+      : sql` and orders.id is not null${channelScope(channel)}`
+export async function salesSides(c: Ctx, w: Win, channel: string | null = null): Promise<Sides> {
+  const r = await one(
+    c,
+    sql`select ${SIDES}${posted(c, w, sql`${SALES}${onChannel(channel)}`, byChannel(channel) ? ORDER_OF_ENTRY : NONE)}`
+  )
+  return sides(r?.net, r?.back)
+}
+/** ضريبةُ المخرجات لقناةٍ بعينها — من قيود طلباتها */
+export const channelTax = async (c: Ctx, w: Win, channel: string) =>
+  r3(await total(c, CREDIT, posted(c, w, sql`${OUTPUT_TAX}${onChannel(channel)}`, ORDER_OF_ENTRY)))
+/** والساعةُ من لحظة الطلب كما في `creditByBucket`؛ وما لا طلبَ له في أوّل اليوم */
+export async function salesSidesByBucket(
+  c: Ctx,
+  w: Win,
+  u: Unit,
+  channel: string | null = null
+): Promise<Map<string, Sides>> {
+  const hourly = u === 'hour'
+  const join = hourly || byChannel(channel) ? ORDER_OF_ENTRY : NONE
+  const bucket = hourly
+    ? sql`COALESCE(${bucketSql('COALESCE(orders.ordered_at, orders.created_at)', 'hour')}, '00')`
+    : bucketSql('journal_entries.entry_date', u)
+  const found = await q(
+    c,
+    sql`select ${bucket} as bucket, ${SIDES}${posted(c, w, sql`${SALES}${onChannel(channel)}`, join)} group by bucket`
+  )
+  return new Map(found.map((r) => [String(r.bucket ?? ''), sides(r.net, r.back)]))
+}
+/**
+ * ما بِيع في الفترة موزَّعًا على طرق الدفع: مجموعُه «إجمالي المبيعات» نفسُه، لأنّه يُقرأ من سطوره.
+ * طلبٌ بطريقة دفعه، وفاتورةُ عميلٍ في شريحتها، وما سواهما (قيدُ إيرادٍ يدويّ) في «أخرى».
+ */
+export const PAID_BY_INVOICE = '__invoices'
+export const PAID_OTHERWISE = '__other'
+export async function soldByPayment(
+  c: Ctx,
+  w: Win,
+  channel: string | null = null
+): Promise<{ method: string; total: number; count: number }[]> {
+  const found = await q(
+    c,
+    sql`select COALESCE(orders.payment_method, CASE WHEN journal_entries.source in (${list([STR.INV_SOURCE, STR.INV_DEBIT])})
+      THEN ${PAID_BY_INVOICE} ELSE ${PAID_OTHERWISE} END) as method,
+    SUM(${CREDIT}) filter (where not ${UNDONE}) as s,
+    COUNT(DISTINCT journal_entries.id) filter (where not ${UNDONE}) as n${posted(c, w, sql`${SALES}${onChannel(channel)}`, ORDER_OF_ENTRY)}
+    group by method`
+  )
+  return found
+    .map((r) => ({ method: String(r.method), total: r3(fl(r.s)), count: int(r.n) }))
+    .filter((r) => Math.abs(r.total) > 0.0005)
+    .sort((a, b) => b.total - a.total)
+}
+/** ما رُدَّ في الفترة من بيعِ ما قبلها: عكسٌ أصلُه قبل بدايتها، أو إشعارٌ دائن على فاتورةٍ صدرت قبلها — بلا الضريبة، كما يقرؤه الربح */
+export async function undoneFromBefore(c: Ctx, w: Win): Promise<number> {
+  if (w.start === null) return 0
+  const join = sql`
+    left join journal_entries as undone_original on undone_original.id = journal_entries.reverses_id
+    left join customer_credit_notes as undone_note on undone_note.id = journal_entries.sourceable_id
+    and journal_entries.sourceable_type = ${CLASS.CustomerCreditNote} and journal_entries.reverses_id is null
+    left join customer_invoices as undone_invoice on undone_invoice.id = undone_note.customer_invoice_id`
+  const before = sql` and (undone_original.entry_date < ${ymd(w.start)} or undone_invoice.issued_at < ${ymd(w.start)})`
+  return r3(-(await total(c, CREDIT, posted(c, w, sql`${REVENUE}${before}`, join))))
+}
 
 export type Buckets = Map<string, number>
 const buckets = async (c: Ctx, f: Frag): Promise<Buckets> =>
@@ -141,7 +253,56 @@ export async function cogsByBucket(
       String(r.bucket ?? ''),
       fl(r.cost_snapshot) + (costs.get(r.product_id) ?? 0) * (int(r.qty) - int(r.costed_qty))
     )
-  if (channel !== null && channel !== '') return cogs
+  const whole = !byChannel(channel)
+  // طلبٌ أُلغي بعد أن قُيّد بيعُه: إيرادُه باقٍ في يومه ومعكوسٌ في يوم الإلغاء، فتكلفتُه كذلك — تُطرح في يومه وتُردّ يومَ عُكس قيدُه.
+  // وكان يُسقَط من التكلفة كلِّها، فيقرأ يومُ الإلغاء خسارةَ البيع كاملًا ويومُ البيع ربحًا بلا تكلفة. وما لم يُقيَّد بيعُه لا يدخل.
+  const undone = sql`(select o.id, o.ordered_at, max(r.entry_date) as undone_on
+    from orders as o
+    inner join journal_entries as s on s.sourceable_type = ${CLASS.Order} and s.sourceable_id = o.id
+    and s.business_id = o.business_id and s.source = ${SALE_SOURCE}
+    inner join journal_entries as r on r.reverses_id = s.id and r.posted = true
+    where o.business_id = ${c.bid} and o.is_held = false and o.status = ${STR.CANCELLED}${when(w.branch, () => sql` and o.branch_id = ${w.branch}`)}${byChannel(channel) ? (channel === 'unknown' ? raw(' and o.channel is null') : sql` and o.channel = ${channel}`) : NONE}
+    group by o.id, o.ordered_at) as u on u.id = order_items.order_id`
+  const turns: [1 | -1, Frag, Frag][] = [
+    [1, stamped('u.ordered_at', w), unit === null ? raw("'all'") : bucketSql('u.ordered_at', unit)],
+    [
+      -1,
+      between('u.undone_on', w),
+      unit === null
+        ? raw("'all'")
+        : bucketSql(unit === 'hour' ? 'u.ordered_at' : 'u.undone_on', unit),
+    ],
+  ]
+  for (const [sign, within, at] of turns) {
+    for (const r of await q(
+      c,
+      sql`select ${at} as bucket, product_id, SUM(quantity) as qty, SUM(cost * quantity) as cost_snapshot,
+      SUM(CASE WHEN cost > 0 OR boutique_id IS NOT NULL THEN quantity ELSE 0
+      END) as costed_qty
+      from order_items
+      inner join ${undone}
+      where u.id is not null${within}
+      group by bucket, product_id`
+    ))
+      add(
+        String(r.bucket ?? ''),
+        sign *
+          (fl(r.cost_snapshot) + (costs.get(r.product_id) ?? 0) * (int(r.qty) - int(r.costed_qty)))
+      )
+    if (!whole) continue
+    for (const r of await q(
+      c,
+      sql`select ${at} as bucket, SUM(COALESCE(order_item_addons.cost, 0) * order_item_addons.quantity) as cost
+      from order_item_addons
+      inner join order_items on order_items.id = order_item_addons.order_item_id
+      inner join ${undone}
+      where u.id is not null${within}
+      group by bucket`
+    ))
+      add(String(r.bucket ?? ''), sign * fl(r.cost))
+  }
+
+  if (!whole) return cogs
 
   for (const r of await q(
     c,
@@ -175,6 +336,56 @@ export async function cogsByBucket(
     ))
       add(String(r.bucket ?? ''), fl(r.cost))
   return cogs
+}
+/**
+ * ما بِيع في الفترة ولا تكلفةَ له في الحساب: بندُ طلبٍ بلا لقطةِ تكلفةٍ وصنفُه بلا تكلفة، وبندُ صنفٍ على فاتورة عميلٍ لم يُقيَّد لها قيدُ تكلفة.
+ * لا تكلفةَ تُخترع: الرقمُ يُقال للتاجر ليعلم أنّ الربح المعروض لا يطرحها.
+ */
+export async function uncostedSales(c: Ctx, w: Win): Promise<{ count: number; amount: number }> {
+  const lines = await one(
+    c,
+    sql`select count(*) as n, sum(order_items.total) as s
+    from order_items
+    left join products on products.id = order_items.product_id
+    where exists (select *${soldOrders(c, w)} and order_items.order_id = orders.id)
+    and order_items.cost <= 0 and order_items.boutique_id is null and coalesce(products.cost, 0) <= 0`
+  )
+  const invoiced = await one(
+    c,
+    sql`select count(*) as n, sum(ii.line_total) as s
+    from customer_invoice_items as ii
+    inner join journal_entries on journal_entries.sourceable_type = ${CLASS.CustomerInvoice}
+    and journal_entries.sourceable_id = ii.customer_invoice_id
+    where journal_entries.business_id = ${c.bid} and journal_entries.source = ${STR.INV_SOURCE}
+    and journal_entries.posted = true and journal_entries.reverses_id is null and journal_entries.reversed_at is null
+    and ii.product_id is not null${onEntry(w)}${when(w.branch, () => sql` and journal_entries.branch_id = ${w.branch}`)}
+    and not exists (select 1 from journal_entries as cost
+    where cost.business_id = journal_entries.business_id and cost.sourceable_type = journal_entries.sourceable_type
+    and cost.sourceable_id = journal_entries.sourceable_id and cost.source = ${STR.INVOICE_COST}
+    and cost.posted = true and cost.reversed_at is null)`
+  )
+  return {
+    count: int(lines?.n) + int(invoiced?.n),
+    amount: r3(fl(lines?.s) + fl(invoiced?.s)),
+  }
+}
+/** مصروفٌ أو راتبٌ مسجَّلٌ في الفترة ولا قيدَ حيًّا له في الدفتر: لا يدخل المصروفاتِ ولا الربح. لا يُرحَّل هنا شيء — يُقال فقط */
+export async function unpostedExpenses(
+  c: Ctx,
+  w: Omit<Win, 'branch'>
+): Promise<{ count: number; amount: number }> {
+  const r = await one(
+    c,
+    sql`select count(*) as n, sum(amount) as s
+    from expenses
+    where expenses.business_id = ${c.bid} and expenses.deleted_at is null and expenses.amount > 0
+    and expenses.payroll_run_id is null${between('expenses.spent_at', { ...w, branch: null })}
+    and not exists (select 1 from journal_entries as je
+    where je.business_id = expenses.business_id and je.sourceable_type = ${CLASS.Expense}
+    and je.sourceable_id = expenses.id and je.posted = true
+    and je.reversed_at is null and je.reverses_id is null)`
+  )
+  return { count: int(r?.n), amount: r3(fl(r?.s)) }
 }
 /** Demo::cogsFor */
 export const cogsFor = async (c: Ctx, w: Win, channel: string | null = null) =>
@@ -287,19 +498,22 @@ export type Derived = {
   net_profit: number
   margin: number | null
   boutique_shares?: number
+  /** دخلٌ ليس بيعًا (خصوماتُ رواتب، ربحُ بيع أصل): في صافي الإيراد والربح، خارجَ `sales` */
+  other_income?: number
 }
 export function derive(
   sales: number,
   tax: number,
   cogs: number,
   expenses: number,
-  sh = 0
+  sh = 0,
+  other = 0
 ): Derived {
   const net = r3(sales - tax - sh)
   const gross = r3(net - cogs)
   const profit = r3(gross - expenses)
   return {
-    sales: r3(sales),
+    sales: r3(sales - other),
     tax: r3(tax),
     net_revenue: net,
     cogs: r3(cogs),
@@ -308,9 +522,15 @@ export function derive(
     net_profit: profit,
     margin: net > 0 ? round((profit / net) * 100, 1) : null,
     ...(Math.abs(sh) >= 0.0005 ? { boutique_shares: r3(sh) } : {}),
+    ...(Math.abs(other) >= 0.0005 ? { other_income: r3(other) } : {}),
   }
 }
-export type Summary = Derived & { unallocated: number; unallocated_count: number }
+export type Summary = Derived & {
+  gross_sales: number
+  returns: number
+  unallocated: number
+  unallocated_count: number
+}
 export async function summary(
   c: Ctx,
   start: T | null,
@@ -324,8 +544,12 @@ export async function summary(
   const cogs = await cogsFor(c, w)
   const spent = branch === null ? await operatingExpenses(c, w) : await attributed(c, w)
   const un = branch === null ? null : await unallocated(c, start, end)
+  const undone = (await salesSides(c, w)).undone
+  const other = await otherIncome(c, w)
   return {
-    ...derive(revenue + tax + sh, tax, cogs, spent, sh),
+    ...derive(revenue + tax + sh, tax, cogs, spent, sh, other),
+    gross_sales: r3(revenue + tax + sh - other + undone),
+    returns: undone,
     unallocated: r3(un?.amount ?? 0),
     unallocated_count: un?.count ?? 0,
   }
@@ -378,6 +602,7 @@ export async function rows(c: Ctx, p: Period, branch: number | null) {
   const revenue = await creditByBucket(c, w, REVENUE, unit)
   const taxes = await creditByBucket(c, w, OUTPUT_TAX, unit)
   const sh = await creditByBucket(c, w, SHARES, unit)
+  const others = await creditByBucket(c, w, OTHER_INCOME, unit)
   const cogs = await cogsByBucket(c, w, null, unit)
   const at0 = raw("'00'")
   const by = (col: string) => (unit === 'hour' ? at0 : bucketSql(col, unit))
@@ -417,7 +642,7 @@ export async function rows(c: Ctx, p: Period, branch: number | null) {
     out.push({
       key,
       period: label,
-      ...derive((revenue.get(key) ?? 0) + tax + s, tax, cogs.get(key) ?? 0, e, s),
+      ...derive((revenue.get(key) ?? 0) + tax + s, tax, cogs.get(key) ?? 0, e, s, others.get(key) ?? 0),
     })
     cur = unit === 'hour' ? cur + 3600000 : unit === 'month' ? addMonths(cur, 1) : cur + DAY
   }

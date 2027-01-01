@@ -37,15 +37,17 @@ import {
 import { categoryName, one, q, type Ctx } from './context.js'
 import { type Frag, list, NONE, pluck, raw, type Row, sql, when } from './sql.js'
 import {
-  boutiqueShares,
   channelScope,
   cogsFor,
-  creditByBucket,
   netRevenue,
   operatingExpenses,
-  OUTPUT_TAX,
   outputTax,
-  REVENUE,
+  channelTax,
+  PAID_BY_INVOICE,
+  PAID_OTHERWISE,
+  salesSides,
+  salesSidesByBucket,
+  soldByPayment,
   SOLD,
   type Buckets,
   type Unit,
@@ -93,19 +95,13 @@ export async function reportSummary(
   const w = { start: p.start, end: p.end, branch }
   const base = orders(c, p, channel, branch)
   const byChannel = channel !== null && channel !== ''
-  let sales
-  let tax
-  let net
-  if (byChannel) {
-    const r = await one(c, sql`select sum(total) as s, sum(tax) as t${base}`)
-    sales = fl(r.s)
-    tax = fl(r.t)
-    net = sales - tax
-  } else {
-    net = await netRevenue(c, w)
-    tax = await outputTax(c, w)
-    sales = r3(net + tax + (await boutiqueShares(c, w)))
-  }
+  // قناةٌ بعينها تُقرأ من قيود طلباتها، والمتجرُ كلُّه من الدفتر كلِّه: التعريفُ واحد، فمجموعُ القنوات وفواتيرِ العملاء هو المتجر
+  const sides = await salesSides(c, w, channel)
+  const tax = byChannel ? await channelTax(c, w, channel!) : await outputTax(c, w)
+  const net = byChannel ? r3(sides.net - tax) : await netRevenue(c, w)
+  // المبيعاتُ صافي ما بِيع من الدفتر في الحالين؛ و«إيرادات أخرى» تبقى في `net` والربح ولا تدخلها
+  const sales = sides.net
+  const undone = sides.undone
   const whole = !byChannel && branch === null
   const expenses = whole ? await operatingExpenses(c, w) : 0
   const cogs = await cogsFor(c, w, channel)
@@ -113,6 +109,8 @@ export async function reportSummary(
     (await pluck(one(c, sql`select count(*) as n from ${f}`), 'n')) as number
   return {
     sales,
+    gross_sales: r3(sales + undone),
+    returns: undone,
     addons: await pluck(Addons.totals(c, base), 'revenue'),
     profit: r3(net - cogs - expenses),
     profit_kind: whole ? 'net' : 'gross',
@@ -244,15 +242,11 @@ export async function salesTrend(
     ))
       sums.set(r.bucket, (sums.get(r.bucket) ?? 0) + fl(r.s))
   }
-  if (boutique === null && all) {
+  if (boutique === null) {
     const w = { start, end: startOfDay(cutoff) + DAY, branch }
-    const rev = await creditByBucket(c, w, REVENUE, unit)
-    const tax = await creditByBucket(c, w, OUTPUT_TAX, unit)
+    // ما بِيع في كلّ خانة، بتعريف البطاقات نفسِه: إلغاءُ بيعٍ قديمٍ لا يُنزل خانةَ يومِ الإلغاء تحت الصفر
     sums = new Map(
-      [...new Set([...rev.keys(), ...tax.keys()])].map((k) => [
-        k,
-        (rev.get(k) ?? 0) + (tax.get(k) ?? 0),
-      ])
+      [...(await salesSidesByBucket(c, w, unit, channel))].map(([k, v]) => [k, v.gross])
     )
   }
   const out = {
@@ -307,19 +301,28 @@ export async function paymentBreakdown(
   channel: string | null,
   branch: number | null
 ) {
-  const rows = await q(
-    c,
-    sql`select payment_method, SUM(total) as s, COUNT(*) as c${orders(c, p, channel, branch)}
-    group by payment_method
-    order by s desc`
-  )
-  const grand = rows.reduce((a, r) => a + fl(r.s), 0)
+  // من سطور «إجمالي المبيعات» نفسِها: مجموعُ الشرائح هو البطاقة
+  const rows = await soldByPayment(c, { start: p.start, end: p.end, branch }, channel)
+  const grand = rows.reduce((a, r) => a + r.total, 0)
+  const name = (method: string) =>
+    method === PAID_BY_INVOICE
+      ? 'فواتير العملاء'
+      : method === PAID_OTHERWISE
+        ? 'أخرى'
+        : method === 'بطاقة'
+          ? 'بطاقة (فيزا)'
+          : method
   return rows.map((r) => ({
-    key: String(r.payment_method),
-    name: t(c.locale, r.payment_method === 'بطاقة' ? 'بطاقة (فيزا)' : String(r.payment_method)),
-    total: r3(fl(r.s)),
-    count: r.c as number,
-    percent: grand > 0 ? round((fl(r.s) / grand) * 100) : 0,
+    key:
+      r.method === PAID_BY_INVOICE
+        ? 'فواتير العملاء'
+        : r.method === PAID_OTHERWISE
+          ? 'أخرى'
+          : r.method,
+    name: t(c.locale, name(r.method)),
+    total: r.total,
+    count: r.count,
+    percent: grand > 0 ? round((r.total / grand) * 100) : 0,
   }))
 }
 export const paymentDistribution = async (

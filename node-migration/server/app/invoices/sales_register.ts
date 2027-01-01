@@ -12,6 +12,7 @@ import { C as R } from '../reports/constants.js'
 import { customerLabel } from '../reports/context.js'
 import { listCsv, listFile, listXlsx, moneyLabel, searchTerm, type Dataset } from '../reports/lists.js'
 import { Period, type Query } from '../reports/period.js'
+import { salesSides } from '../reports/ledger.js'
 import { fl, r3, t, ymd } from '../reports/php.js'
 import { list, raw, run, sql, type Frag, type Row } from '../reports/sql.js'
 import { logActivity } from '../settings/activity.js'
@@ -135,8 +136,14 @@ async function totals(s: Scope) {
     door(covered.get(id)!).sales -= share.credited
   }
   for (const v of Object.values(by)) v.sales = r3(v.sales)
-  const sales = r3(fl(all.gross) - credited + fl(all.debited)), voided = Number(all.voided ?? 0), live = Number(all.n) - voided
-  return { count: Number(all.n), live_count: live, average: live > 0 ? r3(sales / live) : 0, by_source: by, sales, collected: r3(paid), outstanding: r3(due), cancelled: voided }
+  const listed = r3(fl(all.gross) - credited + fl(all.debited)), voided = Number(all.voided ?? 0), live = Number(all.n) - voided
+  const rest = { count: Number(all.n), live_count: live, average: live > 0 ? r3(listed / live) : 0, collected: r3(paid), outstanding: r3(due), cancelled: voided }
+  // سجلٌّ لم يُحصر بصفوفٍ بعينها (بحثٌ أو موظّفٌ أو حال): مبيعاتُه هي مبيعاتُ الدفتر للفترة والفرع والباب — «إجمالي المبيعات» وما رُدَّ وأُلغي والصافي
+  // كما في لوحة التحكّم والتقارير. والمحصورُ بصفوفٍ مجموعُ صفوفه كما كان: جزءٌ لا دفترَ له. والمحصَّلُ والمتبقّي من المستندات في الحالين.
+  if (searchTerm(s.query) !== '' || ['seller', 'payment_state', 'prep', 'state'].some((k) => text(s.query, k) !== '')) return { ...rest, by_source: by, sales: listed, returns: null, net_sales: null }
+  const w = { start: s.period.start, end: s.period.end, branch: s.branch }, whole = await salesSides(s.r as any, w, s.source)
+  for (const k of DOORS) by[k].sales = s.source === null || s.source === k ? (await salesSides(s.r as any, w, k)).gross : 0
+  return { ...rest, by_source: by, sales: whole.gross, returns: whole.undone, net_sales: whole.net }
 }
 
 // ── الشاشات الثلاث ──
@@ -202,7 +209,7 @@ async function dataset(s: Scope): Promise<Dataset> {
       }
     }),
     totals: [
-      [money('إجمالي المبيعات'), sum.sales], [money('مبيعات الموقع الإلكتروني'), sum.by_source.website.sales], [money('مبيعات فواتير العملاء'), sum.by_source.invoice.sales], [money('مبيعات نقطة البيع'), sum.by_source.pos.sales],
+      [money('إجمالي المبيعات'), sum.sales], ...(sum.returns ? [[money('مرتجعات وإلغاءات'), sum.returns], [money('صافي المبيعات'), sum.net_sales]] as [string, number][] : []), [money('مبيعات الموقع الإلكتروني'), sum.by_source.website.sales], [money('مبيعات فواتير العملاء'), sum.by_source.invoice.sales], [money('مبيعات نقطة البيع'), sum.by_source.pos.sales],
       [T('عدد عمليات البيع'), sum.live_count, 'int'], [money('متوسط قيمة البيع'), sum.average], [money('المبالغ المحصلة'), sum.collected], [money('المبالغ المتبقية'), sum.outstanding], [T('العمليات الملغاة'), sum.cancelled, 'int'],
     ],
   }

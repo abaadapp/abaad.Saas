@@ -36,6 +36,8 @@ interface Props {
     unassigned: { sales: number; net_revenue: number; cogs: number; gross_profit: number; orders: number } | null;
     summary: {
         sales: number;
+        gross_sales?: number;
+        returns?: number;
         orders: number;
         net_revenue: number;
         gross_profit: number;
@@ -77,7 +79,16 @@ export default function ReportsBranches() {
     const sorted = useMemo(() => [...rows].sort((a, b) => b[sort] - a[sort]), [rows, sort]);
 
     const stats = [
-        { label: t('مبيعات النشاط'), value: m(summary.sales), icon: 'shopping-bag', color: 'primary' },
+        /* الصافي كما كان، وتحته ما بِيع قبل الردّ وما رُدَّ — بتعريف لوحة التحكّم */
+        {
+            label: t('مبيعات النشاط'),
+            value: m(summary.sales),
+            icon: 'shopping-bag',
+            color: 'primary',
+            ...(Math.abs(summary.returns ?? 0) > 0.0005
+                ? { hint: [t('إجمالي المبيعات: :a', { a: m(summary.gross_sales ?? summary.sales) }), t('مرتجعات وإلغاءات: :a', { a: m(summary.returns ?? 0) })].join('\n') }
+                : {}),
+        },
         { label: t('صافي ربح النشاط'), value: m(summary.net_profit), icon: summary.net_profit >= 0 ? 'trending-up' : 'trending-down', color: summary.net_profit >= 0 ? 'success' : 'danger' },
         { label: t('غير موزّع على الفروع (المجموع)'), value: m(summary.unallocated), icon: 'alert-triangle', color: 'warning' },
         { label: t('قيمة المخزون في الفروع'), value: m(summary.stock_value), icon: 'boxes', color: 'info', hint: 'رصيد حالي' },

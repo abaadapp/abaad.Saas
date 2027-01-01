@@ -3,11 +3,11 @@ import { C } from './constants.js'
 import * as P from '../t4/permissions.js'
 import type { LaravelUser } from '../t4/session.js'
 import { customerLabel, one, q, roleLabel, type Ctx } from './context.js'
-import { invoiceSales, seesMoney, snapshot } from './dashboard.js'
-import { SOLD, summary } from './ledger.js'
+import { seesMoney, snapshot } from './dashboard.js'
+import { salesSides, SOLD, summary } from './ledger.js'
 import { displayMoney } from './money.js'
 import { DAY, endOfMonth, fl, round, stamp, startOfDay, startOfMonth, t } from './php.js'
-import { intOf, sortDesc, truthy, ymd } from './php.js'
+import { intOf, sortDesc, truthy } from './php.js'
 import { Period, type Query } from './period.js'
 import { reviewIds } from './phone_review.js'
 import { seller } from './sale_lists.js'
@@ -48,12 +48,8 @@ const todayProfit = async (c: Ctx): Promise<number> => {
 const METRIC: Record<keyof typeof C.METRICS, (c: Ctx) => Promise<number>> = {
   daily_sales: async (c) => {
     const day = startOfDay(c.now)
-    const orders = await scalar(
-      c,
-      sql`sum(total)`,
-      soldBy(c, sql` and ordered_at::date = ${ymd(day)}`)
-    )
-    return orders + (await invoiceSales(c, { from: day, to: day + DAY }, null))
+    // ما بِيع اليوم: إلغاءُ فاتورةٍ قديمة اليومَ ليس بيعًا سالبًا لليوم
+    return (await salesSides(c, { start: day, end: day + DAY, branch: null })).gross
   },
   monthly_expenses: (c) =>
     scalar(

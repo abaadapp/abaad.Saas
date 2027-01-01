@@ -11,6 +11,7 @@ import WhatsappAutoReply, { type AutoReplySettings, type AutoReplyState } from '
 import type { EmbeddedConfig } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
 import LinkProgress from '@/Pages/Admin/Integrations/partials/LinkProgress';
 import LinkWays, { BothPlaces } from '@/Pages/Admin/Integrations/partials/LinkWays';
+import { keepInBrowser } from '@/lib/metaWindow';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 
@@ -62,7 +63,7 @@ export function NextSteps({ app }: { app: Pick<BusinessApp, 'campaigns' | 'autom
         <SettingsSection title="الخطوات التالية" description="ليبدأ هذا الرقم بالعمل.">
             <div className="divide-y divide-[#f0f0f0] overflow-hidden rounded-[14px] border border-[var(--ui-border,#e8e8e8)]" data-testid="business-next">
                 {steps.map((s, i) => <Link key={s.key} href={s.href} className={row}>{inside(i + 1, s.title, s.line)}</Link>)}
-                <a href="https://business.facebook.com/billing_hub" target="_blank" rel="noopener noreferrer" className={row}>
+                <a href="https://business.facebook.com/billing_hub" onClick={(e) => keepInBrowser(e, t('جارٍ فتح Meta…'))} target="_blank" rel="noopener noreferrer" className={row}>
                     {inside(steps.length + 1, 'أضف وسيلة دفع في Meta', 'بدونها تتوقف الردود من أبعاد بعد أن تنتهي المجانية لهذا الشهر، ولا تخرج الحملات.')}
                 </a>
             </div>

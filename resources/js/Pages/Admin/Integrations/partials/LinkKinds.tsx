@@ -1,5 +1,6 @@
 import { AlertTriangle, Server, Smartphone } from 'lucide-react';
 import type { EmbeddedConfig, OnboardingKind } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
+import { keepInBrowser } from '@/lib/metaWindow';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -149,7 +150,7 @@ export function LinkSteps({ kind }: { kind: OnboardingKind }) {
             {/* ورسومُ Meta على التاجر نفسه — يُقال قبل الربط لا بعد أن تقف الردود */}
             <p className="mt-3 text-[12px] leading-relaxed text-[#6b7280]" data-testid="link-billing">
                 {t('رسوم Meta على حسابك أنت مباشرة، لا على أبعاد: أوّل 1,000 ردّ في الشهر مجّانًا لكل رقم، وبعدها تحتاج وسيلة دفع في حسابك عند Meta لتستمر الردود. والإشعارات والحملات تُحتسب كلّ رسالة.')}{' '}
-                <a href="https://business.facebook.com/billing_hub" target="_blank" rel="noopener noreferrer" className="font-medium text-[#111] underline underline-offset-2">
+                <a href="https://business.facebook.com/billing_hub" onClick={(e) => keepInBrowser(e, t('جارٍ فتح Meta…'))} target="_blank" rel="noopener noreferrer" className="font-medium text-[#111] underline underline-offset-2">
                     {t('الفوترة في Meta')}
                 </a>
             </p>

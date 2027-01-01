@@ -45,6 +45,17 @@ describe('البطاقة بنوعٍ واحد', () => {
         expect(router.delete).toHaveBeenCalledWith('/admin.integrations.whatsapp.disconnect', expect.objectContaining({ data: { kind: 'business_app' } }));
     });
 
+    it('«واتساب بزنس» قبل الربط: الزرُّ قبل كلّ تفصيل، والرسومُ على التاجر بسطرٍ ظاهر، والخطواتُ مطويّة', () => {
+        render(<WhatsappLinkCard link={{ ...LINK, state: 'disconnected' }} config={CONFIG} mayManage fixedKind="coexistence" disconnectKind="business_app" />);
+
+        const button = screen.getByTestId('connect-whatsapp'), more = screen.getByTestId('link-more');
+        expect(button.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(more).not.toHaveAttribute('open');
+        expect(more).toContainElement(screen.getByTestId('link-steps'));
+        expect(more).toContainElement(screen.getByTestId('business-account-notice'));
+        expect(screen.getByTestId('link-short')).toHaveTextContent('على حسابك أنت، لا على أبعاد');
+    });
+
     it('«واتساب API»: يفصل بنوع api', async () => {
         const user = userEvent.setup();
         render(<WhatsappLinkCard link={{ ...LINK, coexistence: false }} config={CONFIG} mayManage fixedKind="cloud_api" disconnectKind="api" />);

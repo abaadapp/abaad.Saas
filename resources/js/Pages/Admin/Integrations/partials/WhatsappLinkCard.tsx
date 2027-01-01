@@ -203,6 +203,8 @@ function Facts({ fold, children }: { fold: boolean; children: ReactNode }) {
 
 interface Props {
     link: WhatsappLink;
+    /** البداية المجانيّة: بلا بطاقة وتخرج ردودُه */
+    freeReplies?: boolean;
     /** أيستقبل؟ — من الخادم، ولا يُحسب هنا */
     health?: LinkHealth | null;
     config: EmbeddedConfig;
@@ -234,7 +236,7 @@ interface Props {
  * ضغطةً: لا حساب مطوّرين، ولا رمزٌ دائمٌ يُصنع بيد التاجر ويُلصق في حقلٍ
  * يمرّ بالمتصفّح.
  */
-export default function WhatsappLinkCard({ link, health = null, config, mayManage, sharedAllowed = true, ownApp = null, stillShared = false, fixedKind, disconnectKind }: Props) {
+export default function WhatsappLinkCard({ link, health = null, config, mayManage, sharedAllowed = true, ownApp = null, stillShared = false, freeReplies = false, fixedKind, disconnectKind }: Props) {
     const own = ownApp?.enabled === true;
     const t = useTranslate();
     const [sending, setSending] = useState(false);
@@ -277,7 +279,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
     return (
         <SettingsSection
             title="ربط واتساب"
-            description={(fixedKind ? fixedKind === 'coexistence' : config.coexistence_open && ! keepApi)
+            description={plain && state === 'disconnected' ? 'اضغط الزر، وادخل بفيسبوك، واكتب رقمك المسجّل في تطبيق واتساب للأعمال.' : (fixedKind ? fixedKind === 'coexistence' : config.coexistence_open && ! keepApi)
                     ? 'اربط رقم تطبيق واتساب للأعمال الخاص بمتجرك — ثم نتحقق من وصول رسائل عملائك قبل أن نقول إنه يستقبل.'
                     : 'اربط رقم واتساب API الخاص بمتجرك عبر تطبيق أبعاد — ثم نتحقق من وصول رسائل عملائك قبل أن نقول إنه يستقبل.'}
             icon={Smartphone}
@@ -299,7 +301,9 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                 {state === 'connected' && (stillShared ? t('رقمك مربوط، ورسائلك ما زالت تخرج من رقم أبعاد.') : t('رقمك مربوط، والرسائل تخرج منه.'))}
                 {state === 'connecting' && t('تمّ التفويض — وحسابك لم يُظهر رقمًا بعد. تكتمل عادةً خلال دقائق.')}
                 {state === 'billing_unproven' &&
-                    (ownApp?.connection
+                    (freeReplies
+                        ? t('رقمك مربوط، وردودك لمن راسلك خلال 24 ساعة تخرج مجانًا. الإشعارات والحملات تحتاج بطاقتك عند Meta.')
+                        : ownApp?.connection
                         ? t('رُبط رقمك بتطبيقك، ولم يثبت أنّ رسائل حسابك تُحتسب عليك عند ميتا — لا تخرج رسالة حتى يثبت. أرسل لأبعاد ما يثبت وسيلة الدفع في حسابك.')
                         : t('رقمك مربوط، ولا تخرج منه رسالة حتى تثبت جهة رسومه عند Meta — راجع «رسوم واتساب» أدناه.'))}
                 {state === 'needs_registration' &&
@@ -469,14 +473,13 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
             {/* ٤ · كيف يربط رقمه — بطاقتان يختار منهما، ثمّ ما ستطلبه Meta (`LinkKinds`) */}
             {! own && ! fixedKind && mayManage && config.configured && <LinkKinds config={config} kind={kind} onKind={setKind} keepApi={keepApi} />}
             {/* ‏‏و«واتساب بزنس» بنوعه الواحد يقول قبل الربط ما ستطلبه Meta — وكانت خطواتُه لا تظهر */}
-            {! own && fixedKind === 'coexistence' && mayManage && config.configured && state === 'disconnected' && <LinkSteps kind="coexistence" />}
 
             {/* والرقمُ على واتساب العادي لا يُربط: يُقال قبل النافذة، ويبقى ظاهرًا إن لم يكتمل الربط */}
-            {! own && mayManage && config.configured && kind === 'coexistence' && (state === 'disconnected' || refused) && (
+            {! own && mayManage && config.configured && kind === 'coexistence' && (refused || (state === 'disconnected' && ! plain)) && (
                 <BusinessAccountNotice channel="whatsapp" problem={refused ?? 'before'} className="mt-4" />
             )}
 
-            <PageActions className="mt-5">
+            <PageActions className={plain && state === 'disconnected' ? 'mt-1' : 'mt-5'}>
                 {! own && mayManage && config.configured && (
                     <EmbeddedSignup
                         config={config}
@@ -550,6 +553,18 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                     </Button>
                 )}
             </PageActions>
+
+            {/* ‏‏«واتساب بزنس» قبل الربط: الزرُّ أوّلًا، وتحته سطرُ الرسوم، والتفصيلُ لمن أراده (قرارُ المالك 2027-01-01) */}
+            {! own && plain && mayManage && config.configured && state === 'disconnected' && (
+                <>
+                    <p className="mt-3 text-[12px] leading-relaxed text-[#6b7280]" data-testid="link-short">{t('أول 1,000 رد مجاني كل شهر. ورسوم Meta على حسابك أنت، لا على أبعاد.')}</p>
+                    <details className="mt-2 text-[13px]" data-testid="link-more">
+                        <summary className="cursor-pointer font-medium text-[#111] underline underline-offset-2">{t('ما الذي ستطلبه Meta؟')}</summary>
+                        {! refused && <BusinessAccountNotice channel="whatsapp" problem="before" className="mt-3" />}
+                        <LinkSteps kind="coexistence" />
+                    </details>
+                </>
+            )}
 
             {dialog}
         </SettingsSection>

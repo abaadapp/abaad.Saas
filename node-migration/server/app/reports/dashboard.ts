@@ -14,6 +14,7 @@ import {
   undoneFromBefore,
   otherIncome,
   unpostedExpenses,
+  unpostedSales,
 } from './ledger.js'
 import { displayMoney } from './money.js'
 import { addMonths, at, DAY, fl, fY, r3, round, stamp, startOfMonth } from './php.js'
@@ -451,6 +452,7 @@ async function cards(
   const bare = await uncostedSales(c, here)
   const waiting = branch === null ? await unpostedExpenses(c, here) : { count: 0, amount: 0 }
   const other = await otherIncome(c, here)
+  const unbooked = await unpostedSales(c, here)
   const unposted =
     waiting.count > 0
       ? t(l, 'غير مرحَّل للدفتر: :a (:n) — لا يدخل المصروفات ولا الربح', {
@@ -471,6 +473,7 @@ async function cards(
             n: bare.count,
           })
         : null,
+      unbooked.count > 0 ? t(l, 'مبيعات لم تُرحَّل للدفتر بعد: :a — في المبيعات لا في الربح', { a: isolated(unbooked.amount) }) : null,
       waiting.count > 0 ? t(l, 'ومصروفات غير مرحَّلة: :a', { a: isolated(waiting.amount) }) : null,
     ]),
   }

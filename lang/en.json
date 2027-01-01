@@ -15336,5 +15336,8 @@
     "بعد التاريخ": "After the date",
     "اختر بنفسك — أي شيء في النظام": "Choose for yourself — anything in the system",
     "اختر القسم وما الذي يحدث فيه، وضع شروطك على أي حقل.": "Choose the section and what happens in it, and set conditions on any field.",
-    "المخزون، المصروفات، الورديات، الموردون، الموظفون… بشروطك، ولمن تريد.": "Stock, expenses, shifts, suppliers, employees… on your conditions, to whom you want."
+    "المخزون، المصروفات، الورديات، الموردون، الموظفون… بشروطك، ولمن تريد.": "Stock, expenses, shifts, suppliers, employees… on your conditions, to whom you want.",
+    "مبيعات لم تُرحَّل للدفتر بعد: :a — في المبيعات لا في الربح": "Sales not posted to the books yet: :a \u2014 in sales, not in profit",
+    "مبيعات الطلبات السارية": "Sales of orders that stand",
+    "قيمة العمليات السارية المعروضة": "Value of the live sales shown"
 }

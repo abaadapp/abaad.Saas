@@ -31,6 +31,8 @@ const PREP: Record<string, string> = { none: 'بلا تجهيز', waiting: 'با
 const CANCELLED = `'${R.STR.CANCELLED}'`, LIVE = `customer_invoices.status = '${ISSUED}'`, UNPAID = "o.payment_status = 'غير مدفوع'"
 const VOID_SQL = raw(VOIDED.map((s) => `'${s}'`).join(', '))
 
+/** سجلٌّ حُصر بصفوف: مجموعُ القائم منها، لا «ما بِيع» */
+const SHOWN = 'قيمة العمليات السارية المعروضة'
 type Scope = { r: Reading; query: Query; branch: number | null; period: Period; source: string | null }
 const rows = (s: Scope, f: Frag): Promise<Row[]> => run(s.r.db, f)
 
@@ -120,11 +122,13 @@ async function coveredShares(s: Scope, base: Frag): Promise<Map<number, { paid: 
 }
 async function totals(s: Scope) {
   const base = filtered(s), gross = sql`sum(case when r.status in (${VOID_SQL}) then 0 else r.amount end)`
-  const [all] = await rows(s, sql`select count(*) as n, ${gross} as gross, sum(coalesce(r.credited, 0)) as credited, sum(coalesce(r.debited, 0)) as debited, sum(coalesce(r.paid, 0)) as paid, sum(coalesce(r.due, 0)) as due, sum(case when r.status in (${VOID_SQL}) then 1 else 0 end) as voided ${base}`)
+  // قراءةٌ واحدةٌ للسجلّ بأبوابه، والمجموعُ مجموعُها
+  const doors = await rows(s, sql`select r.source as source, count(*) as n, ${gross} as gross, sum(coalesce(r.credited, 0)) as credited, sum(coalesce(r.debited, 0)) as debited, sum(coalesce(r.paid, 0)) as paid, sum(coalesce(r.due, 0)) as due, sum(case when r.status in (${VOID_SQL}) then 1 else 0 end) as voided ${base} group by r.source`)
+  const all = Object.fromEntries(['n', 'gross', 'credited', 'debited', 'paid', 'due', 'voided'].map((k) => [k, r3(doors.reduce((a, g) => a + fl(g[k]), 0))])) as Record<string, number>
   const covered = new Map((await rows(s, sql`select r.id, r.source ${base} and r.kind = 'order' and r.paid is null and r.status not in (${VOID_SQL})`)).map((x) => [Number(x.id), x.source as string]))
   const by = Object.fromEntries(DOORS.map((k) => [k, { count: 0, sales: 0 }])), door = (k: string) => by[k] ?? by.unknown
-  for (const g of await rows(s, sql`select r.source as source, sum(case when r.status in (${VOID_SQL}) then 0 else 1 end) as live, ${gross} as gross, sum(coalesce(r.credited, 0)) as credited, sum(coalesce(r.debited, 0)) as debited ${base} group by r.source`)) {
-    door(g.source).count += Number(g.live)
+  for (const g of doors) {
+    door(g.source).count += Number(g.n) - Number(g.voided)
     door(g.source).sales += fl(g.gross) - fl(g.credited) + fl(g.debited)
   }
   let credited = fl(all.credited), paid = fl(all.paid), due = fl(all.due)
@@ -141,11 +145,17 @@ async function totals(s: Scope) {
   // سجلٌّ لم يُحصر بصفوفٍ بعينها (بحثٌ أو موظّفٌ أو حال): مبيعاتُه هي مبيعاتُ الدفتر للفترة والفرع والباب — «إجمالي المبيعات» وما رُدَّ وأُلغي والصافي
   // كما في لوحة التحكّم والتقارير. والمحصورُ بصفوفٍ مجموعُ صفوفه كما كان: جزءٌ لا دفترَ له. والمحصَّلُ والمتبقّي من المستندات في الحالين.
   if (searchTerm(s.query) !== '' || ['seller', 'payment_state', 'prep', 'state'].some((k) => text(s.query, k) !== '')) return { ...rest, by_source: by, sales: listed, returns: null, net_sales: null }
-  const w = { start: s.period.start, end: s.period.end, branch: s.branch }, doors = await salesSidesByDoor(s.r as any, w)
+  const w = { start: s.period.start, end: s.period.end, branch: s.branch }, sold = await salesSidesByDoor(s.r as any, w)
   // المتجرُ مجموعُ أبوابه وما لا بابَ له: قراءةٌ واحدة للدفتر
-  const whole = [...doors].filter(([k]) => s.source === null || k === s.source).reduce((a, [, v]) => ({ gross: r3(a.gross + v.gross), undone: r3(a.undone + v.undone), net: r3(a.net + v.net) }), { gross: 0, undone: 0, net: 0 })
-  for (const k of DOORS) by[k].sales = s.source === null || s.source === k ? (doors.get(k)?.gross ?? 0) : 0
+  const whole = [...sold].filter(([k]) => s.source === null || k === s.source).reduce((a, [, v]) => ({ gross: r3(a.gross + v.gross), undone: r3(a.undone + v.undone), net: r3(a.net + v.net) }), { gross: 0, undone: 0, net: 0 })
+  for (const k of DOORS) by[k].sales = s.source === null || s.source === k ? (sold.get(k)?.gross ?? 0) : 0
   return { ...rest, by_source: by, sales: whole.gross, returns: whole.undone, net_sales: whole.net }
+}
+
+/** المجاميعُ نفسُها لورقة السجلّ (pdf/native/sales_register.ts): ما على الشاشة بمرشِّحاتها */
+export async function totalsFor(r: Reading, query: Query, branch: number | null) {
+  const period = periodOf(r, query, everything(r), ['dates'])
+  return totals({ r, query, period, branch, source: sourceOf(query, null) })
 }
 
 // ── الشاشات الثلاث ──
@@ -168,7 +178,7 @@ const screen =
   async (c, request) => {
     const s = await scope(c, request, fixed), { r, query, period } = s
     const base = filtered(s), asked = phpInt(query.per_page), per = [20, 50, 100].includes(asked) ? asked : 20, page = resolvePage(typeof query.page === 'string' ? query.page : undefined)
-    const total = Number((await rows(s, sql`select count(*) as n ${base}`))[0].n)
+    const sums = await totals(s), total = sums.count
     const found = total ? await rows(s, sql`select r.* ${base} ${sorted} limit ${per} offset ${String(BigInt(page - 1) * BigInt(per))}`) : []
     const [owners, pay] = [await accounts(s, found), await pays(s, found)]
     const pairs = Object.entries(query).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x, i) => [`${k}[${i}]`, String(x)]) : [[k, v === null ? null : String(v)]]) as [string, string | null][]), req = c.http.request
@@ -179,7 +189,7 @@ const screen =
       props: {
         rows: found.map((x) => shape(s, x, pay, x.kind === 'order' ? owners.get(Number(x.id)) : undefined)),
         pagination: paginateMeta(total, per, page, found.length, `${req.protocol()}://${req.host()}${req.url(false).split('?')[0]}`, pairs), filters: Object.keys(kept).length ? kept : [], period: await period.screen(r, EVERYTHING), source: fixed,
-        totals: await totals(s), sellers: await sellers(s), paymentStates: PAY_STATES, prepStages: PREP, branch: s.branch === null ? null : await branchName(r, s.branch), mayPrepare: allows(c.user, 'preparation'),
+        totals: sums, sellers: await sellers(s), paymentStates: PAY_STATES, prepStages: PREP, branch: s.branch === null ? null : await branchName(r, s.branch), mayPrepare: allows(c.user, 'preparation'),
         unknownCount: fixed === null ? null : Number((await rows(s, sql`select count(*) as n ${filtered({ ...s, source: 'unknown' })}`))[0].n),
       },
     }
@@ -211,7 +221,7 @@ async function dataset(s: Scope): Promise<Dataset> {
       }
     }),
     totals: [
-      [money('إجمالي المبيعات'), sum.sales], ...(sum.returns ? [[money('مرتجعات وإلغاءات'), sum.returns], [money('صافي المبيعات'), sum.net_sales]] as [string, number][] : []), [money('مبيعات الموقع الإلكتروني'), sum.by_source.website.sales], [money('مبيعات فواتير العملاء'), sum.by_source.invoice.sales], [money('مبيعات نقطة البيع'), sum.by_source.pos.sales],
+      [money(sum.returns === null ? SHOWN : 'إجمالي المبيعات'), sum.sales], ...(sum.returns ? [[money('مرتجعات وإلغاءات'), sum.returns], [money('صافي المبيعات'), sum.net_sales]] as [string, number][] : []), [money('مبيعات الموقع الإلكتروني'), sum.by_source.website.sales], [money('مبيعات فواتير العملاء'), sum.by_source.invoice.sales], [money('مبيعات نقطة البيع'), sum.by_source.pos.sales],
       [T('عدد عمليات البيع'), sum.live_count, 'int'], [money('متوسط قيمة البيع'), sum.average], [money('المبالغ المحصلة'), sum.collected], [money('المبالغ المتبقية'), sum.outstanding], [T('العمليات الملغاة'), sum.cancelled, 'int'],
     ],
   }

@@ -59,7 +59,7 @@ export default function ReportsStaff() {
     const m = (v: number) => money(v, context!.currency);
 
     const stats = [
-        { label: t('إجمالي المبيعات'), value: m(summary.total), icon: 'wallet', color: 'primary' },
+        { label: t('مبيعات الطلبات السارية'), value: m(summary.total), icon: 'wallet', color: 'primary' },
         {
             /* «من باع» لا «كم موظفًا»: العدد الأوّل يقول حجم الفريق، وهذا يقول كم منه يبيع */
             label: t('من باع في الفترة'),

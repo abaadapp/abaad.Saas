@@ -71,11 +71,10 @@ describe('what is told beside the numbers', () => {
     await w.q('update journal_entries set entry_date = $2 where id = $1', [first, yesterday]); await write('T-2', today(), first, 'other_income', 'cash')
     assert.equal(said(await card('net_profit', 'range=today'), 'فترات سابقة'), null)
   })
-  test('the files of the sales report carry what its screen carries, under the same names', async () => {
+  test('the CSV of the sales report carries what its screen carries, under the same names (the paper and Excel: sales-papers)', async () => {
     const r = await fetch(`${w.base}/admin/export/reports?range=today&expected_business_id=1`, { redirect: 'manual', headers: { Cookie: owner.cookie() } }); assert.equal(r.status, 200)
     const lines = (await r.text()).split(/\r?\n/).map((x) => x.replace(/"/g, '').split(',')), value = (label) => { const row = lines.find((x) => x[0] === label); return row ? Number(row[1]) : null }
     assert.deepEqual(['إجمالي المبيعات', 'مرتجعات وإلغاءات', 'صافي المبيعات'].map(value), [7.5, 2.5, 5])
-    const paper = await fetch(`${w.base}/admin/reports/pdf?range=today&expected_business_id=1`, { redirect: 'manual', headers: { Cookie: owner.cookie() } }); assert.ok([200, 503].includes(paper.status), `${paper.status} ${w.log()}`)
   })
 })
 
@@ -91,4 +90,34 @@ describe('a credit note on an invoice that covers a sale of the till', () => {
     assert.deepEqual(await report('sales', 'range=today&channel=pos'), [17.5, 5.5, 12])
   })
   test('the books are sound', () => w.sound())
+})
+
+describe('what the books do not hold, or hold otherwise', () => {
+  const acc = async (key) => (await w.one('select id from accounts where business_id = 1 and system_key = $1', [key])).id
+  const money = async () => { const p = await props('/admin/dashboard?range=today'); return [await day(), (await register()).whole, await report('sales'), Math.round(p.paymentDistribution.series.reduce((a, b) => a + b, 0) * 1000) / 1000] }
+  // the day is closed: the till completes the sale and the books refuse it. One rose more, 2.500
+  test('a sale that the books refused is a sale on every screen, and the profit says that it waits', async () => {
+    await w.q("insert into settings (business_id, key, value, created_at, updated_at) values (1, 'books_closed_through', $1, now(), now())", [today()])
+    const o = await sell(1, 'closed'); await w.q("delete from settings where business_id = 1 and key = 'books_closed_through'")
+    assert.equal((await w.one("select count(*)::int n from journal_entries where sourceable_id = $1 and sourceable_type like '%Order'", [o.id])).n, 0)
+    assert.deepEqual(await money(), [[20, 5.5, 14.5], [20, 5.5, 14.5], [20, 5.5, 14.5], 20]); assert.deepEqual(await report('profit'), [20, 5.5, 14.5]); assert.deepEqual(await report('sales', 'range=today&channel=pos'), [20, 5.5, 14.5])
+    assert.equal(said(await card('net_profit', 'range=today'), 'لم تُرحَّل'), 2.5); assert.ok((await letter()).includes('20.000')); assert.ok((await bell()).includes('20.000'))
+  })
+  test('posted by the night, it is counted once and waits no more', async () => {
+    assert.equal((await w.command(today() + ' 23:58:00', 'finance:post-missing-sales')).code, 0)
+    assert.deepEqual(await money(), [[20, 5.5, 14.5], [20, 5.5, 14.5], [20, 5.5, 14.5], 20]); assert.equal(said(await card('net_profit', 'range=today'), 'لم تُرحَّل'), null)
+  })
+  test('a return of 4.000 written by hand in the journal is a return; reversed there, it is as if it had not been', async () => {
+    const r = await owner.post('/admin/finance/journal', { entry_date: today(), date: today(), description: 'مرتجع', memo: 'مرتجع', lines: [{ account_id: await acc('sales_returns'), debit: '4.000', credit: '0' }, { account_id: await acc('cash'), debit: '0', credit: '4.000' }] }); assert.ok(r.status < 400, r.text)
+    const entry = await w.one("select id from journal_entries where business_id = 1 and description = 'مرتجع' order by id desc limit 1")
+    assert.deepEqual(await money(), [[20, 9.5, 10.5], [20, 9.5, 10.5], [20, 9.5, 10.5], 20])
+    const back = await owner.post(`/admin/finance/journal/${entry.id}/reverse`, { reason: 'خطأ' }); assert.ok(back.status < 400, back.text); assert.equal((await w.one('select count(*)::int n from journal_entries where reverses_id = $1', [entry.id])).n, 1)
+    assert.deepEqual(await money(), [[20, 5.5, 14.5], [20, 5.5, 14.5], [20, 5.5, 14.5], 20])
+  })
+  test('a shop whose sales were posted by the month in one entry: its orders are read, not the entry, each on its day and by its door', async () => {
+    const was = await money()
+    const order = await w.one("select id from orders where business_id = 1 order by id desc limit 1"); await w.q("delete from journal_lines where journal_entry_id in (select id from journal_entries where sourceable_id = $1 and sourceable_type like '%Order')", [order.id]); await w.q("delete from journal_entries where sourceable_id = $1 and sourceable_type like '%Order'", [order.id])
+    const { id } = await w.one("insert into journal_entries (business_id, number, entry_date, description, source, posted, created_at, updated_at) values (1, 'M-1', $1, 'مبيعات الشهر', 'مبيعات', true, now(), now()) returning id", [today()]); await w.q('insert into journal_lines (journal_entry_id, account_id, debit, credit) values ($1, $2, 2.5, 0), ($1, $3, 0, 2.5)', [id, await acc('cash'), await acc('sales')])
+    assert.deepEqual(await money(), was); assert.deepEqual(await report('sales', 'range=today&channel=pos'), [20, 5.5, 14.5]); assert.equal(said(await card('net_profit', 'range=today'), 'لم تُرحَّل'), null)
+  })
 })

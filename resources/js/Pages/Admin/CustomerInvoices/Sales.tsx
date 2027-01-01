@@ -411,7 +411,7 @@ export default function CustomerInvoicesSales({
                 <div className="contents" data-testid="sales-cards">
                     <StatCard
                         stat={{
-                            label: t('إجمالي المبيعات'),
+                            label: totals.returns == null ? t('قيمة العمليات السارية المعروضة') : t('إجمالي المبيعات'),
                             value: m(totals.sales),
                             icon: 'wallet',
                             color: 'primary',
@@ -449,7 +449,7 @@ export default function CustomerInvoicesSales({
             <p className="-mt-2 mb-3 text-[12px] text-[#9ca3af]" data-testid="sales-live-count">
                 {/* سجلٌّ من الدفتر (غيرُ محصورٍ بصفوف): الإجماليّ يشمل ما أُلغي بعد قيده، فالمتوسّطُ من العمليات السارية لا منه */}
                 {totals.returns == null
-                    ? t('عدد عمليات البيع بلا الملغاة — والمتوسط = إجمالي المبيعات ÷ هذا العدد.')
+                    ? t('عدد عمليات البيع بلا الملغاة — والمتوسط = قيمة العمليات السارية ÷ هذا العدد.')
                     : t('عدد عمليات البيع بلا الملغاة — والمتوسط = قيمة العمليات السارية ÷ هذا العدد.')}
             </p>
             {totals.cancelled > 0 && (

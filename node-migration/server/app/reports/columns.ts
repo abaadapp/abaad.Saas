@@ -14,9 +14,12 @@ type Col = readonly [string, string, string]
  * الثوابتُ المولَّدة تبقى مطابقةً لأصلها؛ التسميةُ تُصحَّح هنا.
  */
 const NET_SALES = 'صافي المبيعات'
+/** تقريرا الطلبات والموظّفين يجمعان الطلباتِ القائمةَ وحدَها: اسمُه غيرُ اسم «ما بِيع» قبل ما أُلغي */
+const STANDING = 'مبيعات الطلبات السارية'
 const named = (r: string, cols: Col[]): Col[] =>
   r === 'profit' || r === 'seasons' ? cols.map((x) => (x[0] === 'sales' ? ([x[0], NET_SALES, x[2]] as Col) : x)) : cols
-const MAP = Object.fromEntries(
+/** والورقةُ (PDF) تقرأ هذين بعينهما: pdf/generated/classes/ReportColumns.ts */
+export const MAP = Object.fromEntries(
   Object.entries(C.COLUMNS as unknown as Record<string, Col[]>).map(([r, cols]) => [
     r,
     named(r, cols),
@@ -24,7 +27,7 @@ const MAP = Object.fromEntries(
 ) as Record<string, Col[]>
 const SECTIONS = C.SECTIONS as unknown as Record<string, Record<string, Col[]>>
 type CardRow = [string, string, string, [string, string, string]?]
-const CARDS = Object.fromEntries(
+export const CARDS = Object.fromEntries(
   Object.entries(C.CARDS as unknown as Record<string, CardRow[]>).map(([r, rows]) => [
     r,
     r === 'profit' || r === 'seasons'
@@ -37,7 +40,9 @@ const CARDS = Object.fromEntries(
               ]
             : [x]
         )
-      : rows,
+      : r === 'orders' || r === 'staff'
+        ? rows.map((x): CardRow => (x[0] === 'total' ? [x[0], STANDING, x[2]] : x))
+        : rows,
   ])
 ) as Record<string, CardRow[]>
 export const has = (r: string) => Object.hasOwn(MAP, r)

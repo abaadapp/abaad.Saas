@@ -1,6 +1,6 @@
 #!/bin/bash
 # ما يسبق التركيب: معًا، وخمسُ دقائق حدًّا أعلى (قرارُ المالك). ما لم يكتمل فيها لم ينجح.
-#   bash checks.sh server            البيعُ والمالُ والأنواع          bash checks.sh screens 1/4    ربعُ الشاشات (كلُّ ربعٍ على جهاز)          bash checks.sh    الكلُّ هنا
+#   bash checks.sh server            البيعُ والمالُ والأنواع (1/2 و2/2: نصفان على جهازين، والأنواعُ مع الأوّل)          bash checks.sh screens 1/4    ربعُ الشاشات (كلُّ ربعٍ على جهاز)          bash checks.sh    الكلُّ هنا
 #   البيعُ والمالُ والصلاحياتُ وعزلُ المتاجر على Node وحده، والأنواع، والشاشاتُ كلُّها
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"; LIMIT="${LIMIT:-300}"; L=$(mktemp -d); trap 'rm -rf "$L"' EXIT; T0=$SECONDS; names=(); pids=(); bad=0
@@ -13,9 +13,9 @@ if [ "$W" != screens ]; then
     Z=698e182d4e1144476a76e1453057a7cd8b4a5532270ff8813942df620b02a802; curl -fsSL --retry 3 https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64/chrome-headless-shell-linux64.zip -o "$L/b.zip" && echo "$Z  $L/b.zip" | sha256sum -c --quiet && unzip -q "$L/b.zip" -d "$L/browser" || { echo "FAIL  the browser of the papers"; exit 1; }
     export ABAAD_PDF_CHROMIUM="$L/browser/chrome-headless-shell-linux64/chrome-headless-shell"
   fi
-  start 'selling, money, permissions, isolation' node node-migration/tests/run.mjs
-  start 'types of the server' bash node-migration/tests/types.sh
-  start 'types of the screens' npx tsc --noEmit
+  P=""; [ "$W" = server ] && P="${2:-}"
+  start "selling, money, permissions, isolation${P:+ $P}" node node-migration/tests/run.mjs ${P:+--shard="$P"}
+  case "$P" in '' | 1/*) start 'types of the server' bash node-migration/tests/types.sh; start 'types of the screens' npx tsc --noEmit ;; esac
 fi
 if [ "$W" != server ]; then start "the screens ${2:-}" npx vitest run --testTimeout=20000 ${2:+--shard="$2"}; fi
 for i in "${!pids[@]}"; do r=0; wait "${pids[$i]}" || r=$?; if [ $r = 0 ]; then echo "PASS  ${names[$i]}"; else bad=1; [ $r = 124 ] && echo "TIME  ${names[$i]}: not finished in $LIMIT seconds, so not passed" || { echo "FAIL  ${names[$i]}"; grep -aE -A8 '^ *(✖|×|FAIL)|error TS|AssertionError' "$L/$i" | head -60 | cut -c1-240; }; fi; done

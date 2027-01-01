@@ -62,14 +62,16 @@ export function keepInBrowser(event: { preventDefault(): void; currentTarget: HT
 }
 
 /**
- * نافذةُ الربط كما تُفتح على الكمبيوتر. عدّةُ Meta تطلب من الهاتف نسختَها المختصرة (`m.facebook.com` و`display=touch`)، والمالك يريد
- * الصفحةَ نفسها التي يراها على اللابتوب فيدخل ويكتب رقمه (2027-01-01). وما عدا عنوانَ نافذة الدخول يبقى كما هو.
+ * نافذةُ الدخول على الهاتف من `m.facebook.com` دائمًا.
+ *
+ * صفحةُ الإذن نفسُها (`/dialog/`) مستثناةٌ من روابط تطبيق فيسبوك، لكنّ من لم يدخل في المتصفّح تحوّله Meta إلى صفحة دخولٍ على
+ * النطاق نفسه، وعلى `www` يخطفها التطبيقُ فيفتح رئيسيّته. ونطاقُ الهاتف لا يخطفه. (جُرّب `www` على آيفون المالك 2027-01-01 ففتح التطبيق.)
  */
-export function asOnComputer(url: string): string {
+export function forPhone(url: string): string {
     const u = new URL(url);
-    if (!/\/dialog\//.test(u.pathname)) return url;
-    if (['m.facebook.com', 'touch.facebook.com', 'facebook.com'].includes(u.hostname)) u.hostname = 'www.facebook.com';
-    if (u.searchParams.get('display') !== 'popup') u.searchParams.set('display', 'popup');
+    if (!/\/dialog\//.test(u.pathname) || !/(^|\.)facebook\.com$/.test(u.hostname)) return url;
+    u.hostname = 'm.facebook.com';
+    u.searchParams.set('display', 'touch');
 
     return u.toString();
 }
@@ -95,7 +97,7 @@ export function catchMetaWindow(launch: () => void, isMeta: (origin: string) => 
         if (!isMeta(origin)) return real.call(window, url, name, features);
         back();
 
-        return openAfterTap(asOnComputer(String(url)), words, real.bind(window), name, features);
+        return openAfterTap(forPhone(String(url)), words, real.bind(window), name, features);
     };
 
     window.open = ours;

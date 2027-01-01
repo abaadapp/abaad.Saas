@@ -41,8 +41,9 @@ if (!R.t(this.mayManage())) {
 return R.call(F.back(), "withErrors", [R.m(["instagram", F.__("ربط إنستقرام لصاحب الحساب.")])]);
 }
 const $from = (await R.call($request, "input", ["from"]));
-if (F.in_array($from, R.l("app", "browser"), true)) (await WhatsAppPhoneLink.trace($business, "بدأ الربط من الهاتف — " + WhatsAppPhoneLink.device(R.call($request, "userAgent", []), $from), "إنستقرام"));
-return Inertia.location((await InstagramLink.authorizeUrl($business, R.call($request, "user", []))));
+const $phone = F.in_array($from, R.l("app", "browser"), true), $url = (await InstagramLink.authorizeUrl($business, R.call($request, "user", [])));
+if ($phone) (await WhatsAppPhoneLink.trace($business, "بدأ الربط من الهاتف — " + WhatsAppPhoneLink.device(R.call($request, "userAgent", []), $from), "إنستقرام"));
+return Inertia.location(($phone ? WhatsAppPhoneLink.onPhone($url) : $url));
   }
 
   async disconnect(): Promise<any> {

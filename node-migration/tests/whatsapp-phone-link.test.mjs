@@ -29,7 +29,7 @@ beforeEach(async () => { for (const t of ['whatsapp_billings', 'whatsapp_sender_
 describe('the way of the phone', () => {
   test('goes to Meta’s own page with the same application, configuration and kind as the window, and back to us', async () => {
     const app = await start('coexistence'), api = await start('cloud_api')
-    assert.match(app.href, /^https:\/\/www\.facebook\.com\/v[\d.]+\/dialog\/oauth\?/)
+    assert.match(app.href, /^https:\/\/m\.facebook\.com\/v[\d.]+\/dialog\/oauth\?/)
     assert.deepEqual(['client_id', 'config_id', 'response_type', 'override_default_response_type'].map((k) => app.searchParams.get(k)), ['1001', '7001', 'code', 'true'])
     assert.equal(new URL(app.searchParams.get('redirect_uri')).pathname, RETURN); assert.ok(app.searchParams.get('state').length >= 40); assert.notEqual(app.searchParams.get('state'), api.searchParams.get('state'))
     assert.equal(JSON.parse(app.searchParams.get('extras')).featureType, 'whatsapp_business_app_onboarding'); assert.equal('featureType' in JSON.parse(api.searchParams.get('extras')), false)

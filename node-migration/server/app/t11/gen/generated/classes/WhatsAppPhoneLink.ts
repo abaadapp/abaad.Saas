@@ -15,7 +15,13 @@ import { R, F, DB, Cache, Str } from '../../runtime/index.js'
 export class WhatsAppPhoneLink {
   static fqcn = "App\\Support\\WhatsAppPhoneLink"
   static get KEY(): any { return "whatsapp_phone_link" }
-  static get DIALOG(): any { return "https://www.facebook.com" }
+  /**
+   * عنوانُ الهاتف `m.` لا `www.`: مع `www.` تدور صفحةُ الدخول عند Meta بين العنوانين على iPhone («Too many redirects»)، ومع `m.` وصل المالكُ
+   * من Safari على هاتفه إلى صفحة الربط (2027-01-02). وتوصي به Meta لمتصفّح الهاتف في Business Login (Meta Business Extension › Mobile).
+   */
+  static get DIALOG(): any { return "https://m.facebook.com" }
+  /** عنوانُ الدخول نفسُه، لهاتف */
+  static onPhone($url: any): string { return R.s($url).replace(/^https:\/\/www\.facebook\.com\//, this.DIALOG + "/") }
   /** ما يمهله التاجرُ في صفحات Meta. والرمزُ يُبدَّل فورَ رجوعه */
   static get STATE_MINUTES(): any { return 20 }
 

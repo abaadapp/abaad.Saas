@@ -20,14 +20,14 @@ test('from a phone: the same tab goes to Meta without the tap, through its other
   await ctx.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' }))
   await ctx.route(/^https:\/\/([a-z]+\.)?facebook\.com\//, async (r) => {
     const q = r.request(), u = new URL(q.url()); if (!q.isNavigationRequest()) return r.fulfill({ status: 204, body: '' })
-    if (u.hostname === 'www.facebook.com') return r.fulfill(html(`<script>location.replace(${JSON.stringify(`https://business.facebook.com/step${u.search}`)})</script>`))
+    if (u.hostname === 'm.facebook.com') return r.fulfill(html(`<script>location.replace(${JSON.stringify(`https://business.facebook.com/step${u.search}`)})</script>`))
     return r.fulfill(html(`<script>location.replace(${JSON.stringify(`${u.searchParams.get('redirect_uri')}?code=${CODE}&state=${u.searchParams.get('state')}`)})</script>`))
   })
   const p = await ctx.newPage(); await p.goto(w.base + PAGE, { waitUntil: 'networkidle' }); const tabs = ctx.pages().length
   const cdp = await ctx.newCDPSession(p); await cdp.send('Network.enable'); cdp.on('Network.requestWillBeSent', (e) => { const h = new URL(e.request.url).hostname; if (e.type === 'Document' && h.endsWith('facebook.com')) seen.push([h, e.hasUserGesture]) })
   await p.getByTestId('connect-whatsapp').tap()
   for (let i = 0; i < 60 && !(await w.q("select 1 from whatsapp_connections where business_id = 1 and coexistence and status = 'active'")).length; i++) await p.waitForTimeout(100)
-  assert.deepEqual(seen, [['www.facebook.com', false], ['business.facebook.com', false]], 'the tap travelled with it')
+  assert.deepEqual(seen, [['m.facebook.com', false], ['business.facebook.com', false]], 'the tap travelled with it')
   assert.equal((await w.q("select 1 from whatsapp_connections where business_id = 1 and coexistence and status = 'active'")).length, 1, w.log())
   await p.waitForURL(w.base + PAGE); await p.waitForLoadState('networkidle'); assert.equal(ctx.pages().length, tabs, 'no other tab')
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/phone-linked.png` })

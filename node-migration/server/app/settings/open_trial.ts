@@ -133,3 +133,6 @@ export async function closeTrial(q: Queryable, businessId: number): Promise<bool
 /** من دُفع اشتراكُه وبقيت تجربتُه مفتوحة */
 export const LEFT_OPEN = `select a.business_id from subscription_agreements a
   where a.terms::jsonb ? 'open_trial' and exists (select 1 from invoices i where i.business_id = a.business_id and i.status = 'مدفوعة' and i.kind = 'اشتراك')`
+/** انتهت تجربةُ من سجّل بنفسه ولم يدفع: شرطُ SQL على صفّ `businesses` باسم b (Tenancy::locked لهذا الصنف وحدَه). لا دخولَ له ولا أتمتة */
+export const TRIAL_OVER = `(b.registration_source = 'self_signup' and not coalesce(b.is_demo, false) and b.ends_at is not null and b.ends_at < (now() at time zone '${C.APP_TZ}')::date
+  and not exists (select 1 from invoices i where i.business_id = b.id and i.status = 'مدفوعة' and i.kind = 'اشتراك'))`

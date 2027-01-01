@@ -112,16 +112,20 @@ describe('once for an email and once for a device', () => {
   /** A browser with its own cookies: what it was given at the door goes with it every time, the session too */
   const browser = () => {
     const jar = {}, keep = (r) => { for (const c of r.headers.getSetCookie()) { const [k, v] = c.split(';')[0].split(/=(.*)/s); jar[k] = v }; return r }, cookie = () => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ')
-    const go = async (path, body) => keep(await fetch(w.base + path, { method: body ? 'POST' : 'GET', redirect: 'manual', body: body && JSON.stringify(body), headers: { Accept: 'text/html', Cookie: cookie(), Referer: w.base + '/register', ...(body ? { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(jar['XSRF-TOKEN'] ?? '') } : {}) } }))
+    const go = async (path, body, data, version = '1') => { const r = keep(await fetch(w.base + path, { method: body ? 'POST' : 'GET', redirect: 'manual', body: body && JSON.stringify(body), headers: { Accept: 'text/html', ...(data ? { 'X-Inertia': 'true', 'X-Requested-With': 'XMLHttpRequest', 'X-Inertia-Version': version } : {}), Cookie: cookie(), Referer: w.base + '/register', ...(body ? { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(jar['XSRF-TOKEN'] ?? '') } : {}) } })); return r.status === 409 && version === '1' ? go(path, body, data, (await r.json()).version) : r }
     return { jar, go, leave: () => { for (const k of Object.keys(jar)) if (k !== 'abaad_trial_device') delete jar[k] },
       signUp: async (email, shop = 'متجر ' + email) => { await w.calm(); await go('/register'); await go('/register', { name: 'صاحب', shop, type: 'محل ورود', email, phone: '91234500', password: 'test-only-1', team_size: null }); return (await w.q('select * from businesses where name = $1', [shop]))[0] ?? null } }
   }
   const said = async (b) => (await door(Object.entries(b.jar).map(([k, v]) => `${k}=${v}`).join('; '))).used ?? ''
   const over = (shop) => w.q('update businesses set ends_at = $2 where id = $1', [shop.id, shift(-1)])
-  test('when his days are over his email opens nothing: signing in leads to the closed account, signing up again is refused', async () => {
+  test('when his days are over his email opens nothing: signing in is refused, and signing up again', async () => {
     const b = browser(), shop = await b.signUp('once@poc.test'); assert.ok(shop); await over(shop)
-    const back = browser(); await back.go('/login'); await back.go('/login', { email: 'once@poc.test', password: 'test-only-1' })
-    for (const p of ['/admin/dashboard', '/admin/products', '/pos']) { const r = await back.go(p); assert.equal(r.status, 302, p); assert.match(r.headers.get('location'), /subscription-expired/, p) }
+    const back = browser(), { version } = await (await back.go('/login', undefined, true)).json(); const r = await back.go('/login', { email: 'once@poc.test', password: 'test-only-1' }); assert.equal(r.status, 302); assert.doesNotMatch(r.headers.get('location'), /admin|pos|expired/)
+    assert.match(await (await back.go('/login', undefined, true, version)).text(), /انتهت تجربتك المجانية/)
+    for (const p of ['/admin/dashboard', '/admin/products', '/pos']) { const g = await back.go(p); assert.equal(g.status, 302, p); assert.match(g.headers.get('location'), /^http:\/\/[^/]+\/?(login)?$/, p) }
+    // Who paid once and let it end still comes in, to the page that renews
+    await w.q("insert into invoices (number, business_id, plan_id, amount, issued_at, status, kind, created_at, updated_at) values ('X-2', $1, $2, 10, now(), 'مدفوعة', 'اشتراك', now(), now())", [shop.id, BASIC]); await w.q('update businesses set ends_at = $2 where id = $1', [shop.id, shift(-60)])
+    await w.calm(); const paid = browser(); await paid.go('/login'); await paid.go('/login', { email: 'once@poc.test', password: 'test-only-1' }); assert.match((await paid.go('/admin/products')).headers.get('location'), /subscription-expired/)
     for (const [i, same] of ['once@poc.test', 'ONCE@poc.test', 'once+2@poc.test'].entries()) assert.equal(await browser().signUp(same, 'ثانية ' + i), null, same)
   })
   test('nor after he has changed the email of his account, nor with the dots that Gmail does not read', async () => {
@@ -135,7 +139,7 @@ describe('once for an email and once for a device', () => {
   })
   test('pressed five times at once: one shop', async () => {
     const b = browser(); await w.calm(); await b.go('/register'); const n = async () => (await w.one("select count(*)::int n from businesses where name like 'معًا%'")).n
-    await Promise.all([1, 2, 3, 4, 5].map((i) => b.go('/register', { name: 'صاحب', shop: 'معًا ' + i, type: 'محل ورود', email: `together${i}@poc.test`, phone: '91234500', password: 'test-only-1' }))); assert.equal(await n(), 1)
+    await Promise.all([1, 2, 3, 4, 5].map((i) => b.go('/register', { name: 'صاحب', shop: 'معًا ' + i, type: 'محل ورود', email: `together${i}@poc.test`, phone: '91234500', password: 'test-only-1' }))); assert.equal(await n(), 1); assert.doesNotMatch(w.log(), /timeout exceeded when trying to connect/)
   })
   test('what is kept is a print, not the email nor the mark; a refused sign-up leaves nothing; the platform can lift the rule of the device', async () => {
     const b = browser(), shop = await b.signUp('print@poc.test'), kept = await w.q("select key, value from settings where business_id = $1 and key like 'signup_%' order by key", [shop.id])
@@ -157,6 +161,22 @@ describe('what the trial opened ends with it', () => {
     assert.deepEqual(await w.q("select distinct ends_at::date::text e from business_addons where business_id = $1", [shop.id]), [{ e: shop.ends_at }])
     await w.q('update businesses set ends_at = $2 where id = $1', [shop.id, shift(-1)]); await w.q('update business_addons set ends_at = $2 where business_id = $1', [shop.id, shift(-1)]); assert.equal(await asks(), 0, 'the account is closed')
     await boss.post(`/super-admin/businesses/${shop.id}/trial/extend`, { days: 7, reason: 'طلب التاجر مهلة' }); assert.equal(await asks(), 1, 'given more days')
+  })
+  test('the automation of its events on WhatsApp, and of its Instagram, stop too, before the night has marked the shop', async () => {
+    await setting('whatsapp_flows', 'all'); const { shop, me } = await signUp(), id = shop.id, sent = (part) => w.outside.calls.filter((c) => c.method === 'POST' && c.url.includes(part)).length
+    w.outside.rules = [{ url: '/messages', answer: () => ({ json: { messages: [{ id: 'wamid.f' + Math.random() }], message_id: 'm', recipient_id: '1' } }) }, { url: '/message_templates', answer: ({ body }) => (body?.name ? { json: { id: '9', status: 'APPROVED', category: body.category } } : { json: { data: [] } }) }, { url: '/replies', answer: { json: { id: '1' } } }]
+    await w.q("update businesses set whatsapp_enabled = true, whatsapp_mode = 'business_own', whatsapp_own_allowed = true, whatsapp_conversations_enabled = true where id = $1", [id])
+    await w.q("insert into whatsapp_connections (owner_type, business_id, waba_id, phone_number_id, display_phone_number, access_token, status, supports_inbox, billing_exempt, connected_at, created_at, updated_at) values ('business', $1, '888', '8881', '+968 6000 0088', $2, 'active', true, true, now(), now(), now())", [id, w.sealed('t')])
+    await w.q("insert into instagram_connections (business_id, ig_user_id, username, access_token, token_expires_at, permissions, subscribed_fields, status, connected_at, created_at, updated_at) values ($1, '17840088', 'shop.t', $2, now() + interval '50 days', $3, $4, 'active', now() - interval '1 day', now(), now())", [id, w.sealed('ig'), JSON.stringify(['instagram_basic', 'instagram_manage_messages', 'instagram_manage_comments']), JSON.stringify(['comments', 'messages'])])
+    await customer(me, shop, 'زبون الأتمتة', '96891117777'); const who = (await w.one('select id from customers where business_id = $1', [id])).id
+    await me.post('/admin/integrations/whatsapp/flows', { name: 'فاتورة', event: 'invoice_issued', purpose: 'service', line: null, conditions: {}, timing: {}, body_ar: 'فاتورتك {رقم_الفاتورة} جاهزة لدينا.', body_en: '', publish: true }); assert.equal((await w.one('select status from whatsapp_flows where business_id = $1', [id])).status, 'published')
+    await me.post('/admin/integrations/instagram/automations', { name: 'x', trigger: 'message', match: 'contains', keywords: ['price'], excluded: [], reply_ar: 'السعر 12', reply_en: 'It costs 12', buttons: [], cooldown_minutes: 1, status: 'published' }); assert.equal((await w.q("select 1 from channel_automations where business_id = $1", [id])).length, 1)
+    const clock = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 19).replace('T', ' '), invoice = async () => { const n = async () => (await w.one('select count(*)::int n from customer_invoices where business_id = $1', [id])).n, was = await n(); await me.post('/admin/customer-invoices', { customer_id: who, issued_at: today(), due_at: shift(5), payment_method: 'آجل', issue: true, items: [{ description: 'x', quantity: 1, unit_price: 3 }] }); assert.equal(await n(), was + 1) }
+    const sweep = async () => { const was = sent('8881/messages'); assert.equal((await w.command(clock(), 'whatsapp:run-flows')).code, 0); return sent('8881/messages') - was }
+    let m = 0; const dm = async () => { const was = sent('/messages'), body = JSON.stringify({ object: 'instagram', entry: [{ id: '17840088', time: Date.now(), messaging: [{ sender: { id: '77' + ++m }, recipient: { id: '17840088' }, timestamp: Date.now(), message: { mid: 'mt' + m, text: 'price' } }] }] }); assert.equal((await fetch(w.base + '/webhooks/instagram', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': 'sha256=' + createHmac('sha256', 'meta-secret').update(body).digest('hex') }, body })).status, 200); await w.worker(); return sent('/messages') - was }
+    await invoice(); assert.equal(await sweep(), 1, 'in the trial the flow sends'); assert.equal(await dm(), 1, 'in the trial Instagram answers')
+    await invoice(); await w.q('update businesses set ends_at = $2 where id = $1', [id, shift(-1)]); assert.equal((await shopOf(id)).status, 'نشط')
+    assert.equal(await sweep(), 0, 'the flow of a closed account'); assert.equal(await dm(), 0, 'the Instagram of a closed account'); await setting('whatsapp_flows', null)
   })
   test('the limit that the trial passed is said before the money is taken, not after', async () => {
     const { shop, me } = await signUp(), J = { headers: { Accept: 'application/json' } }, last = () => w.one('select * from signup_requests where converts_business_id = $1 order by id desc limit 1', [shop.id]); for (const name of ['الأول', 'الثاني']) await me.post('/admin/branches', { name, active: true })

@@ -25,7 +25,7 @@ const { ADDONS, LEGACY } = C.PRICING
 export const signupOpen = async (): Promise<boolean> =>
   (await platform(S.SIGNUP.SWITCH, '1')) !== '0'
 /** أتفتح التجربةُ النظامَ كلَّه؟ الأصلُ نعم (المالك، 2027-01-01)، ومن أراد الأساسيّةَ وحدها كتب 0 في إعدادات المنصّة */
-const trialIsOpen = async (): Promise<boolean> => (await platform('self_signup_open_trial', '1')) !== '0'
+const trialIsOpen = async (on?: On): Promise<boolean> => (await platform('self_signup_open_trial', '1', on)) !== '0'
 const DEVICE_USED = 'سبق أن فُتحت تجربة مجانية من هذا الجهاز. سجّل الدخول بحسابك، أو تواصل مع فريق أبعاد للاشتراك.'
 const basicPlan = (on?: On) =>
   first('select * from plans where code = $1 limit 1', [C.PLAN_CODE_BASIC], on)
@@ -52,7 +52,7 @@ export async function launchReady(on?: On): Promise<boolean> {
 }
 /** PricingPolicy::forNewMerchant */
 export async function policyForNew(on?: On): Promise<string> {
-  const enabled = (await platform(S.POLICY_SWITCH, '0')) === '1'
+  const enabled = (await platform(S.POLICY_SWITCH, '0', on)) === '1'
   return enabled && (await launchReady(on)) ? ADDONS : LEGACY
 }
 export const signupReady = async (): Promise<boolean> => (await policyForNew()) === ADDONS
@@ -193,7 +193,7 @@ async function register(w: Web, data: Row): Promise<Row | null> {
     business.id = await insertRow(tx, 'businesses', business)
     const owner = await provisionOwner(tx, business, data.email, passwordHash, trim(data.name))
     await markOnce(tx, business.id, data.email, mark)
-    const open = await trialIsOpen()
+    const open = await trialIsOpen(tx)
     await sealAgreement(tx, business.id, S.SIGNUP.PATH, 'trial', null, open)
     if (open) await openTrial(tx, business.id)
     await starterCategories(tx, business.id, business.type)

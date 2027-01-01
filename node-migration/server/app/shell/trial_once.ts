@@ -37,9 +37,9 @@ export function deviceMark(w: Web): string {
 const taken = (key: string, value: string, on?: PoolClient) =>
   exists('select 1 from settings where key = $1 and value = $2 and business_id is not null limit 1', [key, print(value)], on)
 /** لفريق أبعاد إن سجّل لتجّارٍ من جهازه: إعدادُ المنصّة 0 */
-const counts = async (): Promise<boolean> => (await platform('self_signup_once_per_device', '1')) !== '0'
+const counts = async (on?: PoolClient): Promise<boolean> => (await platform('self_signup_once_per_device', '1', on)) !== '0'
 export const deviceUsed = async (mark: string, on?: PoolClient): Promise<boolean> =>
-  (await counts()) && (await taken(DEVICE, mark, on))
+  (await counts(on)) && (await taken(DEVICE, mark, on))
 
 /** ومن سجّل قبل هذه القاعدة لا بصمةَ له: يُعرف بالبريد على متجره */
 const emailUsed = async (email: string, tx: PoolClient): Promise<boolean> =>

@@ -17,10 +17,12 @@ export const production = (): boolean =>
 export const seconds = (key: string, fallback: number): number =>
   Number.parseInt(env(key) ?? '', 10) || fallback
 /** Tenancy::platform */
-export async function platform(key: string, fallback: string | null = null): Promise<string | null> {
+/** on: داخل معاملةٍ تُسأل وصلتُها، فلا يُطلب من الحوض وصلةٌ ثانيةٌ وهو يُنتظر */
+export async function platform(key: string, fallback: string | null = null, on?: Parameters<typeof scalar>[2]): Promise<string | null> {
   const value = await scalar(
     'select value from settings where business_id is null and key = $1 limit 1',
-    [key]
+    [key],
+    on
   )
   return value === null || value === '' ? fallback : value
 }

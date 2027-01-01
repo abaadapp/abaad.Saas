@@ -1,5 +1,7 @@
 import { router } from '@inertiajs/react';
+import { CreditCard } from 'lucide-react';
 import { useState } from 'react';
+import CopyButton from '@/Components/CopyButton';
 import StatusPill, { type SetupState } from '@/Components/StatusPill';
 import { Button } from '@/Components/ui/button';
 import { useTranslate } from '@/lib/i18n';
@@ -35,6 +37,7 @@ export interface MerchantBilling {
     lines?: (Omit<MerchantBilling, 'lines'> & { kind: 'api' | 'business_app' })[];
 }
 
+/** البطاقةُ تُكتب عند Meta وحدها: لا خانةَ لها هنا، ولا يمرّ رقمُها بأبعاد. ولا يُضاف إلى الرابط معرّفُ الحساب: Meta لا توثّق ذلك، فيُنسخ ويُختار هناك */
 const PAYMENT_PAGE = 'https://business.facebook.com/latest/billing_hub/payment_methods/';
 
 /**
@@ -61,6 +64,10 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
     const t = useTranslate();
     const [busy, setBusy] = useState<'request' | 'retry' | null>(null);
     const [error, setError] = useState<string | null>(null);
+    // ‏‏فُتحت صفحةُ Meta من هنا: فالزرُّ التالي «أضفتها — أكمل»
+    const [went, setWent] = useState(false);
+    // ‏‏ومن طلب التحقّق قبل أن يضيف بطاقته يبقى الطريقُ إليها أمامه
+    const payable = billing.may_request || billing.may_retry || billing.state === 'pending';
 
     const send = (what: 'request' | 'retry') =>
         router.post(route(`admin.integrations.whatsapp.billing.${what}`), kind ? { kind } : {}, {
@@ -102,18 +109,24 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
                 </p>
             )}
 
-            {billing.may_request && (
-                <ol className="mt-3 list-inside list-decimal space-y-1 text-[12px] leading-relaxed text-[#374151]" data-testid="wa-billing-steps">
-                    <li>
-                        {t('أضف وسيلة دفعك في Meta على هذا الحساب')}
-                        {billing.account && <> (<bdi dir="ltr">{billing.account}</bdi>)</>}{': '}
-                        <a href={PAYMENT_PAGE} target="_blank" rel="noreferrer" className="font-medium text-[#2563eb] underline">
-                            {t('فتح وسائل الدفع في Meta')}
-                        </a>
-                    </li>
-                    <li>{t('اضغط «اطلب التحقق».')}</li>
-                    <li>{t('أرسل لفريق أبعاد صورة صفحة الدفع تُظهر معرّف الحساب ووسيلة الدفع، وأخفِ رقم البطاقة.')}</li>
-                </ol>
+            {payable && (
+                <div className="mt-3 space-y-2 rounded-[12px] bg-[#fafafa] p-3" data-testid="wa-billing-steps">
+                    <ol className="list-inside list-decimal space-y-1 text-[12px] leading-relaxed text-[#374151]">
+                        <li>{t('اضغط الزر، واختر حسابك هذا في صفحة Meta، ثم أضف بطاقتك.')}</li>
+                        <li>{t(billing.may_retry ? 'عد إلى هنا واضغط «أعد المحاولة».' : billing.may_request ? 'عد إلى هنا واضغط «أضفت بطاقتي — أكمل».' : 'عد إلى هنا — طلبك وصل، ولا تحتاج إلى إعادته.')}</li>
+                        {! billing.may_retry && <li>{t('أرسل لفريق أبعاد صورة صفحة الدفع تُظهر معرّف الحساب ووسيلة الدفع، وأخفِ رقم البطاقة.')}</li>}
+                    </ol>
+                    {billing.account && (
+                        <p className="flex flex-wrap items-center gap-2 text-[12px] text-[#374151]">
+                            {t('معرّف حسابك عند Meta')}: <bdi dir="ltr" className="font-semibold">{billing.account}</bdi>
+                            <CopyButton text={billing.account} name="انسخ معرّف الحساب" size="icon-sm" />
+                        </p>
+                    )}
+                    <Button asChild variant={went ? 'outline' : undefined} className="w-full sm:w-auto">
+                        <a href={PAYMENT_PAGE} target="_blank" rel="noreferrer" onClick={() => setWent(true)} data-testid="wa-billing-pay"><CreditCard />{t('أضف بطاقتك في Meta')}</a>
+                    </Button>
+                    <p className="text-[12px] text-[#6b7280]">{t('تكتب بطاقتك في صفحة Meta نفسها. أبعاد لا يراها ولا يحفظها.')}</p>
+                </div>
             )}
 
             {billing.state === 'pending' && billing.requested_at && (
@@ -130,12 +143,12 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
             )}
 
             {mayManage && billing.may_request && (
-                <Button type="button" size="sm" className="mt-3" loading={busy === 'request'} onClick={() => send('request')} data-testid="wa-billing-request">
-                    {t('اطلب التحقق')}
+                <Button type="button" variant={went ? undefined : 'outline'} className="mt-3 w-full sm:w-auto" loading={busy === 'request'} onClick={() => send('request')} data-testid="wa-billing-request">
+                    {t(went ? 'أضفت بطاقتي — أكمل' : 'اطلب التحقق')}
                 </Button>
             )}
             {mayManage && billing.may_retry && (
-                <Button type="button" size="sm" className="mt-3" loading={busy === 'retry'} onClick={() => send('retry')} data-testid="wa-billing-retry">
+                <Button type="button" variant={went ? undefined : 'outline'} className="mt-3 w-full sm:w-auto" loading={busy === 'retry'} onClick={() => send('retry')} data-testid="wa-billing-retry">
                     {t('أصلحت وسيلة الدفع — أعد المحاولة')}
                 </Button>
             )}

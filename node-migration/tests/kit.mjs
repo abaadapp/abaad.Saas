@@ -54,7 +54,7 @@ export async function world({ connections = 1, settings = {} } = {}) {
     appKey = randomBytes(32)
     const port = await freePort(), dir = join(NT_TMP, name); mkdirSync(dir); folder = dir
     w.base = `http://127.0.0.1:${port}`
-    const set = { APP_KEY: 'base64:' + appKey.toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4', META_WHATSAPP_APP_ID: '1001', META_WHATSAPP_APP_SECRET: 'meta-secret', META_WHATSAPP_VERIFY_TOKEN: 'meta-verify', META_GRAPH_URL: `http://127.0.0.1:${stand.address().port}/graph.facebook.com` }
+    const set = { APP_KEY: 'base64:' + appKey.toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4', META_WHATSAPP_APP_ID: '1001', META_WHATSAPP_APP_SECRET: 'meta-secret', META_WHATSAPP_VERIFY_TOKEN: 'meta-verify', META_GRAPH_URL: `http://127.0.0.1:${stand.address().port}/graph.facebook.com`, INSTAGRAM_UNIFIED_GRAPH_URL: `http://127.0.0.1:${stand.address().port}/graph.facebook.com` }
     writeFileSync(join(dir, '.env'), readFileSync(join(NT_TMP, 'env.example'), 'utf8').split('\n').map((l) => { const k = l.split('=')[0]; return k in set ? `${k}=${set[k]}` : l }).concat(Object.entries(settings).map(([k, v]) => `${k}=${v}`)).join('\n'))
     log = join(dir, 'server.log'); const out = openSync(log, 'a')
     env = {

@@ -1,8 +1,9 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (سجلّ الربط من الهاتف): لا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { Controller } from './Controller.js'
 import { Demo } from './Demo.js'
 import { Business } from './Business.js'
+import { WhatsAppPhoneLink } from './WhatsAppPhoneLink.js'
 import { InstagramLink } from './InstagramLink.js'
 import { PlanFeatures } from './PlanFeatures.js'
 import { Permissions } from './Permissions.js'
@@ -29,6 +30,7 @@ if (!R.t(this.mayManage())) {
 return R.call(R.call(F.redirect(), "route", ["admin.integrations.instagram"]), "withErrors", [R.m(["instagram", F.__("ربط إنستقرام لصاحب الحساب.")])]);
 }
 $r = (await InstagramLink.connect($business, R.call($request, "user", []), R.call($request, "query", ["state"]), R.call($request, "query", ["code"]), R.call($request, "query", ["error"])));
+if (!R.t(R.at($r, "ok"))) (await WhatsAppPhoneLink.trace($business, "عاد من Meta ولم يكتمل الربط: " + R.s(R.at($r, "message")), "إنستقرام"));
 return (R.t(R.at($r, "ok")) ? R.call(R.call(F.redirect(), "route", ["admin.integrations.instagram"]), "with", ["toast", R.m(["msg", R.at($r, "message")], ["type", (R.t(R.at($r, "complete")) ? "success" : "warning")])]) : R.call(R.call(F.redirect(), "route", ["admin.integrations.instagram"]), "withErrors", [R.m(["instagram", R.at($r, "message")])]));
   }
 
@@ -38,6 +40,8 @@ $business = (await this.business());
 if (!R.t(this.mayManage())) {
 return R.call(F.back(), "withErrors", [R.m(["instagram", F.__("ربط إنستقرام لصاحب الحساب.")])]);
 }
+const $from = (await R.call($request, "input", ["from"]));
+if (F.in_array($from, R.l("app", "browser"), true)) (await WhatsAppPhoneLink.trace($business, "بدأ الربط من الهاتف — " + WhatsAppPhoneLink.device(R.call($request, "userAgent", []), $from), "إنستقرام"));
 return Inertia.location((await InstagramLink.authorizeUrl($business, R.call($request, "user", []))));
   }
 

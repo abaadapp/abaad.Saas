@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import { type Ctx } from '../console/ctx.js'
 import { day, now, parse, stamp } from '../console/clock.js'
+import { TRIAL_OVER } from '../settings/open_trial.js'
 import { type Condition, EVENTS, type Lang } from './catalog.js'
 import { DETECT, type Found, LOOKBACK_MINUTES, moved, type Timing } from './detect.js'
 import { type Engine, type Line, type Row, withEngine } from './engine.js'
@@ -246,7 +247,7 @@ export async function sweep(x: Ctx): Promise<{ found: number; sent: number }> {
   return withEngine(x.locale, async (e) => {
     const until = Date.now() + RUN_SECONDS * 1000, open = new Map<number, Shop | null>()
     const shop = async (bid: number): Promise<Shop | null> => {
-      if (!open.has(bid)) open.set(bid, (await e.allows(bid)) && (await x.one('select 1 from businesses where id = $1 and status <> all($2)', [bid, DEAD_SHOP])) ? { business: await e.business(bid), senders: new Map() } : null)
+      if (!open.has(bid)) open.set(bid, (await e.allows(bid)) && (await x.one(`select 1 from businesses b where b.id = $1 and b.status <> all($2) and not ${TRIAL_OVER}`, [bid, DEAD_SHOP])) ? { business: await e.business(bid), senders: new Map() } : null)
       return open.get(bid)!
     }
     let found = 0, sent = 0

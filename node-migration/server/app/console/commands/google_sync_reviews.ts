@@ -2,6 +2,7 @@ import { command, OK } from '../define.js'
 import { type Ctx, type Row, type Casts, env, num } from '../ctx.js'
 import { now, parse, stamp } from '../clock.js'
 import { chunkById } from '../support/eloquent.js'
+import { TRIAL_OVER } from '../../settings/open_trial.js'
 import { allows } from '../support/features.js'
 import { strLimit } from '../support/str.js'
 import { acquireLock, decrypt, encrypt, releaseLock } from '../laravel_queue.js'
@@ -139,7 +140,7 @@ export default command({
     if (!configured()) { x.line('عميل OAuth لملفّ الأعمال غير مهيّأ — لا شيء يُسأل عنه.'); return OK }
     const only = input.value('business'), one = only !== null && only !== '' && only !== '0'
     await chunkById(x, 'google_business_accounts', `revoked_at is null and refresh_token is not null and (api_blocked_at is null or api_blocked_at < $1)${one ? ' and business_id = $2' : ''}`, [stamp(now().minus({ hours: 6 })), ...(one ? [Math.trunc(num(only))] : [])], 50, async (account) => {
-      const b = await x.one('select * from businesses where id = $1', [account.business_id])
+      const b = await x.one(`select b.* from businesses b where b.id = $1 and not ${TRIAL_OVER}`, [account.business_id])
       if (!b || b.status !== 'نشط' || !(await allows(x, b, 'integrations'))) return
       for (const branch of await x.q('select * from branches where business_id = $1 and deleted_at is null and exists (select 1 from branch_google_places p where p.branch_id = branches.id and p.gbp_location is not null) order by id', [b.id])) {
         let r

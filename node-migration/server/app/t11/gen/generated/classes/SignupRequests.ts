@@ -1,3 +1,4 @@
+// حُرّر بيد منذ 2027-01-01 (closeTrial): لا يُشغَّل المولّدُ فوقه
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { SignupRequest } from './SignupRequest.js'
@@ -34,6 +35,8 @@ import { Demo } from './Demo.js'
 import { Currency } from './Currency.js'
 import { SubscriptionAgreement } from './SubscriptionAgreement.js'
 import { AgreementEditor } from './AgreementEditor.js'
+import { closeTrial } from '../../../../settings/open_trial.js'
+import { ctx } from '../../runtime/ctx.js'
 import { R, F, DomainException, DB, ValidationException, Validator, Str, Storage, Rule } from '../../runtime/index.js'
 
 export class SignupRequests {
@@ -50,6 +53,25 @@ export class SignupRequests {
   static get READY(): any { return R.once(this, 'READY', () => "ready") }
   static get EDITABLE(): any { return R.once(this, 'EDITABLE', () => R.l(SignupRequests.DRAFT, SignupRequests.AWAITING_APPROVAL, SignupRequests.AWAITING_PAYMENT)) }
   static get SOURCE_CONVERSION(): any { return R.once(this, 'SOURCE_CONVERSION', () => "conversion") }
+
+  /** بيد (2027-01-01): المتجرُ داخلَ حدود ما اتُّفق عليه. يُسأل قبل الاعتماد والسداد، لا بعد أن يُقبض المالُ فتُرفض الترقية */
+  static async assertRoom($business: any, $doc: any): Promise<void> {
+const $quote: any = R.arr(R.at(R.prop($doc, "snapshot"), "quote")), $terms: any = R.arr(R.at(R.prop($doc, "snapshot"), "terms"));
+let $key: any, $limit: any, $used: any;
+L2: for (const [k2, v2] of R.each(R.at($terms, "limits"))) {
+$key = k2;
+$limit = v2;
+$used = (await PlanLimits.used(R.int(R.prop($business, "id")), $key));
+if ((R.same((R.at($limit, "mode") ?? null), Agreement.CUSTOM) && (R.cmp($used, R.add(R.int(R.at($limit, "value")), (($key === "branches") ? F.array_sum(F.array_map((($l: any): any => (R.same((R.at($l, "capability") ?? null), Catalog.BRANCHES) ? R.int(R.at($l, "quantity")) : 0)), R.at($quote, "lines"))) : 0))) > 0))) {
+R.raise(new DomainException(F.__("في المتجر :u من «:l» والحدُّ المتَّفق :c — ارفع الحدّ في الطلب قبل الترقية.", R.m(["u", $used], ["l", F.__((R.at(R.m(["branches", "الفروع"], ["employees", "المستخدمون"], ["products", "المنتجات"]), $key) ?? $key))], ["c", R.at($limit, "value")]))));
+}
+}
+  }
+  private static async assertRoomFor($request: any, $doc: any): Promise<void> {
+if (!R.t(R.prop($request, "converts_business_id")) || $doc == null) return;
+const $business: any = (await R.call(Business.query().whereKey(R.prop($request, "converts_business_id")), "first", []));
+if ($business) await SignupRequests.assertRoom($business, $doc);
+  }
 
   static async approve($request: any, $by: any): Promise<any> {
 
@@ -71,6 +93,7 @@ if (!R.t((await SignupRequests.documentMatches($request, $doc)))) {
 R.raise(new DomainException(F.__("تغيّر الاتفاق بعد إصدار الوثيقة — أصدر نسخةً محدَّثةً واعتمدها.")));
 }
 }
+await SignupRequests.assertRoomFor($request, $doc);
 $needsPayment = (($doc != null) && (R.num(R.prop($doc, "total")) > 0));
 (await R.call($request, "update", [R.m(["approval_status", "approved"], ["approved_at", F.now()], ["approved_by", R.prop($by, "id")], ["approved_document_id", R.prop($doc, "id")], ["status", (R.t($needsPayment) ? SignupRequests.AWAITING_PAYMENT : SignupRequests.READY)], ["payment_status", ((($doc != null) && !R.t($needsPayment)) ? "waived" : R.prop($request, "payment_status"))])]));
 (await Activity.log("updated", (("اعتُمد طلب التسجيل: " + R.s(R.prop($request, "company_name"))) + R.s((R.t($doc) ? ((((" — الوثيقة " + R.s(R.prop($doc, "number"))) + " (مراجعة ") + R.s((await R.prop($doc, "revision")))) + ")") : ""))), R.m(["business_id", null], ["subject_id", R.prop($request, "id")], ["subject_type", "signup_request"])));
@@ -122,7 +145,7 @@ return ((R.t(R.prop($business, "is_demo"))) ? F.__("متجرٌ تجريبيٌّ 
 
   static async convert($request: any, $by: any): Promise<any> {
 let $result: any; 
-$result = (await Contention.attempt((($request$0: any): any => (async () => { let $business: any, $why: any, $doc: any, $quote: any, $terms: any, $plan: any, $payload: any, $biz: any, _t1c1: any, $sectorIds: any, $key: any, $limit: any, $used: any, $bought: any, $invoice: any, $lead: any; let $request: any = R.cp($request$0); $request = (await R.call(R.call(SignupRequest.query().whereKey(R.prop($request, "id")), "lockForUpdate", []), "firstOrFail", []));
+$result = (await Contention.attempt((($request$0: any): any => (async () => { let $business: any, $why: any, $doc: any, $quote: any, $terms: any, $plan: any, $payload: any, $biz: any, _t1c1: any, $sectorIds: any, $bought: any, $invoice: any, $lead: any; let $request: any = R.cp($request$0); $request = (await R.call(R.call(SignupRequest.query().whereKey(R.prop($request, "id")), "lockForUpdate", []), "firstOrFail", []));
 if (R.same(R.prop($request, "status"), SignupRequests.COMPLETED)) {
 R.raise(new DomainException(F.__("نُفّذ هذا الطلب من قبل.")));
 }
@@ -150,17 +173,13 @@ $plan = (await Plan.query().findOrFail((R.at(R.at($terms, "plan"), "id") ?? 0)))
 $payload = R.arr(R.prop($request, "payload"));
 $biz = R.arr((R.at($payload, "business") ?? R.l()));
 $sectorIds = (R.t(_t1c1 = Sectors.chosen($biz)) ? _t1c1 : (await Sectors.of($business)));
-L2: for (const [k2, v2] of R.each(R.at($terms, "limits"))) {
-$key = k2;
-$limit = v2;
-$used = (await PlanLimits.used(R.int(R.prop($business, "id")), $key));
-if ((R.same((R.at($limit, "mode") ?? null), Agreement.CUSTOM) && (R.cmp($used, R.add(R.int(R.at($limit, "value")), (($key === "branches") ? F.array_sum(F.array_map((($l: any): any => (R.same((R.at($l, "capability") ?? null), Catalog.BRANCHES) ? R.int(R.at($l, "quantity")) : 0)), R.at($quote, "lines"))) : 0))) > 0))) {
-R.raise(new DomainException(F.__("في المتجر :u من «:l» والحدُّ المتَّفق :c — ارفع الحدّ في الطلب قبل الترقية.", R.m(["u", $used], ["l", F.__((R.at(R.m(["branches", "الفروع"], ["employees", "المستخدمون"], ["products", "المنتجات"]), $key) ?? $key))], ["c", R.at($limit, "value")]))));
-}
-}
+await SignupRequests.assertRoom($business, $doc);
 (await R.call(R.call($business, "forceFill", [R.add(F.array_filter(R.m(["name", (R.at($biz, "name") ?? null)], ["name_en", (R.at($biz, "name_en") ?? null)], ["type", (R.at($biz, "type") ?? null)], ["city", (R.at($biz, "city") ?? null)], ["address", (R.at($biz, "address") ?? null)], ["owner_name", (R.at(R.at($payload, "owner"), "name") ?? null)], ["phone", (R.at($biz, "phone") ?? (R.at(R.at($payload, "owner"), "phone") ?? null))], ["email", (R.at(R.at($payload, "owner"), "email") ?? null)]), "filled"), R.m(["plan_id", R.prop($plan, "id")], ["sector_id", ((await Sectors.primary($sectorIds, R.prop($plan, "id"))) ?? R.prop($plan, "sector_id"))], ["pricing_policy", (F.in_array((R.at($terms, "policy") ?? null), PricingPolicy.POLICIES, true) ? R.at($terms, "policy") : R.prop($business, "pricing_policy"))]))]), "save", []));
 (await Sectors.sync($business, $sectorIds));
 (await SignupRequests.moveLogo($request, $business));
+// بيد (2027-01-01): ما فتحته التجربةُ يُغلق قبل أن يُكتب الاتفاقُ المدفوع وتُفعَّل إضافاتُه — settings/open_trial.ts
+await closeTrial(ctx().db as any, Number(R.prop($business, "id")));
+(await R.call($business, "refresh", []));
 Entitlements.flush();
 (await SignupRequests.writeAgreement($business, $request, $doc, $quote, $terms, NewMerchantSubscription.PAID, $by));
 $bought = F.array_column(F.array_filter(R.at($quote, "lines"), (($l: any): any => (R.at($l, "type") === "addon"))), "addon_id");
@@ -454,6 +473,7 @@ $doc = (await R.call($request, "currentDocument", []));
 if ((!R.t((await SignupRequests.documentMatches($request, $doc))) || !R.same(R.int(R.prop($request, "approved_document_id")), R.int(R.prop($doc, "id"))))) {
 R.raise(new DomainException(F.__("أصدر وثيقةً محدَّثةً واعتمدها قبل تسجيل السداد.")));
 }
+await SignupRequests.assertRoomFor($request, $doc);
 $paid = R.int(F.round((R.num($amount) * 1000)));
 $due = R.int(F.round((R.num(R.prop($doc, "total")) * 1000)));
 if ((R.cmp($paid, $due) < 0)) {

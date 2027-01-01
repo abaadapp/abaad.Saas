@@ -113,3 +113,19 @@ describe('an automation of an event on WhatsApp', () => {
     await p.goto(w.base + '/admin/integrations/whatsapp-business', { waitUntil: 'networkidle' }); await p.getByTestId('both-places').waitFor(); await shot(p, 'both-places'); assert.deepEqual(bad.filter((b) => !b.startsWith('302')), []); await ctx.close()
   })
 })
+
+describe('a merchant signs up from the website', () => {
+  // Last in the file: it writes the plan and the add-ons that the platform sells
+  test('on a telephone: told what the trial is, in by himself, every service open to him; the day after the last, a closed account', async () => {
+    await w.sells(); const v = await w.browserOf(null, { view: 'telephone' }), p = await v.newPage(), bad = w.listen(p), next = () => p.getByRole('button', { name: 'متابعة' }).tap()
+    await p.goto(w.base + '/register', { waitUntil: 'networkidle' }); await p.locator('#name').fill('سالم'); await p.locator('input[type=tel]').fill('91112223'); await next()
+    await p.getByRole('radio').first().tap(); await next(); await p.locator('#shop').fill('ورد سالم'); await next(); await p.getByRole('radio').first().tap(); await next(); await next()
+    await p.locator('#email').fill('door@poc.test'); await p.locator('#password').fill('test-only-1'); await p.getByText('تجربة مجانية لمدة 14 يومًا لكل خدمات أبعاد').waitFor(); await shot(p, 'signup-last-step')
+    await p.getByRole('button', { name: 'ابدأ إدارة متجرك' }).tap(); await p.waitForURL((u) => u.pathname.startsWith('/admin')); await p.waitForLoadState('networkidle'); await shot(p, 'signup-home')
+    for (const [url, n] of [['/admin/subscription/addons', 'services'], ['/admin/integrations', 'integrations'], ['/admin/integrations/instagram', 'instagram'], ['/pos', 'till']]) { const r = await p.goto(w.base + url, { waitUntil: 'networkidle' }); assert.equal(r.status(), 200, url); await shot(p, 'signup-' + n); assert.ok((await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 1, url + ' scrolls sideways') }
+    assert.deepEqual(bad, []); await w.q("update businesses set ends_at = (now() at time zone 'Asia/Muscat')::date - 1 where name = 'ورد سالم'")
+    await p.goto(w.base + '/admin/products', { waitUntil: 'networkidle' }); assert.notEqual(new URL(p.url()).pathname, '/admin/products'); await shot(p, 'signup-closed')
+    await p.getByRole('button', { name: 'تسجيل الخروج' }).tap(); await p.waitForURL((u) => ['/', '/login'].includes(u.pathname)); await p.goto(w.base + '/register', { waitUntil: 'networkidle' }); await p.getByText('سبق أن فُتحت تجربة مجانية من هذا الجهاز').waitFor(); await shot(p, 'signup-twice')
+    await p.goto(w.base + '/login', { waitUntil: 'networkidle' }); await p.fill('input[type=email], input[name=email]', 'door@poc.test'); await p.fill('input[type=password]', 'test-only-1'); await p.click('button[type=submit]'); await p.getByText('انتهت تجربتك المجانية وأُغلق الحساب').first().waitFor(); await shot(p, 'login-closed'); await v.close()
+  })
+})

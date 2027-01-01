@@ -12,7 +12,7 @@ import { C as R } from '../reports/constants.js'
 import { customerLabel } from '../reports/context.js'
 import { listCsv, listFile, listXlsx, moneyLabel, searchTerm, type Dataset } from '../reports/lists.js'
 import { Period, type Query } from '../reports/period.js'
-import { salesSides } from '../reports/ledger.js'
+import { salesSidesByDoor } from '../reports/ledger.js'
 import { fl, r3, t, ymd } from '../reports/php.js'
 import { list, raw, run, sql, type Frag, type Row } from '../reports/sql.js'
 import { logActivity } from '../settings/activity.js'
@@ -141,8 +141,10 @@ async function totals(s: Scope) {
   // سجلٌّ لم يُحصر بصفوفٍ بعينها (بحثٌ أو موظّفٌ أو حال): مبيعاتُه هي مبيعاتُ الدفتر للفترة والفرع والباب — «إجمالي المبيعات» وما رُدَّ وأُلغي والصافي
   // كما في لوحة التحكّم والتقارير. والمحصورُ بصفوفٍ مجموعُ صفوفه كما كان: جزءٌ لا دفترَ له. والمحصَّلُ والمتبقّي من المستندات في الحالين.
   if (searchTerm(s.query) !== '' || ['seller', 'payment_state', 'prep', 'state'].some((k) => text(s.query, k) !== '')) return { ...rest, by_source: by, sales: listed, returns: null, net_sales: null }
-  const w = { start: s.period.start, end: s.period.end, branch: s.branch }, whole = await salesSides(s.r as any, w, s.source)
-  for (const k of DOORS) by[k].sales = s.source === null || s.source === k ? (await salesSides(s.r as any, w, k)).gross : 0
+  const w = { start: s.period.start, end: s.period.end, branch: s.branch }, doors = await salesSidesByDoor(s.r as any, w)
+  // المتجرُ مجموعُ أبوابه وما لا بابَ له: قراءةٌ واحدة للدفتر
+  const whole = [...doors].filter(([k]) => s.source === null || k === s.source).reduce((a, [, v]) => ({ gross: r3(a.gross + v.gross), undone: r3(a.undone + v.undone), net: r3(a.net + v.net) }), { gross: 0, undone: 0, net: 0 })
+  for (const k of DOORS) by[k].sales = s.source === null || s.source === k ? (doors.get(k)?.gross ?? 0) : 0
   return { ...rest, by_source: by, sales: whole.gross, returns: whole.undone, net_sales: whole.net }
 }
 

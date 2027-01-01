@@ -639,7 +639,13 @@ export function rowsFor(
   const spec: [string, string, boolean][] =
     T0 === null
       ? [
-          ['إجمالي المبيعات', 'sales', true],
+          ['إجمالي المبيعات', 'gross_sales', true],
+          ...(Math.abs(fl(src?.returns)) > 0.0005
+            ? ([
+                ['مرتجعات وإلغاءات', 'returns', true],
+                ['صافي المبيعات', 'sales', true],
+              ] as [string, string, boolean][])
+            : []),
           ['منها إضافات', 'addons', true],
           ['تكلفة البضاعة المباعة', 'cogs', true],
           ['صافي الربح', 'profit', true],

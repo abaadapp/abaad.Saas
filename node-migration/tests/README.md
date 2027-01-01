@@ -33,6 +33,7 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `links-page-publish.test.mjs` | the start screen from the shop's own data, publishing the saved draft only, pausing, earlier versions, the QR code, and who may do each |
 | `links-page-switch.test.mjs` | the plan's own commands that open the page for one shop and close it, on an env file with and without a last newline |
 | `links-page-closed.test.mjs` | the switch closed and the tables absent: 404, and the panel works |
+| `sales-corrected.test.mjs` | a corrected sale read with its correction, and the letter, the bell, the files and the doors of the register saying what the cards say |
 | `isolation.test.mjs` | every route that carries a number, asked with the number of another shop: read, written, and inside forms |
 
 ## Rules

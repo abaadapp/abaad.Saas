@@ -219,6 +219,7 @@ const release = (tx: any, bid: number, id: number): Promise<unknown> => tx.query
 async function ready(e: Engine, bid: number, v: Row, before: Row): Promise<Row> {
   const business = await e.business(bid), { line, why, free } = await e.sender(business, v.line)
   if (!line || (why && !free)) throw new Refused('publish', why && e.says(why) ? e.says(why)! : !line ? 'اربط رقم متجرك في واتساب أولًا — الأتمتة تخرج من رقمك وحده.' : 'لا يرسل رقم متجرك الآن — راجع حال الربط في إعدادات واتساب.')
+  if (free && v.purpose === 'marketing') throw new Refused('publish', 'العروض تحتاج بطاقة في حسابك عند Meta من أول رسالة — أضفها من إعدادات واتساب ثم انشر.')
   if (!line.waba) throw new Refused('publish', 'لا يرسل رقم متجرك الآن — راجع حال الربط في إعدادات واتساب.')
   return submit(e, business, bid, v, line, before)
 }

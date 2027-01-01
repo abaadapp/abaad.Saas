@@ -106,7 +106,7 @@ describe('التاجر', () => {
     });
 
     it('البداية المجانيّة: كم بقي له، وما الذي تحتاج بطاقةً من أوّل رسالة، وتنبيهٌ قبل أن تقف', () => {
-        const free = (used: number) => ({ ...MINE, free: { used, limit: 1000, stop_at: 950 } });
+        const free = (used: number) => ({ ...MINE, free: { used, limit: 1000, stop_at: 1000 } });
         const { rerender } = render(<WhatsappBilling billing={free(320)} mayManage />);
         expect(screen.getByTestId('wa-free')).toHaveAttribute('data-state', 'ok');
         expect(screen.getByTestId('wa-free')).toHaveTextContent('320 من 1000 هذا الشهر');
@@ -115,7 +115,7 @@ describe('التاجر', () => {
         expect(screen.getByTestId('wa-billing-pay')).toBeInTheDocument();
         rerender(<WhatsappBilling billing={free(810)} mayManage />);
         expect(screen.getByTestId('wa-free')).toHaveAttribute('data-state', 'near');
-        rerender(<WhatsappBilling billing={free(950)} mayManage />);
+        rerender(<WhatsappBilling billing={free(1000)} mayManage />);
         expect(screen.getByTestId('wa-free')).toHaveTextContent('توقفت ردودك من أبعاد حتى تضيف بطاقتك أو يبدأ الشهر الجديد');
     });
 
@@ -145,16 +145,15 @@ describe('التاجر', () => {
     });
 });
 
-describe('المنصّة تفتح للتاجر أن يُكمل وحده', () => {
-    it('مقفلٌ حتى تُسجَّل تجربةٌ ناجحة، ثمّ يُفتح بعد تأكيد', async () => {
+describe('لا شيء يلزم المنصّة: يعمل وحده، وتستطيع إيقافه', () => {
+    it('يُقال إنّه مفتوح، ويُوقف بعد تأكيد', async () => {
         const user = userEvent.setup();
-        const { rerender } = render(<WhatsAppBillingLock state={{ ...LOCK, self: { on: false, ready: false } }} pilot={[]} />);
-        expect(screen.getByTestId('wa-self-flip')).toBeDisabled();
-        rerender(<WhatsAppBillingLock state={{ ...LOCK, self: { on: false, ready: true } }} pilot={[]} />);
+        render(<WhatsAppBillingLock state={{ ...LOCK, self: true, free_start: true }} pilot={[]} />);
+        expect(screen.getByTestId('wa-free-start')).toHaveTextContent('لا يلزمك شيء');
         await user.click(screen.getByTestId('wa-self-flip'));
         expect(router.post).not.toHaveBeenCalled();
-        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'افتحه' }));
-        expect(last(router.post)?.slice(0, 2)).toEqual(['/super-admin.whatsapp.billing-lock.self', { enabled: true }]);
+        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'أقفله' }));
+        expect(last(router.post)?.slice(0, 2)).toEqual(['/super-admin.whatsapp.billing-lock.self', { enabled: false }]);
     });
 });
 

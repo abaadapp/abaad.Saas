@@ -24,8 +24,8 @@ export interface TrialMessage {
 /** قفلُ الفوترة: أمفتوحٌ النقل، والتجربةُ وما خرج فيها — انظر `App\Support\WhatsAppBillingTrials::state` */
 export interface BillingLockState {
     launched: boolean;
-    /** أيُكمل التاجرُ وحده بعد إضافة بطاقته؟ و‎ready‎: نجحت تجربةٌ حقيقيّة فيجوز فتحُه (`WhatsAppBillingSelf::state`) */
-    self?: { on: boolean; ready: boolean };
+    /** أيُكمل التاجرُ وحده بعد إضافة بطاقته؟ يعمل لكلّ تاجر ما لم يُوقف (`WhatsAppBillingSelf::on`) */
+    self?: boolean;
     /** البداية المجانيّة: يردّ من لا بطاقةَ له حتى حدّ الشهر (`WhatsAppBillingFree`) */
     free_start?: boolean;
     /** أُطلق بقرار مدير المنصّة بلا تجربة — من وكيف ولماذا (`WhatsAppBillingTrials::decision`) */
@@ -118,7 +118,7 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
         const yes = await confirm({
             title: t('البداية المجانية'),
             message: t(enabled
-                ? 'يرد كل تاجر ربط رقمه على من راسله خلال 24 ساعة بلا بطاقة، حتى 950 ردًا في الشهر. الإشعارات والعروض تبقى مقفلة حتى يضيف بطاقته. جرّبها على متجر اختباري أولًا: لم يثبت أن Meta تقبل ردًا من رقم بلا بطاقة.'
+                ? 'يرد كل تاجر ربط رقمه على من راسله خلال 24 ساعة بلا بطاقة، حتى 1000 رد في الشهر، ويتجدد العدد كل شهر. الإشعارات والعروض تحتاج بطاقته.'
                 : 'يتوقف رد من لم يضف بطاقته. من ثبتت فوترته لا يتأثر.'),
             action: t(enabled ? 'افتحه' : 'أقفله'),
         });
@@ -166,19 +166,19 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
                 <div className="mt-3 flex flex-wrap items-start justify-between gap-3 border-t border-[#f0f0f0] pt-3" data-testid="wa-free-start" data-on={state.free_start ? '1' : '0'}>
                     <div className="min-w-0 flex-1">
                         <p className="flex items-center gap-2 font-medium text-[#111]">{t('البداية المجانية')}<Badge variant={state.free_start ? 'success' : 'neutral'}>{t(state.free_start ? 'مفتوح' : 'مقفل')}</Badge></p>
-                        <p className="mt-1 text-[12px] leading-relaxed text-[#6b7280]">{t('يرد التاجر على عملائه بلا بطاقة من ردود Meta المجانية كل شهر، ويرى عدّاده.')}</p>
+                        <p className="mt-1 text-[12px] leading-relaxed text-[#6b7280]">{t('يرد كل تاجر على عملائه بلا بطاقة حتى 1000 رد، ثم يتوقف وحده ويتجدد كل شهر. لا يلزمك شيء.')}</p>
                     </div>
                     <Button type="button" variant="outline" size="sm" onClick={() => void freeStart(! state.free_start)} data-testid="wa-free-flip">{t(state.free_start ? 'أقفله' : 'افتحه')}</Button>
                 </div>
             )}
 
-            {state.self && (
-                <div className="mt-3 flex flex-wrap items-start justify-between gap-3 border-t border-[#f0f0f0] pt-3" data-testid="wa-self" data-on={state.self.on ? '1' : '0'}>
+            {state.self !== undefined && (
+                <div className="mt-3 flex flex-wrap items-start justify-between gap-3 border-t border-[#f0f0f0] pt-3" data-testid="wa-self" data-on={state.self ? '1' : '0'}>
                     <div className="min-w-0 flex-1">
-                        <p className="flex items-center gap-2 font-medium text-[#111]">{t('التاجر يكمل وحده بعد بطاقته')}<Badge variant={state.self.on ? 'success' : 'neutral'}>{t(state.self.on ? 'مفتوح' : 'مقفل')}</Badge></p>
-                        <p className="mt-1 text-[12px] leading-relaxed text-[#6b7280]">{t(state.self.ready ? 'يضيف بطاقته عند Meta، ويضغط زرًا في أبعاد، فيعمل رقمه بلا انتظارك.' : 'يُفتح بعد أن تسجّل هنا نجاح تجربة حقيقية واحدة.')}</p>
+                        <p className="flex items-center gap-2 font-medium text-[#111]">{t('التاجر يكمل وحده بعد بطاقته')}<Badge variant={state.self ? 'success' : 'neutral'}>{t(state.self ? 'مفتوح' : 'مقفل')}</Badge></p>
+                        <p className="mt-1 text-[12px] leading-relaxed text-[#6b7280]">{t('يضيف بطاقته عند Meta، ويضغط زرًا في أبعاد، فيعمل رقمه بلا انتظارك.')}</p>
                     </div>
-                    <Button type="button" variant="outline" size="sm" disabled={! state.self.on && ! state.self.ready} onClick={() => void self(! state.self!.on)} data-testid="wa-self-flip">{t(state.self.on ? 'أقفله' : 'افتحه')}</Button>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void self(! state.self)} data-testid="wa-self-flip">{t(state.self ? 'أقفله' : 'افتحه')}</Button>
                 </div>
             )}
 

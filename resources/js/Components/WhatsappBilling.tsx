@@ -67,7 +67,7 @@ export default function WhatsappBilling({ billing, mayManage, kind }: { billing:
 }
 
 /** كم بقي له من ردود الشهر المجانيّة، وما الذي لا تشمله: يعرف قبل أن يتوقّف */
-function FreeReplies({ free }: { free: NonNullable<MerchantBilling['free']> }) {
+function FreeReplies({ free, phone }: { free: NonNullable<MerchantBilling['free']>; phone: boolean }) {
     const t = useTranslate(), spent = free.used >= free.stop_at, near = free.used >= free.limit * 0.8;
 
     return (
@@ -80,9 +80,9 @@ function FreeReplies({ free }: { free: NonNullable<MerchantBilling['free']> }) {
                 <div className={`h-full rounded-full ${spent ? 'bg-[#b91c1c]' : near ? 'bg-[#b45309]' : 'bg-[#047857]'}`} style={{ width: `${Math.min(100, (free.used / free.limit) * 100)}%` }} />
             </div>
             <ul className="mt-2 space-y-1 text-[12px] leading-relaxed text-[#374151]">
-                <li>{t(spent ? 'توقفت ردودك من أبعاد حتى تضيف بطاقتك أو يبدأ الشهر الجديد.' : 'تتوقف عند :n رد إن لم تضف بطاقتك، كي لا تُحسب عليك رسالة. أضفها قبلها لتكمل بلا انقطاع.', { n: free.stop_at })}</li>
+                <li>{t(spent ? 'توقفت ردودك من أبعاد حتى تضيف بطاقتك أو يبدأ الشهر الجديد.' : 'تتوقف وحدها عند :n رد وتتجدد كل شهر. أضف بطاقتك لتكمل بلا انقطاع.', { n: free.stop_at })}</li>
                 <li>{t('المجاني ردّ على من راسلك خلال 24 ساعة. أما إشعارات الطلبات والفواتير والعروض فتحتاج بطاقة من أول رسالة.')}</li>
-                <li>{t('ما تكتبه من تطبيق واتساب على هاتفك مجاني ولا يُحسب من العدد.')}</li>
+                {phone && <li>{t('ما تكتبه من تطبيق واتساب على هاتفك مجاني ولا يُحسب من العدد.')}</li>}
             </ul>
         </div>
     );
@@ -96,7 +96,7 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
     const [went, setWent] = useState(false);
     // ‏‏ومن طلب التحقّق قبل أن يضيف بطاقته يبقى الطريقُ إليها أمامه
     const self = billing.self === true;
-    const payable = billing.may_request || billing.may_retry || billing.state === 'pending';
+    const payable = billing.may_request || billing.may_retry || billing.state === 'pending' || Boolean(billing.free);
 
     const send = (what: 'request' | 'retry') =>
         router.post(route(`admin.integrations.whatsapp.billing.${what}`), kind ? { kind } : {}, {
@@ -120,7 +120,7 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
                 {t('تدفع رسوم رسائلك لـMeta مباشرة من وسيلة الدفع في حسابك. أبعاد لا تدفعها عنك ولا تخصمها من رصيد رسائلك لديها.')}
             </p>
 
-            {billing.free && <FreeReplies free={billing.free} />}
+            {billing.free && <FreeReplies free={billing.free} phone={kind === 'business_app'} />}
 
             {billing.text && ! billing.free && (
                 <p

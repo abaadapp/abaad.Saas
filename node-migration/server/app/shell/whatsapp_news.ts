@@ -89,8 +89,10 @@ async function news(limit: number, bid: number | null, who: string[]): Promise<S
     .map((c) => ({ c, found: R.at(problems, R.prop(c, 'id')) }))
     .filter(({ found }) => found !== null && found !== undefined)
     .slice(0, limit)
+  // من يردّ على البداية المجانيّة رسائلُه تخرج: لا يُقال له «لا تخرج». وعدّادُه وما يلزمه في freeReplies
+  const free = await Promise.all(down.map(({ c }) => WhatsAppBillingFree.using(c)))
   const broken = await Promise.all(
-    down.map(async ({ c, found }) => ({
+    down.filter((_, i) => !free[i]).map(async ({ c, found }) => ({
       id: Number(R.prop(c, 'id')),
       business_id: Number(R.prop(c, 'business_id')),
       since: R.at(found, 'since') ?? null,

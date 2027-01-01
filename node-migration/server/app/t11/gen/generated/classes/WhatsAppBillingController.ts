@@ -107,8 +107,8 @@ return this.said(($on ? F.__("فُتحت البداية المجانية — ي�
   }
 
   async self($request: any): Promise<any> {
-const $on = R.t(R.at((await R.call($request, "validate", [R.m(["enabled", R.l("required", "boolean")])])), "enabled")), $r = (await WhatsAppBillingSelf.set($on));
-if (!R.t(R.at($r, "ok"))) return this.refuse("self", R.at($r, "message"));
+const $on = R.t(R.at((await R.call($request, "validate", [R.m(["enabled", R.l("required", "boolean")])])), "enabled"));
+(await WhatsAppBillingSelf.set($on));
 return this.said(($on ? F.__("صار التاجر يكمل وحده بعد إضافة بطاقته.") : F.__("عادت مراجعة الفوترة إلى فريق أبعاد. الأرقام العاملة لا تتغيّر.")));
   }
 

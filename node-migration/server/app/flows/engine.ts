@@ -34,7 +34,10 @@ export class Engine {
     const c = wanted ? await this.s('WhatsAppConnections').forBusinessKind(bid, wanted) : await this.s('WhatsAppConnections').forBusiness(bid)
     if (!c || this.R.prop(c, 'status') === 'inactive') return { line: null, why: 'no_connection' }
     // البداية المجانيّة: لا بطاقةَ بعد، فلا يخرج إلّا ردٌّ حرّ داخل 24 ساعة. ‎why‎ ما يمنع غيرَه
-    if (Number(this.R.prop(c, 'business_id')) === bid && (await this.s('WhatsAppBillingFree').using(c)) && (await this.s('WhatsAppAutoReply').blocked(c, null, true)) == null) return { line: this.line(c), why: 'needs_card', free: true }
+    if (Number(this.R.prop(c, 'business_id')) === bid && (await this.s('WhatsAppBillingFree').using(c)) ) {
+      const why = await this.s('WhatsAppAutoReply').blocked(c, null, true)
+      return why === null || why === undefined ? { line: this.line(c), why: 'needs_card', free: true } : { line: this.line(c), why: String(why) }
+    }
     if (mode !== 'business_own' || this.R.prop(c, 'owner_type') !== 'business' || Number(this.R.prop(c, 'business_id')) !== bid) return { line: null, why: 'own_number_off' }
     const why = await this.s('WhatsAppAutoReply').blocked(c)
     return { line: this.line(c), why: why === null || why === undefined ? null : String(why) }

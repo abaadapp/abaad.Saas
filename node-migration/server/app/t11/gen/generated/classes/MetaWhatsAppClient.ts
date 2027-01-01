@@ -1,5 +1,6 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppBillingFree): لا يُعاد توليدُه فوقه
 /* eslint-disable */
+import { WhatsAppBillingFree } from './WhatsAppBillingFree.js'
 import { WhatsAppOwnApp } from './WhatsAppOwnApp.js'
 import { WhatsAppBillingTrials } from './WhatsAppBillingTrials.js'
 import { WhatsAppBillingLock } from './WhatsAppBillingLock.js'
@@ -8,10 +9,12 @@ import { R, F, Http } from '../../runtime/index.js'
 export class MetaWhatsAppClient {
   static fqcn = "App\\Support\\MetaWhatsAppClient"
 
-  static async account($connection: any, $to: any): Promise<any> {
+  /** ‎$reply‎: نصٌّ أو ملفٌّ حرّ لا قالب — وحده يجوز في البداية المجانيّة */
+  static async account($connection: any, $to: any, $reply: any = false): Promise<any> {
 let $bind: any, $problem: any, $says: any; $to = R.s($to); 
-$bind = (await WhatsAppOwnApp.sendAccount($connection));
-$problem = (R.at($bind, "problem") ?? ((await WhatsAppBillingTrials.recipient($connection, $to)) ?? (await WhatsAppBillingTrials.spend($connection))));
+const $free = $reply && (await WhatsAppBillingFree.using($connection));
+$bind = (await WhatsAppOwnApp.sendAccount($connection, $free));
+$problem = (R.at($bind, "problem") ?? ((await WhatsAppBillingTrials.recipient($connection, $to)) ?? ($free ? ((await WhatsAppBillingFree.take($connection)) ? null : WhatsAppBillingFree.SPENT) : (await WhatsAppBillingTrials.spend($connection)))));
 $says = (R.t(WhatsAppOwnApp.is($connection)) && !F.in_array($problem, WhatsAppBillingTrials.RECIPIENT_CODES, true));
 return R.m(["refusal", (($problem == null) ? null : MetaWhatsAppClient.failure($problem, (R.t($says) ? WhatsAppOwnApp.say($problem) : R.at(WhatsAppBillingLock.says($problem), "text")), false))], ["field", ((R.at($bind, "account") == null) ? R.l() : R.m(["messaging_account_id", R.at($bind, "account")]))]);
   }
@@ -86,7 +89,7 @@ return R.m(["ok", R.at($r, "ok")], ["code", R.at($r, "code")], ["points", R.cp($
 
   static async sendInteractive($connection: any, $to: any, $interactive: any): Promise<any> {
 let $account: any, $url: any, $response: any, $e: any; $to = R.s($to); 
-$account = (await MetaWhatsAppClient.account($connection, $to));
+$account = (await MetaWhatsAppClient.account($connection, $to, true));
 if ((R.at($account, "refusal") != null)) {
 return R.at($account, "refusal");
 }
@@ -105,7 +108,7 @@ return (await MetaWhatsAppClient.answered($connection, (await MetaWhatsAppClient
 
   static async sendMedia($connection: any, $to: any, $kind: any, $mediaId: any, $caption: any = null, $filename: any = null): Promise<any> {
 let $account: any, $media: any, $url: any, $response: any, $e: any; $to = R.s($to); $kind = R.s($kind); $mediaId = R.s($mediaId); if ($caption != null) $caption = R.s($caption); if ($filename != null) $filename = R.s($filename); 
-$account = (await MetaWhatsAppClient.account($connection, $to));
+$account = (await MetaWhatsAppClient.account($connection, $to, true));
 if ((R.at($account, "refusal") != null)) {
 return R.at($account, "refusal");
 }
@@ -164,7 +167,7 @@ return (await MetaWhatsAppClient.answered($connection, (await MetaWhatsAppClient
 
   static async sendText($connection: any, $to: any, $body: any): Promise<any> {
 let $account: any, $url: any, $response: any, $e: any; $to = R.s($to); $body = R.s($body); 
-$account = (await MetaWhatsAppClient.account($connection, $to));
+$account = (await MetaWhatsAppClient.account($connection, $to, true));
 if ((R.at($account, "refusal") != null)) {
 return R.at($account, "refusal");
 }

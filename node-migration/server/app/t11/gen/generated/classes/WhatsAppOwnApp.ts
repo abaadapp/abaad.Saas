@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppBillingFree): لا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { WhatsAppMode } from './WhatsAppMode.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
@@ -368,10 +368,10 @@ return ((R.s($why) + " ") + R.s(F.__("المربوط: :linked — والمكتو
 return (F.filled($waba) ? F.__("حساب الرسائل :waba — :why", R.m(["waba", $waba], ["why", $why])) : $why);
   }
 
-  static async sendAccount($connection: any): Promise<any> {
+  static async sendAccount($connection: any, $free: any = false): Promise<any> {
 let $reviewed: any, $reach: any; 
 if (!R.t(WhatsAppOwnApp.is($connection))) {
-return (await WhatsAppBillingLock.sendAccount($connection));
+return (await WhatsAppBillingLock.sendAccount($connection, $free));
 }
 $reviewed = R.s((R.at(R.arr(R.prop($connection, "billing_evidence")), "waba_id") ?? ""));
 if (((!R.t(WhatsAppOwnApp.billed($connection)) || F.blank(R.prop($connection, "waba_id"))) || !R.same($reviewed, R.s(R.prop($connection, "waba_id"))))) {

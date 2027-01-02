@@ -92,7 +92,7 @@ async function workbook(bid: number, locale: Locale): Promise<Buffer> {
     HEADERS.map((h) => ({ text: say(h) })),
     ...products.map((p): Cell[] => [
       bound(p.name), bound(p.category ?? ''), explicit(p.sku ?? ''), explicit(p.barcode ?? ''), float(p.price, 3), float(p.cost, 3), { int: Number(p.quantity) }, { int: Number(p.alert_qty) },
-      float(p.tax, 2), float(p.discount, 2), bound(say(p.active ? 'مفعّل' : 'معطّل')), yes(p.tracks_stock ?? true), yes(p.pos_enabled ?? true), yes(p.published ?? true),
+      p.tax === null ? null : float(p.tax, 2), float(p.discount, 2), bound(say(p.active ? 'مفعّل' : 'معطّل')), yes(p.tracks_stock ?? true), yes(p.pos_enabled ?? true), yes(p.published ?? true),
     ]),
   ])
   const xf = '<xf xfId="0" fontId="0" quotePrefix="1" numFmtId="0" fillId="0" borderId="0" applyFont="0" applyNumberFormat="0" applyFill="0" applyBorder="0" applyAlignment="0"/>'

@@ -197,3 +197,15 @@ describe('الذهابُ إلى Meta لا يرث الضغطة (وإلّا فتح
         } finally { for (const k of ['standalone', 'maxTouchPoints']) delete (navigator as unknown as Record<string, unknown>)[k]; }
     });
 });
+
+it('أتمّ عند Meta وأغلق آخر صفحةٍ بلا Finish: يُقال له ما يفعل، لا «أُلغي» ولا «تعذّر»', async () => {
+    agent(COMPUTER);
+    card();
+    expect(screen.getByTestId('wa-finish-hint')).toHaveTextContent('اضغط Finish ولا تغلقها');
+    fireEvent.click(button());
+    act(() => { window.dispatchEvent(new MessageEvent('message', { origin: 'https://www.facebook.com', data: JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', data: { waba_id: '610' } }) })); });
+    act(() => login.mock.calls[0][0]({ authResponse: null }));
+    expect(button()).toBeEnabled();
+    expect(screen.getByTestId('wa-finish-hint')).toHaveAttribute('data-unfinished', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent('ثم اضغط Finish في آخر صفحة');
+});

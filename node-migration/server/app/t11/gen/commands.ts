@@ -19,7 +19,7 @@ const of = (cls: string, name: string, description: string, options: Opt[] = [])
 export const COMMANDS: Def[] = [
   of('RunWhatsAppCampaigns', 'whatsapp:run-campaigns', 'Send the next small batch of WhatsApp campaign messages, or refresh templates under review', [{ name: 'templates', description: 'Ask Meta about templates still under review instead of sending' }]),
   of('AdoptWhatsAppNumbers', 'whatsapp:adopt-numbers', "Adopt newly linked WhatsApp numbers as their shops' senders once Meta proves them ready", [{ name: 'watch', description: 'Re-check the numbers already adopted instead of the ones waiting' }]),
-  of('RecheckWhatsAppOwnBilling', 'whatsapp:own-billing', 'إعادة قراءة فوترة وصلات تطبيقات التجّار عند ميتا — وإيقاف ما نقضت قراءتُه دليلَه'),
+  of('RecheckWhatsAppOwnBilling', 'whatsapp:own-billing', 'إعادة قراءة فوترة وصلات تطبيقات التجّار عند ميتا — وإيقاف ما نقضت قراءتُه دليلَه', [{ name: 'waiting', description: 'Ask Meta whether the numbers that wait for a card have one now' }]),
   of('SyncWhatsAppTemplates', 'whatsapp:sync-templates', 'قراءة حال قوالب واتساب من ميتا — أيّها معتمَدٌ وأيّها ينتظر'),
   of('RefreshInstagramTokens', 'instagram:refresh-tokens', 'Prune old raw Instagram webhook events'),
   of('AnswerPendingInstagramEvents', 'instagram:answer-pending', 'Answer Instagram comments and messages left waiting by a stopped worker or a full hourly limit'),
@@ -29,6 +29,6 @@ export const COMMANDS: Def[] = [
 const asks = (cls: string, method: string, yes: (r: any) => boolean = (r) => r === true) => (x: Ctx) => generated('whatsapp', x, async ({ classOf }) => yes(await classOf('App\\Support\\' + cls)[method]()))
 export const WHEN: Record<string, (x: Ctx) => Promise<boolean>> = {
   'WhatsAppCampaigns::waiting': asks('WhatsAppCampaigns', 'waiting'), 'WhatsAppCampaigns::templatesWaiting': asks('WhatsAppCampaigns', 'templatesWaiting'),
-  'WhatsAppSender::waiting': asks('WhatsAppSender', 'waiting'), 'WhatsAppSender::watching': asks('WhatsAppSender', 'watching'),
+  'WhatsAppSender::waiting': asks('WhatsAppSender', 'waiting'), 'WhatsAppSender::watching': asks('WhatsAppSender', 'watching'), 'WhatsAppBillingSelf::waiting': asks('WhatsAppBillingSelf', 'waiting'),
   'InstagramPlatform::mode !== off': asks('InstagramPlatform', 'mode', (r) => r !== 'off'),
 }

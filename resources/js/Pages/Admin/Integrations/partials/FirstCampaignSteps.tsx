@@ -20,7 +20,7 @@ export default function FirstCampaignSteps({ steps }: { steps: FirstCampaign }) 
         {
             key: 'connected', done: steps.connected, icon: Phone, action: null, routeName: null,
             title: steps.awaiting_billing ? 'رقمك مربوط، بقي إثبات وسيلة الدفع عند Meta' : 'اربط رقم واتساب',
-            line: steps.awaiting_billing ? 'أضف وسيلة الدفع من «رسوم واتساب» في هذه الصفحة ثم اطلب التحقق.' : 'تخرج الحملات من رقم متجرك المربوط بأبعاد.',
+            line: steps.awaiting_billing ? 'أضف وسيلة الدفع من «رسوم واتساب» في هذه الصفحة، ونتحقق منها تلقائيًا.' : 'تخرج الحملات من رقم متجرك المربوط بأبعاد.',
         },
         { key: 'template', done: steps.template, icon: FileText, title: 'احصل على قالب معتمد', line: 'اكتب رسالة العرض وتراجعها Meta — ولا تخرج حملة إلا بقالب معتمد.', action: 'اكتب قالبًا', routeName: 'admin.marketing.whatsapp.campaigns' },
         { key: 'customers', done: steps.customers, icon: Users, title: 'أضف عملاء بأرقام هواتف', line: 'الحملة تصل عملاءك المسجّلين في أبعاد.', action: 'العملاء', routeName: 'admin.customers.index' },

@@ -1,6 +1,6 @@
 {
     "generated_from": "laravel-ref (git archive HEAD + laravel-patches)",
-    "count": 1059,
+    "count": 1060,
     "routes": [
         {
             "key": "GET /",
@@ -13477,6 +13477,51 @@
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppOnboardingController@billingRequest",
             "source": "app/Http/Controllers/Admin/WhatsAppOnboardingController.php:274",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": true,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/integrations/whatsapp/billing/check",
+            "method": "POST",
+            "uri": "/admin/integrations/whatsapp/billing/check",
+            "name": "admin.integrations.whatsapp.billing.check",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:40,10,whatsapp-billing-check"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:40,10,whatsapp-billing-check"
+            ],
+            "action": "App\\Http\\Controllers\\Admin\\WhatsAppOnboardingController@billingCheck",
+            "source": "app/Http/Controllers/Admin/WhatsAppOnboardingController.php",
             "parameters": [],
             "inertia_components": [],
             "form_request": null,

@@ -371,6 +371,8 @@ export default function EmbeddedSignup({ config, kind = 'cloud_api', onCode, onC
                     if (!code) {
                         /* لا كود: أُلغيت النافذة أو رُفض الإذن — والحدثُ أعلاه قال السبب إن وصل */
                         setBusy(false);
+                        /* وأتمّ الخطوات وأغلق الصفحة الأخيرة بلا Finish: اكتمل عند Meta ولا رمزَ لنا (وثيقتُها: الرمزُ مع Finish وحدها) */
+                        if (assets.current.waba_id) onError?.('unfinished');
 
                         return;
                     }

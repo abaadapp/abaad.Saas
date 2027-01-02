@@ -20,8 +20,13 @@ export class WhatsAppPhoneLink {
    * من Safari على هاتفه إلى صفحة الربط (2027-01-02). وتوصي به Meta لمتصفّح الهاتف في Business Login (Meta Business Extension › Mobile).
    */
   static get DIALOG(): any { return "https://m.facebook.com" }
+  /**
+   * طريقةُ العرض. بلا `display` تعيد Meta الهاتفَ إلى `page`: صفحةُ سطح المكتب بإطارها، وزرُّ المتابعة قد لا يُبلغ. و`popup` هو ما تفتح به أداتُها
+   * على الكمبيوتر وما في مثالها لإنستقرام، ويبقى إلى صفحة الدخول على iPhone وiPad وAndroid. و`touch` يُسقط iPad إلى الصفحة الرئيسيّة (قُرئ من Meta 2027-01-02)
+   */
+  static get DISPLAY(): any { return "popup" }
   /** عنوانُ الدخول نفسُه، لهاتف */
-  static onPhone($url: any): string { return R.s($url).replace(/^https:\/\/www\.facebook\.com\//, this.DIALOG + "/") }
+  static onPhone($url: any): string { return R.s($url).replace(/^https:\/\/www\.facebook\.com\//, this.DIALOG + "/") + "&display=" + this.DISPLAY }
   /** ما يمهله التاجرُ في صفحات Meta. والرمزُ يُبدَّل فورَ رجوعه */
   static get STATE_MINUTES(): any { return 20 }
 
@@ -45,7 +50,7 @@ const $state = R.s(Str.random(40)), $app = (R.same($type, WhatsAppOnboarding.COE
 (await Cache.put(this.stateKey($state), R.m(["business_id", R.int(R.prop($business, "id"))], ["user_id", R.int(R.prop($user, "id"))], ["type", R.s($type)]), R.call(F.now(), "addMinutes", [this.STATE_MINUTES])));
 // ما ترسله النافذةُ على الكمبيوتر بعينه (`EmbeddedSignup.launchExtras`)
 const $extras = { setup: {}, ...($app ? { featureType: R.s(F.config("whatsapp.feature_type")) } : {}), sessionInfoVersion: R.s(F.config("whatsapp.session_info_version")), ...($version !== "" ? { version: $version } : {}) };
-const $query = new URLSearchParams({ client_id: R.s(F.config("whatsapp.app_id")), config_id: R.s((await WhatsAppMerchantLink.configId())), redirect_uri: this.redirectUri(), response_type: "code", override_default_response_type: "true", state: $state, extras: JSON.stringify($extras) });
+const $query = new URLSearchParams({ client_id: R.s(F.config("whatsapp.app_id")), config_id: R.s((await WhatsAppMerchantLink.configId())), redirect_uri: this.redirectUri(), response_type: "code", override_default_response_type: "true", display: this.DISPLAY, state: $state, extras: JSON.stringify($extras) });
 return `${this.DIALOG}/${R.s(F.config("whatsapp.api_version"))}/dialog/oauth?${$query}`;
   }
 

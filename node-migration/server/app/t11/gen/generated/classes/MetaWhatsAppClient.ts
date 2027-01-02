@@ -1,5 +1,6 @@
 // مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppBillingFree): لا يُعاد توليدُه فوقه
 /* eslint-disable */
+import { WhatsAppLinkCheck } from './WhatsAppLinkCheck.js'
 import { WhatsAppBillingFree } from './WhatsAppBillingFree.js'
 import { WhatsAppOwnApp } from './WhatsAppOwnApp.js'
 import { WhatsAppBillingTrials } from './WhatsAppBillingTrials.js'
@@ -184,14 +185,18 @@ return MetaWhatsAppClient.failure("network_error", R.call($e, "getMessage", []),
 return (await MetaWhatsAppClient.answered($connection, (await MetaWhatsAppClient.interpret($response))));
   }
 
-  static async templateRows($connection: any, $pages: any = 5): Promise<any> {
+  static async templateRows($connection: any, $pages: any = 35): Promise<any> {
 let $rows: any, $after: any, $i: any, $r: any; $pages = R.int($pages); 
 $rows = R.l();
 $after = null;
 L3: for (($i = 0); (R.cmp($i, $pages) < 0); (($i = R.num($i) + 1) - 1)) {
-$r = (await MetaWhatsAppClient.graph($connection, "get", (R.s(R.prop($connection, "waba_id")) + "/message_templates"), F.array_filter(R.m(["fields", "id,name,status,category,language,rejected_reason,quality_score"], ["limit", 200], ["after", $after]))));
+$r = (await MetaWhatsAppClient.graph($connection, "get", (R.s(R.prop($connection, "waba_id")) + "/message_templates"), F.array_filter(R.m(["fields", "id,name,status,category,language,rejected_reason,quality_score,components"], ["limit", 200], ["after", $after]))));
 if (!R.t(R.at($r, "ok"))) {
 return R.m(["ok", false], ["rows", $rows], ["message", R.at($r, "message")]);
+}
+// 200 بلا قائمة (صفحةُ وسيطٍ أو جسمٌ مبتور) ليست «لا قوالب»: من يقرأها كذلك يحسب المعتمدَ محذوفًا
+if (!R.t(F.is_array(R.at(R.at($r, "body"), "data") ?? null))) {
+return R.m(["ok", false], ["rows", $rows], ["message", F.__("تعذّر الاتصال بواتساب — حاول بعد قليل.")]);
 }
 $rows = R.m(R.spread($rows), R.spread(F.array_values(R.arr((R.at(R.at($r, "body"), "data") ?? R.l())))));
 $after = (F.filled((R.at(R.at(R.at($r, "body"), "paging"), "next") ?? null)) ? (R.at(R.at(R.at(R.at($r, "body"), "paging"), "cursors"), "after") ?? null) : null);
@@ -199,30 +204,25 @@ if (($after == null)) {
 break L3;
 }
 }
+if (($after != null)) {
+return R.m(["ok", false], ["rows", $rows], ["message", F.__("تعذّر الاتصال بواتساب — حاول بعد قليل.")]);
+}
 return R.m(["ok", true], ["rows", $rows], ["message", null]);
   }
 
   static async templates($connection: any): Promise<any> {
-let $url: any, $response: any, $e: any, $out: any, $bodies: any, $row: any, $language: any, $component: any; 
+// القراءةُ نفسُها التي للحملات والأتمتة: كلُّ الصفحات لا أوّلُها، ومعها الفئةُ وسببُ الرفض. وما لم يُقرأ كلُّه ليس قراءة
+let $r: any, $out: any, $bodies: any, $row: any, $language: any, $component: any; 
 if (F.blank(R.prop($connection, "waba_id"))) {
-return R.m(["ok", false], ["templates", R.l()], ["bodies", R.l()], ["message", F.__("لا معرّف حساب أعمال على هذه الوصلة.")]);
+return R.m(["ok", false], ["templates", R.l()], ["bodies", R.l()], ["rows", R.l()], ["message", F.__("لا معرّف حساب أعمال على هذه الوصلة.")]);
 }
-$url = (((((F.rtrim(R.s(F.config("whatsapp.graph_url")), "/") + "/") + R.s(F.config("whatsapp.api_version"))) + "/") + R.s(R.prop($connection, "waba_id"))) + "/message_templates");
-try {
-$response = (await R.call(R.call(R.call(Http.withToken(R.prop($connection, "access_token")), "timeout", [R.int(F.config("whatsapp.timeout", 15))]), "acceptJson", []), "get", [$url, R.m(["fields", "name,status,language,components"], ["limit", 200])]));
-} catch (err: any) {
-R.fatal(err);
-{
-$e = err;
-return R.m(["ok", false], ["templates", R.l()], ["bodies", R.l()], ["message", R.call($e, "getMessage", [])]);
-}
-}
-if (!R.t(R.call($response, "successful", []))) {
-return R.m(["ok", false], ["templates", R.l()], ["bodies", R.l()], ["message", R.s((R.call($response, "json", ["error.message"]) ?? R.call($response, "body", [])))]);
+$r = (await MetaWhatsAppClient.templateRows($connection));
+if (!R.t(R.at($r, "ok"))) {
+return R.m(["ok", false], ["templates", R.l()], ["bodies", R.l()], ["rows", R.l()], ["message", R.at($r, "message")]);
 }
 $out = R.l();
 $bodies = R.l();
-L4: for (const [, v4] of R.each(R.arr(R.call($response, "json", ["data", R.l()])))) {
+L4: for (const [, v4] of R.each(R.at($r, "rows"))) {
 $row = v4;
 if (F.filled((R.at($row, "name") ?? null))) {
 $language = R.s((R.at($row, "language") ?? "*"));
@@ -235,13 +235,14 @@ $bodies = R.put($bodies, [R.s(R.at($row, "name")), $language], R.s(R.at($compone
 }
 }
 }
-return R.m(["ok", true], ["templates", R.cp($out)], ["bodies", R.cp($bodies)], ["message", null]);
+return R.m(["ok", true], ["templates", R.cp($out)], ["bodies", R.cp($bodies)], ["rows", R.at($r, "rows")], ["message", null]);
   }
 
   static async uploadSample($connection: any, $name: any, $bytes: any, $mime: any): Promise<any> {
+// بتطبيق المفتاح: من ربط بتطبيقه هو لا يُرفع له على تطبيق أبعاد
 let $no: any, $session: any, $id: any, $response: any, $e: any, $handle: any; void $e; $name = R.s($name); $bytes = R.s($bytes); $mime = R.s($mime); 
 $no = (($code: any, $message: any): any => { if ($code != null) $code = R.s($code); if ($message != null) $message = R.s($message); return R.m(["ok", false], ["handle", null], ["code", $code], ["message", $message]) });
-$session = (await MetaWhatsAppClient.graph($connection, "post", ((R.s(F.config("whatsapp.app_id")) + "/uploads?") + R.s(F.http_build_query(R.m(["file_name", $name], ["file_length", F.strlen($bytes)], ["file_type", $mime]))))));
+$session = (await MetaWhatsAppClient.graph($connection, "post", ((R.s(R.at(WhatsAppLinkCheck.expectedApp($connection), "id")) + "/uploads?") + R.s(F.http_build_query(R.m(["file_name", $name], ["file_length", F.strlen($bytes)], ["file_type", $mime]))))));
 $id = R.s((R.at(R.at($session, "body"), "id") ?? ""));
 if ((!R.t(R.at($session, "ok")) || ($id === ""))) {
 return $no((R.at($session, "code") ?? "no_session"), R.at($session, "message"));

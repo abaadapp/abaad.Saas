@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (القوالبُ الناقصة لكلّ متجرٍ مربوط): لا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { WhatsAppEvent } from './WhatsAppEvent.js'
 import { WhatsAppLinkCheck } from './WhatsAppLinkCheck.js'
@@ -7,6 +7,9 @@ import { MetaWhatsAppClient } from './MetaWhatsAppClient.js'
 import { WhatsAppMode } from './WhatsAppMode.js'
 import { MarketingSettings } from './MarketingSettings.js'
 import { WhatsAppTemplateMapping } from './WhatsAppTemplateMapping.js'
+import { WhatsAppBillingLock } from './WhatsAppBillingLock.js'
+import { WhatsAppOwnApp } from './WhatsAppOwnApp.js'
+import { WhatsAppSenderReadiness } from './WhatsAppSenderReadiness.js'
 import { R, F, Cache } from '../../runtime/index.js'
 
 export class WhatsAppNoticeTemplates {
@@ -33,9 +36,11 @@ let $event: any, $bodies: any, $name: any, $language: any, $body: any, $key: any
 if (R.t(WhatsAppEvent.isRibbonBusiness(R.int(R.prop($business, "id"))))) {
 return null;
 }
+const $kept = (await WhatsAppNoticeTemplates.chosen($business));
 L1: for (const [k1, v1] of R.each(WhatsAppNoticeTemplates.BODIES)) {
 $event = k1;
 $bodies = v1;
+if ($kept.has(R.s($event))) continue L1;
 $name = WhatsAppEvent.templateNameForBusiness(R.int(R.prop($business, "id")), $event);
 L2: for (const [k2, v2] of R.each($bodies)) {
 $language = k2;
@@ -48,12 +53,74 @@ $r = (await WhatsAppNoticeTemplates.submit($connection, $event, $name, $language
 if (R.t(R.at($r, "ok"))) {
 continue L2;
 }
-if (F.in_array(R.s(R.at($r, "code")), R.l("network_error", "4", "80007", "80008", "429"), true)) {
+if (WhatsAppNoticeTemplates.unheard(R.at($r, "code"))) {
 return null;
 }
 (await Cache.put($key, F.mb_substr(R.s(R.at($r, "message")), 0, 200), R.call(F.now(), "addHours", [WhatsAppNoticeTemplates.REFUSED_HOURS])));
 WhatsAppLinkCheck.log("notice_template_refused", R.int(R.prop($business, "id")), R.m(["code", R.at($r, "code")], ["message", ((((R.s($name) + " ") + R.s($language)) + " ") + R.s(R.at($r, "message")))]));
 }
+}
+  }
+
+  /** لم تحكم Meta على القالب: عطلٌ عندها أو انقطاعٌ أو مفتاحٌ انتهى أو «أبطئ». يُعاد لاحقًا ولا يُكتب ردًّا */
+  static unheard($code: any): boolean {
+const $c = R.s($code ?? "");
+return ["", "network_error", "no_session", "meta_error", "1", "2", "4", "10", "17", "190", "401", "403", "408", "429", "613", "80007", "80008"].includes($c) || /^(2\d\d|5\d\d)$/.test($c);
+  }
+
+  /**
+   * أيُكتب في هذا الحساب؟ ما يسأله الفحصُ قبل القوالب، من Meta الآن لا من المحفوظ: الرقمُ ما زال في الحساب والمفتاحُ لتطبيقه،
+   * والحسابُ ليس لأبعاد ولا لشريكٍ ولا لمتجرٍ آخر. قراءةٌ وحدها: لا تُمسّ حالُ الربط ولا الفوترة
+   */
+  static async writable($connection: any): Promise<boolean> {
+if (F.in_array(R.s(R.prop((await WhatsAppBillingLock.row($connection)), "code")), WhatsAppBillingLock.FOREIGN, true)) return false;
+if (R.at(WhatsAppSenderReadiness.link((await WhatsAppLinkCheck.inspect($connection))), "state") !== "ok") return false;
+const $billing: any = (await WhatsAppOwnApp.billing(R.prop($connection, "waba_id"), R.prop($connection, "access_token"))), $code = R.at(R.at($billing, "meta"), "code");
+// مفتاحٌ لا يُؤذن له بقراءة المالك ليس حسابًا غريبًا: الفحصُ لا يقف به. ويقف بعطلٍ عابر حتى يُعرف
+if ($code != null && WhatsAppNoticeTemplates.unheard($code) && !/^(10|2\d\d|403)$/.test(R.s($code))) return false;
+return !F.in_array((await WhatsAppBillingLock.refuted($connection, $billing, R.l())), WhatsAppBillingLock.FOREIGN, true);
+  }
+
+  /** أحداثٌ لا يُرسل لها قالبُنا: صفُّها مطفأ، أو يرسل بقالبٍ آخر اختير له */
+  static async chosen($business: any): Promise<Set<string>> {
+const $id = R.int(R.prop($business, "id")), $out = new Set<string>();
+for (const [, $row] of R.each((await R.call(R.call(WhatsAppTemplateMapping.query().where("scope_type", WhatsAppMode.OWNER_BUSINESS), "where", ["business_id", $id]), "get", [])))) {
+const $event = R.s(R.prop($row, "event_type"));
+if (!R.t(R.prop($row, "enabled")) || R.s(R.prop($row, "template_name")) !== R.s(WhatsAppEvent.templateNameForBusiness($id, $event))) $out.add($event);
+}
+return $out;
+  }
+
+  /**
+   * يكمل ما نقص لمتجرٍ مربوط بعد قراءةٍ ناجحة لحسابه، كلَّ ساعة: من رُبط قبل الفحص الآليّ، أو بتطبيقه هو، أو اعتُمد رقمُه وقد انقطع إرسالُ قوالبه، أو زاد النظامُ حدثًا بعده.
+   * الإرسالُ نفسُه في ‎ensure‎. وما له وجودٌ عند Meta — معتمدًا أو مرفوضًا أو موقوفًا — لا يُرسل ثانية، وما ردّته يُترك مهلتَه.
+   */
+  static async complete($business: any, $connection: any, $rows: any): Promise<boolean> {
+const $id = R.int(R.prop($business, "id")), $waba = R.s(R.prop($connection, "waba_id"));
+if (R.t(WhatsAppEvent.isRibbonBusiness($id)) || $waba === "" || (await WhatsAppSenderReadiness.gate($business)) != null) return false;
+const $there = new Set<string>(), $kept = (await WhatsAppNoticeTemplates.chosen($business)); let $missing = false;
+for (const [, $row] of R.each($rows)) $there.add(R.s(R.at($row, "name") ?? "") + "|" + WhatsAppNoticeTemplates.base(R.s(R.at($row, "language") ?? "")));
+L1: for (const [$event, $bodies] of R.each(WhatsAppNoticeTemplates.BODIES)) {
+if ($kept.has(R.s($event)) || !R.t(WhatsAppEvent.allowedForBusiness($id, $event))) continue;
+const $name = R.s(WhatsAppEvent.templateNameForBusiness($id, $event));
+for (const [$language] of R.each($bodies)) if (!$there.has($name + "|" + R.s($language)) && !R.t((await Cache.has(WhatsAppNoticeTemplates.refusedKey($connection, $name, $language))))) { $missing = true; break L1; }
+}
+if (!$missing) return false;
+if (!(await WhatsAppNoticeTemplates.writable($connection))) {
+if (R.t((await Cache.add("whatsapp.notice_templates_held." + $waba, 1, R.call(F.now(), "addDay", []))))) WhatsAppLinkCheck.log("notice_templates_held", $id, R.m(["code", "account_not_confirmed"], ["message", "missing notice templates were not submitted: the link or the owner of the account was not confirmed by Meta"]));
+return false;
+}
+// والفحصُ يرسلها أيضًا: واحدٌ منهما لا اثنان
+const $lock: any = Cache.lock("whatsapp-sender:" + $id, 180);
+if (!R.t((await R.call($lock, "get", [])))) return false;
+try {
+// صفٌّ جديدٌ لم تُقرأ حالُه يُحسب عند الإرسال صالحًا: يُكتب «غير موجود» حتى تقول القراءةُ غيرَه
+(await WhatsAppTemplates.seedBusinessDefaults($id));
+(await R.call(R.call(R.call(WhatsAppTemplateMapping.query().where("scope_type", WhatsAppMode.OWNER_BUSINESS), "where", ["business_id", $id]), "whereNull", ["meta_status"]), "update", [R.m(["meta_status", WhatsAppTemplates.MISSING])]));
+(await WhatsAppNoticeTemplates.ensure($business, $connection));
+return true;
+} finally {
+(await R.call($lock, "release", []));
 }
   }
 

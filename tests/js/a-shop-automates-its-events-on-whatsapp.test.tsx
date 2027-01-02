@@ -44,6 +44,7 @@ const VIEW: FlowsView = {
         ],
     },
     recipes: [{ key: 'ready', name: 'طلبك جاهز', event: 'board_status', description: 'z', conditions: { statuses: ['جاهز'] }, body_ar: 'أهلًا {الاسم}، طلبك {رقم_الطلب} جاهز.', body_en: 'Hi {name}, order {order_number} is ready.' }],
+    notices: { from: 'own', sends: true, syncs: [], events: [] },
     limits: { flows: 50, name: 80, body: 900, delay: 43200 }, branches: [{ id: 1, name: 'الرئيسي' }],
 };
 
@@ -58,6 +59,35 @@ describe('أتمتة أحداث واتساب', () => {
         expect(screen.getByTestId('flow-7')).toHaveTextContent('قيد مراجعة واتساب');
         expect(screen.getByTestId('flow-7')).toHaveTextContent('أُرسلت 3');
         await screen.findByText(/لا رسائل بعد/);
+    });
+
+    it('قوالبُ النظام بنصّها ومتغيّراتها وحالِ كلّ لغةٍ وسببها، وآخرُ مزامنة — وانقطاعُ الاتصال يُقال ولا يُسمّى رفضًا', async () => {
+        const user = userEvent.setup();
+        const ar = { lang: 'ar', name: 'abaad_order_ready', body: 'طلبك من {{1}} جاهز.', status: 'APPROVED', category: 'UTILITY', reason: null, note: null };
+        const notices: FlowsView['notices'] = { from: 'own', sends: true, syncs: [{ number: '+968 6000 0002', read_at: '2027-01-02 10:00:00', failed_at: '2027-01-02 11:00:00', heard_at: '2027-01-02 09:30:00' }], events: [
+            { key: 'order_ready', label: 'جاهزية الطلب', kind: 'auto', on: true, languages: [ar, { ...ar, lang: 'en', body: 'Ready at {{1}}.', status: 'REJECTED', reason: 'صيغة', note: 'Put words between.' }], variables: [{ n: 1, label: 'اسم المتجر' }] },
+            { key: 'invoice_send', label: 'إرسال الفاتورة عبر واتساب', kind: 'manual', on: null, languages: [{ ...ar, body: null, status: null }], variables: [] },
+        ] };
+        render(<FlowsScreen view={{ ...VIEW, notices }} />);
+        const row = screen.getByTestId('notice-order_ready');
+        expect(within(row).getByTestId('state-ar')).toHaveTextContent('معتمد');
+        expect(within(row).getByTestId('state-en')).toHaveTextContent('مرفوض');
+        expect(within(row).getByTestId('reason-en')).toHaveTextContent('صيغة');
+        expect(within(row).getByTestId('reason-en')).toHaveTextContent('Put words between.');
+        expect(within(row).getByTestId('body-ar')).toHaveTextContent('طلبك من {{1}} جاهز.');
+        expect(within(row).getByTestId('variables')).toHaveTextContent('{{1}} اسم المتجر');
+        expect(screen.getByTestId('notice-invoice_send')).toHaveTextContent('بانتظار أول مزامنة');
+        expect(screen.getByTestId('templates-sync')).toHaveTextContent('2027-01-02 10:00');
+        expect(screen.getByTestId('sync-failed')).toHaveTextContent('2027-01-02 11:00');
+        await user.click(screen.getByTestId('flows-sync'));
+        expect(vi.mocked(router.post).mock.calls[0][0]).toContain('sync');
+    });
+
+    it('بلا رقمٍ مربوط: القوالبُ تُقرأ ولا تُقال لها حال', () => {
+        render(<FlowsScreen view={{ ...VIEW, lines: [], flows: [], notices: { from: 'none', sends: true, syncs: [], events: [{ key: 'order_ready', label: 'جاهزية الطلب', kind: 'auto', on: false, languages: [{ lang: 'ar', name: 'n', body: 'نص', status: null, category: null, reason: null, note: null }], variables: [] }] } }} />);
+        expect(screen.getByTestId('system-templates')).toHaveTextContent('اربط رقم متجرك');
+        expect(screen.getByTestId('state-ar')).toHaveTextContent(/^العربية$/);
+        expect(screen.queryByTestId('flows-sync')).toBeNull();
     });
 
     it('القالبُ يُعدَّل ويُعاين بمثاله ويُنشر بما اختير وحده', async () => {

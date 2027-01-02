@@ -14,7 +14,15 @@ export interface FlowDraft {
     name: string; event: string; purpose: 'service' | 'marketing'; line: '' | 'api' | 'business_app';
     conditions: Conditions; timing: Timing; body_ar: string; body_en: string; consent: boolean;
 }
-export interface FlowTemplate { status: string; category: string; reason: string | null }
+export interface FlowTemplate { status: string; category: string; reason: string | null; note?: string | null }
+/** قالبُ إشعارٍ جاهز في النظام: لغاتُه وحالُ كلٍّ منها عند Meta */
+export interface NoticeTemplate {
+    key: string; label: string; kind: 'auto' | 'order' | 'manual'; on: boolean | null;
+    languages: { lang: string; name: string; body: string | null; status: string | null; category: string | null; reason: string | null; note: string | null }[];
+    variables: { n: number; label: string | null }[];
+}
+export interface TemplateSync { number: string | null; read_at: string | null; failed_at: string | null; heard_at: string | null }
+export interface NoticesView { from: 'own' | 'shared' | 'none'; sends: boolean; events: NoticeTemplate[]; syncs: TemplateSync[] }
 export interface FlowRow extends Omit<FlowDraft, 'line' | 'consent'> {
     id: number; line: 'api' | 'business_app' | null; status: 'draft' | 'published' | 'paused'; stopped: string | null;
     templates: Partial<Record<Lang, FlowTemplate | null>>;
@@ -31,7 +39,7 @@ export interface FlowsView {
     sender: { kind: string | null; number: string | null; blocked: string | null };
     flows: FlowRow[]; events: FlowEvent[]; groups: Record<string, string>;
     variables: Variables; custom: CustomView;
-    recipes: FlowRecipe[]; limits: { flows: number; name: number; body: number; delay: number }; branches: { id: number; name: string }[];
+    recipes: FlowRecipe[]; notices: NoticesView; limits: { flows: number; name: number; body: number; delay: number }; branches: { id: number; name: string }[];
 }
 export interface FlowRun {
     id: number; flow_name: string; event: string; label: string | null; customer: string | null; recipient_phone: string | null; status: string; why: string | null; via: string | null; body: string | null;

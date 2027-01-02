@@ -6,7 +6,7 @@
 # متوافقٌ مع bash 3.2 في macOS. لا يُكتب شيءٌ من محتوى النسخة على القرص: تُفكّ في الأنبوب، وتُحفظ البصماتُ والأسماءُ وحدَها، ثمّ تُمحى
 set -uo pipefail
 umask 077; export LC_ALL=C
-HOST="${ABAAD_SSH_HOST:-abaad-root}"; SSH="${SSH_BIN:-ssh}"; SSL="${OPENSSL_BIN:-/usr/bin/openssl}"; ITER="${ABAAD_ITER:-600000}"; PY="${PYTHON_BIN:-/usr/bin/python3}"; T=""; MASTER=0
+HOST="${ABAAD_SSH_HOST:-abaad-root}"; SSH="${SSH_BIN:-ssh}"; SSL="${OPENSSL_BIN:-/usr/bin/openssl}"; ITER="${ABAAD_ITER:-600000}"; PY="${PYTHON_BIN:-/usr/bin/python3}"; REPO="${ABAAD_REPO:-$HOME/abaadapp/abaad-wt-exit}"; T=""; MASTER=0
 die() { printf 'STOP  %s\n' "$*"; exit 1; }
 clean() { local r=$?; [ "$MASTER" = 1 ] && "$SSH" -o ControlPath="$T/s" -O exit "$HOST" > /dev/null 2>&1; [ -z "$T" ] || rm -rf "${T:?}"; exit $r; }
 MODE="${1:-}"; D="${2:-}"; case "$MODE" in check | delete) ;; *) sed -n '3,4p' "$0"; exit 1 ;; esac
@@ -58,7 +58,8 @@ x=$({ nginx -T 2> /dev/null; grep -rhsI '' /etc/systemd/system /etc/cron.d /etc/
 x=$(find /etc /opt /usr/local /srv /home /var/www /root -xdev -path "$K" -prune -o -type l -printf '%l\n' 2> /dev/null | grep -cE "^$K(/|\$)"); [ "$x" = 0 ]; ck $? "no link leads into it ($x)"
 x=$(for p in /proc/[0-9]*; do { readlink "$p/cwd" "$p/exe" "$p"/fd/*; awk '{print $6}' "$p/maps"; } 2> /dev/null; done | grep -cE "^$K(/|\$)"); [ "$x" = 0 ]; ck $? "nobody holds a file of it ($x)"
 # ‎.git‎ ليس في النسخة: لا يُحذف وفيه ما لم يُدفع
-G="$K/code$A/.git"; if [ -e "$G" ]; then g() { git -c safe.directory='*' -C "$K/code$A" --no-optional-locks "$@" 2> /dev/null; }; n=$(g rev-list --count HEAD --branches --tags --not --remotes) && s=$(g stash list | wc -l) && [ "$n" = 0 ] && [ "$s" = 0 ]; ck $? "its history is on GitHub (commits not pushed: ${n:-unknown}, set aside: ${s:-unknown})"; fi
+G="$K/code$A/.git"; if [ -e "$G" ]; then g() { git -c safe.directory='*' -C "$K/code$A" --no-optional-locks "$@" 2> /dev/null; };   # ما لا تعرفه فروعُ الخادم (قديمة) يُسأل عنه ما على GitHub الآن، وقد جاء مع القائمة. ومعه سجلُّ الحركات وما وُضع جانبًا
+  n=""; g rev-list --all --reflog HEAD --not --remotes > "$L.c" && a=$(wc -l < "$L.c") && n=$(sort -u "$L.c" | comm -23 - <(sed -n 's/^G\t//p' "$L" | sort -u) | wc -l); rm -f "$L.c"; s=$(g stash list | wc -l); [ "$n" = 0 ] && [ "$s" = 0 ]; ck $? "its history is on GitHub (commits not pushed: ${n:-unknown}, set aside: ${s:-unknown}; asked of GitHub itself: ${a:-none})"; fi
 nice -n 19 python3 - "$L" <<'PY'
 import sys, os, re, hashlib
 K = '/root/abaad-php-exit'; have = {}
@@ -98,6 +99,11 @@ read -r -s -p "كلمة مرور النسخة: " P; echo; echo "يقرأ الن�
 "$SSL" enc -d -aes-256-cbc -pbkdf2 -iter "$ITER" -md sha256 -pass fd:9 -in "$D/files.tar.gz.enc" 9<<< "$P" 2> /dev/null | "$PY" -I -c "$LISTER" > "$T/list" 2> "$T/err"; s=("${PIPESTATUS[@]}"); P=""
 [ "${s[0]}" = 0 ] && [ "${s[1]}" = 0 ] && [ "$(tail -1 "$T/list" | cut -f1)" = LIST-END ] || die "the password is wrong, or the copy does not open. Nothing was changed"
 echo "OK    النسخةُ تُفتح: $(tail -1 "$T/list" | cut -f2) ملفًّا فيها يخصّ المقارنة ($(basename "$D"))"
+# ما على GitHub الآن: رؤوسُ فروعه وعلاماتِه كما يقولها هو، وما يبلغه كلٌّ منها في نسخة المستودع هنا
+n=0; if git -C "$REPO" ls-remote origin 2> /dev/null | cut -f1 | sort -u > "$T/tips" && [ -s "$T/tips" ]; then
+  git -C "$REPO" cat-file --batch-check='%(objectname) %(objecttype)' < "$T/tips" 2> /dev/null | awk '$2 == "commit" || $2 == "tag" {print $1}' | git -C "$REPO" rev-list --stdin 2> /dev/null | sort -u | sed "s/^/G$(printf '\t')/" > "$T/g"; n=$(wc -l < "$T/g" | tr -d ' ')
+  sed '$d' "$T/list" > "$T/l2"; cat "$T/g" >> "$T/l2"; printf 'LIST-END\t%d\n' "$(wc -l < "$T/l2" | tr -d ' ')" >> "$T/l2"; mv "$T/l2" "$T/list"; fi
+echo "OK    سُئل GitHub عن تاريخ الكود: $n تعديلًا معروفًا عنده"
 echo "الاتّصال بالخادم. تُطلب كلمةُ مرور مفتاح SSH مرّةً واحدة."; "$SSH" -o ControlMaster=yes -o ControlPath="$T/s" -o ControlPersist=yes -o ServerAliveInterval=15 -o ConnectTimeout=20 -fN "$HOST" < /dev/null || die "the server was not reached"; MASTER=1
 B64=$(printf '%s' "$REMOTE" | base64 | tr -d '\n'); remote() { "$SSH" -o ControlPath="$T/s" "$HOST" "bash -c \"\$(echo $B64 | base64 -d)\" php-final $1" < "$T/list"; }
 remote check | tee "$T/out"; grep -q '^FINAL-READY' "$T/out" || exit 1; [ "$MODE" = delete ] || exit 0

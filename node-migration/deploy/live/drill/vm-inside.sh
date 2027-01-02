@@ -85,7 +85,7 @@ for l in sys.stdin:
   # ── php-final.sh: ما يُفسَد في المجلّد المحفوظ أو حوله، ثمّ يُعاد ──
   kept) K=/root/abaad-php-exit; f=$K/code$A/app/Models/User.php
     case "$2" in
-      git) d=$K/code$A; git init -q -b main $d && git -C $d -c user.name=d -c user.email=d@d.test commit -q --allow-empty -m one && git -C $d update-ref refs/remotes/origin/main HEAD; chown -R www-data: $d/.git ;;
+      git) d=$K/code$A; git init -q -b main $d && git -C $d -c user.name=d -c user.email=d@d.test commit -q --allow-empty -m one && git -C $d update-ref refs/remotes/origin/main HEAD; git config --global --add safe.directory '*'; git -C $d fetch -q --update-shallow $R HEAD:refs/tags/old-and-pushed && git -C $d rev-parse old-and-pushed; r=$?; chown -R www-data: $d/.git; exit $r ;;
       unpushed) git -c safe.directory='*' -c user.name=d -c user.email=d@d.test -C $K/code$A commit -q --allow-empty -m two ;;
       pushed) git -c safe.directory='*' -C $K/code$A update-ref refs/remotes/origin/main HEAD ;;
       change) cp -p $f /var/tmp/one; echo x >> $f ;; unchange) cp -p /var/tmp/one $f ;;

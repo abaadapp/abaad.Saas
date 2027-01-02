@@ -10,6 +10,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import { appKey, db, K } from './env.js'
 import { decryptLaravelCookie, encryptLaravelCookie } from './laravel_cookie.js'
+import { revokeSessionTickets } from '../shell/till.js'
 import type { LaravelUser } from './session.js'
 
 const now = () => Math.floor(Date.now() / 1000)
@@ -101,6 +102,8 @@ export async function ejectUser(sid: string | null, user: LaravelUser) {
 export const ENDS_HERE = process.env.T4_SESSION_OWNER === 'shared'
 /** يُخرجه، ويقول له السببَ عند باب الدخول (‎withErrors(['email' => …])‎) في جلسة زائرٍ جديدة */
 export async function endAtDoor(ctx: HttpContext, sid: string | null, user: LaravelUser, why: string, more: Record<string, unknown> = {}): Promise<void> {
+  // كما في كلّ خروج: بيعةٌ في طابور الجهاز لا تُرسل بعدها باسمه
+  if (sid) await revokeSessionTickets(sid, 'logout')
   await ejectUser(sid, user)
   await createSession(ctx, null, { errors: { default: { format: ':message', messages: { email: [why] } } }, ...more })
 }

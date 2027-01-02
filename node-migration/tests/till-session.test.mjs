@@ -11,7 +11,7 @@ async function browser(who, { remember = false, device } = {}) {
   const jar = device ? { ...device } : {}
   const go = async (method, path, body) => {
     const till = path === '/pos/checkout', r = await fetch(w.base + path, { method, redirect: 'manual', body: body && JSON.stringify(body), headers: {
-      Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; '), 'Sec-Fetch-Site': 'same-origin', Referer: w.base + '/pos', 'X-Requested-With': 'XMLHttpRequest', ...(body ? { 'Content-Type': 'application/json' } : {}),
+      Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; '), 'Sec-Fetch-Site': 'same-origin', Referer: w.base + (path.startsWith('/super-admin/') ? '/super-admin/businesses' : '/pos'), 'X-Requested-With': 'XMLHttpRequest', ...(body ? { 'Content-Type': 'application/json' } : {}),
       ...(till ? { Accept: 'application/json' } : { Accept: 'text/html', 'X-Inertia': 'true', 'X-Inertia-Version': version }) } })
     for (const c of r.headers.getSetCookie()) { const [p] = c.split(';'), i = p.indexOf('='); if (/max-age=0/i.test(c)) delete jar[p.slice(0, i)]; else jar[p.slice(0, i)] = p.slice(i + 1) }
     const text = await r.text(); let json = null; try { json = JSON.parse(text) } catch {}
@@ -60,5 +60,18 @@ describe('who may not stay', () => {
     await w.q("insert into branch_user (user_id, branch_id, created_at, updated_at) select id, 2, now(), now() from users where email = 'cashier_a@poc.test'")
     const a = await (await browser('cashier_a', { device })).open('/pos'); door(a, /فرعٍ لست مُسنَدًا إليه/); assert.equal(a.json.props.foreignDevice, false)
     const b = await (await browser('cashier_b', { device })).open('/pos'); door(b, /صندوقٌ لمتجرٍ آخر/); assert.equal(b.json.props.foreignDevice, true); await w.q("delete from branch_user where user_id = (select id from users where email = 'cashier_a@poc.test')")
+  })
+  test('the same from the button that locks the till: the browser keeps the door’s own session, with the reason', async () => {
+    const b = await browser('cashier_a'); await b.open('/pos'); await status('cashier_a', 'موقوف'); const r = await b.go('POST', '/pos/lock', {}); assert.equal(r.to, '/'); door(await b.open('/'), /موقوف/); await status('cashier_a', 'نشط')
+  })
+  test('what waits on the device is not sent afterwards in the name of who was put out', async () => {
+    const b = await browser('cashier_a'); await b.go('POST', '/pos/cashier', { employee_id: (await w.one("select id from users where email = 'cashier_a@poc.test'")).id }); await b.go('GET', '/pos/till-ticket'); const live = async () => (await w.one("select count(*)::int n from pos_till_tickets t join users u on u.id = t.user_id where u.email = 'cashier_a@poc.test' and t.revoked_at is null")).n
+    assert.ok((await live()) > 0, 'the till gave no ticket'); await status('cashier_a', 'موقوف'); await b.open('/pos'); await status('cashier_a', 'نشط'); assert.equal(await live(), 0)
+  })
+  test('support as a cashier without a branch: the manager of the platform goes back to his own account', async () => {
+    await w.q("insert into branches (id, business_id, name, deleted_at, created_at, updated_at) values (990, 1, 'أُغلق', now(), now(), now())"); const { id } = await w.one("select id from users where email = 'cashier_a@poc.test'")
+    await w.q('insert into branch_user (user_id, branch_id, created_at, updated_at) values ($1, 990, now(), now())', [id]); const b = await browser('super'), token = async () => (await w.one('select remember_token t from users where id = $1', [id])).t, had = await token()
+    const r = await b.go('POST', `/super-admin/users/${id}/impersonate`, {}); assert.equal(r.status, 302, JSON.stringify(r)); const end = await b.open('/pos')
+    assert.match(end.json.component, /^Platform\//); assert.match(end.json.props.flash.toast.msg, /غير مُسنَد إلى أي فرع/); assert.equal(await token(), had); assert.equal((await b.go('GET', '/super-admin/dashboard')).status, 200)
   })
 })

@@ -52,4 +52,12 @@ describe('الكميّةُ في حفظ المنتج', () => {
         await save(2);
         expect(sent[1]).not.toHaveProperty('quantity');
     });
+
+    it('ومن جرد فكتب الرقمَ الذي يراه: يُرسل', async () => {
+        open(saved);
+        typed('');
+        typed('5');
+        await save(1);
+        expect(sent[0]).toHaveProperty('quantity', '5');
+    });
 });

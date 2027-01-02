@@ -130,6 +130,7 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
   /** لا يبقى داخلًا: يُخرَج ويُقال له السببُ عند الباب */
   const stop: Stop = async (why, blocked, foreign = false) => {
     if (!ENDS_HERE) return resume()
+    entered.cookies = undefined // كعكةُ الجلسة التي أُنهيت لا تُكتب بعد كعكة الباب
     await endAtDoor(ctx, sid, row!, why, foreign ? { foreign_device: true } : {})
     return wantsJson ? sendJson(ctx, 403, { ok: false, blocked, message: why }) : redirect(ctx, routeUrl('login'))
   }
@@ -190,7 +191,7 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
         const key = (C.PLAN_ROUTES as Record<string, string>)[route]
         if (key === undefined ? !(await posRecords(c)) : !featureAllowed(shop, key))
           throw new Abort(403, featureRefusal(locale, shop, key ?? 'pos'))
-        const halted = await bindBranch(c, supporting)
+        const halted = await bindBranch(c, supporting, request)
         const reply = halted ?? (await handler(c, request))
         for (const write of c.later) await write()
         return await send(c, request, reply, stop)
@@ -269,7 +270,7 @@ async function refusedReplay(c: Ctx, request: LaravelRequest) {
 }
 
 /** BindPosBranch — والفرعُ الجاري بعده: `Demo::currentBranchId` */
-async function bindBranch(c: Ctx, supporting: boolean): Promise<Reply | null> {
+async function bindBranch(c: Ctx, supporting: boolean, request: LaravelRequest): Promise<Reply | null> {
   const { user, session } = c
   let bound: number | null = null
   if (supporting) {
@@ -277,7 +278,7 @@ async function bindBranch(c: Ctx, supporting: boolean): Promise<Reply | null> {
     if (bound === null && (await exists('select 1 from branches where business_id = $1 and deleted_at is null limit 1', [c.bid]))) {
       const toast = { msg: c.t('هذا الحساب غير مُسنَد إلى أي فرع في متجره — لا صندوق له.'), type: 'warning' }
       const home = P.homeFor(user)
-      return home !== 'pos.index' ? { to: routeUrl(home), toast } : { stop: toast.msg }
+      return home !== 'pos.index' ? { to: routeUrl(home), toast } : ENDS_HERE ? (await import('./lock.js')).leaveSupport(c, request, toast) : { stop: toast.msg }
     }
   } else {
     c.device = await currentDevice(c.cookies)

@@ -47,7 +47,7 @@ const blank = (): Line => ({ product_id: null, description: '', quantity: 1, uni
 const day = (plus = 0) => {
     const d = new Date();
     d.setDate(d.getDate() + plus);
-    return d.toISOString().slice(0, 10);
+    return d.toLocaleDateString('en-CA');
 };
 
 /**

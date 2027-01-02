@@ -12,6 +12,7 @@ export default function PhoneHelp({ address }: { address: string }) {
 
     return (
         <div className="mt-4 rounded-[12px] border border-[var(--ui-border,#e8e8e8)] p-4 text-[13px] leading-relaxed" data-testid="phone-help">
+            <p className="mb-3 border-b border-[var(--ui-border,#e8e8e8)] pb-3 text-[#374151]">{t('أكملت الخطوات عند Meta ولم تعد إلى هنا؟ اضغط زر الربط مرة ثانية واختر الرقم نفسه، ثم اضغط Finish في آخر صفحة.')}</p>
             {icon && (
                 <div className="mb-3 border-b border-[var(--ui-border,#e8e8e8)] pb-3" data-testid="phone-safari">
                     <p className="text-[#374151]">{t('أنت تفتح أبعاد من أيقونته على الشاشة. جرّب الربط من Safari: ادخل بحسابك هناك، ثم اضغط زر الربط. وإن لم يفتح الزر، فانسخ الرابط أدناه والصقه في Safari.')}</p>

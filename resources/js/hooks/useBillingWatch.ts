@@ -5,7 +5,7 @@ import { csrfHeaders } from '@/lib/csrf';
 /** لا يُسأل أكثر من مرّةٍ في هذه المدّة، ولو عاد التبويبُ وذهب: والخادمُ لا يسأل Meta أكثر منها (`WhatsAppBillingSelf::EVERY_SECONDS`) */
 export const GAP_MS = 21_000;
 /** والصفحةُ مفتوحة: من ذهب إلى صفحة الدفع أقربُ إلى أن تكون بطاقتُه قد أُضيفت */
-export const SOON_MS = 30_000;
+export const SOON_MS = 60_000;
 export const LATER_MS = 120_000;
 /** ثمّ تُترك للخلفيّة (`whatsapp:own-billing --waiting`) */
 export const TRIES = 20;

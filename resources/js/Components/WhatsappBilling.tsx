@@ -170,7 +170,7 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
             {billing.watch && mayManage && (
                 <p className="mt-3 flex items-center gap-2 text-[12px] leading-relaxed text-[#374151]" role="status" data-testid="wa-billing-watch">
                     <RefreshCw className={`size-3.5 shrink-0 ${asking ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-                    {t(went ? 'ننتظر تأكيد بطاقتك من Meta. قد يتأخر ظهورها دقائق، ويمكنك إغلاق الصفحة.' : 'نتحقق من بطاقتك تلقائيًا. لا يلزمك ضغط أي زر.')}
+                    {t(went ? 'ننتظر تأكيد بطاقتك من Meta. قد يتأخر ظهورها دقائق، ويمكنك إغلاق الصفحة.' : 'نتحقق من بطاقتك تلقائيًا. إن أضفتها ولم يتغير شيء بعد دقائق فاضغط الزر.')}
                 </p>
             )}
 
@@ -189,7 +189,7 @@ function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilli
 
             {mayManage && billing.may_request && (
                 <Button type="button" variant={went && ! billing.watch ? undefined : 'outline'} className="mt-3 w-full sm:w-auto" loading={busy === 'request'} onClick={() => send('request')} data-testid="wa-billing-request">
-                    {t(self ? 'تحقق الآن' : went ? 'أضفت بطاقتي — أكمل' : 'اطلب التحقق')}
+                    {t(self ? 'أضفت بطاقتي — تحقق الآن' : went ? 'أضفت بطاقتي — أكمل' : 'اطلب التحقق')}
                 </Button>
             )}
             {mayManage && billing.may_retry && (

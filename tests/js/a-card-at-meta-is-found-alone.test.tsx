@@ -24,7 +24,7 @@ describe('البطاقةُ تُعرف وحدها', () => {
         expect(ask).toHaveBeenCalledTimes(1);
         expect(JSON.parse(ask.mock.calls[0][1].body)).toEqual({ kind: 'business_app' });
         expect(router.reload).not.toHaveBeenCalled();
-        expect(screen.getByTestId('wa-billing-watch')).toHaveTextContent('لا يلزمك ضغط أي زر');
+        expect(screen.getByTestId('wa-billing-watch')).toHaveTextContent('نتحقق من بطاقتك تلقائيًا');
         expect(screen.getByTestId('wa-billing-request')).toHaveTextContent('تحقق الآن');
 
         hide(true);

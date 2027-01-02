@@ -326,8 +326,8 @@ export default function WhatsAppInbox() {
         );
     }
 
-    // ربطُه قائمٌ والباقي بطاقتُه: لا يُقال له «أعد الربط»
-    const billingHeld = (switchable && channel ? channel.state : line.status) === 'billing_unproven';
+    // وقفٌ لجهة الرسوم له أسبابٌ عدّة: يُدلّ على صفحة واتساب، ولا يُقال له «أعد الربط»
+    const billingHeld = channel?.state === 'billing_unproven';
     const reading = thread !== null && pane !== 'list';
     const empty = chats.length === 0 && params.q === '' && filter === 'all';
 
@@ -361,7 +361,7 @@ export default function WhatsAppInbox() {
                 {!usable && !free && (
                     <div className="mb-2 shrink-0 rounded-[8px] border border-[#fde68a] bg-[#fffbeb] px-4 py-2.5 text-[13px] text-[#92400e]" data-testid="inbox-line-down">
                         {line.mode === 'business_own'
-                            ? (billingHeld ? t('رقم متجرك لا يرسل بعد — تُقرأ المحادثات ولا يخرج رد حتى تتأكد بطاقتك عند Meta. ولا يُرسل من رقم آخر.') : t('رقم متجرك لا يرسل الآن — تُقرأ المحادثات ولا يخرج رد حتى يُعاد الربط. ولا يُرسل من رقم آخر.'))
+                            ? (billingHeld ? t('رقم متجرك لا يرسل الآن — تُقرأ المحادثات ولا يخرج رد حتى يكتمل إعداده من صفحة واتساب. ولا يُرسل من رقم آخر.') : t('رقم متجرك لا يرسل الآن — تُقرأ المحادثات ولا يخرج رد حتى يُعاد الربط. ولا يُرسل من رقم آخر.'))
                             : t('رقم أبعاد المشترك لا يرسل الآن — تُقرأ المحادثات ولا يخرج رد.')}
                     </div>
                 )}

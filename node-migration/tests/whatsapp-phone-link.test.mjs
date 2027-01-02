@@ -33,7 +33,7 @@ describe('the way of the phone', () => {
     assert.deepEqual(['client_id', 'config_id', 'response_type', 'override_default_response_type'].map((k) => app.searchParams.get(k)), ['1001', '7001', 'code', 'true'])
     assert.equal(new URL(app.searchParams.get('redirect_uri')).pathname, RETURN); assert.ok(app.searchParams.get('state').length >= 40); assert.notEqual(app.searchParams.get('state'), api.searchParams.get('state'))
     assert.equal(JSON.parse(app.searchParams.get('extras')).featureType, 'whatsapp_business_app_onboarding'); assert.equal('featureType' in JSON.parse(api.searchParams.get('extras')), false)
-    assert.ok(!app.href.includes('meta-secret'))
+    assert.ok(!app.href.includes('meta-secret')); assert.equal(app.searchParams.get('display'), 'popup')
   })
   test('the number that stays on the phone: linked once, the code exchanged with the very address it was asked with, never registered again', async () => {
     meta(true); const u = await start('coexistence'), state = u.searchParams.get('state')

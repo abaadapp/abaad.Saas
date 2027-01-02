@@ -272,6 +272,8 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
     const said = (usePage().props.errors ?? {}) as Record<string, string>;
     const refusal = said.code ?? said.waba_id ?? said.phone_number_id;
     const [came, setCame] = useState(false);
+    /** أتمّ عند Meta وأغلق آخر صفحةٍ بلا Finish */
+    const [unfinished, setUnfinished] = useState(false);
     const { go, cancel } = useMetaTrip();
     const phoneStart = useCallback((wanted: OnboardingKind, failed: () => void) => {
         setRefused(null);
@@ -491,9 +493,12 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
             )}
 
             {! own && refusal && <p role="alert" className="mt-4 rounded-[10px] bg-[#fef2f2] px-3 py-2 text-[13px] leading-relaxed text-[#b91c1c]" data-testid="link-refusal">{refusal}</p>}
-            {! own && mayManage && ! came && state === 'disconnected' && config.phone_open && onPhone() && (
-                <p className="mt-4 rounded-[10px] bg-[#eff6ff] px-3 py-2 text-[12px] leading-relaxed text-[#1d4ed8]" data-testid="wa-phone-hint">
-                    {t('إن لم يظهر لك زر المتابعة في صفحة Meta، فصغّر الصفحة بإصبعين أو أدر هاتفك بالعرض.')}
+            {! own && mayManage && config.configured && ! came && (state === 'disconnected' || unfinished) && (
+                <p role={unfinished ? 'alert' : 'note'} className={unfinished ? 'mt-4 rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[13px] leading-relaxed text-[#92400e]' : 'mt-4 rounded-[10px] bg-[#eff6ff] px-3 py-2 text-[12px] leading-relaxed text-[#1d4ed8]'} data-testid="wa-finish-hint" data-unfinished={unfinished || undefined}>
+                    {t(unfinished
+                        ? 'أكملت الخطوات عند Meta، ولم يصل رقمك إلى أبعاد. اضغط زر الربط مرة ثانية واختر الرقم نفسه، ثم اضغط Finish في آخر صفحة.'
+                        : 'في آخر صفحة عند Meta اضغط Finish ولا تغلقها: بها يعود رقمك إلى أبعاد.')}
+                    {! unfinished && config.phone_open && onPhone() && <span className="block">{t('إن لم يظهر لك زر المتابعة في صفحة Meta، فصغّر الصفحة بإصبعين أو أدر هاتفك بالعرض.')}</span>}
                 </p>
             )}
             {! own && mayManage && came && <PhoneHelp address={window.location.href.split(/[?#]/)[0]} />}
@@ -512,6 +517,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                         onPhoneStart={phoneStart}
                         onError={(m, code) => {
                             if (m === 'returned') { cancel(); return setCame(true); }
+                            if (m === 'unfinished') return setUnfinished(true);
                             const known = problemOf(code);
                             setRefused(known);
                             if (known) return;

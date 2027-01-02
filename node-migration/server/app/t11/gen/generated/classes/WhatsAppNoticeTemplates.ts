@@ -53,13 +53,31 @@ $r = (await WhatsAppNoticeTemplates.submit($connection, $event, $name, $language
 if (R.t(R.at($r, "ok"))) {
 continue L2;
 }
-if (F.in_array(R.s(R.at($r, "code")), R.l("network_error", "4", "80007", "80008", "429"), true)) {
+if (WhatsAppNoticeTemplates.unheard(R.at($r, "code"))) {
 return null;
 }
 (await Cache.put($key, F.mb_substr(R.s(R.at($r, "message")), 0, 200), R.call(F.now(), "addHours", [WhatsAppNoticeTemplates.REFUSED_HOURS])));
 WhatsAppLinkCheck.log("notice_template_refused", R.int(R.prop($business, "id")), R.m(["code", R.at($r, "code")], ["message", ((((R.s($name) + " ") + R.s($language)) + " ") + R.s(R.at($r, "message")))]));
 }
 }
+  }
+
+  /** لم تحكم Meta على القالب: عطلٌ عندها أو انقطاعٌ أو مفتاحٌ انتهى أو «أبطئ». يُعاد لاحقًا ولا يُكتب ردًّا */
+  static unheard($code: any): boolean {
+const $c = R.s($code ?? "");
+return ["", "network_error", "no_session", "1", "2", "4", "10", "17", "190", "401", "403", "408", "429", "80007", "80008"].includes($c) || /^(2\d\d|5\d\d)$/.test($c);
+  }
+
+  /**
+   * أيُكتب في هذا الحساب؟ ما يسأله الفحصُ قبل القوالب، من Meta الآن لا من المحفوظ: الرقمُ ما زال في الحساب والمفتاحُ لتطبيقه،
+   * والحسابُ ليس لأبعاد ولا لشريكٍ ولا لمتجرٍ آخر. قراءةٌ وحدها: لا تُمسّ حالُ الربط ولا الفوترة
+   */
+  static async writable($connection: any): Promise<boolean> {
+if (F.in_array(R.s(R.prop((await WhatsAppBillingLock.row($connection)), "code")), WhatsAppBillingLock.FOREIGN, true)) return false;
+if (R.at(WhatsAppSenderReadiness.link((await WhatsAppLinkCheck.inspect($connection))), "state") !== "ok") return false;
+const $billing: any = (await WhatsAppOwnApp.billing(R.prop($connection, "waba_id"), R.prop($connection, "access_token"))), $code = R.at(R.at($billing, "meta"), "code");
+if ($code != null && WhatsAppNoticeTemplates.unheard($code)) return false;
+return !F.in_array((await WhatsAppBillingLock.refuted($connection, $billing, R.l())), WhatsAppBillingLock.FOREIGN, true);
   }
 
   /** أحداثٌ لا يُرسل لها قالبُنا: صفُّها مطفأ، أو يرسل بقالبٍ آخر اختير له */
@@ -87,8 +105,7 @@ const $name = R.s(WhatsAppEvent.templateNameForBusiness($id, $event));
 for (const [$language] of R.each($bodies)) if (!$there.has($name + "|" + R.s($language)) && !R.t((await Cache.has(WhatsAppNoticeTemplates.refusedKey($connection, $name, $language))))) { $missing = true; break L1; }
 }
 if (!$missing) return false;
-// حسابٌ تدفعه أبعاد أو لمتجرٍ آخر: لا تُكتب فيه قوالبُ هذا المتجر (كما يقف الفحصُ قبلها)
-if (F.in_array(R.s(R.prop((await WhatsAppBillingLock.row($connection)), "code")), WhatsAppBillingLock.FOREIGN, true) || F.in_array($waba, (await WhatsAppOwnApp.platformWabas()), true) || R.t((await WhatsAppOwnApp.accountTaken($waba, $id)))) return false;
+if (!(await WhatsAppNoticeTemplates.writable($connection))) return false;
 // والفحصُ يرسلها أيضًا: واحدٌ منهما لا اثنان
 const $lock: any = Cache.lock("whatsapp-sender:" + $id, 180);
 if (!R.t((await R.call($lock, "get", [])))) return false;

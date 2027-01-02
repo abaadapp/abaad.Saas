@@ -42,6 +42,7 @@ const $event = R.s(R.prop($row, "event_type")), $own = R.s(R.prop($row, "templat
 // قالبُ سعود الإنجليزيّ باسمٍ آخر: لغةٌ معتمدةٌ في الصفّ نفسه، لا حالُ الصفّ
 const $alternate = !$own && $businessId != null && $event === WhatsAppEvent.ORDER_RECEIVED && $language.toLowerCase().startsWith("en") && R.t(WhatsAppEvent.isRibbonBusiness($businessId)) && WhatsAppEvent.templateNameForBusinessLanguage($businessId, $event, "en") === $name;
 if (!$own && !$alternate) continue;
+if ($event === R.s(WhatsAppInbox.FOLLOW_UP_EVENT) && $businessId != null && $status !== WhatsAppTemplates.APPROVED && (await approvedElsewhere($businessId, $waba, $name))) continue;
 const $lang = $alternate ? "en" : $language, $has: string[] = toJs(R.prop($row, "approved_languages") ?? R.l()).map(String).filter(($l: string) => $l !== $lang);
 if ($status === WhatsAppTemplates.APPROVED) $has.push($lang);
 (await R.call(R.call($row, "forceFill", [R.m(["approved_languages", R.l(...$has)], ...(($own && R.s(R.prop($row, "language_code")) === $language) ? [["meta_status", ($status === "DELETED") ? WhatsAppTemplates.MISSING : $status]] : []) as any)]), "save", []));

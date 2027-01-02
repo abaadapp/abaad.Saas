@@ -1,5 +1,6 @@
 // مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppBillingFree): لا يُعاد توليدُه فوقه
 /* eslint-disable */
+import { WhatsAppLinkCheck } from './WhatsAppLinkCheck.js'
 import { WhatsAppBillingFree } from './WhatsAppBillingFree.js'
 import { WhatsAppOwnApp } from './WhatsAppOwnApp.js'
 import { WhatsAppBillingTrials } from './WhatsAppBillingTrials.js'
@@ -238,9 +239,10 @@ return R.m(["ok", true], ["templates", R.cp($out)], ["bodies", R.cp($bodies)], [
   }
 
   static async uploadSample($connection: any, $name: any, $bytes: any, $mime: any): Promise<any> {
+// بتطبيق المفتاح: من ربط بتطبيقه هو لا يُرفع له على تطبيق أبعاد
 let $no: any, $session: any, $id: any, $response: any, $e: any, $handle: any; void $e; $name = R.s($name); $bytes = R.s($bytes); $mime = R.s($mime); 
 $no = (($code: any, $message: any): any => { if ($code != null) $code = R.s($code); if ($message != null) $message = R.s($message); return R.m(["ok", false], ["handle", null], ["code", $code], ["message", $message]) });
-$session = (await MetaWhatsAppClient.graph($connection, "post", ((R.s(F.config("whatsapp.app_id")) + "/uploads?") + R.s(F.http_build_query(R.m(["file_name", $name], ["file_length", F.strlen($bytes)], ["file_type", $mime]))))));
+$session = (await MetaWhatsAppClient.graph($connection, "post", ((R.s(R.at(WhatsAppLinkCheck.expectedApp($connection), "id")) + "/uploads?") + R.s(F.http_build_query(R.m(["file_name", $name], ["file_length", F.strlen($bytes)], ["file_type", $mime]))))));
 $id = R.s((R.at(R.at($session, "body"), "id") ?? ""));
 if ((!R.t(R.at($session, "ok")) || ($id === ""))) {
 return $no((R.at($session, "code") ?? "no_session"), R.at($session, "message"));

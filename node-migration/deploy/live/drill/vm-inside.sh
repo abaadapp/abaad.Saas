@@ -21,6 +21,8 @@ case "$1" in
   low) awk -v s="$2" '$1>=s{n++; if(m==""||$2<m) m=$2; if($3>p) p=$3; k=$4} END{printf "lowest available %d MB, memory pressure %.1f%%, killed by the system %d (%d readings)\n", m, p, k, n}' /var/tmp/meter ;;
   # المتاحُ كلَّ عشر ثوانٍ منذ لحظة (أدناه)
   curve) awk -v s="$2" '$1>=s{i=int(($1-s)/10000); if(!(i in m)||$2<m[i]) m[i]=$2; if(i>k) k=i} END{printf "available, the least in each 10 s:"; for(i=0;i<=k;i++) printf " %s", m[i]; print " MB"}' /var/tmp/meter ;;
+  # أطولُ ما بقي المتاحُ تحت 60 بلا انقطاعٍ منذ لحظة، بالثواني: الحارسُ يقرأ كلَّ خمسٍ ويعمل بعد قراءتين متتاليتين
+  under) awk -v s="$2" '$1>=s{if($2<60){if(!b) b=$1; if($1-b>m) m=$1-b} else b=0} END{print int(m/1000)}' /var/tmp/meter ;;
   now) date +%s%3N ;;
   cutover) fresh; $LIVE cutover-check && $LIVE cutover ;;
   # الحزمةُ تُبنى قبل ضبط الذاكرة: بناؤها عملُ GitHub لا الخادم

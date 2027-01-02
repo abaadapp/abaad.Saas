@@ -50,7 +50,9 @@ in_ leave 240; rm -f /tmp/load.quiet; s=$(in_ now); t=$(mark);
 echo "── what is left by itself after a minute of selling without a pause (a package asks for 250) ──"
 in_ free; s=$(in_ now); sleep 60; in_ curve "$s"; in_ sizes
 echo "── under 60 MB: the guard ──"
-t=$(mark); s=$(in_ now); in_ squeeze 45; w=active; for _ in $(seq 20); do w=$(in_ worker); [ "$w" != active ] && break; sleep 2; done; [ "$w" != active ]; ok $? "the worker rests"; [ "$(site /health)" = 200 ]; ok $? "the screens stay"; in_ low "$s"; in_ free; in_ one 120; ok $? "room again: the worker comes back"; in_ guard; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
+t=$(mark); w=active
+# الشاشاتُ قد تردّ ذاكرةً بعد الضيق فيعلو المتاحُ عن 60 وحده: فلا ضيقَ يُحرس، ويُضيَّق ثانيةً. ومن بقي عاملًا و60 مكسورةٌ 15 ثانيةً متّصلةً سقط
+for i in 1 2 3 4; do s=$(in_ now); in_ squeeze 45; for _ in $(seq 20); do w=$(in_ worker); [ "$w" != active ] && break; sleep 2; done; u=$(in_ under "$s"); echo "      under 60 MB without a break: $u s (time $i), the worker: $w"; [ "$w" = active ] && [ "$u" -lt 15 ] || break; in_ curve "$s"; done; [ "$w" != active ]; ok $? "the worker rests"; [ "$(site /health)" = 200 ]; ok $? "the screens stay"; in_ low "$s"; in_ free; in_ one 120; ok $? "room again: the worker comes back"; in_ guard; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
 count "all of it: nothing lost and nothing twice"
 
 echo "── PHP stops, and the machine starts again, truly ──"

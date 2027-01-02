@@ -91,7 +91,8 @@ for l in sys.stdin:
       change) cp -p $f /var/tmp/one; echo x >> $f ;; unchange) cp -p /var/tmp/one $f ;;
       add) echo x > $K/code$A/app/only-here.php ;; unadd) rm $K/code$A/app/only-here.php ;;
       name) echo "0 0 1 1 * root ls $K" > /etc/cron.d/drill-names ;; unname) rm /etc/cron.d/drill-names ;;
-      hold) nohup flock /root/abaad-node-deploy/lock sleep "$3" > /dev/null 2>&1 & ;;
+      hold) touch /var/tmp/held; nohup flock /root/abaad-node-deploy/lock bash -c 'touch /var/tmp/has-it; while [ -e /var/tmp/held ]; do sleep 0.5; done' > /dev/null 2>&1 & for _ in $(seq 40); do [ -e /var/tmp/has-it ] && exit 0; sleep 0.5; done; exit 1 ;;
+      unhold) rm -f /var/tmp/held /var/tmp/has-it; flock -w 20 /root/abaad-node-deploy/lock true ;;
       sum) [ -d $K ] && find $K -printf '%p %M %u %s %l\n' | sort | sha256sum ;;
       gone) [ ! -e $K ] && [ "$(ls -A $A | sort | tr '\n' ' ')" = '.env public storage ' ] ;; esac ;;
   paused) mkdir -p /etc/abaad; case "$2" in on) touch /etc/abaad/node-deploy-paused ;; off) rm /etc/abaad/node-deploy-paused ;; is) [ -e /etc/abaad/node-deploy-paused ] ;; esac ;;

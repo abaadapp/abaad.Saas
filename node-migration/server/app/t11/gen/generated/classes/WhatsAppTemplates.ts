@@ -26,7 +26,7 @@ return [...new Set([...$maps.flatMap(($m: any) => Object.values(toJs($m))), ...O
 
   /**
    * إشعارُ Meta بحال قالبٍ من إشعارات النظام: تُكتب حالُ لغته، ويُحدَّث الصفُّ الذي يسأله الإرسال (`resolve`) كما تفعل القراءةُ كلَّ ساعة.
-   * ولا يُنشأ صفّ: التبنّي (`adopt`) للقراءة وحدها. والمتجرُ الذي رقمُ إشعاراته على حسابٍ آخر لا يُمسّ صفُّه.
+   * والمتجرُ الذي رقمُ إشعاراته على حسابٍ آخر لا يُمسّ صفُّه.
    */
   static async statusChanged($waba: any, $value: any, $time: any = null, $pinned: any = null): Promise<void> {
 $waba = R.s($waba);
@@ -34,6 +34,8 @@ if ($pinned != null && R.s(R.prop($pinned, "waba_id")) !== $waba) return;
 await noticeTold($waba, toJs($value), $pinned == null ? null : Number(R.prop($pinned, "business_id")), $time, WhatsAppTemplates.names(), async ($businessId: number | null, $name: string, $language: string, $status: string) => {
 const $line: any = ($businessId == null) ? (await WhatsAppConnections.platform()) : (await WhatsAppConnections.forBusiness($businessId));
 if ($line == null || R.s(R.prop($line, "waba_id")) !== $waba) return;
+// قالبٌ صفُّه يُنشأ عند اعتماده (`ON_APPROVAL`): يُربط بحدثه الآن لا بعد ساعة. بلغة المتجر وحدها، فلا تسبقها الأخرى؛ وما جاء بغيرها تربطه القراءة
+if ($businessId != null && $status === WhatsAppTemplates.APPROVED && $language === R.s(F.config("whatsapp.language", "ar")) && !R.t(WhatsAppEvent.isRibbonBusiness($businessId))) (await WhatsAppTemplates.adopt(R.m([$name, R.m([$language, $status])]), WhatsAppMode.OWNER_BUSINESS, $businessId));
 const $query: any = ($businessId == null) ? (await R.call(WhatsAppTemplateMapping.query(), "platform", [])) : R.call(WhatsAppTemplateMapping.query().where("scope_type", WhatsAppMode.OWNER_BUSINESS), "where", ["business_id", $businessId]);
 for (const [, $row] of R.each((await R.call($query, "get", [])))) {
 const $event = R.s(R.prop($row, "event_type")), $own = R.s(R.prop($row, "template_name")) === $name;
@@ -250,7 +252,7 @@ if (R.same($status, WhatsAppTemplates.APPROVED)) {
 (($approved = R.num($approved) + 1) - 1);
 }
 }
-return R.m(["ok", true], ["checked", (await R.call($rows, "count", []))], ["approved", $approved], ["message", null]);
+return R.m(["ok", true], ["checked", (await R.call($rows, "count", []))], ["approved", $approved], ["message", null], ["rows", R.at($result, "rows")]);
   }
 
   static taskVariables($business: any, $invoice: any, $mode: any = null): any {

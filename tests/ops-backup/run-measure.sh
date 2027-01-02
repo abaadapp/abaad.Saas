@@ -137,6 +137,11 @@ ids = [int(l.split("|")[0]) for l in blk.splitlines() if re.match(r"^\s*\d+\s*\|
 sys.exit(0 if exp["mentions_invoice_A"] in ids and exp["unrelated"] not in ids and len(ids) == len(set(ids)) else 1)
 PY
 
+# ── the sales figures of two releases, on the same kind of copy (ops/readonly-measure/sales-figures.sql) ──
+bash "$TOOL" measure latest "$ROOT/ops/readonly-measure/sales-figures.sql" >"$W/sales.out" 2>&1; src=$?
+check "M28 the sales figures are measured on the isolated copy, to the end, with every check OK" bash -c "[ $src -eq 0 ] && grep -q '^MEASURE-DONE' '$W/sales.out' && grep -q '== END' '$W/sales.out' && ! grep -qE 'LOOK:|ERROR|REFUSED' '$W/sales.out' && [ \$(grep -cE '\| OK *$' '$W/sales.out') -eq 6 ]"
+check "M28b no name, phone or text of an entry in it, and the copy is gone" bash -c "! grep -qiE 'PIIPERSON|99887766|paid in cash|manual dues' '$W/sales.out' && [ '$(leftovers)' = 'dbs=0 roles=0 ram=0 work=0' ]"
+
 # ── the tool refuses what it must ───────────────────────────────────────────
 refuses() { local f="$W/bad.sql"; printf '%s\n' "$1" > "$f"; bash "$TOOL" measure latest "$f" >"$W/ref.out" 2>&1; local r=$?; [ $r -ne 0 ] && grep -q 'not allowed\|only CREATE TEMP' "$W/ref.out" && [ "$(leftovers)" = "dbs=0 roles=0 ram=0 work=0" ]; }
 check "M15 a SQL file that reconnects (\\c abaad) is refused before anything is restored" refuses '\c abaad'

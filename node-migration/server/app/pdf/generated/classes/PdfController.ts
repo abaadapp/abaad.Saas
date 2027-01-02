@@ -46,6 +46,7 @@ import { Business } from './Business.js'
 import { ShopIdentity } from './ShopIdentity.js'
 import { R, F } from '../../runtime/index.js'
 import { Pdf } from '../../native/pdf.js'
+import { salesPaper } from '../../native/sales_report.js'
 
 export class PdfController extends Controller {
   static fqcn = 'App\\Http\\Controllers\\PdfController'
@@ -692,13 +693,15 @@ export class PdfController extends Controller {
   }
 
   async salesReport(): Promise<any> {
-    let $range: any, $report: any, $html: any
+    let $range: any, $report: any, $html: any, $read: any
     $range = await Reports.period('sales', R.call(F.request(), 'query', []))
     $report = await Reports.salesReport(
       $range,
       R.call(F.request(), 'query', ['channel']),
       R.call(F.request(), 'query', ['boutique'])
     )
+    // بيد: الأرقامُ من محرّك الشاشة والملفّين لا من نسخةٍ ثانيةٍ للحساب
+    $read = await salesPaper($report, await Demo.bid())
     $html = await R.call(
       F.view(
         'pdf.sales-report',
@@ -711,22 +714,13 @@ export class PdfController extends Controller {
               ? F.__('كل القنوات')
               : SalesChannel.label(R.at($report, 'channel')),
           ],
-          ['stats', Reports.rowsFor($report)],
+          ['stats', $read.stats],
           [
             'scope',
             !R.same(R.at($report, 'boutiques'), R.l()) ? R.at($report, 'boutiqueLabel') : null,
           ],
-          ['salesSeries', R.at($report, 'salesSeries')],
-          [
-            'payments',
-            R.at($report, 'boutique') == null
-              ? await Demo.paymentBreakdown(
-                  $range,
-                  R.at($report, 'channel'),
-                  R.at($report, 'branchId')
-                )
-              : null,
-          ],
+          ['salesSeries', $read.series],
+          ['payments', $read.payments],
           ['topProducts', R.at($report, 'topSellingProducts')],
           ['rangeLabel', R.call($range, 'label', [])],
           ['generatedAt', R.call(F.now(), 'format', ['Y-m-d H:i'])]

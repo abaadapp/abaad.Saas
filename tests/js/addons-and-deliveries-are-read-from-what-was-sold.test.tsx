@@ -187,7 +187,7 @@ describe('تقريرُ الطلبات — التوصيلُ والإضافات', 
     it('والإجماليُّ والمتوسّطُ كما أرسلهما الخادم — لا يُجمع عليهما شيء', () => {
         drawOrders();
 
-        expect(screen.getByText('إجمالي المبيعات')).toBeInTheDocument();
+        expect(screen.getByText('مبيعات الطلبات السارية')).toBeInTheDocument();
         expect(screen.getByText('29.000 ر.ع')).toBeInTheDocument();
         expect(screen.getByText('14.500 ر.ع')).toBeInTheDocument();
         // ٢٩ + ٢ + ٧ لا تظهر في مكان

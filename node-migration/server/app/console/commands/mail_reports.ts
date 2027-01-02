@@ -5,7 +5,7 @@ import { chunk } from '../support/eloquent.js'
 import { currencyFor, format } from '../support/money.js'
 import { roundN } from '../../t5/round.js'
 import { send } from '../mail.js'
-import { dailySummary } from '../support/day_figures.js'
+import { dailySummary, soldBetween } from '../support/day_figures.js'
 import { type Alert, dailySummary as dailyPage, lowStock, monthlyReport, smartAlerts } from '../mail_templates.js'
 
 const SOLD = `is_held = false and status <> 'ملغي'`
@@ -81,11 +81,11 @@ export const reportsEmail = command({
     let sent = 0
     await eachWithEmail(x, async (b) => {
       const t = (await x.one(`select sum(total) as s, count(*) as n from orders where business_id = $1 and ${SOLD} and ordered_at between $2 and $3`, [b.id, ...window]))!
-      const sales = num(t.s), orders = Number(t.n)
+      const taken = num(t.s), orders = Number(t.n), sales = (await soldBetween(x, Number(b.id), start, start.plus({ months: 1 }))).gross
       if (orders === 0 && sales <= 0) return
       const top = await x.one(`select name, sum(quantity) as q from order_items where exists (select 1 from orders where order_items.order_id = orders.id and business_id = $1 and ${SOLD} and ordered_at between $2 and $3) group by name order by q desc limit 1`, [b.id, ...window])
       const cur = await currencyFor(x, Number(b.id))
-      const stats = [{ label: x.__('إجمالي المبيعات'), value: format(x, sales, cur) }, { label: x.__('عدد الطلبات'), value: String(orders) }, { label: x.__('متوسط قيمة الطلب'), value: format(x, orders ? sales / orders : 0, cur) }, { label: x.__('المنتج الأكثر مبيعًا'), value: top?.name ?? '—' }]
+      const stats = [{ label: x.__('إجمالي المبيعات'), value: format(x, sales, cur) }, { label: x.__('عدد الطلبات'), value: String(orders) }, { label: x.__('متوسط قيمة الطلب'), value: format(x, orders ? taken / orders : 0, cur) }, { label: x.__('المنتج الأكثر مبيعًا'), value: top?.name ?? '—' }]
       await send(x, b.email, x.__('تقرير أداء :period — :business', { period, business: b.name }), monthlyReport(x, b.name, period, stats, cur.code))
       x.line(`✓ ${b.name} → ${b.email}`)
       sent++

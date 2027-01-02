@@ -1,3 +1,4 @@
+// حُرّر بيد منذ 2027-01-01 (closeTrial): لا يُشغَّل المولّدُ فوقه
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { Invoice } from './Invoice.js'
@@ -13,6 +14,8 @@ import { PricingPolicy } from './PricingPolicy.js'
 import { PlatformInvoiceDesign } from './PlatformInvoiceDesign.js'
 import { PlatformPaper } from './PlatformPaper.js'
 import { Entitlements } from './Entitlements.js'
+import { closeTrial } from '../../../../settings/open_trial.js'
+import { ctx } from '../../runtime/ctx.js'
 import { R, F, DB, DomainException, InvalidArgumentException } from '../../runtime/index.js'
 
 export class Billing {
@@ -59,6 +62,8 @@ $renewal = (await R.call(R.call(Subscription.query().where("invoice_id", R.prop(
 (R.t($renewal) ? (await Billing.start($invoice, $renewal)) : (await Billing.settleLegacy($invoice)));
 }
 (await R.call($invoice, "update", [R.m(["status", Billing.PAID])]));
+// بيد (2027-01-01): أوّلُ اشتراكٍ مدفوعٍ يُغلق ما فتحته التجربة — settings/open_trial.ts
+if (R.same((R.prop($invoice, "kind") ?? Billing.KIND_SUBSCRIPTION), Billing.KIND_SUBSCRIPTION)) await closeTrial(ctx().db as any, Number(R.prop($invoice, "business_id")));
 (await WhatsAppPacks.settle($invoice));
 (await AddonOrders.settle($invoice));
 (await Activity.log("created", ("سجّل سداد الفاتورة: " + R.s(R.prop($invoice, "number"))), R.m(["business_id", null], ["subject_id", R.prop($invoice, "id")]))); }))(R.cp($invoice))));

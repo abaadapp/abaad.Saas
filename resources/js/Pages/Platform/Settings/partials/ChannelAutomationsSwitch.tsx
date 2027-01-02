@@ -35,6 +35,13 @@ const CHANNELS = {
         error: 'pilot',
         id: 'automations',
     },
+    flows: {
+        title: 'أتمتة أحداث واتساب',
+        line: 'يختار التاجر حدثًا من متجره ورسالته، فتخرج وحدها من رقمه هو وعلى حسابه عند Meta.',
+        route: 'super-admin.whatsappFlows.switch',
+        error: 'whatsapp_flows',
+        id: 'flows',
+    },
     instagram: {
         title: 'أتمتة إنستقرام',
         line: 'يعلّق زبون أو يكتب رسالة فيخرج رد التاجر وحده من حسابه في إنستقرام.',

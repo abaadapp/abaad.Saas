@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Bot, FileText, Megaphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react';
+import { Bot, CalendarClock, FileText, Megaphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -73,13 +73,16 @@ export function WhatsappTabs({
     active,
     campaigns,
     automations,
+    flows = false,
     home = 'api',
     from = home === 'business',
     action,
 }: {
-    active: 'campaigns' | 'templates' | 'automations' | 'settings';
+    active: 'campaigns' | 'templates' | 'automations' | 'flows' | 'settings';
     campaigns: boolean;
     automations: boolean;
+    /** ‏‏أتمتةُ أحداث المتجر — لمن فتحتها له المنصّة */
+    flows?: boolean;
     home?: 'api' | 'business';
     /** ‏‏أفُتحت من «التطبيقات التكاملية»؟ — فتبقى الروابطُ تحملها، والرجوعُ والقائمةُ الجانبيّة عندها لا في التسويق */
     from?: boolean;
@@ -98,6 +101,7 @@ export function WhatsappTabs({
                 { key: 'campaigns', label: 'الحملات', routeName: 'admin.marketing.whatsapp.campaigns', params, icon: Megaphone, show: campaigns },
                 { key: 'templates', label: 'القوالب', routeName: 'admin.marketing.whatsapp.campaigns', params: { tab: 'templates', ...mark }, icon: FileText, show: campaigns },
                 { key: 'automations', label: 'الردود التلقائية', routeName: 'admin.integrations.whatsapp.automations', params, icon: Bot, show: automations },
+                { key: 'flows', label: 'أتمتة الأحداث', routeName: 'admin.integrations.whatsapp.flows', params, icon: CalendarClock, show: flows },
                 { key: 'settings', label: 'الإعدادات', routeName: whatsappSettingsRoute(home), icon: SlidersHorizontal, show: true },
             ]}
         />

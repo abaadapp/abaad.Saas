@@ -14,6 +14,7 @@ import { PasswordInput } from '@/Components/ui/password-input';
 import { useTranslate } from '@/lib/i18n';
 import { ConnectGate, ConnectSteps, type Readiness } from '@/Components/Connect';
 import WhatsappSender, { type SenderView } from '@/Components/WhatsappSender';
+import LinkWays from '@/Pages/Admin/Integrations/partials/LinkWays';
 import WhatsappLinkCard, { type LinkHealth, type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
 import WhatsappNumbersCard, { showsNumbers, type NumbersView } from '@/Pages/Admin/Integrations/partials/WhatsappNumbersCard';
 import WhatsappAutoReply, { type AutoReplySettings, type AutoReplyState } from '@/Pages/Admin/Integrations/partials/WhatsappAutoReply';
@@ -64,6 +65,10 @@ export interface Automation {
     branches: { id: number; name: string }[];
     /** الطلباتُ الآليّة — `null` لمتجرٍ لم تأذن له المنصّة (`WhatsAppOrders::view`) */
     guided_orders?: GuidedOrdersView | null;
+    /** أتمتةُ أحداث المتجر — لمن فتحتها له المنصّة */
+    flows?: boolean;
+    /** أيُتاح له «واتساب بزنس»؟ — فتُعرض عليه الطريقتان قبل أن يربط */
+    business_app_open?: boolean;
     /** أتمتةُ الردود بالكلمات — `null` لمتجرٍ لم تفتحها له المنصّة (`ChannelAutomationsSwitch`) */
     keyword_automations?: { published: number; total: number } | null;
     /** حملاتُ واتساب — لمتجرٍ فتحتها له المنصّة (`WhatsAppCampaignsSwitch`) */
@@ -180,7 +185,8 @@ export default function IntegrationsWhatsapp() {
             />
 
             <SettingsPage>
-                <WhatsappTabs active="settings" campaigns={automation.campaigns === true} automations={Boolean(automation.keyword_automations)} from />
+                <WhatsappTabs active="settings" campaigns={automation.campaigns === true} automations={Boolean(automation.keyword_automations)} flows={automation.flows === true} from />
+                {automation.business_app_open === true && automation.link.state === 'disconnected' && <LinkWays active="api" />}
                 {automation.first_campaign && <FirstCampaignSteps steps={automation.first_campaign} />}
 
                 <ConnectSteps

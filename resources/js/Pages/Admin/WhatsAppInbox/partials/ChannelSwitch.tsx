@@ -12,6 +12,8 @@ export interface Channel {
     state_label: string;
     /** أيخرج منها ردٌّ الآن؟ — بفحص الإرسال نفسِه */
     sends: boolean;
+    /** البداية المجانيّة: `open` يردّ بلا بطاقة، و`spent` انتهت ردودُ الشهر */
+    free?: 'open' | 'spent' | null;
     unread: number;
     settings_url: string;
 }
@@ -23,7 +25,7 @@ export function ChannelState({ channel }: { channel: Channel }) {
     return (
         <span className={cn('inline-flex items-center gap-1 text-[12px]', channel.sends ? 'text-[#047857]' : 'text-[#b45309]')} data-testid={`channel-state-${channel.key}`}>
             <span aria-hidden className={cn('size-1.5 rounded-full', channel.sends ? 'bg-[#10b981]' : 'bg-[#f59e0b]')} />
-            {channel.sends ? t('متصل') : channel.state === 'connected' ? t('لا يُرسل الآن') : t(channel.state_label)}
+            {channel.sends ? t('متصل') : channel.free === 'spent' ? t('انتهت ردودك المجانية لهذا الشهر') : channel.state === 'connected' ? t('لا يُرسل الآن') : t(channel.state_label)}
         </span>
     );
 }

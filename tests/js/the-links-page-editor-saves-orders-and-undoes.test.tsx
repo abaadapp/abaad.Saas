@@ -15,7 +15,7 @@ const start = (): Doc => ({
     blocks: [block('wa', 'whatsapp', { text: 'اطلب', number: '96890000009', message: '' }), block('li', 'link', { text: 'القائمة', url: 'https://x.example' }), block('hr', 'divider', { shape: 'line' }), block('mp', 'map', { title: '', url: '' })],
 });
 const fonts = { ar: { plex: 'IBM Plex Sans Arabic', tajawal: 'Tajawal', almarai: 'Almarai', readex: 'Readex Pro', cairo: 'Cairo', alexandria: 'Alexandria' }, en: { plex: 'IBM Plex Sans', inter: 'Inter', poppins: 'Poppins', montserrat: 'Montserrat', dmsans: 'DM Sans', playfair: 'Playfair Display' }, at: '/fonts/bio' };
-const choices = { defaults: { divider: { shape: 'line' }, link: { text: '', url: '' }, registration: { kind: 'cr', number: '' } }, looks: [{ key: 'safi', ground: '#f5f5f4', card: '#ffffff', accent: '#111111' }], fonts, networks: ['instagram'], days: ['sat'], limits: { blocks: 40, products: 24, areas: 30, accounts: 8 }, today: '2026-12-30', address: 'app.example/l/' };
+const choices = { defaults: { divider: { shape: 'line' }, link: { text: '', url: '' }, registration: { kind: 'cr', number: '' } }, looks: [{ key: 'safi', ground: '#f5f5f4', card: '#ffffff', accent: '#111111', ink: '#111111' }], designs: [], parts: ['logo'], icons: ['instagram', 'map', 'call'], states: ['', 'hours'], languages: ['ar', 'en'], storage: '/storage/', fonts, networks: ['instagram'], days: ['sat'], limits: { blocks: 40, products: 24, areas: 30, accounts: 8, images: 8, items: 12 }, today: '2026-12-30', address: 'app.example/l/' };
 
 let server: { doc: Doc; revision: number; sent: Doc[]; answer: null | (() => Response); out: Doc | null; paused: boolean; did: string[] };
 let clock = 0;
@@ -93,10 +93,10 @@ describe('أدواتُ العنصر والتراجع', () => {
         await settle(); expect(server.doc).toEqual(start());
     });
     it('إضافةُ عنصرٍ بعد عنصرٍ بعينه، بالبحث', () => {
-        open(); tool('wa', 'أضف عنصرًا بعده'); const box = screen.getByRole('dialog'); expect(within(box).getAllByRole('button').filter((b) => b.querySelector('b'))).toHaveLength(11);
+        open(); tool('wa', 'أضف عنصرًا بعده'); const box = screen.getByRole('dialog'); expect(within(box).getAllByRole('button').filter((b) => b.querySelector('b'))).toHaveLength(18);
         fireEvent.change(within(box).getByRole('searchbox'), { target: { value: 'السجل' } }); fireEvent.click(within(box).getByRole('button', { name: /السجل التجاري/ })); expect(order()).toEqual(['wa', 'new', 'li', 'hr', 'mp']);
     });
-    it('الفارغُ يُنبَّه عليه، ولا تبويبَ أرقام', () => { open(); expect(within(row('mp')).getByText('فارغ، لا يظهر')).toBeInTheDocument(); expect(within(row('wa')).queryByText('فارغ، لا يظهر')).toBeNull(); expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['العناصر', 'المظهر', 'الصفحة']); });
+    it('الفارغُ يُنبَّه عليه، وتبويبُ «الأرقام» رابعًا', () => { open(); expect(within(row('mp')).getByText('فارغ، لا يظهر')).toBeInTheDocument(); expect(within(row('wa')).queryByText('فارغ، لا يظهر')).toBeNull(); expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['العناصر', 'المظهر', 'الصفحة', 'الأرقام']); });
     it('حروفُ حقلٍ واحد خطوةٌ واحدة وحفظٌ واحد', async () => {
         open(); choose('li'); const field = () => screen.getByLabelText('نص الزر'); for (const v of ['ق', 'قا', 'قائمة']) { fireEvent.change(field(), { target: { value: v } }); await settle(100); }
         await settle(); expect(server.sent).toHaveLength(1); expect(server.doc.blocks[1].data.text).toBe('قائمة'); undo(); expect(field()).toHaveValue('القائمة');
@@ -179,8 +179,8 @@ describe('الترتيبُ حين نرتّب معًا', () => {
 describe('من يراها', () => {
     it('من له القسمُ بلا الفعل يقرأ ولا يبدّل', () => { open({ mayConfigure: false }); expect(grip('wa')).toBeDisabled(); expect(screen.getByRole('button', { name: 'إضافة عنصر' })).toBeDisabled(); expect(screen.getByText(/للاطلاع فقط/)).toBeInTheDocument(); choose('li'); expect(screen.getByLabelText('نص الزر')).toHaveValue('القائمة'); expect(screen.getByLabelText('نص الزر')).toBeDisabled(); choose('wa'); expect(row('wa').querySelectorAll('button')[1]).toHaveAttribute('aria-pressed', 'true'); });
     it('البندُ تحت «الموقع الإلكتروني» في مجموعته، بلا باقة، ويغيب حين لا يرسل الخادمُ القسم', () => {
-        const group = NAV.find((g) => g.items.some((i) => i.route === 'admin.website.index'))!; expect(group.items.map((i) => [i.label, i.feature ?? null])).toEqual([['الموقع الإلكتروني', 'website'], ['صفحة الروابط', null]]);
-        const link = () => screen.queryAllByRole('link', { name: 'صفحة الروابط' }); const { unmount } = open(); expect(link().length).toBeGreaterThan(0); unmount(); (pageProps.auth as unknown as { abilities: string[] }).abilities = ['website']; open(); expect(link()).toHaveLength(0);
+        const group = NAV.find((g) => g.items.some((i) => i.route === 'admin.website.index'))!; expect(group.items.map((i) => [i.label, i.feature ?? null])).toEqual([['الموقع الإلكتروني', 'website'], ['صفحتي', null]]);
+        const link = () => screen.queryAllByRole('link', { name: 'صفحتي' }); const { unmount } = open(); expect(link().length).toBeGreaterThan(0); unmount(); (pageProps.auth as unknown as { abilities: string[] }).abilities = ['website']; open(); expect(link()).toHaveLength(0);
     });
 });
 

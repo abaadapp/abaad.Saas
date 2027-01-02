@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,6 +31,28 @@ describe('إنستقرام عند التاجر', () => {
         expect(within(screen.getByTestId('ig-permissions')).getAllByRole('listitem')).toHaveLength(3);
         await user.click(screen.getByTestId('ig-connect'));
         expect(vi.mocked(router.post).mock.calls[0][0]).toContain('admin.integrations.instagram.connect');
+    });
+
+    it('من الكمبيوتر كما كان، ومن الهاتف بلا ضغطةٍ تُفتح بها تطبيقُ فيسبوك', () => {
+        vi.mocked(router.on).mockClear();
+        const a = render(<InstagramScreen view={VIEW} />);
+        fireEvent.click(screen.getByTestId('ig-connect'));
+        expect(vi.mocked(router.post).mock.calls[0]).toHaveLength(1);
+        expect(router.on).not.toHaveBeenCalled();
+        a.unmount();
+
+        const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1');
+        render(<InstagramScreen view={VIEW} />);
+        fireEvent.click(screen.getByTestId('ig-connect'));
+        expect(vi.mocked(router.post).mock.calls[1][1]).toEqual({ from: 'browser' });
+        expect(screen.getByTestId('ig-connect')).toBeDisabled();
+        const e = new CustomEvent('x', { cancelable: true, detail: { url: new URL('https://www.facebook.com/dialog/oauth?client_id=1') } });
+        (vi.mocked(router.on).mock.calls.at(-1)![1] as unknown as (e: Event) => void)(e);
+        expect(e.defaultPrevented).toBe(true);
+        expect(document.querySelector('iframe[data-leave]')).not.toBeNull();
+        act(() => (vi.mocked(router.post).mock.calls[1][2] as unknown as { onError: () => void }).onError());
+        expect(screen.getByTestId('ig-connect')).toBeEnabled();
+        agent.mockRestore();
     });
 
     it('من لا يملك الإدارة لا يرى زرّ الربط', () => {

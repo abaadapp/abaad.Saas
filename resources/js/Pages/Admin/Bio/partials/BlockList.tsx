@@ -2,8 +2,8 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } fr
 import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, GripVertical, type LucideIcon, Plus, SeparatorHorizontal, Trash2, TriangleAlert, UserRound } from 'lucide-react';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import type { Block } from './document';
-import { BLOCK } from './meta';
+import { type Block, timing } from './document';
+import { BLOCK, PART_NAME } from './meta';
 
 export type Tool = 'add' | 'divider' | 'up' | 'down' | 'copy' | 'hide' | 'remove';
 export const TOOLS: [Tool, string, LucideIcon][] = [
@@ -24,6 +24,9 @@ interface Props {
     /** يقرأ ولا يرتّب: الاختيارُ له، والمقابضُ والأدواتُ لا */
     readOnly?: boolean;
     onSelect: (id: string) => void;
+    /** أجزاءُ الترويسة، تُفتح تحتها وهي المختارة */
+    part?: string | null;
+    onPart?: (part: string) => void;
     onTool: (tool: Tool, id: string) => void;
     onMove: (id: string, to: number) => void;
 }
@@ -32,7 +35,7 @@ const EDGE = 44;
 const scroller = (el: HTMLElement | null): HTMLElement | null => (!el ? null : /(auto|scroll)/.test(getComputedStyle(el).overflowY) ? el : scroller(el.parentElement));
 
 /** عناصرُ الصفحة بترتيبها: تُسحب من مقبضها بالإصبع والفأرة، وتُرفع وتُنزل بسهمي الأدوات، وبسهمي لوحة المفاتيح على المقبض */
-export default function BlockList({ blocks, selected, empty, faulty, full, readOnly, onSelect, onTool, onMove }: Props) {
+export default function BlockList({ blocks, selected, empty, faulty, full, readOnly, onSelect, part, onPart, onTool, onMove }: Props) {
     const t = useTranslate();
     const list = useRef<HTMLUListElement>(null);
     const [drag, setDrag] = useState<{ id: string; to: number } | null>(null);
@@ -98,15 +101,21 @@ export default function BlockList({ blocks, selected, empty, faulty, full, readO
                 <UserRound aria-hidden className="size-[18px]" />
                 {t('الملف التعريفي')}
             </button>
+            {selected === 'head' && onPart && (
+                <div role="group" aria-label={t('أجزاء الترويسة')} className="ms-5 mt-1 flex flex-col border-s border-[#e8e8e8] ps-2">
+                    {Object.entries(PART_NAME).map(([k, name]) => <button key={k} type="button" aria-pressed={part === k} onClick={() => onPart(k)} className={cn('min-h-10 rounded-[8px] px-2.5 text-start text-[13px] text-[#111] touch:min-h-11', part === k ? 'bg-[#f2f2f0] font-semibold' : 'hover:bg-[#fafafa]')}>{t(name)}</button>)}
+                </div>
+            )}
             <p className="px-2.5 pb-1 pt-3 text-[13px] text-[#62666d]">{t('المحتوى')}</p>
             <ul ref={list} aria-label={t('عناصر الصفحة')} className="flex flex-col gap-[3px]">
                 {blocks.map((b, i) => {
                     const Icon = BLOCK[b.type]?.icon ?? Plus;
                     const on = b.id === selected;
                     const held = drag?.id === b.id;
-                    const hollow = !b.hidden && empty.includes(b.id);
+                    const hollow = !b.hidden && empty.includes(b.id) && !timing(b);
                     const wrong = faulty.includes(b.id);
-                    const says = b.type === 'products' ? String(b.data.ids?.length || '') : (b.data.text ?? b.data.title ?? '');
+                    const says = b.type === 'products' ? String(b.data.ids?.length || '') : (b.data.text || b.data.title || b.data.name || '');
+                    const when = timing(b);
 
                     return (
                         <li key={b.id} data-row={b.id} style={drag ? { order: spot(i) } : undefined} className={cn('rounded-[10px] border bg-white', on || held ? 'border-[#111] bg-[#f7f8f9]' : 'border-transparent', held && 'relative z-10 shadow-[0_6px_18px_rgba(0,0,0,0.14)]')}>
@@ -135,7 +144,8 @@ export default function BlockList({ blocks, selected, empty, faulty, full, readO
                                 <button type="button" aria-pressed={on} onClick={() => onSelect(b.id)} className={cn('flex min-h-11 min-w-0 flex-1 items-center gap-2.5 pe-2.5 text-start text-[14px] font-semibold', b.hidden ? 'text-[#7a7d82]' : 'text-[#111]')}>
                                     <Icon aria-hidden className="size-[18px] shrink-0" />
                                     <span className={hollow || wrong ? 'min-w-0 truncate' : 'shrink-0'}>{name(b)}</span>
-                                    <span className="min-w-0 flex-1 truncate text-[13px] font-normal text-[#62666d]">{b.hidden ? t('مخفي') : hollow || wrong ? '' : says}</span>
+                                    <span className="min-w-0 flex-1 truncate text-[13px] font-normal text-[#62666d]">{b.hidden ? t('مخفي') : hollow || wrong || when ? '' : says}</span>
+                                    {when && !b.hidden && <span className="shrink-0 rounded-full bg-[#eef2ff] px-2 py-0.5 text-[12px] font-medium text-[#3730a3]">{t(when === 'waiting' ? 'ينتظر موعده' : 'انتهى وقته')}</span>}
                                     {(hollow || wrong) && (
                                         <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium', wrong ? 'bg-[#fef2f2] text-[#b91c1c]' : 'bg-[#fffbeb] text-[#92400e]')}>
                                             <TriangleAlert aria-hidden className="size-3" />

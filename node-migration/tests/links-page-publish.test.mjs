@@ -13,7 +13,7 @@ const page = async (who = a) => (await who.get('/admin/bio', { status: 200 })).j
 const save = async (draft, who = a) => { const p = await page(who); return (await who.put('/admin/bio/draft', { draft, revision: p.revision }, ok)).json.page }
 const publish = async (who = a, revision) => who.post('/admin/bio/publish', { revision: revision ?? (await page(who)).revision }, J)
 const open = async (name) => { const r = await fetch(`${w.base}/l/${name}`, { redirect: 'manual' }); return { status: r.status, text: await r.text() } }
-const logs = async () => (await w.q("select description from activity_logs where business_id = 1 and description like '%صفحة الروابط%' order by id")).map((x) => x.description)
+const logs = async () => (await w.q("select description from activity_logs where business_id = 1 and description like '%«صفحتي»%' order by id")).map((x) => x.description)
 const of = (draft, type) => draft.blocks.find((x) => x.type === type)?.data
 
 describe('the first page of each kind', () => {
@@ -65,7 +65,7 @@ describe('publishing', () => {
     await save({ ...p.draft, header: { ...p.draft.header, bio: 'أثناء الإيقاف' } }); assert.equal((await publish()).json.page.paused, true); assert.equal((await open('sidra')).status, 404); await a.post('/admin/bio/pause', { paused: false }, ok); assert.match((await open('sidra')).text, /أثناء الإيقاف/)
     assert.equal((await b.post('/admin/bio/pause', { paused: true }, J)).status, 422, 'never published')
   })
-  test('each is in the log of the shop, once', async () => { const l = await logs(); assert.deepEqual(l.filter((x) => /^(نشر|أوقف|أعاد)/.test(x)), ['نشر صفحة الروابط: النسخة 1', 'نشر صفحة الروابط: النسخة 2', 'نشر صفحة الروابط: النسخة 3', 'أوقف صفحة الروابط', 'نشر صفحة الروابط: النسخة 4', 'أعاد تشغيل صفحة الروابط']) })
+  test('each is in the log of the shop, once', async () => { const l = await logs(); assert.deepEqual(l.filter((x) => /^(نشر|أوقف|أعاد)/.test(x)), ['نشر «صفحتي»: النسخة 1', 'نشر «صفحتي»: النسخة 2', 'نشر «صفحتي»: النسخة 3', 'أوقف «صفحتي»', 'نشر «صفحتي»: النسخة 4', 'أعاد تشغيل «صفحتي»']) })
 })
 
 describe('what was published before', () => {
@@ -87,7 +87,7 @@ describe('what was published before', () => {
 test('the code of the link is a picture of ours, of this link and no other', async () => {
   const sharp = createRequire(resolve(import.meta.dirname, '../server/package.json'))('sharp'), ask = async (path) => { const r = await fetch(w.base + path, { headers: { Cookie: a.cookie() } }); return { type: r.headers.get('content-type'), name: r.headers.get('content-disposition'), body: Buffer.from(await r.arrayBuffer()) } }
   const one = await ask('/admin/bio/qr'), file = await ask('/admin/bio/qr?download=1'); assert.equal(one.type, 'image/png'); assert.equal(one.name, null); assert.match(file.name, /attachment; filename="abaad-sidra-qr\.png"/); assert.deepEqual(one.body, file.body)
-  await import(createRequire(resolve(import.meta.dirname, '../server/package.json')).resolve('@poppinss/ts-exec')); const { qr } = await import(resolve(import.meta.dirname, '../server/app/pdf/native/qr.js')), code = qr(`${w.base}/l/sidra`, 'Q')
+  await import(createRequire(resolve(import.meta.dirname, '../server/package.json')).resolve('@poppinss/ts-exec')); const { qr } = await import(resolve(import.meta.dirname, '../server/app/pdf/native/qr.js')), code = qr(`${w.base}/l/sidra?s=qr`, 'Q')
   const { data, info } = await sharp(one.body).greyscale().raw().toBuffer({ resolveWithObject: true }), zoom = info.width / (code.size + 8); assert.equal(info.width, info.height); assert.ok(info.width >= 1000 && Number.isInteger(zoom)); let wrong = 0
   for (let y = -4; y < code.size + 4; y++) for (let x = -4; x < code.size + 4; x++) { const dark = x >= 0 && y >= 0 && x < code.size && y < code.size && code.dark(x, y); if ((data[(((y + 4) * zoom + (zoom >> 1)) * info.width + (x + 4) * zoom + (zoom >> 1)) * info.channels] < 128) !== dark) wrong++ } assert.equal(wrong, 0)
 })

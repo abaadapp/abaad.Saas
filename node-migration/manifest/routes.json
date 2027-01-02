@@ -1,6 +1,6 @@
 {
     "generated_from": "laravel-ref (git archive HEAD + laravel-patches)",
-    "count": 1043,
+    "count": 1059,
     "routes": [
         {
             "key": "GET /",
@@ -1233,6 +1233,47 @@
             "ref_patch": false
         },
         {
+            "key": "GET /admin/bio/stats",
+            "method": "GET",
+            "uri": "/admin/bio/stats",
+            "name": "admin.bio.stats",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability"
+            ],
+            "action": "Node: BioController.stats",
+            "source": "node-migration/server/app/bio/controller.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": false,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
             "key": "GET /admin/bio/versions",
             "method": "GET",
             "uri": "/admin/bio/versions",
@@ -1448,6 +1489,49 @@
                 "dispatches_job": false,
                 "calls_http": false,
                 "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/bio/image",
+            "method": "POST",
+            "uri": "/admin/bio/image",
+            "name": "admin.bio.image",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "may:bio.configure"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "may:bio.configure"
+            ],
+            "action": "Node: BioController.image",
+            "source": "node-migration/server/app/bio/controller.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": true,
                 "renders_pdf": false,
                 "sends_mail": false
             },
@@ -12764,6 +12848,352 @@
             "ref_patch": false
         },
         {
+            "key": "GET /admin/integrations/whatsapp/flows",
+            "method": "GET",
+            "uri": "/admin/integrations/whatsapp/flows",
+            "name": "admin.integrations.whatsapp.flows",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan"
+            ],
+            "action": "Node: FlowsController.index",
+            "source": "node-migration/server/app/flows/controller.ts",
+            "parameters": [],
+            "inertia_components": [
+                "Admin/Integrations/WhatsappFlows"
+            ],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": false,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "GET /admin/integrations/whatsapp/flows/runs",
+            "method": "GET",
+            "uri": "/admin/integrations/whatsapp/flows/runs",
+            "name": "admin.integrations.whatsapp.flows.runs",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan"
+            ],
+            "action": "Node: FlowsController.runs",
+            "source": "node-migration/server/app/flows/controller.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": false,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/integrations/whatsapp/flows",
+            "method": "POST",
+            "uri": "/admin/integrations/whatsapp/flows",
+            "name": "admin.integrations.whatsapp.flows.store",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:30,1,whatsapp-flows"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:30,1,whatsapp-flows"
+            ],
+            "action": "Node: FlowsController.store",
+            "source": "node-migration/server/app/flows/controller.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": true,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/integrations/whatsapp/flows/sync",
+            "method": "POST",
+            "uri": "/admin/integrations/whatsapp/flows/sync",
+            "name": "admin.integrations.whatsapp.flows.sync",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:6,1,whatsapp-flows-sync"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:6,1,whatsapp-flows-sync"
+            ],
+            "action": "Node: FlowsController.sync",
+            "source": "node-migration/server/app/flows/controller.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": true,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "PUT /admin/integrations/whatsapp/flows/{flow}",
+            "method": "PUT",
+            "uri": "/admin/integrations/whatsapp/flows/{flow}",
+            "name": "admin.integrations.whatsapp.flows.update",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:30,1,whatsapp-flows"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:30,1,whatsapp-flows"
+            ],
+            "action": "Node: FlowsController.update",
+            "source": "node-migration/server/app/flows/controller.ts",
+            "parameters": [
+                {
+                    "name": "flow",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": true,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/integrations/whatsapp/flows/{flow}/status",
+            "method": "POST",
+            "uri": "/admin/integrations/whatsapp/flows/{flow}/status",
+            "name": "admin.integrations.whatsapp.flows.status",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:30,1,whatsapp-flows"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:30,1,whatsapp-flows"
+            ],
+            "action": "Node: FlowsController.status",
+            "source": "node-migration/server/app/flows/controller.ts",
+            "parameters": [
+                {
+                    "name": "flow",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": true,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "DELETE /admin/integrations/whatsapp/flows/{flow}",
+            "method": "DELETE",
+            "uri": "/admin/integrations/whatsapp/flows/{flow}",
+            "name": "admin.integrations.whatsapp.flows.destroy",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:30,1,whatsapp-flows"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:30,1,whatsapp-flows"
+            ],
+            "action": "Node: FlowsController.destroy",
+            "source": "node-migration/server/app/flows/controller.ts",
+            "parameters": [
+                {
+                    "name": "flow",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]+"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
             "key": "GET /admin/integrations/whatsapp/automations",
             "method": "GET",
             "uri": "/admin/integrations/whatsapp/automations",
@@ -13208,7 +13638,7 @@
                 "panel",
                 "ability",
                 "plan",
-                "throttle:10,1"
+                "throttle:10,1,whatsapp-link"
             ],
             "middleware_resolved": [
                 "web",
@@ -13219,7 +13649,7 @@
                 "panel",
                 "ability",
                 "plan",
-                "throttle:10,1"
+                "throttle:10,1,whatsapp-link"
             ],
             "action": "App\\Http\\Controllers\\Admin\\WhatsAppOnboardingController@callback",
             "source": "app/Http/Controllers/Admin/WhatsAppOnboardingController.php:84",
@@ -13236,6 +13666,96 @@
                 "sends_mail": false
             },
             "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /admin/integrations/whatsapp/embedded-signup/start",
+            "method": "POST",
+            "uri": "/admin/integrations/whatsapp/embedded-signup/start",
+            "name": "admin.integrations.whatsapp.embedded.start",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:10,1,whatsapp-link"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:10,1,whatsapp-link"
+            ],
+            "action": "App\\Http\\Controllers\\Admin\\WhatsAppOnboardingController@phoneStart",
+            "source": "node-migration/server/app/t11/gen/generated/classes/WhatsAppOnboardingController.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": false,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "GET /admin/integrations/whatsapp/embedded-signup/return",
+            "method": "GET",
+            "uri": "/admin/integrations/whatsapp/embedded-signup/return",
+            "name": "admin.integrations.whatsapp.embedded.return",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:10,1,whatsapp-link"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "export.tenant",
+                "tenant",
+                "business",
+                "panel",
+                "ability",
+                "plan",
+                "throttle:10,1,whatsapp-link"
+            ],
+            "action": "App\\Http\\Controllers\\Admin\\WhatsAppOnboardingController@phoneReturn",
+            "source": "node-migration/server/app/t11/gen/generated/classes/WhatsAppOnboardingController.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": false,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
             "ref_patch": false
         },
         {
@@ -34492,6 +35012,76 @@
             "ref_patch": false
         },
         {
+            "key": "POST /l/{handle}/{to}/{block}/{n}",
+            "method": "POST",
+            "uri": "/l/{handle}/{to}/{block}/{n}",
+            "name": "bio.press",
+            "domain": null,
+            "middleware": [
+                "throttle:300,1,bio"
+            ],
+            "middleware_resolved": [
+                "throttle:300,1,bio"
+            ],
+            "action": "Node: PublicBio.press",
+            "source": "node-migration/server/app/bio/public.ts",
+            "parameters": [
+                {
+                    "name": "handle",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[A-Za-z0-9-]{1,40}"
+                },
+                {
+                    "name": "to",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "whatsapp|link|offer|map|order|social|instagram|call|email|logo|place|hours|item|card|photo|area|contact|image|video"
+                },
+                {
+                    "name": "block",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "_|[a-z0-9]{1,16}"
+                },
+                {
+                    "name": "n",
+                    "optional": false,
+                    "model": null,
+                    "table": null,
+                    "tenant_scoped": false,
+                    "soft_deletes": false,
+                    "binding_field": null,
+                    "where": "[0-9]{1,15}"
+                }
+            ],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": false,
+            "flags": {
+                "writes_db": false,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
             "key": "POST /language",
             "method": "POST",
             "uri": "/language",
@@ -39084,6 +39674,41 @@
                 "sends_mail": false
             },
             "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /super-admin/whatsapp/flows/switch",
+            "method": "POST",
+            "uri": "/super-admin/whatsapp/flows/switch",
+            "name": "super-admin.whatsappFlows.switch",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\ChannelAutomationsController@flows",
+            "source": "node-migration/server/app/t11/gen/generated/classes/ChannelAutomationsController.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
             "ref_patch": false
         },
         {
@@ -47926,6 +48551,76 @@
             "ref_patch": false
         },
         {
+            "key": "POST /super-admin/whatsapp/billing-lock/self",
+            "method": "POST",
+            "uri": "/super-admin/whatsapp/billing-lock/self",
+            "name": "super-admin.whatsapp.billing-lock.self",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\WhatsAppBillingController@self",
+            "source": "node-migration/server/app/t11/gen/generated/classes/WhatsAppBillingController.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": true,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /super-admin/whatsapp/billing-lock/free",
+            "method": "POST",
+            "uri": "/super-admin/whatsapp/billing-lock/free",
+            "name": "super-admin.whatsapp.billing-lock.free",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\WhatsAppBillingController@freeStart",
+            "source": "node-migration/server/app/t11/gen/generated/classes/WhatsAppBillingController.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": true,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
+            "ref_patch": false
+        },
+        {
             "key": "POST /super-admin/whatsapp/billing-lock/relock",
             "method": "POST",
             "uri": "/super-admin/whatsapp/billing-lock/relock",
@@ -48194,6 +48889,41 @@
                 "sends_mail": false
             },
             "flags_method": "static-scan: action body + one level ($this->m(), App\\Foo::m()); heuristic",
+            "ref_patch": false
+        },
+        {
+            "key": "POST /super-admin/whatsapp/merchant-link/phone",
+            "method": "POST",
+            "uri": "/super-admin/whatsapp/merchant-link/phone",
+            "name": "super-admin.whatsapp.merchant-link.phone",
+            "domain": null,
+            "middleware": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "middleware_resolved": [
+                "web",
+                "auth",
+                "role:super_admin",
+                "tenant"
+            ],
+            "action": "App\\Http\\Controllers\\SuperAdmin\\WhatsAppMerchantLinkController@phone",
+            "source": "node-migration/server/app/t11/gen/generated/classes/WhatsAppMerchantLinkController.ts",
+            "parameters": [],
+            "inertia_components": [],
+            "form_request": null,
+            "inline_validation": true,
+            "flags": {
+                "writes_db": true,
+                "dispatches_job": false,
+                "calls_http": false,
+                "touches_storage": false,
+                "renders_pdf": false,
+                "sends_mail": false
+            },
+            "flags_method": "by hand: Node only",
             "ref_patch": false
         },
         {

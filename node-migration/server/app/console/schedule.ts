@@ -28,6 +28,8 @@ export const SCHEDULE: Entry[] = [
   at('instagram:refresh-tokens', '30 4 * * *'),
   at('whatsapp:run-campaigns', '* * * * *', { overlap: 10, background: true, when: 'WhatsAppCampaigns::waiting' }),
   at('whatsapp:run-campaigns --templates', '40 * * * *', { background: true, when: 'WhatsAppCampaigns::templatesWaiting' }),
+  at('whatsapp:run-flows', '* * * * *', { overlap: 10, background: true, when: 'WhatsAppFlows::waiting' }),
+  at('whatsapp:run-flows --templates', '50 * * * *', { overlap: 10, background: true, when: 'WhatsAppFlows::waiting' }),
   at('whatsapp:adopt-numbers', '* * * * *', { overlap: 10, background: true, when: 'WhatsAppSender::waiting' }),
   at('whatsapp:adopt-numbers --watch', '25 * * * *', { background: true, when: 'WhatsAppSender::watching' }),
   at('instagram:answer-pending', '*/5 * * * *', { when: 'InstagramPlatform::mode !== off' }),

@@ -2,6 +2,41 @@
 
 Faults that taught something, newest first. Read the titles before a task in the same area. An entry is five lines: what happened, root cause, repair, the test that holds it, the lesson. If the lesson is a rule, it goes to `.claude/rules/` and stands here as a pointer. No secret, no merchant, no weakness still open: this repository is public.
 
+## 2027-01-02: a phone's way to Meta passed every stand-in and opened the Facebook application
+- **Seen:** request 563 linked WhatsApp from every emulated phone; on the owner's iPhone the Facebook application opened on its home page.
+- **Cause:** the way to Meta carried his tap. iOS gives a link to an application when the host differs from the page shown and the navigation comes from a tap, and asks again at every redirect. An emulated phone has no such rule, and three earlier repairs were guesses about it.
+- **Repair:** read from WebKit's own source: an isolated frame leaves after the tap has expired (`resources/js/lib/leave.ts`), and the platform's log says where a try stopped. Whether iOS then keeps quiet waits for a real iPhone.
+- **Held by:** `node-migration/tests/whatsapp-phone.browser.mjs`, which asks the browser whether the navigation carried a tap. Its first version passed without the repair too.
+- **Lesson:** a stand-in proves our half alone. For the other half, read the rule at its source and measure what it decides by; then take the repair away and see the test fail.
+
+## 2027-01-01: a green request was merged and its install ran out of time
+- **Seen:** request 552 passed ABAAD Verify in 234 seconds; the same code before the install was cut at 300, twice. Nothing was installed and the queue halted for everybody.
+- **Cause:** the tests of the server had grown to 200 to 250 seconds on one machine, and two machines of GitHub differ by more than what was left. A pass close to the limit was read as a pass.
+- **Repair:** the same files in two halves on two machines (`checks.sh server 1/2`, `2/2`), none taken away and the limit as it was.
+- **Held by:** `scripts/flow/test_flow.py` (every part is run in both workflows).
+- **Lesson:** time left under a limit is a result too: past two thirds of it, split before the next merge.
+
+## 2026-12-31: what is harmless while a person looks is not harmless alone
+- **Seen:** an hour before releases without a person were to begin, the independent reader changed `gross - expenses` to `gross` in the reports, and the tool called it low. So were a dropped permission after a comment, and a pay button given the class `hidden`.
+- **Cause:** the levels were written while every release was read by the owner anyway; nobody had asked what the lowest one lets through by itself.
+- **Repair:** the first, a longer list of what is forbidden, fell to the same reader within minutes («Unpaid» became «Paid», a button changed its label). The second gave up judging meaning: low is a document or a new test, and the rest waits for a person. The tool became shorter.
+- **Held by:** `scripts/flow/test_flow.py` (`Levels`), which asks it of every file of the repository.
+- **Lesson:** before a person is taken out of a road, try to pass the worst thing you can through it.
+
+## 2026-12-31: a new limit does not bind the copies already out
+- **Seen:** the night was written into the policy and the tool, and an older copy of the tool on another branch would still have released at noon once the switch was on. Found by the independent reader before the merge.
+- **Cause:** the policy is read from `node-production`, and the code from each session's own branch.
+- **Repair:** the permission has a new name that only the new code knows; the old name stays false.
+- **Held by:** `test_the_old_name_opens_nothing_for_an_old_copy_of_the_tool`.
+- **Lesson:** when a permission becomes narrower, ask what yesterday's code does with it.
+
+## 2026-12-31: a PHP test guards a screen by its text
+- **Seen:** a change of the till's search row was green on Node and in the browser, and fell in `CI`: `TabletKeyboardTest` refuses the words `lg:flex-row` anywhere in `resources/js/Pages/Pos/Index.tsx`.
+- **Cause:** its rule (the cart stands beside the products on an upright tablet) is right and was kept; it reads the source, not the screen (DEC-002), and nobody ran it before the push.
+- **Repair:** the same layout in other words; the test untouched.
+- **Held by:** the rule itself is now measured in Chromium too, `node-migration/tests/acts.browser.mjs`.
+- **Lesson:** before pushing a screen, `grep -rl <its path> tests/Feature tests/Unit` and run what names it. The screens are still guarded there.
+
 ## 2026-12-31: Node was tested only after its merge
 - **Seen:** a request to `node-production` ran 17 shards of Laravel and not one test of Node; those ran inside the deploy, after the merge.
 - **Cause:** `CI` was written for `main`. When production moved to another branch, nobody asked again what stands before the merge.

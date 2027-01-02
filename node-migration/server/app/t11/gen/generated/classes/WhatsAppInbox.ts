@@ -1,5 +1,6 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppBillingFree): لا يُعاد توليدُه فوقه
 /* eslint-disable */
+import { WhatsAppBillingFree } from './WhatsAppBillingFree.js'
 import { WhatsAppChatMessage } from './WhatsAppChatMessage.js'
 import { WhatsAppStatus } from './WhatsAppStatus.js'
 import { WhatsAppChatAttachment } from './WhatsAppChatAttachment.js'
@@ -129,6 +130,14 @@ return WhatsAppInbox.no(F.__("صندوق محادثات واتساب غير مت
 }
 if (((await WhatsAppFeature.blockReason($business)) != null)) {
 return WhatsAppInbox.no(F.__("واتساب موقوفٌ لهذا المتجر الآن — لا يخرج منه ردّ."));
+}
+// البداية المجانيّة: الرقمُ يردّ على من كتب إليه قبل أن يصير رقمَ إرسال المتجر
+if (R.t($own) && R.t(R.prop($chat, "whatsapp_connection_id"))) {
+const $c = (await R.call(R.call(WhatsAppConnection.query(), "forBusiness", [R.int(R.prop($business, "id"))]), "find", [R.prop($chat, "whatsapp_connection_id")]));
+if ($c != null && R.same(R.s(R.prop($c, "phone_number_id")), R.s(R.prop($chat, "phone_number_id"))) && (await WhatsAppBillingFree.using($c))) {
+if ((await WhatsAppBillingFree.spent($c))) return WhatsAppInbox.no(R.at(WhatsAppBillingLock.says(WhatsAppBillingFree.SPENT), "text"));
+return R.t(WhatsAppInbox.windowOpen($chat)) ? R.m(["line", $c], ["reason", null], ["template", null]) : WhatsAppInbox.no(F.__("مرّت 24 ساعة على آخر رسالة من العميل — مراسلته الآن تحتاج بطاقة في حسابك عند Meta."));
+}
 }
 $mode = (await WhatsAppFeature.effectiveMode($business));
 if ((R.t($own) && !R.same($mode, WhatsAppMode.BUSINESS_OWN))) {

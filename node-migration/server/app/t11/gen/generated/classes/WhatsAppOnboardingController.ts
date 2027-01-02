@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppPhoneLink): لا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { Controller } from './Controller.js'
 import { WhatsAppAutoReply } from './WhatsAppAutoReply.js'
@@ -17,11 +17,13 @@ import { Permissions } from './Permissions.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { WhatsAppSender } from './WhatsAppSender.js'
 import { WhatsAppLinkHealth } from './WhatsAppLinkHealth.js'
-import { R, F } from '../../runtime/index.js'
+import { WhatsAppPhoneLink } from './WhatsAppPhoneLink.js'
+import { WhatsAppBusinessApp } from './WhatsAppBusinessApp.js'
+import { R, F, Inertia } from '../../runtime/index.js'
 
 export class WhatsAppOnboardingController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Admin\\WhatsAppOnboardingController"
-  static sig: Record<string, string[]> = {"callback":["*request"],"register":["*request"],"test":[],"billingRequest":[],"billingRetry":[],"autoReply":["*request"],"guidedOrders":["*request"]}
+  static sig: Record<string, string[]> = {"callback":["*request"],"phoneStart":["*request"],"phoneReturn":["*request"],"register":["*request"],"test":[],"billingRequest":[],"billingRetry":[],"autoReply":["*request"],"guidedOrders":["*request"]}
 
   async autoReply($request: any): Promise<any> {
 let $business: any, $data: any; 
@@ -67,24 +69,13 @@ return (await Business.query().findOrFail((await this.bid())));
   }
 
   async callback($request: any): Promise<any> {
-let $business: any, $entitled: any, $data: any, $type: any, $result: any; 
+let $business: any, $data: any, $type: any, $result: any; 
 $business = (await this.business());
 if (!R.t(this.mayManage())) {
 return R.call(F.back(), "withErrors", [R.m(["code", F.__("ربط واتساب لصاحب الحساب أو مديره.")])]);
 }
-if (!R.t((await WhatsAppFeature.canUseOwnNumber($business)))) {
-return R.call(F.back(), "withErrors", [R.m(["code", F.__("ربط رقم المتجر ميزة غير مفعّلة لحسابك — راجع أبعاد.")])]);
-}
-$entitled = (R.same((await R.call($request, "input", ["type"])), WhatsAppOnboarding.COEXISTENCE) ? (await WhatsAppFeature.businessAppPurchased($business)) : (await WhatsAppFeature.apiPurchased($business)));
-if (!R.t($entitled)) {
-return R.call(F.back(), "withErrors", [R.m(["code", F.__("هذا النوع من ربط واتساب ليس ضمن اشتراكك — راجع أبعاد.")])]);
-}
-if (!R.t((await WhatsAppEmbeddedSignup.configured()))) {
-return R.call(F.back(), "withErrors", [R.m(["code", F.__("ربط واتساب غير مهيّأ على الخادم — راجع أبعاد.")])]);
-}
-if (R.t((await WhatsAppOwnApp.enabledFor(R.int(R.prop($business, "id")))))) {
-return R.call(F.back(), "withErrors", [R.m(["code", F.__("الربط يتمّ بتطبيقك الخاص على Meta — اتبع خطوات «اربط تطبيقك» في الصفحة.")])]);
-}
+const $why = (await this.linkRefusal($business, (await R.call($request, "input", ["type"]))));
+if ($why != null) return R.call(F.back(), "withErrors", [R.m(["code", $why])]);
 $data = (await R.call($request, "validate", [R.m(["code", R.l("required", "string", "min:10", "max:2000")], ["waba_id", R.l("nullable", "string", "max:100")], ["phone_number_id", R.l("nullable", "string", "max:100")], ["type", R.l("nullable", "string", ("in:" + F.implode(",", WhatsAppOnboarding.TYPES)))])]));
 $type = (R.at($data, "type") ?? WhatsAppOnboarding.CLOUD_API);
 if ((R.same($type, WhatsAppOnboarding.COEXISTENCE) && !R.t((await WhatsAppOnboarding.coexistenceOpen())))) {
@@ -95,6 +86,51 @@ if (!R.t(R.at($result, "ok"))) {
 return R.call(F.back(), "withErrors", [R.m([R.s(R.at($result, "field")), R.s(R.at($result, "message"))])]);
 }
 return R.call(F.back(), "with", ["toast", R.m(["msg", R.s(R.at($result, "message"))], ["type", ((R.t(R.at($result, "pending"))) ? "info" : (!R.same((R.at($result, "webhook") ?? null), WhatsAppLinkCheck.SUBSCRIBED)) ? "warning" : "success")])]);
+  }
+
+  /** ما يمنع هذا المتجرَ من ربط هذا النوع عبر تطبيق أبعاد، أو null — تسأله نافذةُ الكمبيوتر وطريقُ الهاتف */
+  async linkRefusal($business: any, $type: any): Promise<any> {
+if (!R.t((await WhatsAppFeature.canUseOwnNumber($business)))) return F.__("ربط رقم المتجر ميزة غير مفعّلة لحسابك — راجع أبعاد.");
+const $entitled = (R.same($type, WhatsAppOnboarding.COEXISTENCE) ? (await WhatsAppFeature.businessAppPurchased($business)) : (await WhatsAppFeature.apiPurchased($business)));
+if (!R.t($entitled)) return F.__("هذا النوع من ربط واتساب ليس ضمن اشتراكك — راجع أبعاد.");
+if (!R.t((await WhatsAppEmbeddedSignup.configured()))) return F.__("ربط واتساب غير مهيّأ على الخادم — راجع أبعاد.");
+if (R.t((await WhatsAppOwnApp.enabledFor(R.int(R.prop($business, "id")))))) return F.__("الربط يتمّ بتطبيقك الخاص على Meta — اتبع خطوات «اربط تطبيقك» في الصفحة.");
+return null;
+  }
+
+  /** ما يمنع الربطَ من الهاتف — قبل الذهاب إلى Meta وبعد الرجوع منها */
+  async phoneRefusal($business: any, $type: any): Promise<any> {
+const $why = (await this.linkRefusal($business, $type));
+if ($why != null) return $why;
+if (!(await WhatsAppPhoneLink.open())) return F.__("الربط من الهاتف غير مفتوح بعد — اربط من الكمبيوتر.");
+return (R.same($type, WhatsAppOnboarding.COEXISTENCE) && !R.t((await WhatsAppOnboarding.coexistenceOpen()))) ? F.__("ربط رقمٍ على تطبيق واتساب للأعمال (التعايش) غير متاحٍ بعد — اختر «رقم Cloud API مستقل».") : null;
+  }
+
+  /** الربطُ من الهاتف: يُرسَل إلى صفحة Meta في التبويب نفسه (`WhatsAppPhoneLink`) */
+  async phoneStart($request: any): Promise<any> {
+const $business = (await this.business()), $back = ($why: any) => R.call(F.back(), "withErrors", [R.m(["code", $why])]);
+if (!R.t(this.mayManage())) return $back(F.__("ربط واتساب لصاحب الحساب أو مديره."));
+const $data = (await R.call($request, "validate", [R.m(["type", R.l("required", "string", ("in:" + F.implode(",", WhatsAppOnboarding.TYPES)))], ["from", R.l("nullable", "string", "in:app,browser")])])), $type = R.at($data, "type");
+const $why = (await this.phoneRefusal($business, $type));
+if ($why != null) return $back($why);
+(await WhatsAppPhoneLink.trace($business, "بدأ الربط من الهاتف — " + WhatsAppPhoneLink.device(R.call($request, "userAgent", []), R.at($data, "from"))));
+return Inertia.location((await WhatsAppPhoneLink.begin($business, R.call($request, "user", []), $type)));
+  }
+
+  /** الرجوعُ من Meta. ويعود التاجرُ إلى صفحة الرقم الذي أراد ربطه، رُبط أو لم يُربط */
+  async phoneReturn($request: any): Promise<any> {
+const $business = (await this.business());
+if (!R.t(this.mayManage())) return R.call(R.call(F.redirect(), "route", ["admin.integrations.index"]), "withErrors", [R.m(["code", F.__("ربط واتساب لصاحب الحساب أو مديره.")])]);
+const $user = R.call($request, "user", []), $type = (await WhatsAppPhoneLink.claim($business, $user, R.call($request, "query", ["state"])));
+// والإذنُ يُسأل ثانيةً: قد يُغلق الطريقُ وهو عند Meta. ولا يُبدَّل الرمزُ قبله
+const $why = ($type == null ? F.__("انتهت صلاحية طلب الربط — اضغط زر الربط من جديد.") : (await this.phoneRefusal($business, $type)));
+const $r = ($why != null ? WhatsAppPhoneLink.no($why) : (await WhatsAppPhoneLink.finish($business, $user, $type!, R.call($request, "query", ["code"]), R.call($request, "query", ["error"]))));
+// وعنوانٌ فُتح ثانيةً أو ليس له لا يُكتب: كان يقول «لم يكتمل» بعد ربطٍ اكتمل
+if ($type != null) (await WhatsAppPhoneLink.trace($business, !R.t(R.at($r, "ok")) ? "عاد من Meta ولم يكتمل الربط من الهاتف: " + R.s(R.at($r, "message")) : (R.t(R.at($r, "pending")) ? "عاد من Meta وبقيت خطوة في الربط من الهاتف" : "عاد من Meta واكتمل الربط من الهاتف")));
+const $app = ($type == null || R.same($type, WhatsAppOnboarding.COEXISTENCE)) && R.t((await WhatsAppBusinessApp.visible($business)));
+const $to = R.call(F.redirect(), "route", [($app ? "admin.integrations.whatsapp.business" : "admin.integrations.whatsapp")]);
+if (!R.t(R.at($r, "ok"))) return R.call($to, "withErrors", [R.m(["code", R.s(R.at($r, "message"))])]);
+return R.call($to, "with", ["toast", R.m(["msg", R.s(R.at($r, "message"))], ["type", ((R.t(R.at($r, "pending"))) ? "info" : (!R.same((R.at($r, "webhook") ?? null), WhatsAppLinkCheck.SUBSCRIBED)) ? "warning" : "success")])]);
   }
 
   async guidedOrders($request: any): Promise<any> {

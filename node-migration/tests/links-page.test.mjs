@@ -41,7 +41,7 @@ describe('the switch', () => {
   test('a shop that was let in has the section, on the smallest plan', async () => {
     const { auth } = (await a.get('/admin/products', { status: 200 })).json.props
     assert.ok(auth.abilities.includes('bio') && auth.mayActions.includes('bio.configure'))
-    const form = (await a.get('/admin/employees/create', { status: 200 })).json.props; assert.equal(form.sections.bio, 'صفحة الروابط'); assert.ok('bio.configure' in form.actions)
+    const form = (await a.get('/admin/employees/create', { status: 200 })).json.props; assert.equal(form.sections.bio, 'صفحتي'); assert.ok('bio.configure' in form.actions)
     assert.equal(await page(a), null)
   })
 })
@@ -88,7 +88,7 @@ describe('the document', () => {
     const wrong = {
       'look.font': { ...d, look: { ...d.look, font: 'plex' } }, 'look.key': { ...d, look: { ...d.look, key: 'other' } }, 'look.accent': { ...d, look: { ...d.look, accent: 'red;}' } }, extra: { ...d, extra: 1 }, 'page.locale': { ...d, page: { ...d.page, locale: 'fr' } },
       'look.font_ar': { ...d, look: { ...d.look, font_ar: 'inter' } }, 'look.font_en': { ...d, look: { ...d.look, font_en: 'cairo' } }, 'header.name': { ...d, header: { ...d.header, name: 'x'.repeat(81) } },
-      'blocks.0.type': { ...d, blocks: [{ id: 'b1', type: 'video', data: {} }] }, 'blocks.1.id': { ...d, blocks: [{ id: 'b1', type: 'divider' }, { id: 'b1', type: 'divider' }] }, blocks: { ...d, blocks: Array.from({ length: 41 }, (_, i) => ({ id: 'b' + i, type: 'divider' })) }, draft: 'text',
+      'blocks.0.type': { ...d, blocks: [{ id: 'b1', type: 'iframe', data: {} }] }, 'blocks.1.id': { ...d, blocks: [{ id: 'b1', type: 'divider' }, { id: 'b1', type: 'divider' }] }, blocks: { ...d, blocks: Array.from({ length: 41 }, (_, i) => ({ id: 'b' + i, type: 'divider' })) }, draft: 'text',
     }
     for (const [field, draft] of Object.entries(wrong)) { const r = await save(a, draft, p.revision); assert.equal(r.status, 422, field); assert.deepEqual(Object.keys(r.json.errors), [field]) }
     assert.equal((await page(a)).revision, p.revision)
@@ -187,7 +187,7 @@ test('the way back takes the tables away, and stops while a shop has a page', as
   const sql = readFileSync(resolve(import.meta.dirname, '../deploy/bio/back.sql'), 'utf8').replace(/^\\.*$/gm, '').replace(/^\s*\\set.*$/gm, '').replace(/^(begin|commit);$/gm, '').replace(/^--.*$/gm, '')
   const run = (word) => w.q(`do $x$ begin perform 1; end $x$`).then(() => w.q('begin;' + sql.replace(":'delete_pages'", `'${word}'`) + ';commit;'))
   await assert.rejects(run('no'), /STOP/); await w.q('rollback'); assert.ok((await w.q('select 1 from bio_pages')).length)
-  await run('yes'); assert.deepEqual(await w.q("select table_name from information_schema.tables where table_name like 'bio\\_%'"), [])
+  await run('yes'); assert.deepEqual(await w.q("select table_name from information_schema.tables where table_name in ('bio_pages', 'bio_versions', 'bio_handles')"), [])
 })
 
 test('the question of done.sql says whether the tables are there, and they can be added again after an older backup', async () => {

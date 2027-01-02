@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { InstagramTabs } from '@/Components/ChannelTabs';
 import { Link, router, usePage } from '@inertiajs/react';
 import { AlertTriangle, Bot, Camera as InstagramIcon, LogIn, Unlink } from 'lucide-react';
@@ -10,7 +11,9 @@ import { useConfirm } from '@/Components/ConfirmDialog';
 import { Button } from '@/Components/ui/button';
 import BioShortcut from '@/Pages/Admin/Bio/partials/BioShortcut';
 import BusinessAccountNotice from '@/Pages/Admin/Integrations/partials/BusinessAccountNotice';
+import { useMetaTrip } from '@/hooks/useMetaTrip';
 import { useTranslate } from '@/lib/i18n';
+import { onPhone } from '@/lib/phone';
 import type { PageProps } from '@/types';
 
 /** ما يعرضه الخادم — `InstagramLink::view`، ولا رمزَ فيه */
@@ -62,7 +65,21 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
     const linked = link !== null && link.state !== 'revoked';
     const canLink = view.can_link !== false;
 
-    const connect = () => router.post(route('admin.integrations.instagram.connect'));
+    const [going, setGoing] = useState(false);
+    const { go } = useMetaTrip();
+    /** من الكمبيوتر كما كان، ومن الهاتف بالطريق الذي لا يفتح تطبيقَ فيسبوك (`useMetaTrip`) */
+    const connect = () => {
+        if (!onPhone()) return router.post(route('admin.integrations.instagram.connect'));
+        setGoing(true);
+        go(route('admin.integrations.instagram.connect'), {}, { failed: () => setGoing(false) });
+    };
+    // من رجع بزرّ المتصفّح تعود إليه الصفحةُ كما تركها، والزرُّ يدور
+    useEffect(() => {
+        const shown = (e: PageTransitionEvent) => { if (e.persisted) setGoing(false); };
+        window.addEventListener('pageshow', shown);
+
+        return () => window.removeEventListener('pageshow', shown);
+    }, []);
     const disconnect = async () => {
         if (await ask({ message: 'فصل حساب إنستقرام @:name؟ لا يصل منه شيء بعد الفصل، وتعيد ربطه متى شئت.', values: { name: link?.username ?? '' }, danger: true, action: 'فصل' })) {
             router.post(route('admin.integrations.instagram.disconnect'), {}, { preserveScroll: true });
@@ -107,7 +124,7 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
                         {view.may_manage ? (
                             <>
                                 <p className="text-[12px] text-[#6b7280]">{t('اجعل حسابك عامًا لتصل تعليقاته.')}</p>
-                                <Button type="button" onClick={connect} data-testid="ig-connect">
+                                <Button type="button" onClick={connect} loading={going} data-testid="ig-connect">
                                     <LogIn />
                                     {t('تسجيل الدخول عبر Instagram')}
                                 </Button>
@@ -178,7 +195,7 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
                                 {t('فصل الحساب')}
                             </Button>
                             {canLink && (link.state === 'needs_relink' || link.missing_permissions.length > 0 || ! link.subscribed) ? (
-                                <Button type="button" onClick={connect} data-testid="ig-relink-button">
+                                <Button type="button" onClick={connect} loading={going} data-testid="ig-relink-button">
                                     <LogIn />
                                     {t('أعد الربط')}
                                 </Button>

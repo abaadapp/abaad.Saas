@@ -9,6 +9,8 @@ import WhatsappBilling, { type MerchantBilling } from '@/Components/WhatsappBill
 import WhatsappLinkCard, { type LinkHealth, type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
 import WhatsappAutoReply, { type AutoReplySettings, type AutoReplyState } from '@/Pages/Admin/Integrations/partials/WhatsappAutoReply';
 import type { EmbeddedConfig } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
+import LinkProgress from '@/Pages/Admin/Integrations/partials/LinkProgress';
+import LinkWays, { BothPlaces } from '@/Pages/Admin/Integrations/partials/LinkWays';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 
@@ -25,6 +27,7 @@ interface BusinessApp {
     /** تبويباتُ الصفحات المشتركة — تظهر لمن فُتحت له (`WhatsAppBusinessApp::view`) */
     campaigns: boolean;
     automations: boolean;
+    flows?: boolean;
     /** رسالةُ الترحيب — تُعدَّل من هنا لا من صفحة «واتساب API»؛ `null` قبل ربط الرقم */
     auto_reply?: AutoReplySettings | null;
     auto_reply_state?: AutoReplyState | null;
@@ -77,6 +80,9 @@ export default function IntegrationsWhatsappBusiness() {
     const { business_app: app } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const linked = app.link.state !== 'disconnected';
+    // ‏‏رُبط ولا يرسل لأنّ دفعَه لم يثبت: بطاقتُه أوّلُ ما يراه بعد نافذة الربط، لا في أسفل الصفحة
+    const paying = linked && ! app.sends && app.billing !== null && app.billing !== undefined && app.billing.state !== 'proven';
+    const billing = app.billing && <WhatsappBilling billing={app.billing} mayManage={app.may_manage} kind="business_app" />;
 
     return (
         <AdminLayout title="واتساب بزنس">
@@ -87,13 +93,16 @@ export default function IntegrationsWhatsappBusiness() {
             />
             <SettingsPage>
                 {/* ‏‏الحملاتُ والقوالبُ والردودُ التلقائيّة مشتركةٌ بين الرقمين. وقبل ربط هذا الرقم لا تُرسم: ما تفتحه يخرج من رقم API */}
-                {linked && <WhatsappTabs active="settings" campaigns={app.campaigns} automations={app.automations} home="business" />}
+                {linked && <WhatsappTabs active="settings" campaigns={app.campaigns} automations={app.automations} flows={app.flows} home="business" />}
                 {! linked && ! app.available && (
                     <p className="rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[13px] text-[#b45309]" data-testid="business-app-closed">
                         {t('غير متاح بعد لحسابك.')}
                     </p>
                 )}
 
+                {paying && <>{(app.billing!.free || ['unverified', 'pending'].includes(app.billing!.state)) && <LinkProgress state={app.billing!.state} self={app.billing!.self} free={Boolean(app.billing!.free)} />}{billing}</>}
+                {! linked && app.available && <LinkWays active="business" />}
+                {['connected', 'billing_unproven'].includes(app.link.state) && <BothPlaces number={app.link.display_phone_number} sends={app.sends} />}
                 {(linked || app.available) && (
                     <WhatsappLinkCard
                         link={app.link}
@@ -109,7 +118,7 @@ export default function IntegrationsWhatsappBusiness() {
 
                 {app.link.state === 'connected' && <NextSteps app={app} />}
 
-                {app.billing && <WhatsappBilling billing={app.billing} mayManage={app.may_manage} kind="business_app" />}
+                {! paying && billing}
 
                 {app.auto_reply && (
                     <WhatsappAutoReply

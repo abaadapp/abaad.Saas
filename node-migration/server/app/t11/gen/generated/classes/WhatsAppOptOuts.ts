@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// كُتب أوّلَ مرّةٍ مولَّدًا من Laravel، ثمّ عُدّل باليد (31 ديسمبر 2026: أتمتةُ أحداث واتساب) — فلا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { WhatsAppOptOut } from './WhatsAppOptOut.js'
 import { Contention } from './Contention.js'
@@ -11,6 +11,8 @@ import { WhatsAppOrders } from './WhatsAppOrders.js'
 import { KeywordMatch } from './KeywordMatch.js'
 import { WhatsAppCampaignRecipient } from './WhatsAppCampaignRecipient.js'
 import { R, F, Log } from '../../runtime/index.js'
+
+import { marketed } from '../../../../flows/hooks.js'
 
 export class WhatsAppOptOuts {
   static fqcn = "App\\Support\\WhatsAppOptOuts"
@@ -26,7 +28,7 @@ return R.isA($row, "App\\Models\\WhatsAppOptOut");
 
   static async confirm($connection: any, $row: any, $stop: any, $arabic: any): Promise<any> {
 let $reason: any, $text: any, $r: any; $stop = R.t($stop); $arabic = R.t($arabic); 
-$reason = (await WhatsAppAutoReply.blocked($connection, $row));
+$reason = (await WhatsAppAutoReply.blocked($connection, $row, true));
 if (($reason != null)) {
 (await R.call(R.call($row, "forceFill", [R.m(["reply_status", WhatsAppInboundMessage.SKIPPED], ["reply_reason", F.mb_substr(("optout_" + R.s($reason)), 0, 60)])]), "save", []));
 return null;
@@ -90,7 +92,7 @@ return false;
 }
 $phone = R.s(R.prop($row, "from_phone"));
 $campaigned = (await R.call(R.call(R.call(R.call(WhatsAppCampaignRecipient.query().where("business_id", $businessId), "where", ["phone", $phone]), "whereIn", ["status", WhatsAppCampaignRecipient.OUT]), "where", ["sent_at", ">", R.call(F.now(), "subDays", [WhatsAppOptOuts.RECENT_DAYS])]), "exists", []));
-if (!R.t($campaigned)) {
+if (!R.t($campaigned) && !(await marketed($businessId, $phone, R.s(R.call(R.call(F.now(), "subDays", [WhatsAppOptOuts.RECENT_DAYS]), "format", ["Y-m-d H:i:s"]))))) {
 return false;
 }
 if (R.t($start)) {

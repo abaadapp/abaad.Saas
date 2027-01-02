@@ -6,6 +6,8 @@
 #   bash launch.sh back                            يغلقها ويعيد الحزمةَ السابقة
 #   bash launch.sh show                            قراءةٌ وحدها
 set -uo pipefail
+# مكانُه ومكانُ الحزمة يُحفظان قبل الانتقال إلى /‎: قد يُناديان باسمهما القصير من مجلّدهما
+ME="$(readlink -f "${BASH_SOURCE[0]}")"; [ "${1:-}" != install ] || [ -z "${2:-}" ] || set -- "$1" "$(readlink -f "$2")" "${@:3}"
 umask 077; cd /; unset HELD
 H="${ABAAD_HOME:-/opt/abaad}"; L="${LIVE_TOOL:-/usr/local/lib/abaad-node/live.sh}"; W=/root/abaad-node-deploy; HOST=app.abaadapp.om; DOOR="${DOOR:-/usr/local/sbin/abaad-node-deploy}"; ACCESS="${ACCESS_LOG:-/var/log/nginx/access.log}"; PROXY="${PROXY_CONF:-/etc/nginx/abaad/abaad-live-proxy.conf}"
 stop() { echo "STOP  $*"; exit 1; }
@@ -15,7 +17,7 @@ stop() { echo "STOP  $*"; exit 1; }
 case "${1:-}" in install | open | back)
   # باسمٍ يخصّه: HELD اسمُ قفل live.sh، ولو ورثه لَظنّ قفلَه مأخوذًا، فيوقف الحارسُ النسخةَ الجديدة وهي تقوم (كشفه التمرين)
   if [ -z "${BIO_HELD:-}" ]; then
-    trap '' HUP INT; mkdir -p "$W"; V="$W/bio-$1.$(date -u +%Y%m%d-%H%M%S)"; : > "$V"; BIO_HELD=1 setsid flock -n -o -E 99 "$W/lock" bash "$(readlink -f "${BASH_SOURCE[0]}")" "$@" > "$V" 2>&1 < /dev/null & w=$!
+    trap '' HUP INT; mkdir -p "$W"; V="$W/bio-$1.$(date -u +%Y%m%d-%H%M%S)"; : > "$V"; BIO_HELD=1 setsid flock -n -o -E 99 "$W/lock" bash "$ME" "$@" > "$V" 2>&1 < /dev/null & w=$!
     tail -n +1 -f -s 0.3 --pid="$w" "$V" 2> /dev/null; wait "$w"; r=$?; [ $r != 99 ] || echo "STOP  another work is running on this server (an install, or the removal of PHP). Nothing was changed"; exit $r; fi ;; esac
 site() { curl -sk --noproxy '*' -o /dev/null -m 20 --resolve "$HOST:443:127.0.0.1" -w '%{http_code}' "https://$HOST$1"; }
 well() { [ "$(site /health)" = 200 ] && [ "$(site /login)" = 200 ] && [ "$(site /admin/orders)" = 302 ] && [ "$(site /l/no-such-page-here)" = 404 ] && grep -q '^ONE OWNER FOR EACH: yes' <<< "$(bash "$L" show)"; }
@@ -68,7 +70,7 @@ case "${1:-}" in
     bash "$L" go "$X" || stop "not installed: what served before serves"
     echo "── the server after it, once it has settled"; sleep "${SETTLE:-60}"
     if ! healthy; then echo "a check fails that passed before: the package before comes back"; bash "$L" back; stop "it was taken back"; fi
-    echo "BIO-INSTALLED $TO. Closed for everyone until: bash $0 open" ;;
+    echo "BIO-INSTALLED $TO. Closed for everyone until: bash $ME open" ;;
   open)
     has || stop "the page is not in the package that serves"; healthy || stop "not every check passed. Nothing was changed"; f=$(envf) || exit 1; ! grep -q '^BIO_OPEN=' "$f" || { opened "$f" && { echo "OPEN already"; exit 0; }; stop "BIO_OPEN is there with another value. Nothing was changed"; }
     # حدُّ الفتح لكلّ عنوان: لو رأى Node عنوانًا واحدًا للجميع لأُغلقت الصفحةُ على الكلّ في يوم زحام
@@ -79,11 +81,11 @@ case "${1:-}" in
     echo "visitors in the log: $all requests, $distinct addresses, the busiest has $top%, of a proxy $cdn"
     [ "$distinct" -ge "${MIN_ADDRESSES:-10}" ] && [ "$top" -le "${MAX_TOP:-90}" ] && [ $((cdn * 10)) -le "$all" ] || stop "the visitors do not show their own addresses: not opened. Send this screen"
     install -m 600 "$f" "$W/env.before-bio"; n=; [ -z "$(tail -c1 "$f")" ] || n=$'\n'; printf '%sBIO_OPEN=true\n' "$n" >> "$f"
-    if opened "$f" && cmp -s <(head -c "$(stat -c %s "$W/env.before-bio")" "$f") "$W/env.before-bio" && sleep 2 && well; then grants_back; echo "OPEN for every shop, those of today and those to come. Nobody's page is published: each does it himself"; echo "to close it at once: bash $0 close"; else close_; stop "it was closed again"; fi ;;
+    if opened "$f" && cmp -s <(head -c "$(stat -c %s "$W/env.before-bio")" "$f") "$W/env.before-bio" && sleep 2 && well; then grants_back; echo "OPEN for every shop, those of today and those to come. Nobody's page is published: each does it himself"; echo "to close it at once: bash $ME close"; else close_; stop "it was closed again"; fi ;;
   close) close_; well && echo "the site answers" || stop "look at the site" ;;
   back) close_; if has; then bash "$L" back || exit 1
       grants_off
     else echo "the package that serves does not have it"; fi; [ "$(site /login)" = 200 ] || stop "look at the site"; bash "$L" show ;;
   show) bash "$L" show; has && echo "bio:       in the package, $(opened "$(envf)" && echo OPEN || echo closed)" || echo "bio:       not in the package" ;;
-  *) sed -n '3,7p' "$0"; exit 1 ;;
+  *) sed -n '3,7p' "$ME"; exit 1 ;;
 esac

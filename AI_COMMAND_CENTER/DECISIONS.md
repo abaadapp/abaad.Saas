@@ -80,9 +80,20 @@ This file records durable product and engineering decisions so future work does 
 
 ### DEC-008 — Each session releases its own work, in one queue, by the level of its risk
 - Date: 2026-12-31
-- Status: Proposed. It holds from the day the owner has this merged into `node-production`; `auto_release` is a separate word of his
+- Status: Approved (owner, 2026-12-31, by the merge of request 536); `alone_at_night` is off. He asked for it the same day («فعله»); the review before it showed that no tool can tell a harmless change of a screen or a word, so low was cut down to documents and new tests, and the switch went back to him
 - Context: Sessions merged into `migration/integration` by themselves (DEC-007), but a release to the shops was made by hand by one session, requests to `node-production` were not tested on Node before their merge, and a second waiting deploy cancelled the first.
 - Decision: One road, a pull request to `node-production`. Levels low, medium, high, worked out from the change by the policy that stands on that branch. A queue made of labelled requests; one release at a time; a failure halts it. ABAAD Verify before the merge, in a real browser too.
 - Why: The owner's word of 2026-12-31: every session independent, development side by side, releases one after another.
 - Consequences: DEC-007 stays only for work that began on `migration/integration`. Every install passes the shops to the way back for a minute or two, so many small releases in working hours have a price. GitHub's own Merge Queue is not offered to a repository owned by a personal account.
+- Later the same day, the owner: what goes without his word goes in the night only (00:15 to 01:15, Muscat).
 - Revisit when: Laravel is removed (what serves during an install changes), or the repository moves to an organization.
+
+### DEC-009 — The trial of who signs up from the website opens the whole system
+- Date: 2027-01-01
+- Status: Asked for by the owner; in force once its request is merged at his word
+- Context: A merchant who signed up by himself had fourteen days on Basic alone: no till, no add-ons, no integrations. He could not see what he was asked to pay for.
+- Decision: Everything is open to him for the fourteen days, the integrations too; then the account closes as before, with its data kept. Once he pays, what his plan and his bought add-ons hold stays, and the rest goes.
+- Why: The owner's word.
+- The same day he added: once the days are over the same email opens nothing, neither by signing in nor by signing up again, and one trial for a device; in Node, without PHP.
+- Consequences: New sign-ups only. A device is known by a cookie, which a person can clear; a network address or a print of the browser was not taken, since thousands share one on the telephone networks. The owner set its room at 1 branch and 3 employees; the session chose 2000 products and a platform setting that turns it off. The switches that hold an integration for the whole platform (Instagram, campaigns, automations) still decide.
+- Revisit when: the owner sets another length or another room.

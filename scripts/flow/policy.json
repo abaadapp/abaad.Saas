@@ -1,19 +1,19 @@
 {
   "_": "The owner's levels of risk (DEC-008). Read from node-production itself, never from the branch that asks: a branch cannot give itself a permission. A change of this file is high.",
   "auto_release": false,
-  "_auto_release": "false: every release waits for the owner's typed word. true: a LOW one goes by itself after its checks. Only the owner turns it.",
-  "low_lines": 120,
-  "server_low_lines": 40,
+  "_auto_release": "Stays false for good. Copies of flow.py from before the night read this name alone, and would release at noon.",
+  "alone_at_night": false,
+  "_alone_at_night": "The switch. false: every release waits for the owner's typed word. \"verify and ci\": a LOW one goes by itself in the night below and at no other hour, both ABAAD Verify and CI being green. The words are the condition: a copy of flow.py that does not know a later one stays closed, so a stricter condition gets new words. Only the owner turns it.",
+  "night": { "from": "00:15", "to": "01:15", "zone": "Asia/Muscat" },
+  "_night": "When a release without the owner's word may be MERGED; its install ends some seven minutes later. Between the work of 00:10 (subscriptions) and of 01:30 (missing sales); the backups, the archive and the restore test fill the rest of the night. Without it nothing goes by itself. A release with his word goes at any hour.",
   "high_domains": ["accounting", "inventory", "purchasing", "sales-pos", "boutiques-loyalty", "tenancy", "access", "plans", "saud", "instagram-paymob-google", "operations"],
-  "low_domains": ["ui", "printing", "performance"],
   "high": [
     [".github/**", "what is tested and deployed"], ["scripts/**", "deploy and release tools"], ["deploy/**", "the server"], ["ops/**", "backup and the server"], ["node-migration/deploy/**", "the server"], ["node-migration/merge.sh", "the road into Node"],
-    ["CLAUDE.md", "the rules of the sessions"], ["AGENTS.md", "the rules of the sessions"], ["docs/engineering/RELEASE-FLOW.md", "the rules of the sessions"], ["docs/engineering/WORKFLOW.md", "the rules of the sessions"], [".claude/settings.json", "permissions of the sessions"], [".claude/skills/**", "the rules of the sessions"], [".claude/agents/**", "the rules of the sessions"],
+    ["**/CLAUDE.md", "the rules of the sessions"], ["**/CLAUDE.local.md", "the rules of the sessions"], ["**/AGENTS.md", "the rules of the sessions"], [".claude/commands/**", "the rules of the sessions"], [".claude/hooks/**", "the rules of the sessions"], ["docs/engineering/RELEASE-FLOW.md", "the rules of the sessions"], ["docs/engineering/WORKFLOW.md", "the rules of the sessions"], [".claude/settings.json", "permissions of the sessions"], [".claude/skills/**", "the rules of the sessions"], [".claude/agents/**", "the rules of the sessions"],
     ["database/**", "the database's shape"], ["node-migration/tests/run.mjs", "what the tests stand on"], ["node-migration/tests/kit.mjs", "what the tests stand on"], ["node-migration/tests/browser-kit.mjs", "what the tests stand on"], ["node-migration/tests/outside.mjs", "what the tests stand on"], ["node-migration/tests/types.sh", "what the tests stand on"], ["vitest.config.ts", "what the tests stand on"], ["phpunit.xml", "what the tests stand on"], ["tests/js/setup.ts", "what the tests stand on"],
     ["**/schema.sql", "the database's shape"], ["**/up.sql", "the database's shape"],
     ["**/package.json", "libraries"], ["**/package-lock.json", "libraries"], ["composer.*", "libraries"], [".env*", "settings of the server"],
     ["app/**", "Laravel, frozen"], ["routes/**", "Laravel, frozen"], ["config/**", "Laravel, frozen"], ["bootstrap/**", "Laravel, frozen"]
   ],
-  "medium": [[".claude/rules/**", "adopted rules"], ["AI_COMMAND_CENTER/DECISIONS.md", "the log of decisions"], ["node-migration/manifest/**", "a route or its guard"], ["node-migration/server/start/**", "a route or its guard"], ["mobile/**", "the till's application"]],
-  "risky_words": "price|amount|total|\\bvat\\b|\\btax|discount|refund|\\bpaid\\b|balance|\\bcost|debit|credit|\\bqty\\b|quantity|permission|\\bcan\\(|\\bmay\\(|password|token|role|router\\.|useForm|\\.(post|put|patch|delete)\\(|fetch\\(|dangerouslySetInnerHTML|insert into|\\bupdate \\w+ set|delete from|business_id"
+  "medium": [[".claude/**", "what the sessions are told"], ["AI_COMMAND_CENTER/**", "what the sessions are told"], ["docs/engineering/STATUS.md", "what the sessions are told"], ["docs/engineering/STANDARDS-PLAN.md", "what the sessions are told"], ["docs/engineering/ROUTINES.md", "what the sessions are told"], ["DEPLOYMENT.md", "what the sessions are told"], ["docs/engineering/README.md", "what the sessions are told"], ["node-migration/manifest/**", "a route or its guard"], ["node-migration/server/start/**", "a route or its guard"], ["mobile/**", "the till's application"]]
 }

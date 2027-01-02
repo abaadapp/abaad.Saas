@@ -1,4 +1,5 @@
 /** C10 — إضافاتُ الاشتراك كما يراها التاجر: SubscriptionAddonController وAddonViews::forMerchant. الطلبُ والتجديدُ من خدمة C12 */
+import { TRIAL_REASON } from '../settings/open_trial.js'
 import * as rules from '../core/validation/generated/admin_subscription_addon_controller.js'
 import { K as C12 } from '../platform_accounts/constants.js'
 import { DomainException, withP } from '../platform_accounts/support/ctx.js'
@@ -193,6 +194,8 @@ async function forMerchant(w: Web, whatsapp_links: { label: string; url: string 
   const shop = w.shop!
   const { business: b, plan } = shop
   const trial = await onTrial(b)
+  // التجربةُ المفتوحة: يُقال له إنّ كلَّ ما يُعرض هنا مفتوحٌ له حتى تنتهي
+  const everything = trial && Boolean(shop.agreement?.terms?.open_trial)
   const [held, open] = [await activeRows(w.bid), await openOrders(w.bid)]
   const live = await exists(
     `select 1 from businesses where id = $1 and status not in ('معطل', 'معطّل') and (ends_at is null or ends_at >= ${TODAY})`,
@@ -201,6 +204,7 @@ async function forMerchant(w: Web, whatsapp_links: { label: string; url: string 
   const base = {
     policy: policyOf(shop),
     trial,
+    everything,
     whatsapp_links,
     subscription: { status: filled(b.status) ? w.t(b.status) : null, live, ends_at: b.ends_at },
     orders: open.map(orderRow),
@@ -238,7 +242,8 @@ async function forMerchant(w: Web, whatsapp_links: { label: string; url: string 
     available: addons
       .filter((a) => mode(a) === Catalog.ELIGIBLE && a.for_sale && a.for_new_merchants)
       .filter((a) => Orders.offeredTo(shop, a))
-      .map((a) => offer(w, a, held, open, trial, false)),
+      // ما فُتح للتجربة يبقى يُطلب: به يُعرف ما يريده بعدها
+      .map((a) => offer(w, a, held.filter((e) => e.reason !== TRIAL_REASON), open, trial, false)),
     active: held.map(entitlementRow),
     addons_total: {
       monthly: total('monthly'),

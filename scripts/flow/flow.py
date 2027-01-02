@@ -13,13 +13,17 @@ The queue is not a second record: it is the open pull requests to node-productio
 in the order in which they got it. Nobody is thrown out when another comes.
 """
 import fnmatch, json, os, re, subprocess, sys, time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
-REPO, TRUNK, QUEUED, REPAIR, VERDICT = "abaadapp/abaad.Saas", "node-production", "release:queued", "release:repair", "ABAAD Verify"
+REPO, TRUNK, VERDICT = "abaadapp/abaad.Saas", "node-production", "ABAAD Verify"
+QUEUED, REPAIR, NIGHT = "release:queued", "release:repair", "release:night"      # night: it goes without his word, so in the night only
 LEVELS = ["low", "medium", "high"]
+ALONE = "verify and ci"      # what this copy asks of a release without his word; the policy must say the same
 ASLEEP, TESTING = 5 * 60, 30 * 60     # one that could go and does not while the road is free lets the next pass, and keeps its place (its session looks every half minute); its checks may take longer
 HERE = Path(__file__).resolve().parent
+SELF = Path(__file__).read_text()     # what runs, and not what a later merge puts on the disk
 
 
 def git(*a, ok=False):
@@ -57,52 +61,26 @@ def matches(path, pattern):
 
 
 def is_test(p): return bool(re.search(r"^(tests/.*(Test\.php|\.test\.tsx?)|node-migration/tests/[^/]+\.(test|browser)\.mjs)$", p))
-def is_words(p): return p.endswith(".md") or p.startswith("docs/")
-def is_screen(p): return p.startswith(("resources/js/", "resources/css/", "lang/", "storefront/"))
-
-
-def only_looks(lines):
-    """The proof that a screen changed in its looks or words alone: without classes, translated words, text and comments, what was taken out equals what was put in. A doubt is a no."""
-    def bare(sign):
-        out = []
-        for l in (l[1:].strip() for l in lines if l[0] == sign):
-            if re.match(r"(//|/\*|\*|\{/\*)", l) or (re.search(r"[\u0600-\u06ff]", l) and not re.search(r"[(){}<>=;:&|?'\"`]", l)): continue
-            l = re.sub(r"""className=("[^"]*"|'[^']*')""", "className", l); l = re.sub(r"""\bt\((['"])[^'"]*\1""", "t(w", l); l = re.sub(r">[^<>{}=&|;()]*</", "></", l)
-            out.append(re.sub(r"\s+", "", l))
-        return "".join(out)
-    return bare("-") == bare("+")
 
 
 def classify(changes, policy, domains):
-    """changes: [{path, status A|M|D|R, lines: ['+…', '-…']}] -> (level, [(level, path, why)]). What is not known is medium, never low."""
-    found, risky, code = [], re.compile(policy["risky_words"], re.I), 0
-    def say(level, path, why): found.append((level, path, why))
+    """changes: [{path, status A|M|D|T, added, removed}], the numbers None when git shows no lines -> (level, [(level, path, why)]).
+    Low is a short list, and everything else is not on it. No line is read to judge its meaning: it was tried twice, and an independent reader passed a
+    dropped expense, a hidden pay button and «Unpaid» turned into «Paid» through it. What a merchant sees, or what runs, has a person's word."""
+    found = []
     for c in changes:
-        p, lines, status = c["path"], c["lines"], c["status"]
+        p, status = c["path"], c["status"]
+        def say(level, why): found.append((level, p, why))
         rule = next(((lv, why) for lv in ("high", "medium") for pat, why in policy[lv] if matches(p, pat)), None)
-        if rule: say(rule[0], p, rule[1]); continue
-        if is_test(p):
-            if status == "D": say("high", p, "a test is deleted")
-            elif status != "A" and any(l.startswith("-") for l in lines): say("medium", p, "a test that was there is changed")
-            elif any(re.search(r"\bskip|\bonly\b|\btodo\b|markTest|process\.exit", l) for l in lines): say("medium", p, "it may be passed over")
-            else: say("low", p, "a test is added")
-            continue
-        if is_words(p): say("low", p, "a document"); continue
-        code += len(lines)
-        if status == "D": say("medium", p, "a file is deleted"); continue
-        if status == "A": say("medium", p, "a new file: more than a repair"); continue
-        if is_screen(p):
-            looks = p.startswith("lang/") or p.endswith(".css") or only_looks(lines); say("low" if looks else "medium", p, "a look or a word" if looks else "what the screen does"); continue
-        word = next((m[0] for l in lines if (m := risky.search(l))), None)
-        if p.startswith("node-migration/server/app/"):
-            mine = [k for k, v in domains.items() if k != "_" and any(matches(p, x) for x in v.get("node", []))]
-            hot = [k for k in mine if k in policy["high_domains"]]
-            if hot: say("high", p, "belongs to " + ", ".join(hot))
-            elif mine and all(k in policy["low_domains"] for k in mine) and not word and len(lines) <= policy["server_low_lines"]: say("low", p, "a small repair of " + ", ".join(mine))
-            else: say("medium", p, f"the changed lines speak of «{word}»" if word else "code of the server")
-            continue
-        say("medium", p, "not known to the policy")
-    if code > policy["low_lines"]: say("medium", f"{code} lines", f"more than {policy['low_lines']} lines of code")
+        hot = [k for k, v in domains.items() if k in policy["high_domains"] and any(matches(p, x) for x in v.get("node", []))]
+        if rule: say(*rule)
+        elif is_test(p) and status == "D": say("high", "a test is deleted")
+        elif hot: say("high", "belongs to " + ", ".join(hot))
+        elif c["added"] is None: say("medium", "git shows no lines of it")
+        elif is_test(p): say(*(("low", "a new test") if status == "A" else ("medium", "a test that was there is changed")))
+        elif p.endswith(".md") and status in "AM": say("low", "a document")
+        elif p.startswith(("resources/", "lang/", "storefront/", "public/")): say("medium", "what a merchant or a customer sees")
+        else: say("medium", "code, or not known to the policy")
     return LEVELS[max((LEVELS.index(f[0]) for f in found), default=0)], sorted(found, key=lambda f: -LEVELS.index(f[0]))
 
 
@@ -117,13 +95,11 @@ def policy_of(base): return of_base(base, "scripts/flow/policy.json", HERE / "po
 
 def changes_of(base, head="HEAD"):
     out, by = [], {}
-    for l in git("diff", "--no-renames", "--name-status", f"{base}...{head}").splitlines():
-        s, p = l.split("\t", 1); by[p] = {"path": p, "status": s[0], "lines": []}; out.append(by[p])
-    now = None
-    for l in git("-c", "core.quotepath=off", "diff", "--no-renames", "--no-color", "-U0", f"{base}...{head}").splitlines():
-        if l.startswith("diff --git "): now, body = by.get(l.split(" b/", 1)[-1]), False
-        elif l.startswith("@@"): body = True
-        elif now is not None and body and l[:1] in "+-" and l[1:].strip(): now["lines"].append(l)
+    names = git("diff", "--no-renames", "--name-status", "-z", f"{base}...{head}").split("\0")[:-1]
+    for s, p in zip(names[::2], names[1::2]): by[p] = {"path": p, "status": s[0], "added": None, "removed": None}; out.append(by[p])
+    for l in git("diff", "--no-renames", "--numstat", "-z", f"{base}...{head}").split("\0")[:-1]:
+        a, r, p = l.split("\t", 2)
+        if a != "-": by[p].update(added=int(a), removed=int(r))
     return out
 
 
@@ -148,35 +124,60 @@ def halted(runs):
     return None
 
 
-def decide(state, me, repair=False):
-    """What the request `me` does now -> (act, why). act: wait, stop, update, merge. Everything it needs is in `state`, so every case has its test."""
+def night(policy, now):
+    """(is it open, when this one began or the next one begins, its zone). None when the policy names no sound night: then nothing goes by itself"""
+    try:
+        n = policy["night"]; zone = ZoneInfo(n["zone"]); a, b = (datetime.strptime(n[k], "%H:%M").time() for k in ("from", "to"))
+    except (KeyError, TypeError, ValueError, OSError): return None
+    if a == b: return None
+    here = datetime.fromtimestamp(now, zone)
+    for day in (-1, 0, 1):
+        d = here.date() + timedelta(days=day); start, end = datetime.combine(d, a, zone), datetime.combine(d + timedelta(days=b < a), b, zone)
+        if now < end.timestamp(): return start.timestamp() <= now, start.timestamp(), n["zone"]
+
+
+def decide(state, me, repair=False, alone=False):
+    """What the request `me` does now -> (act, why). act: wait, stop, later, update, merge. `alone`: without the owner's word. Everything it needs is in `state`, so every case has its test."""
     q = sorted(state["queue"], key=lambda e: (e["at"], e["n"])); mine = next((e for e in q if e["n"] == me), None)
     if not mine: return "stop", "not in the queue"
     if mine["draft"]: return "stop", "it is a draft"
+    unfinished = f"no run of «{VERDICT}» or CI for {TRUNK} on this commit: if none begins, push or update the branch" if mine["checks"] == "none" else f"«{VERDICT}» or CI has not finished"
+    dark, since, zone = state["night"] or (False, 0, None)
+    if alone and not zone: return "stop", "the policy names no night"
+    if alone and not dark:
+        # What is wrong with it is found by day, when somebody can mend it; the night has one hour
+        if mine["behind"]: return "update", f"{TRUNK} moved: {mine['behind']} commits"
+        if mine["checks"] == "red": return "stop", f"«{VERDICT}» or CI is red"
+        if mine["checks"] != "green": return "wait", unfinished
+        return "later", f"ready; without the owner's word it goes in the night: {datetime.fromtimestamp(since, ZoneInfo(zone)).strftime('%Y-%m-%dT%H:%M:%S')}[{zone}]"
     if state["running"]: return "wait", f"{state['running'][:9]} is being released"
     if state["halted"] and not repair: return "wait", f"the queue is halted: the release of {state['halted']['sha'][:9]} ended {state['halted']['conclusion']}. It opens when that run is green, or after a repair (--repair, the owner's word)"
     if repair and not state["halted"]: return "stop", "nothing is broken: take a turn like the others"
     if not repair:
         for e in q:
             if e["n"] == me: break
-            if e["draft"] or e["checks"] in ("red", "none"): continue                       # it cannot go now; it keeps its place
-            if state["now"] - max(e["at"], e["moved"], state["free_since"]) > (TESTING if e["checks"] == "pending" else ASLEEP): continue
+            if e["draft"] or e["checks"] in ("red", "none") or (e["night"] and not dark): continue                       # it cannot go now; it keeps its place
+            if state["now"] - max(e["at"], e["moved"], state["free_since"], since if e["night"] else 0) > (TESTING if e["checks"] == "pending" else ASLEEP): continue
             return "wait", f"#{e['n']} is before it"
     if mine["behind"]: return "update", f"{TRUNK} moved: {mine['behind']} commits"
-    if mine["checks"] == "red": return "stop", f"«{VERDICT}» is red"
-    if mine["checks"] != "green": return "wait", f"«{VERDICT}» has not finished"
+    if mine["checks"] == "red": return "stop", f"«{VERDICT}» or CI is red"
+    if mine["checks"] != "green": return "wait", unfinished
     return "merge", "its turn"
 
 
 def runs_of_deploy(): return [{"id": r["id"], "sha": r["head_sha"], "status": r["status"], "conclusion": r["conclusion"], "try": r.get("run_attempt", 1), "at": when(r["created_at"]), "end": when(r["updated_at"])} for r in gh(f"actions/workflows/deploy-node.yml/runs?branch={TRUNK}&event=push&per_page=20")["workflow_runs"]]
 
 
-def verdict(sha):
-    """Of the whole run, for its last job is not on GitHub's list before it begins; and of a run made for this very branch (its name says so)"""
-    runs = [r for r in gh(f"actions/workflows/abaad-verify.yml/runs?head_sha={sha}&event=pull_request&per_page=50")["workflow_runs"] if r["display_title"] == f"{VERDICT} for {TRUNK}"]
-    if not runs: return "none", 0
-    r = max(runs, key=lambda r: r["created_at"])
-    return ("pending" if r["status"] != "completed" else "green" if r["conclusion"] == "success" else "red"), when(r["updated_at"] if r["status"] == "completed" else r["run_started_at"])
+def verdict(sha, ci=True):
+    """Both must be green: ABAAD Verify, and (but for a repair, which must not wait on a test of the frozen Laravel) CI, whose older tests still guard the screens by their text and once caught what the browser did not.
+    Asked of the whole run, for its last job is not on GitHub's list before it begins; and each of a run made for this very branch (its name says so)"""
+    said = []
+    for file, name in (("abaad-verify.yml", VERDICT), ("ci.yml", "CI"))[:2 if ci else 1]:
+        runs = [r for r in gh(f"actions/workflows/{file}/runs?head_sha={sha}&event=pull_request&per_page=50")["workflow_runs"] if r["display_title"] == f"{name} for {TRUNK}"]
+        if not runs: said.append(("none", 0)); continue
+        r = max(runs, key=lambda r: r["created_at"])
+        said.append(("pending" if r["status"] != "completed" else "green" if r["conclusion"] == "success" else "red", when(r["updated_at"] if r["status"] == "completed" else r["run_started_at"])))
+    return next(w for w in ("red", "none", "pending", "green") if w in [s for s, _ in said]), max(t for _, t in said)
 
 
 def same_work(old, new):
@@ -190,22 +191,23 @@ def same_work(old, new):
     return True
 
 
-def look():
+def look(ci=True):
     runs = runs_of_deploy(); busy = next((r for r in runs if r["status"] != "completed"), None); queue = []
     for p in pages(f"pulls?state=open&base={TRUNK}"):
         if QUEUED not in [l["name"] for l in p["labels"]] or (p["head"]["repo"] or {}).get("full_name") != REPO: continue    # never a stranger's fork
         at = max(when(e["created_at"]) for e in pages(f"issues/{p['number']}/events") if e["event"] == "labeled" and e["label"]["name"] == QUEUED)
-        checks, moved = verdict(p["head"]["sha"])
-        queue.append({"n": p["number"], "title": p["title"], "ref": p["head"]["ref"], "sha": p["head"]["sha"], "draft": p["draft"], "at": at, "checks": checks, "moved": moved, "behind": gh(f"compare/{TRUNK}...{p['head']['sha']}")["behind_by"]})
-    return {"running": busy and busy["sha"], "halted": halted(runs), "free_since": max((r["end"] for r in runs), default=0), "queue": queue, "now": time.time()}
+        checks, moved = verdict(p["head"]["sha"], ci)
+        queue.append({"n": p["number"], "title": p["title"], "ref": p["head"]["ref"], "sha": p["head"]["sha"], "draft": p["draft"], "night": NIGHT in [l["name"] for l in p["labels"]], "at": at, "checks": checks, "moved": moved, "behind": gh(f"compare/{TRUNK}...{p['head']['sha']}")["behind_by"]})
+    return {"running": busy and busy["sha"], "halted": halted(runs), "free_since": max((r["end"] for r in runs), default=0), "queue": queue, "now": time.time(), "night": night(policy_of(f"origin/{TRUNK}"), time.time())}
 
 
 def status():
-    s = look()
+    git("fetch", "-q", "origin", f"+refs/heads/{TRUNK}:refs/remotes/origin/{TRUNK}"); s = look()
     print("Releasing:", s["running"] and s["running"][:9] or "nothing")
     if s["halted"]: print(f"HALTED: {s['halted']['sha'][:9]} ended {s['halted']['conclusion']}: https://github.com/{REPO}/actions/runs/{s['halted']['id']}")
-    for i, e in enumerate(sorted(s["queue"], key=lambda e: (e["at"], e["n"])), 1): print(f"{i}. #{e['n']} {e['ref']} checks {e['checks']}{', behind ' + str(e['behind']) if e['behind'] else ''}  {e['title']}")
+    for i, e in enumerate(sorted(s["queue"], key=lambda e: (e["at"], e["n"])), 1): print(f"{i}. #{e['n']} {e['ref']} checks {e['checks']}{', behind ' + str(e['behind']) if e['behind'] else ''}{', for the night' if e['night'] else ''}  {e['title']}")
     if not s["queue"]: print("Nobody waits.")
+    if s["night"]: print("The night of what goes without the owner's word:", "open now" if s["night"][0] else "opens " + datetime.fromtimestamp(s["night"][1], ZoneInfo(s["night"][2])).strftime("%d %b %H:%M"), s["night"][2])
 
 
 def go(n, approved, repair, dry):
@@ -218,21 +220,26 @@ def go(n, approved, repair, dry):
     def allowed():
         level, why = level_of(f"origin/{TRUNK}", f"origin/{ref}", gh(f"pulls/{n}")["body"])
         if repair: level = "high"
-        if approved is None and (level != "low" or not policy_of(f"origin/{TRUNK}")["auto_release"]):
+        if approved is None and (level != "low" or policy_of(f"origin/{TRUNK}").get("alone_at_night") != ALONE or not night(policy_of(f"origin/{TRUNK}"), time.time())):
             print(*(f"  {l:6} {f}: {w}" for l, f, w in why[:12]), sep="\n")
             sys.exit(f"Level {level}: this release waits for the owner's typed word. With it: flow.py go {n} --approved \"…his words…\"")
+        if approved is None and git("show", f"origin/{TRUNK}:scripts/flow/flow.py") != SELF: sys.exit(f"This is not the flow.py of {TRUNK}: a rule may have been added since. Without the owner's word only the newest one releases: git merge origin/{TRUNK}")
         return level
     fetch(); level = allowed(); given = git("rev-parse", f"origin/{ref}").strip(); print(f"#{n}: level {level}, at {given[:9]}")
     if repair and not dry: gh(f"issues/{n}/labels", "POST", **{"labels[]": REPAIR})        # deploy-node.yml asks for it
-    if QUEUED not in [l["name"] for l in p["labels"]]:
+    has = [l["name"] for l in p["labels"]]
+    if not dry and approved is None and NIGHT not in has: gh(f"issues/{n}/labels", "POST", **{"labels[]": NIGHT})
+    if not dry and approved is not None and NIGHT in has: gh(f"issues/{n}/labels/{NIGHT}", "DELETE")      # his word has come: any hour
+    if QUEUED not in has:
         if dry: print("dry: would take its place in the queue"); return
         gh(f"issues/{n}/labels", "POST", **{"labels[]": QUEUED})
         gh(f"issues/{n}/comments", "POST", body=f"In the queue of releases. Level: {level}." + (f" The owner's words, as the session quotes them: «{approved}»" if approved else "") + "\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_")
     said, updated = None, None
     while True:
-        act, why = decide(look(), n, repair)
+        act, why = decide(look(not repair), n, repair, approved is None)
         if (act, why) != said: print(datetime.now(timezone.utc).strftime("%H:%M"), act, "-", why, flush=True); said = (act, why)
         if act == "stop": sys.exit(1)
+        if act == "later": print("It keeps its place. Run this again then; a session asks to be woken at that hour and does not wait for it"); sys.exit(3)
         if dry: return
         if act == "update":
             fetch(); tip = git("rev-parse", f"origin/{TRUNK}").strip()
@@ -246,7 +253,8 @@ def go(n, approved, repair, dry):
     fetch(); level2 = allowed(); head = git("rev-parse", f"origin/{ref}").strip()
     if not same_work(given, head): sys.exit(f"The branch is no longer what it was at {given[:9]}: what was checked and approved is not what would be merged. Run this again, with a new word if one is due")
     if LEVELS.index(level2) > LEVELS.index(level): sys.exit(f"The level rose from {level} to {level2} since it was approved: ask again")
-    if verdict(head)[0] != "green": sys.exit("The branch moved after its checks: run this again")
+    if verdict(head, not repair)[0] != "green": sys.exit("The branch moved after its checks: run this again")
+    if approved is None and not night(policy_of(f"origin/{TRUNK}"), time.time())[0]: print("The night ended meanwhile. It keeps its place"); sys.exit(3)      # asked last of all, of the clock itself
     sha = gh(f"pulls/{n}/merge", "PUT", sha=head, merge_method="merge")["sha"]; print("Merged", sha[:9], flush=True)
     for _ in range(120):
         time.sleep(20); r = next((r for r in runs_of_deploy() if r["sha"] == sha), None)

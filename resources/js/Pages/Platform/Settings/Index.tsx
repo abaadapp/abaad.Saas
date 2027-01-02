@@ -144,7 +144,7 @@ const TABS = [
 ];
 
 export default function PlatformSettings() {
-    const { settings, locale, mail, plans, whatsapp, salesWhatsapp, whatsappTemplates, crmLine, aiProvider, supportReach, googleHealth, ownNumbers, posCatalog, payrollExpenses, invoiceCorrections, whatsappLink, whatsappSharedCost, channelAutomations, instagramAutomations, whatsappCampaigns, instagram, billing } =
+    const { settings, locale, mail, plans, whatsapp, salesWhatsapp, whatsappTemplates, crmLine, aiProvider, supportReach, googleHealth, ownNumbers, posCatalog, payrollExpenses, invoiceCorrections, whatsappLink, whatsappSharedCost, channelAutomations, whatsappFlows, instagramAutomations, whatsappCampaigns, instagram, billing } =
         usePage<PageProps<{
             settings: Settings;
             /* ‏‏مفتاحُ كتالوج الصندوق على الجهاز — انظر TillCatalogSwitch::state */
@@ -157,6 +157,7 @@ export default function PlatformSettings() {
             whatsappLink?: WhatsAppLinkState;
             whatsappSharedCost?: SharedCost;
             channelAutomations?: ChannelAutomationsState;
+            whatsappFlows?: ChannelAutomationsState;
             whatsappCampaigns?: WhatsappCampaignsState;
             instagram?: InstagramPlatformState;
             /* ‏‏وأتمتةُ إنستقرام بمفتاحها — انظر InstagramAutomationsSwitch::state */
@@ -407,6 +408,7 @@ export default function PlatformSettings() {
             {tab === 'whatsapp' && whatsappLink && <WhatsAppMerchantLinkSwitch state={whatsappLink} locale={locale} />}
             {tab === 'whatsapp' && whatsappSharedCost && <WhatsAppSharedCost cost={whatsappSharedCost} />}
             {tab === 'whatsapp' && channelAutomations && <ChannelAutomationsSwitch state={channelAutomations} />}
+            {tab === 'whatsapp' && whatsappFlows && <ChannelAutomationsSwitch state={whatsappFlows} channel="flows" />}
             {tab === 'whatsapp' && whatsappCampaigns && <WhatsappCampaignsSwitch state={whatsappCampaigns} />}
             {tab === 'instagram' && instagram && <InstagramPlatformCard state={instagram} />}
             {tab === 'instagram' && instagramAutomations && <ChannelAutomationsSwitch state={instagramAutomations} channel="instagram" />}

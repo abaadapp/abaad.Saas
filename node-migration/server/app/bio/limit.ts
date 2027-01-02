@@ -14,10 +14,10 @@ export function visitor(ip: string): string {
   return [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right].slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')
 }
 /** null إن سُمح، وإلّا الثواني الباقية */
-export function overLimit(ip: string, max: number, minutes: number, now = Date.now()): number | null {
+export function overLimit(ip: string, max: number, minutes: number, now = Date.now(), bucket = ''): number | null {
   // ما انتهى وقتُه يُكنس كلَّ عشر ثوانٍ على الأكثر، لا مع كلّ طلب
   if (windows.size > 5000 && now - swept > 10e3) { swept = now; for (const [k, w] of windows) if (w.until <= now) windows.delete(k) }
-  const key = visitor(ip), w = windows.get(key)
+  const key = bucket + visitor(ip), w = windows.get(key)
   if (!w || w.until <= now) { windows.set(key, { until: now + minutes * 60e3, hits: 1 }); return null }
   return ++w.hits > max ? Math.max(1, Math.ceil((w.until - now) / 1000)) : null
 }

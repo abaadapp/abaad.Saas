@@ -77,6 +77,48 @@ describe('التاجر', () => {
         expect(last(router.post)?.[0]).toBe('/admin.integrations.whatsapp.billing.request');
     });
 
+    it('يفتح صفحة البطاقة عند Meta بزرّ، ثمّ يعود فيُكمل — ولا خانةَ لبطاقةٍ هنا', async () => {
+        const user = userEvent.setup();
+        const { container } = render(<WhatsappBilling billing={MINE} mayManage />);
+        expect(screen.getByTestId('wa-billing-request')).toHaveTextContent('اطلب التحقق');
+        await user.click(screen.getByRole('link', { name: 'أضف بطاقتك في Meta' }));
+        expect(screen.getByTestId('wa-billing-request')).toHaveTextContent('أضفت بطاقتي — أكمل');
+        expect(screen.getByTestId('wa-billing-login')).toHaveTextContent('ادخل بالحساب الذي ربطت به الرقم');
+        expect(container.querySelector('input')).toBeNull();
+        await user.click(screen.getByTestId('wa-billing-request'));
+        expect(last(router.post)?.[0]).toBe('/admin.integrations.whatsapp.billing.request');
+    });
+
+    it('ومن طلب التحقق قبل أن يضيف بطاقته يجد الرابطَ أمامه، ولا يُطلب منه الطلبُ ثانيةً', () => {
+        render(<WhatsappBilling billing={{ ...MINE, state: 'pending', label: 'بانتظار التحقق', who: 'abaad', may_request: false, requested_at: '2027-01-01 01:39' }} mayManage />);
+        expect(screen.getByRole('link', { name: 'أضف بطاقتك في Meta' })).toHaveAttribute('target', '_blank');
+        expect(screen.getByTestId('wa-billing-steps')).toHaveTextContent('1001');
+        expect(screen.queryByTestId('wa-billing-request')).toBeNull();
+    });
+
+    it('وحين يُفتح له أن يُكمل وحده: لا صورةَ يرسلها ولا مراجعةَ ينتظرها، ولو كان طلبُه معلّقًا', async () => {
+        const user = userEvent.setup();
+        render(<WhatsappBilling billing={{ ...MINE, state: 'pending', self: true, may_request: true, requested_at: '2027-01-01 01:39' }} mayManage />);
+        expect(screen.getByTestId('wa-billing')).not.toHaveTextContent('أرسل لفريق أبعاد');
+        expect(screen.getByTestId('wa-billing-text')).toHaveTextContent('أضف بطاقتك عند Meta ثم شغّل رقمك من هنا');
+        await user.click(screen.getByRole('button', { name: 'أضفت بطاقتي — شغّل رقمي' }));
+        expect(last(router.post)?.[0]).toBe('/admin.integrations.whatsapp.billing.request');
+    });
+
+    it('البداية المجانيّة: كم بقي له، وما الذي تحتاج بطاقةً من أوّل رسالة، وتنبيهٌ قبل أن تقف', () => {
+        const free = (used: number) => ({ ...MINE, free: { used, limit: 1000, stop_at: 1000 } });
+        const { rerender } = render(<WhatsappBilling billing={free(320)} mayManage />);
+        expect(screen.getByTestId('wa-free')).toHaveAttribute('data-state', 'ok');
+        expect(screen.getByTestId('wa-free')).toHaveTextContent('320 من 1000 هذا الشهر');
+        expect(screen.getByTestId('wa-free')).toHaveTextContent('إشعارات الطلبات والفواتير والعروض فتحتاج بطاقة من أول رسالة');
+        expect(screen.queryByTestId('wa-billing-text')).toBeNull();
+        expect(screen.getByTestId('wa-billing-pay')).toBeInTheDocument();
+        rerender(<WhatsappBilling billing={free(810)} mayManage />);
+        expect(screen.getByTestId('wa-free')).toHaveAttribute('data-state', 'near');
+        rerender(<WhatsappBilling billing={free(1000)} mayManage />);
+        expect(screen.getByTestId('wa-free')).toHaveTextContent('توقفت ردودك من أبعاد حتى تضيف بطاقتك أو يبدأ الشهر الجديد');
+    });
+
     it('ويعيد المحاولة حين تُردّ وسيلةُ دفعه وحدها', async () => {
         const user = userEvent.setup();
         render(<WhatsappBilling billing={{ ...MINE, state: 'problem', label: 'مشكلة في الفوترة', may_request: false, may_retry: true, text: 'ردّت Meta رسالة' }} mayManage />);
@@ -100,6 +142,18 @@ describe('التاجر', () => {
         expect(container).toBeEmptyDOMElement();
         rerender(<WhatsappSender sender={{ ...none, billing: null, own_app: true }} audience="merchant" mayManage />);
         expect(container).toBeEmptyDOMElement();
+    });
+});
+
+describe('لا شيء يلزم المنصّة: يعمل وحده، وتستطيع إيقافه', () => {
+    it('يُقال إنّه مفتوح، ويُوقف بعد تأكيد', async () => {
+        const user = userEvent.setup();
+        render(<WhatsAppBillingLock state={{ ...LOCK, self: true, free_start: true }} pilot={[]} />);
+        expect(screen.getByTestId('wa-free-start')).toHaveTextContent('لا يلزمك شيء');
+        await user.click(screen.getByTestId('wa-self-flip'));
+        expect(router.post).not.toHaveBeenCalled();
+        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'أقفله' }));
+        expect(last(router.post)?.slice(0, 2)).toEqual(['/super-admin.whatsapp.billing-lock.self', { enabled: false }]);
     });
 });
 

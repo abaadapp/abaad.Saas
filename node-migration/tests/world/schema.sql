@@ -236,6 +236,14 @@ CREATE SEQUENCE public.bio_versions_id_seq
 
 ALTER SEQUENCE public.bio_versions_id_seq OWNED BY public.bio_versions.id;
 
+CREATE TABLE public.bio_visits (
+    business_id bigint NOT NULL,
+    day date NOT NULL,
+    kind character varying(16) NOT NULL,
+    key character varying(64) DEFAULT ''::character varying NOT NULL,
+    count bigint DEFAULT 0 NOT NULL
+);
+
 CREATE TABLE public.boutique_classifications (
     id bigint NOT NULL,
     business_id bigint NOT NULL,
@@ -5589,6 +5597,82 @@ CREATE SEQUENCE public.whatsapp_contacts_id_seq
 
 ALTER SEQUENCE public.whatsapp_contacts_id_seq OWNED BY public.whatsapp_contacts.id;
 
+CREATE TABLE public.whatsapp_flow_marks (
+    business_id bigint NOT NULL,
+    kind character varying(12) NOT NULL,
+    subject_id bigint NOT NULL,
+    value character varying(40) NOT NULL,
+    updated_at timestamp(0) without time zone
+);
+
+CREATE TABLE public.whatsapp_flow_runs (
+    id bigint NOT NULL,
+    business_id bigint NOT NULL,
+    flow_id bigint,
+    flow_name character varying(80) NOT NULL,
+    event character varying(40) NOT NULL,
+    source_key character varying(120) NOT NULL,
+    customer_id bigint,
+    recipient_phone character varying(32),
+    language character varying(5) DEFAULT 'ar'::character varying NOT NULL,
+    label character varying(80),
+    facts json DEFAULT '{}'::json NOT NULL,
+    status character varying(12) DEFAULT 'waiting'::character varying NOT NULL,
+    reason character varying(60),
+    via character varying(10),
+    body text,
+    marketing boolean DEFAULT false NOT NULL,
+    whatsapp_connection_id bigint,
+    wamid character varying(191),
+    tries smallint DEFAULT 0 NOT NULL,
+    due_at timestamp(0) without time zone NOT NULL,
+    claimed_at timestamp(0) without time zone,
+    sent_at timestamp(0) without time zone,
+    delivered_at timestamp(0) without time zone,
+    read_at timestamp(0) without time zone,
+    created_at timestamp(0) without time zone,
+    updated_at timestamp(0) without time zone
+);
+
+CREATE SEQUENCE public.whatsapp_flow_runs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.whatsapp_flow_runs_id_seq OWNED BY public.whatsapp_flow_runs.id;
+
+CREATE TABLE public.whatsapp_flows (
+    id bigint NOT NULL,
+    business_id bigint NOT NULL,
+    name character varying(80) NOT NULL,
+    event character varying(40) NOT NULL,
+    purpose character varying(12) DEFAULT 'service'::character varying NOT NULL,
+    line character varying(16),
+    conditions json DEFAULT '{}'::json NOT NULL,
+    timing json DEFAULT '{}'::json NOT NULL,
+    body_ar text,
+    body_en text,
+    templates json DEFAULT '{}'::json NOT NULL,
+    status character varying(12) DEFAULT 'draft'::character varying NOT NULL,
+    stop_reason character varying(60),
+    consent_at timestamp(0) without time zone,
+    published_at timestamp(0) without time zone,
+    created_by bigint,
+    created_at timestamp(0) without time zone,
+    updated_at timestamp(0) without time zone
+);
+
+CREATE SEQUENCE public.whatsapp_flows_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.whatsapp_flows_id_seq OWNED BY public.whatsapp_flows.id;
+
 CREATE TABLE public.whatsapp_inbound_messages (
     id bigint NOT NULL,
     business_id bigint NOT NULL,
@@ -6240,6 +6324,10 @@ ALTER TABLE ONLY public.whatsapp_connections ALTER COLUMN id SET DEFAULT nextval
 
 ALTER TABLE ONLY public.whatsapp_contacts ALTER COLUMN id SET DEFAULT nextval('public.whatsapp_contacts_id_seq'::regclass);
 
+ALTER TABLE ONLY public.whatsapp_flow_runs ALTER COLUMN id SET DEFAULT nextval('public.whatsapp_flow_runs_id_seq'::regclass);
+
+ALTER TABLE ONLY public.whatsapp_flows ALTER COLUMN id SET DEFAULT nextval('public.whatsapp_flows_id_seq'::regclass);
+
 ALTER TABLE ONLY public.whatsapp_inbound_messages ALTER COLUMN id SET DEFAULT nextval('public.whatsapp_inbound_messages_id_seq'::regclass);
 
 ALTER TABLE ONLY public.whatsapp_message_packs ALTER COLUMN id SET DEFAULT nextval('public.whatsapp_message_packs_id_seq'::regclass);
@@ -6308,6 +6396,9 @@ ALTER TABLE ONLY public.bio_versions
 
 ALTER TABLE ONLY public.bio_versions
     ADD CONSTRAINT bio_versions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.bio_visits
+    ADD CONSTRAINT bio_visits_pkey PRIMARY KEY (business_id, day, kind, key);
 
 ALTER TABLE ONLY public.boutique_invoice_returns
     ADD CONSTRAINT bir_note_line_unique UNIQUE (customer_credit_note_id, boutique_invoice_line_id);
@@ -7346,6 +7437,18 @@ ALTER TABLE ONLY public.whatsapp_contacts
 
 ALTER TABLE ONLY public.whatsapp_contacts
     ADD CONSTRAINT whatsapp_contacts_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.whatsapp_flow_marks
+    ADD CONSTRAINT whatsapp_flow_marks_pkey PRIMARY KEY (business_id, kind, subject_id);
+
+ALTER TABLE ONLY public.whatsapp_flow_runs
+    ADD CONSTRAINT whatsapp_flow_runs_once UNIQUE (flow_id, source_key);
+
+ALTER TABLE ONLY public.whatsapp_flow_runs
+    ADD CONSTRAINT whatsapp_flow_runs_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.whatsapp_flows
+    ADD CONSTRAINT whatsapp_flows_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.whatsapp_inbound_messages
     ADD CONSTRAINT whatsapp_inbound_messages_pkey PRIMARY KEY (id);
@@ -8579,6 +8682,20 @@ CREATE INDEX whatsapp_contacts_business_id_phone_index ON public.whatsapp_contac
 
 CREATE INDEX whatsapp_contacts_whatsapp_connection_id_index ON public.whatsapp_contacts USING btree (whatsapp_connection_id);
 
+CREATE INDEX whatsapp_flow_runs_due_index ON public.whatsapp_flow_runs USING btree (due_at) WHERE ((status)::text = ANY ((ARRAY['waiting'::character varying, 'sending'::character varying])::text[]));
+
+CREATE INDEX whatsapp_flow_runs_log_index ON public.whatsapp_flow_runs USING btree (business_id, id);
+
+CREATE INDEX whatsapp_flow_runs_phone_index ON public.whatsapp_flow_runs USING btree (business_id, recipient_phone);
+
+CREATE INDEX whatsapp_flow_runs_wamid_index ON public.whatsapp_flow_runs USING btree (wamid) WHERE (wamid IS NOT NULL);
+
+CREATE INDEX whatsapp_flows_business_id_index ON public.whatsapp_flows USING btree (business_id);
+
+CREATE INDEX whatsapp_flows_created_by_index ON public.whatsapp_flows USING btree (created_by);
+
+CREATE INDEX whatsapp_flows_published_index ON public.whatsapp_flows USING btree (business_id, event) WHERE ((status)::text = 'published'::text);
+
 CREATE INDEX whatsapp_inbound_messages_whatsapp_connection_id_index ON public.whatsapp_inbound_messages USING btree (whatsapp_connection_id);
 
 CREATE INDEX whatsapp_message_packs_business_id_status_index ON public.whatsapp_message_packs USING btree (business_id, status);
@@ -8698,6 +8815,9 @@ ALTER TABLE ONLY public.bio_versions
 
 ALTER TABLE ONLY public.bio_versions
     ADD CONSTRAINT bio_versions_created_by_foreign FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.bio_visits
+    ADD CONSTRAINT bio_visits_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.boutique_classifications
     ADD CONSTRAINT boutique_classifications_boutique_id_foreign FOREIGN KEY (boutique_id) REFERENCES public.boutiques(id) ON DELETE CASCADE;
@@ -10168,6 +10288,21 @@ ALTER TABLE ONLY public.whatsapp_contacts
 
 ALTER TABLE ONLY public.whatsapp_contacts
     ADD CONSTRAINT whatsapp_contacts_whatsapp_connection_id_foreign FOREIGN KEY (whatsapp_connection_id) REFERENCES public.whatsapp_connections(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.whatsapp_flow_marks
+    ADD CONSTRAINT whatsapp_flow_marks_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.whatsapp_flow_runs
+    ADD CONSTRAINT whatsapp_flow_runs_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.whatsapp_flow_runs
+    ADD CONSTRAINT whatsapp_flow_runs_flow_id_foreign FOREIGN KEY (flow_id) REFERENCES public.whatsapp_flows(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.whatsapp_flows
+    ADD CONSTRAINT whatsapp_flows_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.whatsapp_flows
+    ADD CONSTRAINT whatsapp_flows_created_by_foreign FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.whatsapp_inbound_messages
     ADD CONSTRAINT whatsapp_inbound_messages_business_id_foreign FOREIGN KEY (business_id) REFERENCES public.businesses(id) ON DELETE CASCADE;

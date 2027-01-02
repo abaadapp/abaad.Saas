@@ -1,4 +1,4 @@
-import { router, useForm } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { KeyRound, MessageSquare, PlugZap, RefreshCw, Smartphone, Unplug } from 'lucide-react';
 import { useCallback, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -11,6 +11,8 @@ import OwnAppLink, { type OwnAppView } from '@/Pages/Admin/Integrations/partials
 import { useTranslate } from '@/lib/i18n';
 import BusinessAccountNotice, { problemOf, type BusinessProblem } from '@/Pages/Admin/Integrations/partials/BusinessAccountNotice';
 import EmbeddedSignup, { type EmbeddedConfig, type OnboardingKind, type SignupAssets } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
+import { useMetaTrip } from '@/hooks/useMetaTrip';
+import PhoneHelp from '@/Pages/Admin/Integrations/partials/PhoneHelp';
 import LinkKinds, { initialKind, LinkSteps } from '@/Pages/Admin/Integrations/partials/LinkKinds';
 import { cn } from '@/lib/utils';
 
@@ -265,6 +267,17 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
         );
     }, [kind]);
 
+    // ‏‏ما ردّه الخادمُ عن الربط بسببه — كان يُرسَل ولا يُعرض
+    const said = (usePage().props.errors ?? {}) as Record<string, string>;
+    const refusal = said.code ?? said.waba_id ?? said.phone_number_id;
+    const [came, setCame] = useState(false);
+    const { go, cancel } = useMetaTrip();
+    const phoneStart = useCallback((wanted: OnboardingKind, failed: () => void) => {
+        setRefused(null);
+        setCame(false);
+        go(route('admin.integrations.whatsapp.embedded.start'), { type: wanted }, { failed, late: () => setCame(true) });
+    }, [go]);
+
     const [checking, setChecking] = useState(false);
     // ‏‏«واتساب بزنس» يقول الحالَ بجملة، والأختامُ تحت «تفاصيل»، ولا معرّفَ حسابٍ فيه
     const plain = fixedKind === 'coexistence';
@@ -476,6 +489,9 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                 <BusinessAccountNotice channel="whatsapp" problem={refused ?? 'before'} className="mt-4" />
             )}
 
+            {! own && refusal && <p role="alert" className="mt-4 rounded-[10px] bg-[#fef2f2] px-3 py-2 text-[13px] leading-relaxed text-[#b91c1c]" data-testid="link-refusal">{refusal}</p>}
+            {! own && mayManage && came && <PhoneHelp address={window.location.href.split(/[?#]/)[0]} />}
+
             <PageActions className="mt-5">
                 {! own && mayManage && config.configured && (
                     <EmbeddedSignup
@@ -487,7 +503,9 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                             toast.message(t('أُلغي الربط قبل أن يكتمل.'));
                         }}
                         preload
+                        onPhoneStart={phoneStart}
                         onError={(m, code) => {
+                            if (m === 'returned') { cancel(); return setCame(true); }
                             const known = problemOf(code);
                             setRefused(known);
                             if (known) return;

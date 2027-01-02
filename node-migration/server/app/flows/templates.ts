@@ -43,7 +43,7 @@ async function amend(bid: number | null, waba: string, change: (a: Account) => v
  */
 export const wasRead = (bid: number | null, waba: string, list: Row[], names: string[], since: number): Promise<void> => amend(bid, waba, (a) => {
   const said: Record<string, Said> = {}
-  for (const t of list) { const name = String(t.name ?? ''), status = stateOf(t.status); if (names.includes(name) && status) said[keyOf(name, String(t.language ?? ''))] = { status, category: words(t.category, 20), ...whyOf(t), at: since - 1 } }
+  for (const t of list) { const name = String(t.name ?? ''), status = String(t.status ?? '').toUpperCase().slice(0, 20); if (names.includes(name) && status) said[keyOf(name, String(t.language ?? ''))] = { status, category: words(t.category, 20), ...whyOf(t), at: since - 1 } }
   for (const [k, v] of Object.entries(a.said)) {
     if (v.at >= since) said[k] = v
     // القراءةُ تحمل رمزَ السبب وحده: شرحُه من الإشعار يبقى ما دامت الحالُ والسببُ هما هما
@@ -54,6 +54,10 @@ export const wasRead = (bid: number | null, waba: string, list: Row[], names: st
 /** لم تُجب Meta: يُكتب أنّها لم تُقرأ، ولا يُمسّ حالُ قالب */
 export const wasNotRead = (bid: number | null, waba: string): Promise<void> => amend(bid, waba, (a) => { a.failed_at = stamp() })
 
+export async function approvedOn(bid: number, notOn: string, name: string): Promise<boolean> {
+  const all = await accounts(bid), linked = await rows("select waba_id from whatsapp_connections where business_id = $1 and owner_type = 'business' and status <> 'inactive' and waba_id <> $2", [bid, notOn])
+  return linked.some((c) => Object.entries(all[c.waba_id]?.said ?? {}).some(([k, v]) => k.startsWith(name + '|') && v.status === 'APPROVED'))
+}
 /** لمن هذا الحساب؟ ‎pinned‎ حين يأتي الإشعارُ من تطبيق تاجرٍ بعينه: لا يمسّ غيرَه */
 const owners = async (waba: string, pinned: number | null): Promise<(number | null)[]> =>
   (await rows("select distinct owner_type, business_id from whatsapp_connections where waba_id = $1 and status <> 'inactive' and ($2::bigint is null or business_id = $2) and (business_id is not null or owner_type = 'platform')", [waba, pinned])).map((r) => (r.business_id === null ? null : Number(r.business_id)))

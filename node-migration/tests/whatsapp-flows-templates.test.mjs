@@ -30,7 +30,7 @@ describe('the ready templates of the system, on the page of the automations', ()
   })
   for (const [what, answer] of [['Meta is down', undefined], ['the key was withdrawn', { status: 401, json: { error: { code: 190, message: 'expired' } } }], ['an answer with no list in it', { json: {} }]]) test(`${what}: no template is called refused or gone, sending goes on, and the page says it was not read`, async () => {
     const f = await published({}); holds(row('abaad_order_ready', 'ar'), row('abaad_order_ready', 'en'), ...Object.entries(f.templates).map(([, t]) => row(t.name, t === f.templates.ar ? 'ar' : 'en_US'))); await hour(); const before = await view(), kept = await mapping('order_ready')
-    falls(answer); await hour(); await owner.post(`${URL_}/templates`, {}); const v = await view()
+    falls(answer); await hour(); await owner.post(`${URL_}/sync`, {}); const v = await view()
     assert.deepEqual(v.notices.events, before.notices.events); assert.deepEqual(v.flows[0].templates, before.flows[0].templates); assert.deepEqual(await mapping('order_ready'), kept); assert.equal(kept.meta_status, 'APPROVED')
     assert.ok(v.notices.syncs[0].failed_at); assert.equal(v.notices.syncs[0].read_at, before.notices.syncs[0].read_at)
     await fromSite(await customer()); await sweep(); assert.equal(sent().length, 1)
@@ -88,6 +88,14 @@ test('two numbers on two accounts: the notices belong to the number they go out 
   await says('abaad_order_ready', 'ar', 'REJECTED', {}, { kind: 'business_app' }); assert.equal((await mapping('order_ready')).meta_status, 'APPROVED'); await w.q("delete from settings where key = 'whatsapp_number_notifications'")
 })
 
+test('the form that follows a conversation up is of the number the conversation is on: approved on the other account, it stays', async () => {
+  await link('business_app'); await w.q("insert into settings (business_id, key, value) values (1, 'whatsapp_number_notifications', 'business_app')"); let up = [row('abaad_inbox_followup', 'ar')]
+  w.outside.rules.unshift({ url: '/message_templates', answer: ({ url }) => ({ json: { data: url.includes(`/${WABA.api}/`) ? up : [] } }) })
+  const state = async () => (await mapping('inbox_followup'))?.meta_status; await hour(); await hour(); assert.equal(await state(), 'APPROVED'); await owner.post(`${URL_}/sync`, {}); assert.equal(await state(), 'APPROVED')
+  up = []; await hour(); await hour(); assert.equal(await state(), 'MISSING', 'gone from both is gone'); await w.q("delete from settings where key = 'whatsapp_number_notifications'")
+})
+test('the account is at its limit: said so, not «never sent»', async () => { holds(row('abaad_order_ready', 'ar', 'LIMIT_EXCEEDED')); await hour(); assert.equal(lang(await view(), 'order_ready', 'ar')[0], 'LIMIT_EXCEEDED') })
+
 test('Saud’s shop: his four templates by their own names, the English of the first by its own; another shop’s names do not reach him, and nothing of his is written over', async () => {
   await w.q("insert into businesses (id, name, status, whatsapp_enabled, whatsapp_mode, whatsapp_own_allowed, whatsapp_shared_allowed, created_at, updated_at) select 5, 'RIBBON', status, true, 'business_own', true, true, now(), now() from businesses where id = 2 on conflict do nothing"); await link('api', 5)
   await w.q(`insert into whatsapp_template_mappings (scope_type, business_id, event_type, template_name, language_code, enabled, variable_mapping, created_at, updated_at) select 'business', 5, e, 'ribbon_' || e, 'ar', true, '[]', now(), now() from unnest(array['order_received','order_confirmed','order_ready','order_out_for_delivery']) e`)
@@ -108,6 +116,11 @@ describe('what was sent is in the conversation of the customer', () => {
     await status('api', m.wamid, 'delivered'); assert.equal((await chat('96891110044'))[0].status, 'delivered'); await status('api', m.wamid, 'read'); assert.equal((await chat('96891110044'))[0].status, 'read')
     const page = (await owner.get(`/admin/whatsapp-inbox?c=${m.chat}`)).json.props; assert.equal(page.chats.filter((c) => c.phone === '96891110044').length, 1); const seen = page.thread.messages.filter((x) => x.body === m.body); assert.deepEqual(seen.map((x) => [x.kind, x.status]), [['out', 'read']])
     await writes('api', '96891110044', 'شكرا'); assert.equal((await w.q("select 1 from whatsapp_chats where customer_phone = '96891110044'")).length, 1)
+  })
+  test('a ready notice after it: the conversation rises with the notice, by its time and its words; and one before it does not take its place', async () => {
+    await published({}); await fromSite(await customer({ phone: '96891110046' })); await sweep(); const list = async () => (await owner.get('/admin/whatsapp-inbox')).json.props.chats.filter((c) => c.phone === '96891110046')
+    const tell = (minutes) => w.q("insert into whatsapp_messages (business_id, whatsapp_connection_id, sender_phone_number_id, source_mode, event_type, direction, recipient_phone, dedupe_key, status, created_at, updated_at) values (1, (select id from whatsapp_connections where business_id = 1 limit 1), $1, 'business_own', 'order_ready', 'outbound', '96891110046', 'n' || $2::text, 'sent', $2::timestamp, $2::timestamp)", [NUMBER.api, at(minutes)])
+    await tell(-60); let [c, ...more] = await list(); assert.equal(more.length, 0); assert.match(c.preview, /وصلنا/); await tell(60); [c, ...more] = await list(); assert.equal(more.length, 0); assert.equal(c.at, at(60).slice(0, 16)); assert.match(c.preview, /جاهزية الطلب/); assert.ok(c.id)
   })
   test('sent before conversations opened by it: shown within the hour as it stands now, sent to nobody again', async () => {
     await published({}); await fromSite(await customer({ phone: '96891110045' })); await sweep(); await status('api', (await runs())[0].wamid, 'read'); await w.q('delete from whatsapp_chat_messages'); await w.q('delete from whatsapp_chats'); const n = sent().length

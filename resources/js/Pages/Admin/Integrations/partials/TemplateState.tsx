@@ -11,6 +11,7 @@ const SAYS: Record<string, Says> = {
     APPROVED: { label: 'معتمد', variant: 'success' }, REJECTED: { label: 'مرفوض', variant: 'danger' }, REFUSED: { label: 'ردّه واتساب عند الإرسال', variant: 'danger' },
     PENDING: { label: 'قيد مراجعة واتساب', variant: 'warning' }, IN_APPEAL: { label: 'قيد مراجعة واتساب', variant: 'warning' }, PAUSED: { label: 'أوقفه واتساب مؤقتًا', variant: 'warning' },
     DELETED: { label: 'محذوف من واتساب', variant: 'danger' }, PENDING_DELETION: { label: 'محذوف من واتساب', variant: 'danger' }, ARCHIVED: { label: 'مؤرشف عند واتساب', variant: 'warning' }, MISSING: { label: 'لم يُرسل للمراجعة', variant: 'neutral' },
+    LIMIT_EXCEEDED: { label: 'بلغ حسابك حدّ القوالب', variant: 'danger' },
     // لم تُقرأ من Meta بعد: لا يُقال «لم يُرسل» لما لا نعرفه
     UNKNOWN: { label: 'بانتظار أول مزامنة', variant: 'neutral' },
 };

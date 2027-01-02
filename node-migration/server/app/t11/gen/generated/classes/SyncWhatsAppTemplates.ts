@@ -4,10 +4,7 @@ import { WhatsAppMode } from './WhatsAppMode.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { WhatsAppTemplates } from './WhatsAppTemplates.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
-import { MetaWhatsAppClient } from './MetaWhatsAppClient.js'
 import { R, Command } from '../../runtime/index.js'
-import { noticeRead, readStarts } from '../../../../flows/hooks.js'
-import { toJs } from '../../../../runtime/core.js'
 
 export class SyncWhatsAppTemplates extends Command {
   static fqcn = "App\\Console\\Commands\\SyncWhatsAppTemplates"
@@ -26,8 +23,7 @@ $connection = v1;
 $platform = R.same(R.prop($connection, "owner_type"), WhatsAppMode.OWNER_PLATFORM);
 // متجرٌ برقمين على حسابين: صفوفُ إشعاراته لحساب الرقم الذي تخرج منه وحده. قراءةُ الآخر كانت تكتب فوقها «غير موجود»
 if (!R.t($platform) && !R.same(R.prop((await WhatsAppConnections.forBusiness(R.prop($connection, "business_id"))), "id"), R.prop($connection, "id"))) {
-const $since = readStarts(), $read: any = (await MetaWhatsAppClient.templates($connection));
-(await noticeRead(Number(R.prop($connection, "business_id")), R.s(R.prop($connection, "waba_id")), R.t(R.at($read, "ok")) ? toJs(R.at($read, "rows")) : null, WhatsAppTemplates.names(), $since));
+(await WhatsAppTemplates.sync($connection, WhatsAppMode.OWNER_BUSINESS, R.prop($connection, "business_id"), true));
 continue L1;
 }
 $result = (await WhatsAppTemplates.sync($connection, (R.t($platform) ? WhatsAppMode.OWNER_PLATFORM : WhatsAppMode.OWNER_BUSINESS), (R.t($platform) ? null : R.prop($connection, "business_id"))));

@@ -10,7 +10,7 @@ import { Money } from './Money.js'
 import { MetaWhatsAppClient } from './MetaWhatsAppClient.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
 import { R, F } from '../../runtime/index.js'
-import { noticeRead, noticeTold, readStarts } from '../../../../flows/hooks.js'
+import { approvedElsewhere, noticeRead, noticeTold, readStarts } from '../../../../flows/hooks.js'
 import { toJs } from '../../../../runtime/core.js'
 
 export class WhatsAppTemplates {
@@ -200,7 +200,8 @@ return R.s(R.at($values, (R.num($n) - 1))); }), $body);
 return ((R.t($known) && F.is_string($text)) ? $text : null);
   }
 
-  static async sync($connection: any, $scope: any, $businessId: any = null): Promise<any> {
+  /** ‎$followUp‎: رقمٌ لا تخرج منه الإشعارات — لا يُقرأ منه إلّا قالبُ متابعة المحادثات: المحادثةُ تُجاب من رقمها هي */
+  static async sync($connection: any, $scope: any, $businessId: any = null, $followUp: boolean = false): Promise<any> {
 let $result: any, $rows: any, $approved: any, $row: any, $byLanguage: any, $status: any, $approvedLanguages: any, $alternateEnglishName: any, $alternateStatuses: any, $englishApproved: any, $bodies: any, $lang: any, $text: any; $scope = R.s($scope); if ($businessId != null) $businessId = R.int($businessId); 
 const $since = readStarts(), $account = R.s(R.prop($connection, "waba_id"));
 $result = (await MetaWhatsAppClient.templates($connection));
@@ -208,13 +209,17 @@ $result = (await MetaWhatsAppClient.templates($connection));
 if (!R.t(R.at($result, "ok"))) {
 return R.m(["ok", false], ["checked", 0], ["approved", 0], ["message", R.at($result, "message")]);
 }
-(await WhatsAppTemplates.adopt(R.at($result, "templates"), $scope, $businessId));
+(await WhatsAppTemplates.adopt($followUp ? R.m([WhatsAppInbox.FOLLOW_UP_TEMPLATE, R.at(R.at($result, "templates"), WhatsAppInbox.FOLLOW_UP_TEMPLATE) ?? R.l()]) : R.at($result, "templates"), $scope, $businessId));
 $rows = (await R.call(R.call(R.call(WhatsAppTemplateMapping.query().where("scope_type", $scope), "when", [($businessId == null), (($q: any): any => R.call($q, "whereNull", ["business_id"]))]), "when", [($businessId != null), (($q: any): any => R.call($q, "where", ["business_id", $businessId]))]), "get", []));
 $approved = 0;
 L6: for (const [, v6] of R.each($rows)) {
 $row = v6;
+const $inbox = R.same(R.prop($row, "event_type"), WhatsAppInbox.FOLLOW_UP_EVENT);
+if ($followUp && !$inbox) continue L6;
 $byLanguage = (R.at(R.at($result, "templates"), R.prop($row, "template_name")) ?? R.l());
 $status = (R.at($byLanguage, R.prop($row, "language_code")) ?? (R.at($byLanguage, "*") ?? WhatsAppTemplates.MISSING));
+// صفٌّ واحدٌ لقالب المتابعة ورقمان: ما اعتُمد على حساب الآخر لا يُكتب فوقه
+if ($inbox && $businessId != null && !R.same($status, WhatsAppTemplates.APPROVED) && (await approvedElsewhere(Number($businessId), $account, R.s(R.prop($row, "template_name"))))) continue L6;
 $approvedLanguages = R.cp(R.call(R.call(R.call(R.call(R.call(R.call(F.collect($byLanguage), "filter", [(($s: any): any => R.same($s, WhatsAppTemplates.APPROVED))]), "keys", []), "map", [(($row: any): any => (($lang: any): any => (($lang === "*") ? R.s(R.prop($row, "language_code")) : R.s($lang))))($row)]), "unique", []), "values", []), "all", []));
 $alternateEnglishName = (((($businessId != null) && R.t(WhatsAppEvent.isRibbonBusiness(R.int($businessId)))) && R.same(R.prop($row, "event_type"), WhatsAppEvent.ORDER_RECEIVED)) ? WhatsAppEvent.templateNameForBusinessLanguage(R.int($businessId), R.prop($row, "event_type"), "en") : null);
 if ((($alternateEnglishName != null) && !R.same($alternateEnglishName, R.prop($row, "template_name")))) {

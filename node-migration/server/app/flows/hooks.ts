@@ -4,7 +4,7 @@ import { db } from '../t4/env.js'
 import { rows } from '../website/base.js'
 import { templateNotice, templatesRead } from './flows.js'
 import { stopIfBroken } from './run.js'
-import { wasNotRead, wasRead, wasTold } from './templates.js'
+import { approvedOn, wasNotRead, wasRead, wasTold } from './templates.js'
 
 /** ما زالت الجداولُ موجودةً بعد إغلاق المفتاح: حالُ ما خرج قبله يُكتب */
 let there = false
@@ -49,3 +49,5 @@ export async function noticeRead(business: number | null, waba: string, list: Re
   // القراءةُ نفسُها تحمل قوالبَ أتمتة المتجر: لا نداءَ آخر من أجلها
   if (list !== null && business !== null) await safely('read', () => templatesRead(business, waba, list, since), undefined)
 }
+/** أاعتُمد هذا القالبُ على حسابٍ آخر مربوطٍ لهذا المتجر؟ */
+export const approvedElsewhere = approvedOn

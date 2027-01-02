@@ -15465,5 +15465,6 @@
     "النص لا يطابق نوع الرسالة المختار": "The text does not match the message type chosen",
     "النص لا يطابق نوع الرسالة أو لغتها": "The text does not match the message type or its language",
     "صيغة النص أو المتغيّرات غير مقبولة": "The format of the text or its variables is not accepted",
-    "بانتظار أول مزامنة": "Waiting for the first sync"
+    "بانتظار أول مزامنة": "Waiting for the first sync",
+    "بلغ حسابك حدّ القوالب": "Your account reached its template limit"
 }

@@ -9,6 +9,28 @@ printf '#!/bin/bash\nfor a; do l=$a; done; case " $* " in *" -fN "* | *" -O exit
 mac() { printf 'yes\ndrill-password-only\ndrill-password-only\n' | SSH_BIN=$V/mac-ssh PGBIN=/usr/lib/postgresql/16/bin ABAAD_BACKUP_DEST=$V/mac ABAAD_MIN_MB=100 bash "$R/node-migration/deploy/mac-backup/abaad-mac-backup.sh" run > $V/step 2>&1; ok $? "the copy on the owner's machine: $1" $V/step; grep -E '^(OK|BAD|LOOK|      Node|BACKUP-OK)' $V/step | cut -c1-200 | sed 's/^/      /'; grep -q 'القفلُ المشترك بيد النسخ' $V/step && grep -q '^BACKUP-OK' $V/step && ! grep -q '^BAD' $V/step && [ -n "$(grep 'حزمُ PHP المحفوظة للرجوع' $V/step)" ]; ok $? "it holds what runs now, and the way back"; rm -rf "${V:?}/mac"; }
 in_ free; echo "── as the server is now: PHP 8.3 and 8.4 are installed, and at rest ──"
 step "PHP is at rest, both of them" aswas; step "the real tools of backup" tools; step "a real backup" tool create; step "an image of a product" image
+if [ "$PART" = final ]; then
+  # النسخةُ تُؤخذ قبل نقل الكود، كما أُخذت على جهاز المالك
+  final() { local w="$1" pw="${3:-drill-password-only}"; printf '%s\n%s\n' "$pw" "${2:-}" | SSH_BIN=$V/mac-ssh bash "$R/node-migration/deploy/live/php-final.sh" "$w" "$V/mac/$(ls $V/mac)" > $V/step 2>&1; }
+  no() { local t="$1" say="$2"; shift 2; final "$@"; local r=$?; [ $r != 0 ] && grep -qE "$say" $V/step && ! grep -q '^FINAL' $V/step && [ "$(in_ kept sum)" = "$K0" ]; ok $? "$t: refused, and nothing is deleted" $V/step; grep -E '^(STOP|      (differs|not in))' $V/step | head -4 | cut -c1-200 | sed 's/^/      /'; }
+  step "the packages are kept" exit keep; in_ prepare one; insist one; step "and back: there is a package before" back
+  printf 'yes\ndrill-password-only\ndrill-password-only\n' | SSH_BIN=$V/mac-ssh PGBIN=/usr/lib/postgresql/16/bin ABAAD_BACKUP_DEST=$V/mac ABAAD_MIN_MB=100 bash "$R/node-migration/deploy/mac-backup/abaad-mac-backup.sh" run > $V/step 2>&1; ok $? "the copy on the owner's machine, before the code moves" $V/step
+  K0=$(in_ kept sum); no "PHP and the code are still in their places" 'STOP  PHP and Laravel are out already' delete DELETE
+  step "a real backup" tool create; step "the code goes to the kept folder" exit code; step "the packages are taken out" exit packages; step "a history, as on the server" kept git; K0=$(in_ kept sum)
+  echo "── what must stop it ──"
+  no "a wrong password" 'STOP  the password is wrong' delete DELETE not-the-password
+  in_ kept change; K0=$(in_ kept sum); no "one kept file differs from the copy" 'differs: code/var/www/abaad/app/Models/User.php' delete DELETE; in_ kept unchange
+  in_ kept add; K0=$(in_ kept sum); no "a kept file is not in the copy" 'not in the copy: code/var/www/abaad/app/only-here.php' delete DELETE; in_ kept unadd
+  in_ kept unpushed; K0=$(in_ kept sum); no "a commit is not on GitHub" 'STOP  its history is on GitHub \(commits not pushed: 1' delete DELETE; in_ kept pushed
+  in_ kept name; K0=$(in_ kept sum); no "a live setting names the folder" 'STOP  no live setting names it' delete DELETE; in_ kept unname
+  in_ kept hold 12; sleep 1; no "an install is running" 'STOP  an install is running' delete DELETE; sleep 13
+  final delete no; [ $? != 0 ] && grep -q '^FINAL-READY' $V/step && grep -q '^STOP  nothing was deleted' $V/step && [ "$(in_ kept sum)" = "$K0" ]; ok $? "the owner does not type the word: nothing is deleted" $V/step
+  echo "── and then ──"
+  t=$(mark); final check; [ $? = 0 ] && grep -q '^FINAL-READY' $V/step && [ "$(in_ kept sum)" = "$K0" ]; ok $? "the check alone: all of it is in the copy, and nothing is touched" $V/step; cut -c1-200 $V/step | sed 's/^/      /'
+  final delete DELETE; [ $? = 0 ] && grep -q '^FINAL-OK' $V/step; ok $? "it is deleted" $V/step; tail -9 $V/step | cut -c1-200 | sed 's/^/      /'; step "the folder is gone; .env, storage and public are" kept gone
+  step "an image of a product" image; papers; step "one owner for each" one 5; quiet_shop; count "nothing lost and nothing twice"; final delete DELETE; grep -q '^NOTHING-KEPT' $V/step; ok $? "a second time: there is nothing to delete" $V/step
+  in_ prepare two; insist two; step "a package is installed without it, and back" back; step "a backup" tool create
+  echo "$([ $bad = 0 ] && echo PASS || echo FAIL)  $n checks, $bad failed, $((SECONDS - T0))s"; return; fi
 if [ "$PART" = day ]; then
   echo "── the owner's command, from end to end, while a shop sells ──"
   step "the packages are kept" exit keep; in_ snap before > /dev/null; in_ prepare one; insist one; step "and back: there is a package before" back; step "the machine is quiet" calm

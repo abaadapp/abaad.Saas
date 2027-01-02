@@ -82,6 +82,18 @@ for l in sys.stdin:
   sick) mkdir -p /tmp/shim; printf '#!/bin/bash\n[ -e /usr/bin/php8.4 ] || ! grep -qzF %s "/proc/$PPID/cmdline" || { echo 500; exit 0; }\nexec /usr/bin/curl "$@"\n' "$2" > /tmp/shim/curl; chmod 755 /tmp/shim/curl; install -m 600 "$HERE/../php-exit.sh" "$HERE/../exit-day.sh" /root/abaad-tools/
     for _ in 1 2 3 4 5 6; do PATH="/tmp/shim:$PATH" bash /root/abaad-tools/exit-day.sh go 1 > $W/sick 2>&1; r=$?; [ "$(grep -c '^STOP' $W/sick)" = 2 ] && grep -q '^STOP  memory available' $W/sick && grep -q '^STOP  not every check passed' $W/sick || break; sleep 15; done; sed -n '/the packages of PHP/,$p' $W/sick | grep -vE '^OK' | cut -c1-200
     [ $r = 3 ] && grep -qF "$3" $W/sick && grep -q '^PACKAGES-BACK' $W/sick && grep -q '^CODE-BACK' $W/sick && grep -q '^UNDO-OK' $W/sick && grep -q '^EXIT-RETURNED' $W/sick && ! grep -q '^EXIT-OK' $W/sick && [ ! -e /etc/abaad/node-deploy-paused ] && ! pgrep php-fpm || { tail -40 $W/sick; exit 1; } ;;
+  # ── php-final.sh: ما يُفسَد في المجلّد المحفوظ أو حوله، ثمّ يُعاد ──
+  kept) K=/root/abaad-php-exit; f=$K/code$A/app/Models/User.php
+    case "$2" in
+      git) d=$K/code$A; git init -q -b main $d && git -C $d -c user.name=d -c user.email=d@d.test commit -q --allow-empty -m one && git -C $d update-ref refs/remotes/origin/main HEAD; chown -R www-data: $d/.git ;;
+      unpushed) git -c safe.directory='*' -c user.name=d -c user.email=d@d.test -C $K/code$A commit -q --allow-empty -m two ;;
+      pushed) git -c safe.directory='*' -C $K/code$A update-ref refs/remotes/origin/main HEAD ;;
+      change) cp -p $f /var/tmp/one; echo x >> $f ;; unchange) cp -p /var/tmp/one $f ;;
+      add) echo x > $K/code$A/app/only-here.php ;; unadd) rm $K/code$A/app/only-here.php ;;
+      name) echo "0 0 1 1 * root ls $K" > /etc/cron.d/drill-names ;; unname) rm /etc/cron.d/drill-names ;;
+      hold) nohup flock /root/abaad-node-deploy/lock sleep "$3" > /dev/null 2>&1 & ;;
+      sum) [ -d $K ] && find $K -printf '%p %M %u %s %l\n' | sort | sha256sum ;;
+      gone) [ ! -e $K ] && [ "$(ls -A $A | sort | tr '\n' ' ')" = '.env public storage ' ] ;; esac ;;
   paused) mkdir -p /etc/abaad; case "$2" in on) touch /etc/abaad/node-deploy-paused ;; off) rm /etc/abaad/node-deploy-paused ;; is) [ -e /etc/abaad/node-deploy-paused ] ;; esac ;;
   gone) echo "commands: $(compgen -c | grep -E '^php|^composer' | sort -u | tr '\n' ' ')"; ls -A $A | tr '\n' ' '; echo; [ -z "$(dpkg-query -W -f='${db:Status-Abbrev}\n' 'php*' 2> /dev/null | grep '^ii')" ] && [ ! -e /usr/bin/php ] && [ ! -e /etc/php ] && [ ! -e /usr/local/bin/composer ] && ! pgrep php && [ "$(ls -A $A | sort | tr '\n' ' ')" = '.env public storage ' ] && [ ! -e $A/public/index.php ] && { ! dpkg-query -W bpfcc-tools > /dev/null 2>&1 || [ -e /usr/sbin/phpcalls-bpfcc ]; } ;;
   image) [ "$(curl -sk -o /dev/null -w '%{http_code} %{content_type}' --resolve app.abaadapp.om:443:127.0.0.1 https://app.abaadapp.om/storage/products/one.webp)" = '200 image/webp' ] ;;

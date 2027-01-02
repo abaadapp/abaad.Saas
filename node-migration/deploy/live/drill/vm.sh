@@ -1,6 +1,6 @@
 #!/bin/bash
 # التمرينُ في آلةٍ بمواصفات الخادم: معالجٌ واحد، و1GB (يظهر منها نحو 961MB)، بلا swap. والتاجرُ يبيع من خارجها، فلا يأخذ من ذاكرتها. وإعادةُ التشغيل فيها حقيقيّة.
-#   bash vm.sh <المستودع، وفيه vendor> <حزمةٌ مبنيّة> [memory | turn | exit | day]     turn: أوّلُ الشهر والاستعادةُ بلا PHP (turn.sh)، وexit: خروجُ PHP وعودتُه بسكربت المالك (exit.sh)
+#   bash vm.sh <المستودع، وفيه vendor> <حزمةٌ مبنيّة> [memory | turn | exit | day | final]     turn: أوّلُ الشهر والاستعادةُ بلا PHP (turn.sh)، وexit: خروجُ PHP وعودتُه بسكربت المالك (exit.sh)
 set -uo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] && [ -e /dev/kvm ] || { echo "only on a throwaway GitHub machine with KVM"; exit 1; }
 R="$1"; B="$2"; PART="${3:-memory}"; HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; V=/tmp/vm; F=/tmp/load.log; bad=0; n=0; T0=$SECONDS; mkdir -p $V; : > $F; cd /tmp
@@ -22,7 +22,7 @@ printf '#cloud-config\nhostname: drill\nusers:\n  - name: drill\n    sudo: ALL=(
 # تُجهَّز واسعةً، ثمّ تُقلع ضيّقة
 start 4 6144; up || { tail -30 $V/serial.log; exit 1; }; vm 'cloud-init status --wait > /dev/null; mkdir -p repo pack'
 rsync -a -e "ssh ${O[*]}" --exclude /node_modules --exclude /node-migration/server/node_modules --exclude /pack.tar.zst "$R/" drill@127.0.0.1:repo/ & x=$!; rsync -a -e "ssh ${O[*]}" "$B/" drill@127.0.0.1:pack/ & y=$!
-vm 'sudo systemctl disable --now apt-daily.timer apt-daily-upgrade.timer unattended-upgrades > /dev/null 2>&1; { sudo add-apt-repository -y ppa:ondrej/php && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq nginx postgresql-16 php8.4-{cli,fpm,pgsql,mbstring,intl,bcmath,gd,zip,xml,curl} '"$([[ "$PART" =~ ^(exit|day)$ ]] && echo php8.3-{bcmath,cli,curl,fpm,gd,intl,mbstring,mysql,opcache,readline,sqlite3,xml,zip})"' libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libgbm1 libnspr4 libnss3 libxcomposite1 libxdamage1 libxfixes3 libxkbcommon0 libxrandr2 zstd; } > apt.log 2>&1 || { tail -20 apt.log; exit 1; }' || exit 1
+vm 'sudo systemctl disable --now apt-daily.timer apt-daily-upgrade.timer unattended-upgrades > /dev/null 2>&1; { sudo add-apt-repository -y ppa:ondrej/php && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq nginx postgresql-16 php8.4-{cli,fpm,pgsql,mbstring,intl,bcmath,gd,zip,xml,curl} '"$([[ "$PART" =~ ^(exit|day|final)$ ]] && echo php8.3-{bcmath,cli,curl,fpm,gd,intl,mbstring,mysql,opcache,readline,sqlite3,xml,zip})"' libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libgbm1 libnspr4 libnss3 libxcomposite1 libxdamage1 libxfixes3 libxkbcommon0 libxrandr2 zstd; } > apt.log 2>&1 || { tail -20 apt.log; exit 1; }' || exit 1
 wait $x && wait $y || exit 1; vm sudo systemctl poweroff 2> /dev/null; for _ in $(seq 60); do sudo kill -0 "$(sudo cat $V/pid 2> /dev/null)" 2> /dev/null || break; sleep 1; done
 start 1 1024; up || exit 1; vm 'nproc; free -m'; m=$(vm "awk '/^MemTotal/{print int(\$2/1024)}' /proc/meminfo"); [ "$m" -ge 930 ] && [ "$m" -le 985 ]; ok $? "one processor and $m MB, as the server (961)"
 in_ ready > $V/ready 2>&1; ok $? "as production is today, inside it" $V/ready; [ $bad = 0 ] || exit 1; in_ sizes
@@ -38,7 +38,7 @@ gate() { grep -hE '(OK|STOP) +memory available' "$1" | tail -1 | sed 's/^/      
 try_() { local o=$1 i; shift; for i in 0 1 2 3 4 5; do in_ leave $((260 + i * 8)); s=$(in_ now); t=$(mark); in_ "$@" > $o 2>&1 && { gate $o; return 0; }; gate $o; [ "$(grep -c '^STOP' $o)" = 1 ] && grep -q '^STOP  memory available' $o || return 1; done; return 1; }
 echo "── the cutover from 260 MB: the server has 336 at rest, and 250 are asked for ──"
 try_ $V/cut cutover; r=$?; ok $r "the cutover" $V/cut; [ $r = 0 ] || { in_ logs | tail -40 | cut -c1-300; exit 1; }; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
-if [ "$PART" != memory ]; then . "$HERE/${PART/day/exit}.sh"; exit $((bad > 0)); fi
+if [ "$PART" != memory ]; then . "$HERE/$([[ "$PART" =~ ^(day|final)$ ]] && echo exit || echo "$PART").sh"; exit $((bad > 0)); fi
 echo "── 260 MB: just over what is asked for (250) ──"
 in_ prepare one; ok $? "a package is made"; try_ $V/one install one; ok $? "a package is installed" $V/one; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F; in_ one 5; ok $? "one owner for each"
 in_ leave 252; s=$(in_ now); t=$(mark); in_ back; ok $? "and back"; in_ one 5; ok $? "one owner after it"; in_ low "$s"; sleep 3; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F

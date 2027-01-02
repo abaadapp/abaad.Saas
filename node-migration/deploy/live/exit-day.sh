@@ -34,7 +34,7 @@ ready() {
   n=$(q "select count(*) from jobs where reserved_at is null and available_at < extract(epoch from now()) - 600"); [ "$n" = 0 ]; ck $? "no job waits longer than ten minutes ($n)"; echo "jobs that failed in the last day: $(q "select count(*) from failed_jobs where failed_at > (now() at time zone 'UTC') - interval '1 day'")"
   # رجوعٌ لا يحتاج PHP: الحزمةُ السابقة كاملةٌ على القرص
   t=$(readlink -f "$H/previous" 2> /dev/null); [ -n "$t" ] && [ -d "$t" ] && (cd "$t" && nice -n 19 sha256sum -c --quiet SHA256SUMS > /dev/null 2>&1); ck $? "the way back without PHP: the package before is whole ($(basename "${t:-none}"))"
-  [ -s "$K/SUMS" ] && (cd "$K" && sha256sum -c --quiet SUMS > /dev/null 2>&1); ck $? "the way back of PHP: $(wc -l < "$K/list" 2> /dev/null) packages are kept, and whole"
+  if [ ! -e "$K" ] && [ ! -e "$A/artisan" ]; then echo "PHP and Laravel were deleted for good (php-final.sh)"; else [ -s "$K/SUMS" ] && (cd "$K" && sha256sum -c --quiet SUMS > /dev/null 2>&1); ck $? "the way back of PHP: $(wc -l < "$K/list" 2> /dev/null) packages are kept, and whole"; fi
   abaad-backup verify latest --decrypt > /dev/null 2>&1; ck $? "the newest backup opens, and matches its manifest"; [ ! -e "$PAUSE" ] && echo "deploys: allowed" || echo "deploys: paused already"
   n=$(avail); [ "$n" -ge 250 ]; ck $? "memory available: $n MB (250 needed)"; s=$(bash /usr/local/sbin/abaad-node-deploy readings 2>&1); grep -E '^(LOOK|REFUSED)' <<< "$s"; grep -qx READINGS-OK <<< "$s"; ck $? "the readings, and the books"
   [ $bad = 0 ] && echo "READY-OK" || echo "NOT-READY"; return $bad; }

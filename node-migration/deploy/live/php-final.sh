@@ -54,7 +54,7 @@ whole() {
 [ -f "$A/.env" ] && [ -d "$A/storage/app" ] && [ -d "$A/public" ]; ck $? ".env, storage and public are in their place, outside it"
 [ ! -e "$H/PAUSED" ] && [ ! -s /var/lib/abaad-backup/restore.state ]; ck $? "nothing is paused, and no restore is in the middle"
 t=$(readlink -f "$H/previous" 2> /dev/null); [ -n "$t" ] && [ -d "$t" ] && (cd "$t" && nice -n 19 sha256sum -c --quiet SHA256SUMS > /dev/null 2>&1); ck $? "the way back of Node does not need it, and is whole ($(basename "${t:-none}"))"
-x=$({ nginx -T 2> /dev/null; grep -rhsI '' /etc/systemd/system /etc/cron.d /etc/crontab /var/spool/cron /etc/cron.daily /etc/cron.hourly /etc/cron.weekly /etc/cron.monthly /etc/logrotate.d /etc/sudoers.d "$H/config"; } | grep -v '^[[:space:]]*#' | grep -cF "$K"); [ "$x" = 0 ]; ck $? "no live setting names it ($x)"
+x=$({ nginx -T 2> /dev/null; grep -rhsI '' /etc/systemd/system /etc/cron.d /etc/crontab /var/spool/cron /etc/cron.daily /etc/cron.hourly /etc/cron.weekly /etc/cron.monthly /etc/logrotate.d /etc/sudoers.d /usr/local/sbin /usr/local/bin /usr/local/lib "$H/config"; } | grep -v '^[[:space:]]*#' | grep -cF "$K"); [ "$x" = 0 ]; ck $? "no live setting names it ($x)"
 x=$(find /etc /opt /usr/local /srv /home /var/www /root -xdev -path "$K" -prune -o -type l -printf '%l\n' 2> /dev/null | grep -cE "^$K(/|\$)"); [ "$x" = 0 ]; ck $? "no link leads into it ($x)"
 x=$(for p in /proc/[0-9]*; do { readlink "$p/cwd" "$p/exe" "$p"/fd/*; awk '{print $6}' "$p/maps"; } 2> /dev/null; done | grep -cE "^$K(/|\$)"); [ "$x" = 0 ]; ck $? "nobody holds a file of it ($x)"
 # ‎.git‎ ليس في النسخة: لا يُحذف وفيه ما لم يُدفع

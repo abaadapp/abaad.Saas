@@ -14,7 +14,8 @@ if [ "$PART" = final ]; then
   final() { local w="$1" pw="${3:-drill-password-only}"; printf '%s\n%s\n' "$pw" "${2:-}" | SSH_BIN=$V/mac-ssh bash "$R/node-migration/deploy/live/php-final.sh" "$w" "$V/mac/$(ls $V/mac)" > $V/step 2>&1; }
   no() { local t="$1" say="$2"; shift 2; final "$@"; local r=$?; [ $r != 0 ] && grep -qE "$say" $V/step && ! grep -q '^FINAL' $V/step && [ "$(in_ kept sum)" = "$K0" ]; ok $? "$t: refused, and nothing is deleted" $V/step; grep -E '^(STOP|      (differs|not in))' $V/step | head -4 | cut -c1-200 | sed 's/^/      /'; }
   step "the packages are kept" exit keep; in_ prepare one; insist one; step "and back: there is a package before" back
-  printf 'yes\ndrill-password-only\ndrill-password-only\n' | SSH_BIN=$V/mac-ssh PGBIN=/usr/lib/postgresql/16/bin ABAAD_BACKUP_DEST=$V/mac ABAAD_MIN_MB=100 bash "$R/node-migration/deploy/mac-backup/abaad-mac-backup.sh" run > $V/step 2>&1; ok $? "the copy on the owner's machine, before the code moves" $V/step
+  copy() { printf 'yes\ndrill-password-only\ndrill-password-only\n' | SSH_BIN=$V/mac-ssh PGBIN=/usr/lib/postgresql/16/bin ABAAD_BACKUP_DEST="$1" ABAAD_MIN_MB=100 bash "$R/node-migration/deploy/mac-backup/abaad-mac-backup.sh" run > $V/step 2>&1 && grep -q '^BACKUP-OK' $V/step && ! grep -q '^BAD' $V/step; }
+  copy $V/mac; ok $? "the copy on the owner's machine, before the code moves" $V/step
   K0=$(in_ kept sum); no "PHP and the code are still in their places" 'STOP  PHP and Laravel are out already' delete DELETE
   step "a real backup" tool create; step "the code goes to the kept folder" exit code; step "the packages are taken out" exit packages; step "a history, as on the server" kept git; K0=$(in_ kept sum)
   echo "── what must stop it ──"
@@ -29,6 +30,8 @@ if [ "$PART" = final ]; then
   t=$(mark); final check; [ $? = 0 ] && grep -q '^FINAL-READY' $V/step && [ "$(in_ kept sum)" = "$K0" ]; ok $? "the check alone: all of it is in the copy, and nothing is touched" $V/step; cut -c1-200 $V/step | sed 's/^/      /'
   final delete DELETE; [ $? = 0 ] && grep -q '^FINAL-OK' $V/step; ok $? "it is deleted" $V/step; tail -9 $V/step | cut -c1-200 | sed 's/^/      /'; step "the folder is gone; .env, storage and public are" kept gone
   step "an image of a product" image; papers; step "one owner for each" one 5; quiet_shop; count "nothing lost and nothing twice"; final delete DELETE; grep -q '^NOTHING-KEPT' $V/step; ok $? "a second time: there is nothing to delete" $V/step
+  copy $V/mac2; r=$?; [ $r = 0 ] && grep -q 'لا Laravel ولا PHP على الخادم' $V/step; ok $? "the owner's next copy, after the deletion, is sound" $V/step; grep -E '^(OK|LOOK|      )' $V/step | cut -c1-200 | sed 's/^/      /'; rm -rf "${V:?}/mac2"
+  step "the machine is quiet" calm; LINES_=30 step "the daily health check passes without it" day ready
   in_ prepare two; insist two; step "a package is installed without it, and back" back; step "a backup" tool create
   echo "$([ $bad = 0 ] && echo PASS || echo FAIL)  $n checks, $bad failed, $((SECONDS - T0))s"; return; fi
 if [ "$PART" = day ]; then

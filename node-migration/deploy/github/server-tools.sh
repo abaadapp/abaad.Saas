@@ -37,7 +37,7 @@ exit
 # cde1c94a92c29977c9a007b16596f49dbaa68d09387586e920d1e67327874ad2  node-migration/deploy/github/entry.sh
 # 8439d81ee3a3bac17b434173dc8527b862e5820e55b27296b748bb8c523b7626  node-migration/deploy/github/readings.sh
 # b06d72b55c68b31e7bee04ee4f14cc1554bcdee501f87255ea2a4e706c92d72c  node-migration/deploy/server/next/install.sh
-# ce55eab247c6f8c3ad0b0258343976dc156bf3e871b540323a7b71f1c1fa8b64  node-migration/deploy/live/live.sh
+# 5ec1dc236f38247cf7b4dcc2e3a3ac10f4690dd4c3177d8e59eeaa9dcce62354  node-migration/deploy/live/live.sh
 # a81b75410388e2b53bef0dd7423c1d545b0789e315725be56ab7791c12a697fb  node-migration/deploy/live/web.sh
 # 433773716882056b8fa0d1cf352195d3c38d3ecf93eff27b666a9b7e142e3d88  node-migration/deploy/live/worker.sh
 # df68329868b25f4f5d90db222b75b3e524c78997d195d5135a7e39aee0ab39ec  node-migration/deploy/live/units/abaad-watch.service

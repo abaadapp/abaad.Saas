@@ -25,9 +25,12 @@ interface Props {
     teamSizes: { value: string; label: string }[];
     year: number;
     /** عقدُ التجربة من الخادم (`Signup::TRIAL_DAYS` واسمُ الباقة برمزها) — لا نصٌّ هنا */
-    trial?: { days: number; plan: string | null };
+    /** everything: النظامُ كلُّه مفتوحٌ في التجربة، والتطبيقاتُ التكامليّة منه */
+    trial?: { days: number; plan: string | null; everything?: boolean };
     /** البابُ متوقّف: السياسةُ الجديدة ليست ما سيُختم (`Signup::ready`) — يُقال قبل أن يُملأ شيء */
     closed?: boolean;
+    /** من هذا الجهاز أُخذت تجربةٌ من قبل: نصُّها من الخادم */
+    used?: string | null;
 }
 
 /** ما يُحفظ بين تحديثٍ وآخر — ولا كلمةَ مرورٍ فيه، انظر `KEEP` أدناه */
@@ -66,7 +69,7 @@ const STORE_KEY = 'abaad.signup.draft';
  * إطلاقًا — `KEEP` تعدّ ما يُحفظ اسمًا اسمًا، فحقلٌ يُضاف لا يتسلّل إليها.
  */
 export default function Register() {
-    const { activities, teamSizes, year, trial, closed = false, errors } = usePage<PageProps<Props>>().props;
+    const { activities, teamSizes, year, trial, closed = false, used = null, errors } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
     const form = useForm({
@@ -223,7 +226,7 @@ export default function Register() {
     const serverFailure =
         errors.signup ?? errors.email ?? errors.password ?? errors.shop ?? errors.type ?? errors.phone ?? errors.name;
     // والبابُ المتوقّف يُقال من أوّل خطوة — لا يُنقل الزائرُ إلى آخرها قبل أن يكتب شيئًا
-    const failure = serverFailure ?? (closed ? t('التسجيل غير متاح الآن. تواصل مع فريق أبعاد وسنفتح حسابك.') : undefined);
+    const failure = serverFailure ?? (closed ? t('التسجيل غير متاح الآن. تواصل مع فريق أبعاد وسنفتح حسابك.') : (used ?? undefined));
 
     useEffect(() => {
         if (serverFailure) {
@@ -501,13 +504,24 @@ export default function Register() {
                             ما يبدأ به الحساب — سطرٌ يُقرأ لا خيارٌ يُختار: التسجيلُ
                             الذاتيّ على الأساسيّة وحدها. وبلا باقةٍ مؤكَّدة لا يُقال شيء.
                         */}
-                        {trial?.plan && !closed && (
+                        {trial?.plan && !closed && !used && (
                             <div className="rounded-[10px] bg-[#f5f5f4] px-3 py-2.5 text-[12.5px] text-[#4b4b4b]">
-                                <p data-trial-note>{t('تجربة مجانية لمدة :days يومًا على :plan', { days: trial.days, plan: t(trial.plan) })}</p>
-                                {/* والأساسيّةُ المعلنة بلا نقطة البيع (`addons_v1`) — يُقال قبل التسجيل لا بعده */}
-                                <p className="mt-1 text-[12px] text-[#6b7280]" data-trial-without-pos>
-                                    {t('لا تشمل التجربة نقطة البيع POS ولا الإضافات، ويفعّلها فريق أبعاد عند الاشتراك.')}
-                                </p>
+                                {trial.everything ? (
+                                    <>
+                                        <p data-trial-note>{t('تجربة مجانية لمدة :days يومًا لكل خدمات أبعاد', { days: trial.days })}</p>
+                                        <p className="mt-1 text-[12px] text-[#6b7280]" data-trial-everything>
+                                            {t('تشمل نقطة البيع والموقع الإلكتروني والتطبيقات التكاملية. وبعد انتهائها يتوقف الحساب حتى تشترك، وبياناتك محفوظة.')}
+                                        </p>
+                                    </>
+                                ) : (
+                                    <>
+                                        <p data-trial-note>{t('تجربة مجانية لمدة :days يومًا على :plan', { days: trial.days, plan: t(trial.plan) })}</p>
+                                        {/* والأساسيّةُ المعلنة بلا نقطة البيع (`addons_v1`) — يُقال قبل التسجيل لا بعده */}
+                                        <p className="mt-1 text-[12px] text-[#6b7280]" data-trial-without-pos>
+                                            {t('لا تشمل التجربة نقطة البيع POS ولا الإضافات، ويفعّلها فريق أبعاد عند الاشتراك.')}
+                                        </p>
+                                    </>
+                                )}
                             </div>
                         )}
                     </div>

@@ -46,7 +46,7 @@ export async function world({ connections = 1, settings = {} } = {}) {
       const parts = []; for await (const c of req) parts.push(c)
       const text = Buffer.concat(parts).toString(), url = req.url.slice(1); let body = text; try { body = JSON.parse(text) } catch {}
       w.outside.calls.push({ method: req.method, url, body, auth: req.headers.authorization })
-      const rule = w.outside.rules.find((r) => url.includes(r.url)), { status = 200, json = {}, down } = typeof rule?.answer === 'function' ? rule.answer({ url, body }) : (rule?.answer ?? { status: 418 })
+      const rule = w.outside.rules.find((r) => url.includes(r.url)), { status = 200, json = {}, down } = typeof rule?.answer === 'function' ? await rule.answer({ url, body }) : (rule?.answer ?? { status: 418 })
       if (down) return req.socket.destroy()
       res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(json))
     })
@@ -54,7 +54,7 @@ export async function world({ connections = 1, settings = {} } = {}) {
     appKey = randomBytes(32)
     const port = await freePort(), dir = join(NT_TMP, name); mkdirSync(dir); folder = dir
     w.base = `http://127.0.0.1:${port}`
-    const set = { APP_KEY: 'base64:' + appKey.toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4', META_WHATSAPP_APP_ID: '1001', META_WHATSAPP_APP_SECRET: 'meta-secret', META_WHATSAPP_VERIFY_TOKEN: 'meta-verify', META_GRAPH_URL: `http://127.0.0.1:${stand.address().port}/graph.facebook.com` }
+    const set = { APP_KEY: 'base64:' + appKey.toString('base64'), APP_URL: w.base, DB_PORT: NT_PGPORT, DB_DATABASE: name, DB_USERNAME: 'abaad_test', DB_PASSWORD: 'x', BCRYPT_ROUNDS: '4', META_WHATSAPP_APP_ID: '1001', META_WHATSAPP_APP_SECRET: 'meta-secret', META_WHATSAPP_VERIFY_TOKEN: 'meta-verify', META_GRAPH_URL: `http://127.0.0.1:${stand.address().port}/graph.facebook.com`, INSTAGRAM_UNIFIED_GRAPH_URL: `http://127.0.0.1:${stand.address().port}/graph.facebook.com` }
     writeFileSync(join(dir, '.env'), readFileSync(join(NT_TMP, 'env.example'), 'utf8').split('\n').map((l) => { const k = l.split('=')[0]; return k in set ? `${k}=${set[k]}` : l }).concat(Object.entries(settings).map(([k, v]) => `${k}=${v}`)).join('\n'))
     log = join(dir, 'server.log'); const out = openSync(log, 'a')
     env = {
@@ -185,6 +185,19 @@ export async function world({ connections = 1, settings = {} } = {}) {
   }
   /** Every feature a plan can hold, branch operations too */
   w.wholePlan = () => w.q("update plans set code = 'enterprise', capabilities = $1", [JSON.stringify(JSON.parse(readFileSync(resolve(SERVER, '../t5/data/constants.json'), 'utf8')).PLAN.KEYS)])
+  /** The platform as it sells to who signs up: a small Basic plan, the till an add-on on it, and the integrations each a service of its own */
+  w.sells = async () => {
+    const setting = async (k, v) => { await w.q('delete from settings where business_id is null and key = $1', [k]); if (v !== null) await w.q('insert into settings (business_id, key, value) values (null, $1, $2)', [k, v]) }
+    const BASIC = (await w.one("insert into plans (name, monthly_price, yearly_price, max_branches, max_employees, max_products, capabilities, code, sector_id, created_at, updated_at) values ('الباقة الأساسية', 10, 100, 1, 3, 100, '[\"website\"]', 'basic', 1, now(), now()) returning id")).id
+    await w.q("insert into plan_policy_prices (plan_id, policy, monthly_price, yearly_price, created_at, updated_at) values ($1, 'addons_v1', 10, 100, now(), now())", [BASIC])
+    const SOLD = { pos: 'addon', website: 'addon', marketing_tools: 'addon', loyalty: 'addon', whatsapp: 'addon', gift_orders: 'addon', branches: 'addon', whatsapp_business_app: 'integration', whatsapp_api: 'integration', instagram: 'integration' }
+    for (const [c, kind] of Object.entries(SOLD)) {
+      const { id } = await w.one("insert into subscription_addons (code, name, capability, pricing, unit, monthly_price, yearly_price, kind, created_at, updated_at) values ($1, $1, $1, $2, $3, 5, 50, $4, now(), now()) returning id", [c, kind === 'addon' ? 'paid' : 'quote', c === 'branches' ? 'branch' : 'store', kind])
+      await w.q("insert into subscription_addon_plans (subscription_addon_id, plan_id, mode, created_at, updated_at) values ($1, $2, $3, now(), now())", [id, BASIC, c === 'website' ? 'included' : 'eligible'])
+    }
+    for (const [k, v] of Object.entries({ new_merchant_addon_pricing_enabled: '1', whatsapp_enabled: '1', whatsapp_campaigns: 'all', channel_automations: 'all', instagram_automations: 'all', instagram_link: 'all', instagram_config_id: '555' })) await setting(k, v)
+    return { setting, BASIC }
+  }
   /** [total, branch 1, branch 2] of a product; null: this branch has no shelf yet */
   w.shelf = async (product, [first, second] = [1, 2]) => {
     const { quantity } = await w.one('select quantity from products where id = $1', [product]), b = Object.fromEntries((await w.q('select branch_id, quantity from branch_stocks where product_id = $1', [product])).map((r) => [r.branch_id, r.quantity]))

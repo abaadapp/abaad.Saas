@@ -464,7 +464,7 @@ $chat = (await R.call(R.call(R.call(WhatsAppChat.query().where("business_id", R.
 $lang = (await WhatsAppAutoReply.languageOf(R.int(R.prop($business, "id")), $from));
 $lang = ((F.filled($lang) ? ($lang === "en") : ChannelAutomations.isEnglish(R.at($input, "text"))) ? "en" : "ar");
 $body = (await ChannelAutomations.render($automation, $business, $lang, $from, $chat));
-$reason = ((await WhatsAppAutoReply.blocked($connection, $row)) ?? (((F.trim($body) === "") ? ChannelAutomations.SKIP_EMPTY : null) ?? (await ChannelAutomations.quiet(R.int(R.prop($business, "id")), $from, $automation))));
+$reason = ((await WhatsAppAutoReply.blocked($connection, $row, true)) ?? (((F.trim($body) === "") ? ChannelAutomations.SKIP_EMPTY : null) ?? (await ChannelAutomations.quiet(R.int(R.prop($business, "id")), $from, $automation))));
 $run = (($reason == null) ? (await ChannelAutomations.claim($business, $automation, $row)) : null);
 if ((($reason == null) && ($run == null))) {
 $reason = ChannelAutomations.SKIP_COOLDOWN;

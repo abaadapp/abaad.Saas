@@ -1,5 +1,6 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (WhatsAppBillingFree): لا يُعاد توليدُه فوقه
 /* eslint-disable */
+import { WhatsAppBillingFree } from './WhatsAppBillingFree.js'
 import { Business } from './Business.js'
 import { WhatsAppStatus } from './WhatsAppStatus.js'
 import { WhatsAppFeature } from './WhatsAppFeature.js'
@@ -37,7 +38,8 @@ export class WhatsAppAutoReply {
   static get WINDOW_HOURS(): any { return R.once(this, 'WINDOW_HOURS', () => 24) }
   static get NOT_A_MESSAGE(): any { return R.once(this, 'NOT_A_MESSAGE', () => R.l("reaction", "system", "unsupported", "request_welcome", "ephemeral", "unknown")) }
 
-  static async blocked($connection: any, $row: any = null): Promise<any> {
+  /** ‎$reply‎: يُسأل لردٍّ حرّ لا لقالبٍ ولا لحملة */
+  static async blocked($connection: any, $row: any = null, $reply: any = false): Promise<any> {
 let $business: any, $blocked: any, $stop: any, $account: any; 
 if (((($row != null) && (R.prop($row, "received_at") != null)) && R.t(R.call(R.prop($row, "received_at"), "lt", [R.call(F.now(), "subHours", [WhatsAppAutoReply.WINDOW_HOURS])])))) {
 return "outside_window";
@@ -51,6 +53,9 @@ return $blocked;
 }
 if (!R.t((await WhatsAppFeature.canUseOwnNumber($business)))) {
 return WhatsAppStatus.SKIP_OWN_NOT_ALLOWED;
+}
+if ($reply && (await WhatsAppBillingFree.using($connection))) {
+return (await WhatsAppBillingFree.spent($connection)) ? WhatsAppBillingFree.SPENT : null;
 }
 if (R.t(WhatsAppOwnApp.awaitsBilling($connection))) {
 return WhatsAppOwnApp.AWAITS_BILLING;
@@ -88,7 +93,7 @@ return "disabled";
 if (F.in_array(F.strtolower($type), WhatsAppAutoReply.NOT_A_MESSAGE, true)) {
 return "not_a_message";
 }
-if ((($blocked = (await WhatsAppAutoReply.blocked($connection, $row))) != null)) {
+if ((($blocked = (await WhatsAppAutoReply.blocked($connection, $row, true))) != null)) {
 return $blocked;
 }
 if (((await WhatsAppAutoReply.text($connection, $settings, $from)) === "")) {
@@ -194,7 +199,7 @@ if (!R.t(R.at((await WhatsAppAutoReply.settings(R.int(R.prop($business, "id"))))
 return R.m(["state", WhatsAppAutoReply.OFF], ["reason", null]);
 }
 $connection = ($line ?? (await WhatsAppConnections.forBusiness(R.int(R.prop($business, "id")))));
-$reason = ((((await WhatsAppFeature.blockReason($business)) != null)) ? F.__("واتساب غير متاح لحسابك الآن — يعمل الرد حين يُفتح.") : (!R.t((await WhatsAppFeature.canUseOwnNumber($business)))) ? F.__("يعمل الرد من رقم متجرك الخاص وحده — باقتك لا تتيح الرقم الخاص بعد.") : ((($connection == null) || !R.same(R.prop($connection, "owner_type"), WhatsAppMode.OWNER_BUSINESS))) ? F.__("بانتظار ربط رقم متجرك — يعمل الرد فور اكتماله.") : (R.t(WhatsAppOwnApp.awaitsBilling($connection))) ? F.__("بانتظار إثبات فوترة ميتا — يعمل الرد فور مراجعة الدليل.") : (((await WhatsAppBillingLock.stop($connection)) != null)) ? R.at(WhatsAppBillingLock.says(R.s((await WhatsAppBillingLock.stop($connection)))), "text") : (!R.t((await R.call($connection, "isUsable", [])))) ? F.__("بانتظار اكتمال ربط رقمك — يعمل الرد فور عودته.") : ((R.at((await WhatsAppOwnApp.sendAccount($connection)), "problem") != null)) ? WhatsAppOwnApp.say(R.s(R.at((await WhatsAppOwnApp.sendAccount($connection)), "problem"))) : null);
+$reason = ((((await WhatsAppFeature.blockReason($business)) != null)) ? F.__("واتساب غير متاح لحسابك الآن — يعمل الرد حين يُفتح.") : (!R.t((await WhatsAppFeature.canUseOwnNumber($business)))) ? F.__("يعمل الرد من رقم متجرك الخاص وحده — باقتك لا تتيح الرقم الخاص بعد.") : ((($connection == null) || !R.same(R.prop($connection, "owner_type"), WhatsAppMode.OWNER_BUSINESS))) ? F.__("بانتظار ربط رقم متجرك — يعمل الرد فور اكتماله.") : (R.t(WhatsAppOwnApp.awaitsBilling($connection))) ? F.__("بانتظار إثبات فوترة ميتا — يعمل الرد فور مراجعة الدليل.") : ((await WhatsAppBillingFree.using($connection))) ? ((await WhatsAppBillingFree.spent($connection)) ? R.at(WhatsAppBillingLock.says(WhatsAppBillingFree.SPENT), "text") : null) : (((await WhatsAppBillingLock.stop($connection)) != null)) ? R.at(WhatsAppBillingLock.says(R.s((await WhatsAppBillingLock.stop($connection)))), "text") : (!R.t((await R.call($connection, "isUsable", [])))) ? F.__("بانتظار اكتمال ربط رقمك — يعمل الرد فور عودته.") : ((R.at((await WhatsAppOwnApp.sendAccount($connection)), "problem") != null)) ? WhatsAppOwnApp.say(R.s(R.at((await WhatsAppOwnApp.sendAccount($connection)), "problem"))) : null);
 return R.m(["state", (($reason == null) ? WhatsAppAutoReply.WORKING : WhatsAppAutoReply.WAITING)], ["reason", $reason]);
   }
 

@@ -6,6 +6,7 @@
 import '../t11/gen/runtime/index.js' // أوّلًا: دائرةُ conf ← config المولَّد ← index
 import '../t11/gen/generated/models.js'
 import { WhatsAppSender } from '../t11/gen/generated/classes/WhatsAppSender.js'
+import { WhatsAppBillingFree } from '../t11/gen/generated/classes/WhatsAppBillingFree.js'
 import { WhatsAppConnection } from '../t11/gen/generated/classes/WhatsAppConnection.js'
 import { EloquentCollection, R } from '../t11/gen/runtime/index.js'
 import { withCtx } from '../t11/gen/runtime/ctx.js'
@@ -88,8 +89,10 @@ async function news(limit: number, bid: number | null, who: string[]): Promise<S
     .map((c) => ({ c, found: R.at(problems, R.prop(c, 'id')) }))
     .filter(({ found }) => found !== null && found !== undefined)
     .slice(0, limit)
+  // من يردّ على البداية المجانيّة رسائلُه تخرج: لا يُقال له «لا تخرج». وعدّادُه وما يلزمه في freeReplies
+  const free = await Promise.all(down.map(({ c }) => WhatsAppBillingFree.using(c)))
   const broken = await Promise.all(
-    down.map(async ({ c, found }) => ({
+    down.filter((_, i) => !free[i]).map(async ({ c, found }) => ({
       id: Number(R.prop(c, 'id')),
       business_id: Number(R.prop(c, 'business_id')),
       since: R.at(found, 'since') ?? null,
@@ -176,4 +179,34 @@ export async function linkedByLink(
     ? await withCtx(context(locale), () => homes(rows))
     : new Map<string, Home>()
   return rows.map((r) => ({ ...r, home: pages.get(String(r.whatsapp_connection_id)) ?? 'api' }))
+}
+
+/** البداية المجانيّة: من بلغ 800 ردٍّ من ألفه، أو وقف عند حدّه. يُقرأ العدّادُ أوّلًا، فلا يُسأل عن القفل إلّا من قارب */
+export async function freeReplies(
+  bid: number | null,
+  locale: string,
+  report: (e: unknown) => void
+): Promise<{ id: number; month: string; used: number; spent: boolean; home: Home }[]> {
+  try {
+    const near = await rawRows(
+      db,
+      `select c.* from whatsapp_flow_marks m join whatsapp_connections c on c.business_id = m.business_id and c.owner_type = 'business'
+       where m.business_id = $1 and m.kind = 'free' and case when m.kind = 'free' then split_part(m.value, ':', 2)::int >= 800 else false end`,
+      [bid]
+    )
+    if (!near.length) return []
+    return await withCtx(context(locale), async () => {
+      const out = []
+      for (const row of near) {
+        const c = (classOf('App\\Models\\WhatsAppConnection') as any).hydrate(row)
+        const used = await WhatsAppBillingFree.used(c)
+        if (used < 800 || !(await WhatsAppBillingFree.using(c))) continue
+        out.push({ id: Number(row.id), month: WhatsAppBillingFree.month(), used, spent: used >= WhatsAppBillingFree.STOP_AT, home: await homeOf(c) })
+      }
+      return out
+    })
+  } catch (e) {
+    report(e)
+    return []
+  }
 }

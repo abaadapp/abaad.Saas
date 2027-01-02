@@ -2,6 +2,20 @@
 
 Faults that taught something, newest first. Read the titles before a task in the same area. An entry is five lines: what happened, root cause, repair, the test that holds it, the lesson. If the lesson is a rule, it goes to `.claude/rules/` and stands here as a pointer. No secret, no merchant, no weakness still open: this repository is public.
 
+## 2027-01-02: a phone's way to Meta passed every stand-in and opened the Facebook application
+- **Seen:** request 563 linked WhatsApp from every emulated phone; on the owner's iPhone the Facebook application opened on its home page.
+- **Cause:** the way to Meta carried his tap. iOS gives a link to an application when the host differs from the page shown and the navigation comes from a tap, and asks again at every redirect. An emulated phone has no such rule, and three earlier repairs were guesses about it.
+- **Repair:** read from WebKit's own source: an isolated frame leaves after the tap has expired (`resources/js/lib/leave.ts`), and the platform's log says where a try stopped. Whether iOS then keeps quiet waits for a real iPhone.
+- **Held by:** `node-migration/tests/whatsapp-phone.browser.mjs`, which asks the browser whether the navigation carried a tap. Its first version passed without the repair too.
+- **Lesson:** a stand-in proves our half alone. For the other half, read the rule at its source and measure what it decides by; then take the repair away and see the test fail.
+
+## 2027-01-01: a green request was merged and its install ran out of time
+- **Seen:** request 552 passed ABAAD Verify in 234 seconds; the same code before the install was cut at 300, twice. Nothing was installed and the queue halted for everybody.
+- **Cause:** the tests of the server had grown to 200 to 250 seconds on one machine, and two machines of GitHub differ by more than what was left. A pass close to the limit was read as a pass.
+- **Repair:** the same files in two halves on two machines (`checks.sh server 1/2`, `2/2`), none taken away and the limit as it was.
+- **Held by:** `scripts/flow/test_flow.py` (every part is run in both workflows).
+- **Lesson:** time left under a limit is a result too: past two thirds of it, split before the next merge.
+
 ## 2026-12-31: what is harmless while a person looks is not harmless alone
 - **Seen:** an hour before releases without a person were to begin, the independent reader changed `gross - expenses` to `gross` in the reports, and the tool called it low. So were a dropped permission after a comment, and a pay button given the class `hidden`.
 - **Cause:** the levels were written while every release was read by the owner anyway; nobody had asked what the lowest one lets through by itself.

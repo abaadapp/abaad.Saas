@@ -7,7 +7,8 @@ import { NOW } from '../settings/activity.js'
 import { C } from '../settings/constants.js'
 import { routeUrl } from '../settings/http.js'
 import * as P from '../settings/permissions.js'
-import { all, scalar, first } from '../settings/rows.js'
+import { TRIAL_OVER } from '../settings/open_trial.js'
+import { all, exists, scalar, first } from '../settings/rows.js'
 import { db, K } from '../t4/env.js'
 import { blockReason, isHard, supportFingerprint } from '../t4/tenancy.js'
 import { S } from './constants.js'
@@ -67,10 +68,15 @@ export const showLogin: Handler = async (w) => {
   }
 }
 
-/** الموقوفُ لا يُفتح له بابٌ جديد؛ ومنتهي الاشتراك يدخل فيُساق إلى صفحة التجديد */
+/** الموقوفُ لا يُفتح له بابٌ جديد، ولا من انتهت تجربتُه ولم يدفع (المالك، 2027-01-01)؛ ومشتركٌ انتهى اشتراكُه يدخل فيُساق إلى صفحة التجديد */
 async function refuseBlocked(w: Web, field: string): Promise<void> {
   const reason = await blockReason(w.user)
-  if (reason === null || !isHard(reason)) return
+  if (reason === null) return
+  if (!isHard(reason)) {
+    if (!(await exists(`select 1 from businesses b where b.id = $1 and ${TRIAL_OVER}`, [w.bid]))) return
+    await w.logout()
+    refuseField(w, field, w.t('انتهت تجربتك المجانية وأُغلق الحساب، وبياناتك محفوظة. للاشتراك تواصل مع أبعاد على واتساب 71141624.'))
+  }
   await w.logout()
   refuseField(w, field, w.t((C.TENANCY_MESSAGES as Record<string, string>)[reason]))
 }

@@ -24,6 +24,10 @@ export interface TrialMessage {
 /** قفلُ الفوترة: أمفتوحٌ النقل، والتجربةُ وما خرج فيها — انظر `App\Support\WhatsAppBillingTrials::state` */
 export interface BillingLockState {
     launched: boolean;
+    /** أيُكمل التاجرُ وحده بعد إضافة بطاقته؟ يعمل لكلّ تاجر ما لم يُوقف (`WhatsAppBillingSelf::on`) */
+    self?: boolean;
+    /** البداية المجانيّة: يردّ من لا بطاقةَ له حتى حدّ الشهر (`WhatsAppBillingFree`) */
+    free_start?: boolean;
     /** أُطلق بقرار مدير المنصّة بلا تجربة — من وكيف ولماذا (`WhatsAppBillingTrials::decision`) */
     decision?: { by: string; at: string | null; why: string } | null;
     passed: { business: string; at: string | null; by: string | null; kind: string; reference: string | null; amount: string | null } | null;
@@ -77,7 +81,7 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
     const launch = async () => {
         const yes = await confirm({
             title: t('أطلق النقل لكلّ التجّار الجدد؟'),
-            message: t('يُفتح مسار تطبيق أبعاد لكلّ التجّار الجدد دون تجربة رسوم حقيقية. كلّ رقمٍ جديدٍ يبقى مقفلًا حتى تراجع دليل فوترته، وتستطيع إعادة القفل في أيّ وقت.'),
+            message: t('يُفتح مسار تطبيق أبعاد لكلّ التجّار الجدد دون تجربة رسوم حقيقية. يردّ كلّ رقمٍ مجانًا حتى حدّه الشهري، ثم يعمل كلّه حين يضيف التاجر بطاقته. وتستطيع إعادة القفل في أيّ وقت.'),
             action: t('أطلق'),
             danger: true,
         });
@@ -98,6 +102,30 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
             onError: (e) => setError(first(e as Record<string, string>)),
         });
 
+    const self = async (enabled: boolean) => {
+        const yes = await confirm({
+            title: t('إكمال التاجر وحده'),
+            message: t(enabled
+                ? 'يعمل رقم التاجر فور تأكيده أنه أضاف بطاقته، بلا مراجعتك. يبقى مقفلًا من قالت Meta إن حسابه ليس له، ويتوقف من ردّت Meta رسالته بسبب الدفع. لا تقول لنا Meta على من يقع الرسم، فراقب «الفوترة والمدفوعات» في حساب أبعاد.'
+                : 'يعود كل تاجر جديد إلى مراجعتك قبل أن يرسل. الأرقام العاملة لا تتوقف.'),
+            action: t(enabled ? 'افتحه' : 'أقفله'),
+        });
+
+        if (yes) router.post(route('super-admin.whatsapp.billing-lock.self'), { enabled }, { preserveScroll: true, onSuccess: () => setError(null), onError: (e) => setError(first(e as Record<string, string>)) });
+    };
+
+    const freeStart = async (enabled: boolean) => {
+        const yes = await confirm({
+            title: t('البداية المجانية'),
+            message: t(enabled
+                ? 'يرد كل تاجر ربط رقمه على من راسله خلال 24 ساعة بلا بطاقة، حتى 1000 رد في الشهر، ويتجدد العدد كل شهر. الإشعارات والعروض تحتاج بطاقته.'
+                : 'يتوقف رد من لم يضف بطاقته. من ثبتت فوترته لا يتأثر.'),
+            action: t(enabled ? 'افتحه' : 'أقفله'),
+        });
+
+        if (yes) router.post(route('super-admin.whatsapp.billing-lock.free'), { enabled }, { preserveScroll: true });
+    };
+
     return (
         <section className="mt-4 rounded-[12px] border border-[var(--ui-border,#e8e8e8)] px-4 py-3 text-[13px]" data-testid="wa-lock" data-launched={state.launched ? '1' : '0'}>
             <div className="flex flex-wrap items-center gap-2">
@@ -106,7 +134,7 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
                 <Badge variant={state.launched ? 'success' : 'danger'}>{state.launched ? t('ثبتت الفوترة المباشرة') : t('النقل مقفل')}</Badge>
             </div>
             <p className="mt-1 text-[12px] leading-relaxed text-[#6b7280]">
-                {t('لا يُنقل التجّار الجدد إلى تطبيق أبعاد قبل أن يظهر رسم رسالة حقيقية على حساب التاجر في Meta ولا يظهر على حساب أبعاد. ولكل متجر بعدها مراجعته.')}
+                {t('لا يُنقل التجّار الجدد إلى تطبيق أبعاد قبل أن يظهر رسم رسالة حقيقية على حساب التاجر في Meta ولا يظهر على حساب أبعاد، أو بقرارك.')}
             </p>
 
             {state.decision && (
@@ -134,6 +162,26 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
                 </>
             )}
 
+            {state.free_start !== undefined && (
+                <div className="mt-3 flex flex-wrap items-start justify-between gap-3 border-t border-[#f0f0f0] pt-3" data-testid="wa-free-start" data-on={state.free_start ? '1' : '0'}>
+                    <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2 font-medium text-[#111]">{t('البداية المجانية')}<Badge variant={state.free_start ? 'success' : 'neutral'}>{t(state.free_start ? 'مفتوح' : 'مقفل')}</Badge></p>
+                        <p className="mt-1 text-[12px] leading-relaxed text-[#6b7280]">{t('يرد كل تاجر على عملائه بلا بطاقة حتى 1000 رد، ثم يتوقف وحده ويتجدد كل شهر. لا يلزمك شيء.')}</p>
+                    </div>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void freeStart(! state.free_start)} data-testid="wa-free-flip">{t(state.free_start ? 'أقفله' : 'افتحه')}</Button>
+                </div>
+            )}
+
+            {state.self !== undefined && (
+                <div className="mt-3 flex flex-wrap items-start justify-between gap-3 border-t border-[#f0f0f0] pt-3" data-testid="wa-self" data-on={state.self ? '1' : '0'}>
+                    <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2 font-medium text-[#111]">{t('التاجر يكمل وحده بعد بطاقته')}<Badge variant={state.self ? 'success' : 'neutral'}>{t(state.self ? 'مفتوح' : 'مقفل')}</Badge></p>
+                        <p className="mt-1 text-[12px] leading-relaxed text-[#6b7280]">{t('يضيف بطاقته عند Meta، ويضغط زرًا في أبعاد، فيعمل رقمه بلا انتظارك.')}</p>
+                    </div>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void self(! state.self)} data-testid="wa-self-flip">{t(state.self ? 'أقفله' : 'افتحه')}</Button>
+                </div>
+            )}
+
             {!state.launched && (
                 <form
                     className="mt-3 space-y-2 border-t border-[#f0f0f0] pt-3"
@@ -142,7 +190,7 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
                 >
                     <p className="font-medium text-[#111]">{t('الإطلاق بقرارك (بلا تجربة)')}</p>
                     <p className="text-[12px] leading-relaxed text-[#6b7280]">
-                        {t('يُفتح مسار تطبيق أبعاد لكلّ التجّار الجدد دون تجربة رسوم حقيقية. يبقى كلّ رقمٍ جديدٍ مقفلًا حتى تراجع دليل فوترته، وتُعيد القفل متى شئت.')}
+                        {t('يُفتح مسار تطبيق أبعاد لكلّ التجّار الجدد، ومن يسجّل من الموقع، دون تجربة رسوم حقيقية. ولا يلزمك بعده شيء لكلّ تاجر.')}
                     </p>
                     <label className="flex flex-col gap-1 text-[12px] text-[#6b7280]">
                         {t('سبب القرار')}
@@ -150,7 +198,7 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
                     </label>
                     <label className="flex items-start gap-2 text-[12px] text-[#374151]">
                         <input type="checkbox" className="mt-0.5" checked={ack} onChange={(e) => setAck(e.target.checked)} data-testid="wa-launch-ack" />
-                        <span>{t('أقرّ بأنّه لم تُجرَ تجربة رسوم حقيقية، وأنّ كلّ رقمٍ جديد يبقى مقفلًا حتى أراجع دليل فوترته، وأنّ أبعاد قد تتحمّل رسمًا إن احتسبته Meta على حسابها، وأنّي أستطيع إعادة القفل في أيّ وقت.')}</span>
+                        <span>{t('أقرّ بأنّه لم تُجرَ تجربة رسوم حقيقية، وأنّ التجّار يشغّلون أرقامهم بأنفسهم بلا مراجعتي، وأنّ أبعاد قد تتحمّل رسمًا إن احتسبته Meta على حسابها، وأنّي أستطيع إعادة القفل في أيّ وقت.')}</span>
                     </label>
                     <Button type="submit" size="sm" disabled={why.trim().length < 10 || !ack} data-testid="wa-launch-button">{t('أطلق النقل')}</Button>
                 </form>

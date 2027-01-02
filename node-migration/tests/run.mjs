@@ -2,7 +2,6 @@
 // Tests of Node that stand alone: no Laravel, no PHP, no network. One command, under five minutes:
 //
 //   node node-migration/tests/run.mjs [part of a file's name …] [--keep]
-//   node node-migration/tests/run.mjs --part=1/2              every second file, for two machines side by side; all the parts together are all the files
 //   node node-migration/tests/run.mjs --browser [part …]     the screens themselves in Chromium (*.browser.mjs): builds them first, needs Playwright
 //   node node-migration/tests/run.mjs --shape change.sql      a change of the database's shape: writes world/schema.sql anew, runs nothing
 //
@@ -23,10 +22,10 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
   process.exit(spawnSync(own, process.argv.slice(1), { stdio: 'inherit' }).status ?? 1)
 }
 const shape = process.argv.includes('--shape') ? resolve(process.argv[process.argv.indexOf('--shape') + 1] ?? die('--shape needs a file')) : null
+const shard = process.argv.find((a) => a.startsWith('--shard='))?.slice(8) ?? null // 1/2: the first half of the files; every file is in one half and in one only
+if (shard !== null && !(/^[1-9]\/[1-9]$/.test(shard) && shard[0] <= shard[2])) die('--shard=1/2, 2/2')
 const words = process.argv.slice(2).filter((a) => !a.startsWith('--')), keep = process.argv.includes('--keep'), browser = process.argv.includes('--browser'), t0 = Date.now()
-const slice = process.argv.find((a) => a.startsWith('--part=')), [part, of] = slice ? slice.slice(7).split('/').map(Number) : [1, 1]
-if (!(Number.isInteger(part) && Number.isInteger(of) && part >= 1 && part <= of)) die('--part=1/2, not ' + slice)
-const files = readdirSync(HERE).filter((f) => f.endsWith(browser ? '.browser.mjs' : '.test.mjs') && (!words.length || shape || words.some((w) => f.includes(w)))).sort().filter((_, i) => i % of === part - 1)
+const files = readdirSync(HERE).filter((f) => f.endsWith(browser ? '.browser.mjs' : '.test.mjs') && (!words.length || shape || words.some((w) => f.includes(w)))).sort()
 if (!files.length) die('no test file is named like: ' + words.join(' ')) // nothing run is not a pass
 
 const PG = [process.env.PGBIN, '/usr/lib/postgresql/16/bin', '/opt/homebrew/opt/postgresql@16/bin', '/usr/local/opt/postgresql@16/bin'].find((d) => d && existsSync(join(d, 'initdb')))
@@ -84,9 +83,9 @@ try {
   const env = { ...process.env, NT_TMP: tmp, NT_PGPORT: String(port), NT_DATA: dir }
   console.log(`world ready in ${((Date.now() - t0) / 1000).toFixed(1)}s; ${files.length} files`)
   const jobs = Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)))
-  const run = spawn(process.execPath, ['--test', `--test-concurrency=${jobs}`, '--test-reporter=spec', ...files.map((f) => join(HERE, f))], { stdio: 'inherit', env })
+  const run = spawn(process.execPath, ['--test', `--test-concurrency=${jobs}`, ...(shard ? [`--test-shard=${shard}`] : []), '--test-reporter=spec', ...files.map((f) => join(HERE, f))], { stdio: 'inherit', env })
   status = await new Promise((r) => run.on('exit', (c) => r(c ?? 1)))
 } catch (e) { if (e) console.error(e.message) } finally { clean() }
 if (shape) process.exit(status)
-console.log(`${status === 0 ? 'PASS' : 'FAIL'}  ${files.length} files in ${((Date.now() - t0) / 1000).toFixed(0)}s`)
+console.log(`${status === 0 ? 'PASS' : 'FAIL'}  ${files.length} files${shard ? `, part ${shard},` : ''} in ${((Date.now() - t0) / 1000).toFixed(0)}s`)
 process.exit(status)

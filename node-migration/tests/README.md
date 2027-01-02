@@ -35,6 +35,7 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `links-page-closed.test.mjs` | the switch closed and the tables absent: 404, and the panel works |
 | `sales-corrected.test.mjs` | a corrected sale read with its correction, and the letter, the bell, the files and the doors of the register saying what the cards say |
 | `sales-papers.test.mjs` | the numbers printed in the PDF of the sales report, the profit report and the register, read out of the paper, against the screen, Excel and CSV (needs Chromium and `pdftotext`) |
+| `open-trial.test.mjs` | who signs up from the website: everything open for fourteen days, the account closed after them, and what stays once he pays |
 | `isolation.test.mjs` | every route that carries a number, asked with the number of another shop: read, written, and inside forms |
 
 ## Rules

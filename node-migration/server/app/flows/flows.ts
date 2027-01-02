@@ -217,8 +217,9 @@ export async function save(e: Engine, bid: number, user: number, body: Record<st
 /** ما كان ينتظر كُتب لأتمتةٍ بنصّها وحدثها القديمين: لا يخرج بعد تبديلها ولا بعد إيقافها */
 const release = (tx: any, bid: number, id: number): Promise<unknown> => tx.query("update whatsapp_flow_runs set status = 'skipped', reason = 'flow_stopped', updated_at = $3 where business_id = $1 and flow_id = $2 and status = 'waiting'", [bid, id, stamp()])
 async function ready(e: Engine, bid: number, v: Row, before: Row): Promise<Row> {
-  const business = await e.business(bid), { line, why } = await e.sender(business, v.line)
-  if (!line || why) throw new Refused('publish', why && e.says(why) ? e.says(why)! : !line ? 'اربط رقم متجرك في واتساب أولًا — الأتمتة تخرج من رقمك وحده.' : 'لا يرسل رقم متجرك الآن — راجع حال الربط في إعدادات واتساب.')
+  const business = await e.business(bid), { line, why, free } = await e.sender(business, v.line)
+  if (!line || (why && !free)) throw new Refused('publish', why && e.says(why) ? e.says(why)! : !line ? 'اربط رقم متجرك في واتساب أولًا — الأتمتة تخرج من رقمك وحده.' : 'لا يرسل رقم متجرك الآن — راجع حال الربط في إعدادات واتساب.')
+  if (free && v.purpose === 'marketing') throw new Refused('publish', 'العروض تحتاج بطاقة في حسابك عند Meta من أول رسالة — أضفها من إعدادات واتساب ثم انشر.')
   if (!line.waba) throw new Refused('publish', 'لا يرسل رقم متجرك الآن — راجع حال الربط في إعدادات واتساب.')
   return submit(e, business, bid, v, line, before)
 }
@@ -266,6 +267,7 @@ export const REASONS: Record<string, string> = {
   no_recipient: 'لا رقم صالح للعميل', no_connection: 'لا رقم مربوط لمتجرك', own_number_off: 'متجرك لا يرسل من رقمه الآن', flow_stopped: 'أُوقفت الأتمتة قبل الإرسال', too_late: 'فات وقت الرسالة', customer_gone: 'حُذف العميل',
   cancelled: 'أُلغي قبل الإرسال', moved_on: 'تغيّرت الحالة أو الموعد قبل الإرسال', already_paid: 'سُدّدت الفاتورة', link_closed: 'انتهى رابط الدفع أو دُفع', bought_again: 'اشترى العميل من جديد', already_notified: 'وصله الإشعار الجاهز عن الشيء نفسه',
   opted_out: 'أوقف العميل رسائلك التسويقية', consent_missing: 'صنّف واتساب القالب تسويقًا ولم تؤكّد موافقة عملائك', missing_value: 'قيمة ناقصة في الرسالة', template_missing: 'لا قالب لهذه اللغة على هذا الرقم — أعد النشر', template_pending: 'القالب لم يعتمده واتساب بعد', template_rejected: 'رفض واتساب القالب',
+  needs_card: 'لا بطاقة في حسابك عند Meta — يصل مجانًا من راسلك خلال 24 ساعة وحده',
   quality_low: 'جودة رقمك منخفضة عند واتساب، فتوقف التسويق حفاظًا عليه',
   interrupted: 'انقطع الإرسال ولم يُعد كي لا يتكرر', network_error: 'انقطع الاتصال بواتساب — لم يُعد كي لا يتكرر', '131026': 'الرقم ليس على واتساب أو لا يستقبل', '131050': 'أوقف العميل رسائلك التسويقية', '131049': 'لم يسلّمها واتساب حفاظًا على تجربة العميل',
 }

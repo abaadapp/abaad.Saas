@@ -33,6 +33,8 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `links-page-publish.test.mjs` | the start screen from the shop's own data, publishing the saved draft only, pausing, earlier versions, the QR code, and who may do each |
 | `links-page-switch.test.mjs` | the plan's own commands that open the page for one shop and close it, on an env file with and without a last newline |
 | `links-page-closed.test.mjs` | the switch closed and the tables absent: 404, and the panel works |
+| `sales-corrected.test.mjs` | a corrected sale read with its correction, and the letter, the bell, the files and the doors of the register saying what the cards say |
+| `sales-papers.test.mjs` | the numbers printed in the PDF of the sales report, the profit report and the register, read out of the paper, against the screen, Excel and CSV (needs Chromium and `pdftotext`) |
 | `open-trial.test.mjs` | who signs up from the website: everything open for fourteen days, the account closed after them, and what stays once he pays |
 | `till-session.test.mjs` | the till and the inbox when the session ran out or must end: who is remembered goes on selling, who may not stay reads why at the door |
 | `quiet-faults.test.mjs` | the next invoice number under any prefix, a product saved without touching its tax and stock, a refused receipt that says so, statements, cheques, deliveries, and a limit of requests that counts its own door |

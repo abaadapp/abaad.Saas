@@ -3,7 +3,19 @@ import { C } from './constants.js'
 import * as P from '../t4/permissions.js'
 import { books } from './branches.js'
 import { one, q, type Ctx } from './context.js'
-import { bucketSql, cogsFor, netRevenue, operatingExpenses, SOLD } from './ledger.js'
+import {
+  cogsFor,
+  netRevenue,
+  operatingExpenses,
+  salesSides,
+  salesSidesByBucket,
+  SOLD,
+  uncostedSales,
+  undoneFromBefore,
+  otherIncome,
+  unpostedExpenses,
+  unpostedSales,
+} from './ledger.js'
 import { displayMoney } from './money.js'
 import { addMonths, at, DAY, fl, fY, r3, round, stamp, startOfMonth } from './php.js'
 import { t, truthy, Y, ym, ymd, type T } from './php.js'
@@ -13,7 +25,7 @@ import { awaitingLinks, awaitingRefunds, hasLiveLinks, paymentLinksReady } from 
 import { paymentDistribution, salesTrend } from './sales.js'
 import { type Frag, list, pluck, raw, sql, when } from './sql.js'
 
-const { DASHBOARD, STR, CLASS } = C
+const { DASHBOARD, STR } = C
 const EPOCH = at(1970, 1, 1)
 type Card = Record<string, unknown>
 type Trend = { trend?: string; up?: boolean }
@@ -25,28 +37,6 @@ export function seesMoney(c: Ctx): boolean {
   if (u === null) return false
   return u.role === 'super_admin' || P.isOwner(u) || (u as any).dashboard_money !== false
 }
-
-// ── بيعُ فواتير العملاء المستقلّة (StandaloneInvoiceSales): ضريبتُها وإيرادُها من الدفتر
-const INVOICE_SOURCES = list([STR.INV_SOURCE, STR.INV_CREDIT, STR.INV_DEBIT])
-const invoiceLines = (c: Ctx, { from, to }: Range, branch: number | null): Frag => sql`
-  from journal_lines
-  inner join journal_entries as je on je.id = journal_lines.journal_entry_id
-  inner join accounts as a on a.id = journal_lines.account_id
-  left join journal_entries as orig on orig.id = je.reverses_id
-  where je.business_id = ${c.bid} and a.business_id = ${c.bid} and je.posted = true
-  and ((je.reverses_id is null and je.source in (${INVOICE_SOURCES})) or orig.source in (${INVOICE_SOURCES}))
-  and (a.system_key = 'tax_payable' or a.type = ${STR.REVENUE_TYPE})
-  and not exists (select 1 from customer_credit_note_orders as cn
-    inner join orders as co on co.id = cn.order_id
-    where cn.customer_credit_note_id = je.sourceable_id
-    and je.sourceable_type = ${CLASS.CustomerCreditNote} and co.status = ${STR.CANCELLED})
-  and je.entry_date >= ${ymd(from)}${when(to !== null, () => sql` and je.entry_date < ${ymd(to!)}`)}${when(
-    branch !== null,
-    () => sql` and je.branch_id = ${branch}`
-  )}`
-const NET_CREDIT = raw('sum(journal_lines.credit - journal_lines.debit)')
-export const invoiceSales = async (c: Ctx, range: Range, branch: number | null) =>
-  r3(fl(await pluck(one(c, sql`select ${NET_CREDIT} as v${invoiceLines(c, range, branch)}`), 'v')))
 
 const soldOrders = (c: Ctx, branch: number | null): Frag => sql`
   from orders
@@ -63,13 +53,10 @@ async function salesYear(c: Ctx, branch: number | null) {
     group by bucket`
   )
   const sold = new Map(rows.map((r) => [r.bucket, r]))
-  const range = { from: start, to: addMonths(thisMonth, 1) }
-  const invoiced = new Map(
-    await q(
-      c,
-      sql`select ${bucketSql('je.entry_date', 'month')} as bucket, ${NET_CREDIT} as v${invoiceLines(c, range, branch)}
-    group by bucket`
-    ).then((found) => found.map((r) => [r.bucket, r3(fl(r.v))]))
+  const invoiced = await salesSidesByBucket(
+    c,
+    { start, end: addMonths(thisMonth, 1), branch },
+    'month'
   )
   const months = Array.from({ length: 12 }, (_, i) => addMonths(start, i))
   const upTo = <A>(value: (key: string) => A) =>
@@ -77,24 +64,16 @@ async function salesYear(c: Ctx, branch: number | null) {
   return {
     labels: months.map((_, i) => C.SHORT_MONTHS[c.locale][i]),
     full: months.map((m) => fY(c.locale, m)),
-    data: upTo((key) => r3(fl(sold.get(key)?.s) + (invoiced.get(key) ?? 0))),
+    data: upTo((key) => invoiced.get(key)?.gross ?? 0),
     counts: upTo((key) => (sold.get(key)?.c as number | undefined) ?? 0),
     range: 'year',
     unit: 'month',
   }
 }
 
-/** DashboardMetrics::paymentDistribution — وفواتيرُ العملاء شريحةٌ معها */
-async function distribution(c: Ctx, p: Period, branch: number | null) {
-  const { labels, series } = await paymentDistribution(c, p, null, branch)
-  const invoices = await invoiceSales(c, { from: p.start ?? EPOCH, to: p.end }, branch)
-  const slices = labels.map((label, i) => ({ label, amount: series[i] }))
-  if (invoices !== 0) {
-    slices.push({ label: t(c.locale, 'فواتير العملاء'), amount: invoices })
-    slices.sort((a, b) => b.amount - a.amount)
-  }
-  return { labels: slices.map((s) => s.label), series: slices.map((s) => s.amount) }
-}
+/** DashboardMetrics::paymentDistribution — شرائحُ «إجمالي المبيعات» نفسِه، وفواتيرُ العملاء شريحةٌ فيها */
+const distribution = (c: Ctx, p: Period, branch: number | null) =>
+  paymentDistribution(c, p, null, branch)
 
 // ── المقبوضات (Receipts::between): ما دخل حساباتِ المال من جهة العميل
 async function receipts(c: Ctx, from: T, to: T, branch: number | null) {
@@ -444,12 +423,16 @@ async function cards(
 
   const money = await displayMoney(c, display)
   const versus = before === null ? {} : { versus: versusNote(c, p) }
+  const isolated = (v: number) => `\u2068${money(v).replaceAll(' ', '\u00A0')}\u2069`
   const figures = async (range: Range, start: T | null, sold: { count: number; sum: number }) => {
     const window = { start, end: range.to, branch }
     const expenses = await operatingExpenses(c, window)
     const revenue = await netRevenue(c, window)
+    const sides = await salesSides(c, window)
     return {
-      sales: sold.sum + (await invoiceSales(c, range, branch)),
+      sales: sides.gross,
+      undone: sides.undone,
+      netSales: sides.net,
       average: sold.count ? sold.sum / sold.count : 0,
       expenses,
       net: revenue - (await cogsFor(c, window)) - expenses,
@@ -463,6 +446,37 @@ async function cards(
     ...trend(current[what], last?.[what] ?? null),
     ...versus,
   })
+  // ما يُقال تحت الربح والمصروف حتّى لا يُظنَّ الرقمُ كاملًا: ردُّ بيعِ فتراتٍ سابقة، وبيعٌ بلا تكلفة، ومصروفٌ لم يُرحَّل. لا شيءَ يُخترع ولا يُرحَّل
+  const here = { start: p.start, end: p.end, branch }
+  const fromBefore = await undoneFromBefore(c, here)
+  const bare = await uncostedSales(c, here)
+  const waiting = branch === null ? await unpostedExpenses(c, here) : { count: 0, amount: 0 }
+  const other = await otherIncome(c, here)
+  const unbooked = await unpostedSales(c, here)
+  const unposted =
+    waiting.count > 0
+      ? t(l, 'غير مرحَّل للدفتر: :a (:n) — لا يدخل المصروفات ولا الربح', {
+          a: isolated(waiting.amount),
+          n: waiting.count,
+        })
+      : null
+  const notes = {
+    unposted,
+    profit: joined([
+      Math.abs(other) > 0.0005 ? t(l, 'يشمل إيرادات أخرى ليست مبيعات: :a', { a: isolated(other) }) : null,
+      Math.abs(fromBefore) > 0.0005
+        ? t(l, 'يشمل ردَّ مبيعاتٍ من فترات سابقة: :a', { a: isolated(fromBefore) })
+        : null,
+      bare.count > 0
+        ? t(l, 'تنبيه: مبيعات بقيمة :a (:n بندًا) بلا تكلفة مسجَّلة — الربح لا يطرح تكلفتها', {
+            a: isolated(bare.amount),
+            n: bare.count,
+          })
+        : null,
+      unbooked.count > 0 ? t(l, 'مبيعات لم تُرحَّل للدفتر بعد: :a — في المبيعات لا في الربح', { a: isolated(unbooked.amount) }) : null,
+      waiting.count > 0 ? t(l, 'ومصروفات غير مرحَّلة: :a', { a: isolated(waiting.amount) }) : null,
+    ]),
+  }
   const spending = compared('expenses')
   if (spending.up !== undefined) spending.up = !spending.up // زيادةُ المصروف سيّئة
   return [
@@ -473,7 +487,15 @@ async function cards(
         icon: 'trending-up',
         color: 'success',
         ...compared('sales'),
-        hint: t(l, 'نقدًا وآجلًا، يومَ البيع أو صدور الفاتورة'),
+        hint: joined([
+          t(l, 'نقدًا وآجلًا، يومَ البيع أو صدور الفاتورة'),
+          ...(Math.abs(current.undone) > 0.0005
+            ? [
+                t(l, 'مرتجعات وإلغاءات: :a', { a: isolated(current.undone) }),
+                t(l, 'صافي المبيعات: :a', { a: isolated(current.netSales) }),
+              ]
+            : []),
+        ]),
       },
       'sales',
       [t(l, 'مبيعات الشهر'), t(l, 'مبيعات الفترة')]
@@ -499,6 +521,7 @@ async function cards(
         icon: 'arrow-down-circle',
         color: 'danger',
         ...spending,
+        ...(notes.unposted === null ? {} : { hint: notes.unposted }),
       },
       'expenses'
     ),
@@ -509,6 +532,7 @@ async function cards(
         icon: 'piggy-bank',
         color: current.net < 0 ? 'danger' : 'success',
         ...compared('net'),
+        ...(notes.profit === '' ? {} : { hint: notes.profit }),
       },
       'net_profit'
     ),

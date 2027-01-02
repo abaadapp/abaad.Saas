@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 import type { Currency } from '@/types';
 
 export interface SeasonPerformance {
-    summary: { sales: number; cogs: number; gross_profit: number; margin: number; orders: number; units: number };
+    summary: { sales: number; gross_sales?: number; returns?: number; cogs: number; gross_profit: number; margin: number; orders: number; units: number };
     channels: { key: string; label: string; sales: number; orders: number; gross_profit: number }[];
     top: { product_id: number | null; name: string; units: number; sales: number; gross_profit: number }[];
     /** بيعاتٌ من أصناف الموسم في مدّته لم تُنسب إليه — عدًّا لا مالًا */
@@ -77,7 +77,19 @@ export default function Performance({ seasonId, data, currency }: { seasonId: nu
             {data.window && <PeriodSummary label={data.window.label} from={data.window.from} to={data.window.to} />}
 
             <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 min-[420px]:auto-rows-fr lg:grid-cols-3">
-                <StatCard stat={{ label: 'إجمالي المبيعات', value: m(s.sales), icon: 'banknote', color: 'primary' }} index={0} />
+                <StatCard
+                    stat={{
+                        label: 'إجمالي المبيعات',
+                        value: m(s.gross_sales ?? s.sales),
+                        icon: 'banknote',
+                        color: 'primary',
+                        /* ما أُلغي بعد قيد بيعه والصافي — بتعريف لوحة التحكّم */
+                        ...(Math.abs(s.returns ?? 0) > 0.0005
+                            ? { hint: [t('مرتجعات وإلغاءات: :a', { a: m(s.returns ?? 0) }), t('صافي المبيعات: :a', { a: m(s.sales) })].join('\n') }
+                            : {}),
+                    }}
+                    index={0}
+                />
                 <StatCard stat={{ label: 'تكلفة البضاعة المباعة', value: m(s.cogs), icon: 'boxes', color: 'warning' }} index={1} />
                 <StatCard stat={{ label: 'مجمل الربح', value: m(s.gross_profit), icon: 'trending-up', color: s.gross_profit >= 0 ? 'success' : 'danger' }} index={2} />
                 <StatCard stat={{ label: 'هامش مجمل الربح', value: `${number(s.margin, 1)}%`, icon: 'percent', color: 'info' }} index={3} />
@@ -114,7 +126,7 @@ export default function Performance({ seasonId, data, currency }: { seasonId: nu
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>{t('قناة البيع')}</TableHead>
-                                    <TableHead className="text-end">{t('إجمالي المبيعات')}</TableHead>
+                                    <TableHead className="text-end">{t('صافي المبيعات')}</TableHead>
                                     <TableHead className="text-end">{t('عدد الطلبات')}</TableHead>
                                     <TableHead className="text-end">{t('مجمل الربح')}</TableHead>
                                 </TableRow>
@@ -144,7 +156,7 @@ export default function Performance({ seasonId, data, currency }: { seasonId: nu
                                 <TableRow>
                                     <TableHead>{t('المنتج')}</TableHead>
                                     <TableHead className="text-end">{t('الكمية المباعة')}</TableHead>
-                                    <TableHead className="text-end">{t('إجمالي المبيعات')}</TableHead>
+                                    <TableHead className="text-end">{t('صافي المبيعات')}</TableHead>
                                     <TableHead className="text-end">{t('مجمل الربح')}</TableHead>
                                 </TableRow>
                             </TableHeader>

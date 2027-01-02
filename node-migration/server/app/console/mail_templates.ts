@@ -91,7 +91,7 @@ export function dailySummary(x: Ctx, business: string, d: Summary, label: string
 <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:12px; padding:16px; text-align:center; margin-bottom:16px;">
 <div style="font-size:13px; color:#15803d;">${esc(x.__('مبيعات اليوم'))}</div>
 <div style="font-size:26px; font-weight:bold; color:#166534; margin-top:4px;">${esc(money(d.sales))}</div>
-<div style="font-size:12px; color:${d.trend.up ? '#16a34a' : '#dc2626'}; margin-top:4px;">
+${Math.abs(d.undone) > 0.0005 ? `<div style="font-size:12px; color:#15803d; margin-top:4px;">${esc(x.__('مرتجعات وإلغاءات: :a', { a: money(d.undone) }))} — ${esc(x.__('صافي المبيعات: :a', { a: money(d.kept) }))}</div>\n` : ''}<div style="font-size:12px; color:${d.trend.up ? '#16a34a' : '#dc2626'}; margin-top:4px;">
 ${d.trend.up ? '▲' : '▼'} ${esc(d.trend.text)} ${esc(x.__('مقارنة بالأمس'))}
 </div>
 </div>

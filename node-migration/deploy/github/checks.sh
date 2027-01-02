@@ -13,6 +13,8 @@ if [ "$W" != screens ]; then
     Z=698e182d4e1144476a76e1453057a7cd8b4a5532270ff8813942df620b02a802; curl -fsSL --retry 3 https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64/chrome-headless-shell-linux64.zip -o "$L/b.zip" && echo "$Z  $L/b.zip" | sha256sum -c --quiet && unzip -q "$L/b.zip" -d "$L/browser" || { echo "FAIL  the browser of the papers"; exit 1; }
     export ABAAD_PDF_CHROMIUM="$L/browser/chrome-headless-shell-linux64/chrome-headless-shell"
   fi
+  # تُقرأ أرقامُ الأوراق من داخلها (sales-papers.test.mjs)
+  command -v pdftotext > /dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq poppler-utils; } > /dev/null 2>&1 || { echo "FAIL  pdftotext is not here: the numbers of the papers cannot be read"; exit 1; }
   P=""; [ "$W" = server ] && P="${2:-}"
   start "selling, money, permissions, isolation${P:+ $P}" node node-migration/tests/run.mjs ${P:+--shard="$P"}
   case "$P" in '' | 1/*) start 'types of the server' bash node-migration/tests/types.sh; start 'types of the screens' npx tsc --noEmit ;; esac

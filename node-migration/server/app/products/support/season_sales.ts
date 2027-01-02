@@ -7,6 +7,8 @@ import { all, first, pool, type Row } from './db.js'
 import { current, type Cycle } from './season_cycle.js'
 
 const TOP = 10
+const UNDONE_SQL = `is_held = false and status = 'ملغي' and exists (select 1 from journal_entries s join journal_entries r on r.reverses_id = s.id and r.posted = true
+  where s.sourceable_type = 'App\\Models\\Order' and s.sourceable_id = orders.id and s.business_id = orders.business_id and s.source = 'مبيعات')`
 export const CHANNELS = ['pos', 'website', 'unknown']
 type Scope = { season: Row; channel?: string | null; cycle?: Cycle | null }
 /** SeasonSales::lines — بنودُ الموسم في طلباتٍ مبيعة */
@@ -96,8 +98,11 @@ export async function report(c: Ctx, season: Row, channel: string | null, cycle:
   const sales = r3(sum(rows, 'sales')), cogs = r3(sum(rows, 'cogs')), profit = r3(sales - cogs)
   const l = lines({ season, channel, cycle })
   const count = await first(q, `select count(distinct i.order_id) as n from order_items i where ${l.where}`, l.params)
+  // بنودُ الموسم في طلبٍ أُلغي بعد أن قُيّد بيعُه: بيعٌ رُدَّ، بتعريف الدفتر (reports/ledger.ts). الشروطُ شروطُ `lines` والحالُ معكوسة
+  const back = await first(q, `select coalesce(sum(i.total + coalesce(i.addons_total, 0)), 0) as v from order_items i where ${l.where.replace(SOLD_SQL, UNDONE_SQL)}`, l.params)
+  const returns = r3(Number(back!.v))
   return {
-    summary: { sales, cogs, gross_profit: profit, margin: sales > 0 ? round((profit / sales) * 100, 1) : 0, orders: Number(count!.n), units: sum(rows, 'units') },
+    summary: { gross_sales: r3(sales + returns), returns, sales, cogs, gross_profit: profit, margin: sales > 0 ? round((profit / sales) * 100, 1) : 0, orders: Number(count!.n), units: sum(rows, 'units') },
     channels: await channels(c, cards, season, cycle),
     top: byDesc(rows).slice(0, TOP).map((r) => ({ product_id: r.product_id, name: r.name, units: r.units, sales: r.sales, gross_profit: r3(r.sales - r.cogs) })),
     unattributed: await unattributed(c, season, cycle),

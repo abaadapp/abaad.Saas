@@ -35,7 +35,7 @@ export interface SeasonReportRow {
 
 interface Props {
     rows: SeasonReportRow[];
-    summary: { seasons: number; sold: number; sales: number; gross_profit: number };
+    summary: { seasons: number; sold: number; sales: number; gross_sales?: number; returns?: number; gross_profit: number };
     filters: Record<string, string | null>;
     options: Record<string, Option[]>;
     truncated: { shown: number; total: number } | null;
@@ -58,7 +58,16 @@ export default function ReportsSeasons() {
     const stats = [
         { label: t('عدد المواسم'), value: number(summary.seasons), icon: 'layers', color: 'info' },
         { label: t('مواسم لها مبيعات'), value: `${number(summary.sold)} / ${number(summary.seasons)}`, icon: 'shopping-cart', color: 'primary' },
-        { label: t('إجمالي المبيعات'), value: m(summary.sales), icon: 'banknote', color: 'success' },
+        /* بنودُ الطلبات القائمة: الصافي. وتحته ما بِيع قبل ما أُلغي وما أُلغي — بتسمية لوحة التحكّم */
+        {
+            label: t('صافي المبيعات'),
+            value: m(summary.sales),
+            icon: 'banknote',
+            color: 'success',
+            ...(Math.abs(summary.returns ?? 0) > 0.0005
+                ? { hint: [t('إجمالي المبيعات: :a', { a: m(summary.gross_sales ?? summary.sales) }), t('مرتجعات وإلغاءات: :a', { a: m(summary.returns ?? 0) })].join('\n') }
+                : {}),
+        },
         { label: t('مجمل الربح'), value: m(summary.gross_profit), icon: summary.gross_profit >= 0 ? 'trending-up' : 'trending-down', color: summary.gross_profit >= 0 ? 'success' : 'danger' },
     ];
 
@@ -80,7 +89,7 @@ export default function ReportsSeasons() {
                         <TableRow className="hover:bg-transparent">
                             <TableHead>{t('الموسم')}</TableHead>
                             <TableHead>{t('الحالة')}</TableHead>
-                            <TableHead className="text-end">{t('إجمالي المبيعات')}</TableHead>
+                            <TableHead className="text-end">{t('صافي المبيعات')}</TableHead>
                             <TableHead className="text-end">{t('تكلفة البضاعة المباعة')}</TableHead>
                             <TableHead className="text-end">{t('مجمل الربح')}</TableHead>
                             <TableHead className="text-end">{t('هامش مجمل الربح')}</TableHead>

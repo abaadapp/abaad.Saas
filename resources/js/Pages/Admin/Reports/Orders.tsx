@@ -72,7 +72,7 @@ export default function ReportsOrders() {
 
     const stats = [
         { label: t('عدد الطلبات'), value: number(summary.count), icon: 'shopping-cart', color: 'info' },
-        { label: t('إجمالي المبيعات'), value: m(summary.total), icon: 'wallet', color: 'primary' },
+        { label: t('مبيعات الطلبات السارية'), value: m(summary.total), icon: 'wallet', color: 'primary' },
         { label: t('متوسّط قيمة الطلب'), value: m(summary.average), icon: 'calculator', color: 'success' },
         { label: t('الملغاة'), value: number(summary.cancelled), icon: 'circle-alert', color: summary.cancelled > 0 ? 'warning' : 'success' },
         /*

@@ -53,7 +53,7 @@ const PARSERS: Record<number, (v: string) => unknown> = {
   700: num,
   701: num,
 }
-const types = { getTypeParser: (oid: number) => PARSERS[oid] ?? str } as any
+export const types = { getTypeParser: (oid: number) => PARSERS[oid] ?? str } as any
 
 export type Db = Pick<Pool | PoolClient, 'query'>
 export type Row = Record<string, any>

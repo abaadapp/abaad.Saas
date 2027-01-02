@@ -1073,6 +1073,8 @@ export async function seasons(c: Ctx, f: Filters): Promise<Report> {
           statusLabel: t(l, SEASON_LABEL[st]),
           ...(sums.get(x.id) ?? {
             sales: 0,
+            gross_sales: 0,
+            returns: 0,
             cogs: 0,
             gross_profit: 0,
             margin: 0,
@@ -1089,6 +1091,8 @@ export async function seasons(c: Ctx, f: Filters): Promise<Report> {
       seasons: rows.length,
       sold: rows.filter((r) => r.orders > 0).length,
       sales: r3(sum(rows, (r) => r.sales)),
+      gross_sales: r3(sum(rows, (r) => r.gross_sales)),
+      returns: r3(sum(rows, (r) => r.returns)),
       gross_profit: r3(sum(rows, (r) => r.gross_profit)),
     },
     options: {

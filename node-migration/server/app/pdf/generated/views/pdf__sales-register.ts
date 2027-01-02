@@ -20,7 +20,7 @@ export default async function (env: any, v: any): Promise<void> {
   env.w(
     '    \n    <table class="cards">\n        <tr>\n            <td>\n                <div class="lbl">'
   )
-  env.w(F.e(F.__('إجمالي المبيعات')))
+  env.w(F.e(F.__(R.at(v.totals, 'returns') == null ? 'قيمة العمليات السارية المعروضة' : 'إجمالي المبيعات')))
   env.w('</div>\n                <div class="val">')
   env.w(F.e(await Demo.moneyBase(R.at(v.totals, 'sales'))))
   env.w('</div>\n            </td>\n            <td>\n                <div class="lbl">')
@@ -53,13 +53,28 @@ export default async function (env: any, v: any): Promise<void> {
   env.w(F.e(F.__('المبالغ المتبقية')))
   env.w('</div>\n                <div class="val">')
   env.w(F.e(await Demo.moneyBase(R.at(v.totals, 'outstanding'))))
-  env.w('</div>\n            </td>\n        </tr>\n    </table>\n    ')
+  env.w('</div>\n            </td>\n        </tr>\n')
+  // بيد: ما رُدَّ وأُلغي والصافي، كما على الشاشة وفي الملفّين
+  if (Math.abs(Number(R.at(v.totals, 'returns') ?? 0)) > 0.0005) {
+    env.w('        <tr>\n            <td>\n                <div class="lbl">')
+    env.w(F.e(F.__('مرتجعات وإلغاءات')))
+    env.w('</div>\n                <div class="val">')
+    env.w(F.e(await Demo.moneyBase(R.at(v.totals, 'returns'))))
+    env.w('</div>\n            </td>\n            <td>\n                <div class="lbl">')
+    env.w(F.e(F.__('صافي المبيعات')))
+    env.w('</div>\n                <div class="val">')
+    env.w(F.e(await Demo.moneyBase(R.at(v.totals, 'net_sales'))))
+    env.w('</div>\n            </td>\n            <td></td>\n            <td></td>\n        </tr>\n')
+  }
+  env.w('    </table>\n    ')
   if (R.cmp(R.at(v.totals, 'cancelled'), 0) > 0) {
     env.w('        <p>')
     env.w(
       F.e(
         F.__(
-          'العمليات الملغاة: :n — تُعرض في الجدول ولا تدخل العدد ولا إجمالي المبيعات.',
+          R.at(v.totals, 'returns') == null
+            ? 'العمليات الملغاة: :n — تُعرض في الجدول ولا تدخل العدد ولا إجمالي المبيعات.'
+            : 'العمليات الملغاة: :n — تُعرض في الجدول ولا تدخل العدد؛ وما قُيّد بيعُه منها يدخل إجمالي المبيعات ثم يُطرح في المرتجعات والإلغاءات.',
           R.m(['n', R.at(v.totals, 'cancelled')])
         )
       )

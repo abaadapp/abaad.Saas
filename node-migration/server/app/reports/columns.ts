@@ -8,12 +8,43 @@ import type { Report } from './common.js'
 import { Workbook, type Kind } from './xlsx.js'
 
 type Col = readonly [string, string, string]
-const MAP = C.COLUMNS as unknown as Record<string, Col[]>
+/**
+ * تسميةٌ واحدةٌ للمبيعات في الملفّ كما في اللوحة والشاشة: «إجمالي المبيعات» ما بِيع قبل ما رُدَّ وأُلغي،
+ * و«صافي المبيعات» ما بقي بعده. ومفتاحُ `sales` في تقرير الأرباح هو الصافي، فيُسمّى باسمه، وقبله الإجماليُّ وما رُدَّ.
+ * الثوابتُ المولَّدة تبقى مطابقةً لأصلها؛ التسميةُ تُصحَّح هنا.
+ */
+const NET_SALES = 'صافي المبيعات'
+/** تقريرا الطلبات والموظّفين يجمعان الطلباتِ القائمةَ وحدَها: اسمُه غيرُ اسم «ما بِيع» قبل ما أُلغي */
+const STANDING = 'مبيعات الطلبات السارية'
+const named = (r: string, cols: Col[]): Col[] =>
+  r === 'profit' || r === 'seasons' ? cols.map((x) => (x[0] === 'sales' ? ([x[0], NET_SALES, x[2]] as Col) : x)) : cols
+/** والورقةُ (PDF) تقرأ هذين بعينهما: pdf/generated/classes/ReportColumns.ts */
+export const MAP = Object.fromEntries(
+  Object.entries(C.COLUMNS as unknown as Record<string, Col[]>).map(([r, cols]) => [
+    r,
+    named(r, cols),
+  ])
+) as Record<string, Col[]>
 const SECTIONS = C.SECTIONS as unknown as Record<string, Record<string, Col[]>>
-const CARDS = C.CARDS as unknown as Record<
-  string,
-  [string, string, string, [string, string, string]?][]
->
+type CardRow = [string, string, string, [string, string, string]?]
+export const CARDS = Object.fromEntries(
+  Object.entries(C.CARDS as unknown as Record<string, CardRow[]>).map(([r, rows]) => [
+    r,
+    r === 'profit' || r === 'seasons'
+      ? rows.flatMap((x): CardRow[] =>
+          x[0] === 'sales'
+            ? [
+                ['gross_sales', 'إجمالي المبيعات', 'money'],
+                ['returns', 'مرتجعات وإلغاءات', 'money'],
+                ['sales', NET_SALES, 'money'],
+              ]
+            : [x]
+        )
+      : r === 'orders' || r === 'staff'
+        ? rows.map((x): CardRow => (x[0] === 'total' ? [x[0], STANDING, x[2]] : x))
+        : rows,
+  ])
+) as Record<string, CardRow[]>
 export const has = (r: string) => Object.hasOwn(MAP, r)
 export const sectioned = (r: string) => Object.hasOwn(SECTIONS, r)
 /** (string) على قيمةٍ كما تكتبها PHP */

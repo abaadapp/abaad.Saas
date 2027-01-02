@@ -8,6 +8,7 @@ import { Demo } from './Demo.js'
 import { Activity } from './Activity.js'
 import { R, F } from '../../runtime/index.js'
 import { Pdf } from '../../native/pdf.js'
+import { registerTotals } from '../../native/sales_register.js'
 
 export class SalesRegisterController extends Controller {
   static fqcn = 'App\\Http\\Controllers\\Admin\\SalesRegisterController'
@@ -30,7 +31,7 @@ export class SalesRegisterController extends Controller {
           ['business', await TenantExportGuard.business()],
           ['branch', await Demo.scopeName(true)],
           ['rows', await SalesRegister.rows($request)],
-          ['totals', await SalesRegister.totals($request)],
+          ['totals', await registerTotals(await Demo.bid(), await Demo.currentBranchId())],
           ['generatedAt', R.call(F.now(), 'format', ['Y-m-d H:i'])]
         )
       ),

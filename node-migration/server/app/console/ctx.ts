@@ -46,9 +46,9 @@ export class Ctx {
   constructor(private c: pg.PoolClient, readonly locale: string, readonly write: (s: string) => void) {}
 
   async q(text: string, values: any[] = []): Promise<Row[]> { return (await this.exec(text, values)).rows }
-  async exec(text: string, values: any[] = []): Promise<{ rows: Row[]; count: number }> {
+  async exec(text: string, values: any[] = [], as: unknown = types): Promise<{ rows: Row[]; count: number }> {
     const table = WRITES.exec(text)?.[1]
-    const r = await this.c.query({ text, values, types } as any)
+    const r = await this.c.query({ text, values, types: as } as any)
     if (table && GLOBAL_LOUD.has(table)) this.loud = true // يُسمع الاستعلامُ بعد نجاحه، ولو لم يمسّ صفًّا (QueryExecuted)
     return { rows: r.rows, count: r.rowCount ?? 0 }
   }

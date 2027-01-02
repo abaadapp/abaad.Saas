@@ -32,6 +32,11 @@ describe('a linked shop gets what it lacks, by itself', () => {
     account(); for (const bad of [{ phone: null }, { app: '999' }, { type: 'ON_BEHALF_OF' }]) { sound(bad); await hour(); assert.equal(forms().length, 0, JSON.stringify(bad)) }
     sound(); await hour(); assert.equal(forms().length, 14)
   })
+  test('the owner of the account: a key not allowed to read it does not hold a sound shop back; Meta unwell at that moment does, until she answers', async () => {
+    account(); const reads = (answer) => { sound(); w.outside.rules.unshift({ url: `/${WABA.api}?`, answer }) }
+    for (const bad of [{ status: 502, json: {} }, { status: 400, json: { error: { code: 613, message: 'slow' } } }]) { reads(bad); await hour(); assert.equal(forms().length, 0, JSON.stringify(bad)) }
+    reads({ status: 403, json: { error: { code: 200, message: 'Permissions error' } } }); await hour(); assert.equal(forms().length, 14)
+  })
   test('linked by the merchant’s own application: the sample of the invoice goes up by that application', async () => {
     await w.q("update whatsapp_connections set link_type = 'own_app', token_app_id = '777888', app_secret = $1 where business_id = 1", [w.sealed('their-secret')]); account(); sound({ app: '777888' }); await hour()
     const up = w.outside.calls.filter((c) => c.url.includes('/uploads')); assert.ok(up.length); assert.ok(up.every((c) => c.url.includes('/777888/uploads'))); assert.ok(names().includes('abaad_invoice_paid|ar'))

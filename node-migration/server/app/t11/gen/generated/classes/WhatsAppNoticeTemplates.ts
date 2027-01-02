@@ -65,7 +65,7 @@ WhatsAppLinkCheck.log("notice_template_refused", R.int(R.prop($business, "id")),
   /** لم تحكم Meta على القالب: عطلٌ عندها أو انقطاعٌ أو مفتاحٌ انتهى أو «أبطئ». يُعاد لاحقًا ولا يُكتب ردًّا */
   static unheard($code: any): boolean {
 const $c = R.s($code ?? "");
-return ["", "network_error", "no_session", "1", "2", "4", "10", "17", "190", "401", "403", "408", "429", "80007", "80008"].includes($c) || /^(2\d\d|5\d\d)$/.test($c);
+return ["", "network_error", "no_session", "meta_error", "1", "2", "4", "10", "17", "190", "401", "403", "408", "429", "613", "80007", "80008"].includes($c) || /^(2\d\d|5\d\d)$/.test($c);
   }
 
   /**
@@ -76,7 +76,8 @@ return ["", "network_error", "no_session", "1", "2", "4", "10", "17", "190", "40
 if (F.in_array(R.s(R.prop((await WhatsAppBillingLock.row($connection)), "code")), WhatsAppBillingLock.FOREIGN, true)) return false;
 if (R.at(WhatsAppSenderReadiness.link((await WhatsAppLinkCheck.inspect($connection))), "state") !== "ok") return false;
 const $billing: any = (await WhatsAppOwnApp.billing(R.prop($connection, "waba_id"), R.prop($connection, "access_token"))), $code = R.at(R.at($billing, "meta"), "code");
-if ($code != null && WhatsAppNoticeTemplates.unheard($code)) return false;
+// مفتاحٌ لا يُؤذن له بقراءة المالك ليس حسابًا غريبًا: الفحصُ لا يقف به. ويقف بعطلٍ عابر حتى يُعرف
+if ($code != null && WhatsAppNoticeTemplates.unheard($code) && !/^(10|2\d\d|403)$/.test(R.s($code))) return false;
 return !F.in_array((await WhatsAppBillingLock.refuted($connection, $billing, R.l())), WhatsAppBillingLock.FOREIGN, true);
   }
 
@@ -105,7 +106,10 @@ const $name = R.s(WhatsAppEvent.templateNameForBusiness($id, $event));
 for (const [$language] of R.each($bodies)) if (!$there.has($name + "|" + R.s($language)) && !R.t((await Cache.has(WhatsAppNoticeTemplates.refusedKey($connection, $name, $language))))) { $missing = true; break L1; }
 }
 if (!$missing) return false;
-if (!(await WhatsAppNoticeTemplates.writable($connection))) return false;
+if (!(await WhatsAppNoticeTemplates.writable($connection))) {
+if (R.t((await Cache.add("whatsapp.notice_templates_held." + $waba, 1, R.call(F.now(), "addDay", []))))) WhatsAppLinkCheck.log("notice_templates_held", $id, R.m(["code", "account_not_confirmed"], ["message", "missing notice templates were not submitted: the link or the owner of the account was not confirmed by Meta"]));
+return false;
+}
 // والفحصُ يرسلها أيضًا: واحدٌ منهما لا اثنان
 const $lock: any = Cache.lock("whatsapp-sender:" + $id, 180);
 if (!R.t((await R.call($lock, "get", [])))) return false;

@@ -18,8 +18,8 @@ const { PLAN, CUSTOM, UNLIMITED } = C.AGREEMENT
 const TRIAL = 'trial'
 export const TRIAL_REASON = 'التجربة المفتوحة'
 const LIMITS = { branches: 'max_branches', employees: 'max_employees', products: 'max_products' } as const
-/** سقوفُ التجربة: فرعٌ واحدٌ وثلاثةُ موظّفين (المالك، 2027-01-01) ولو كانت الباقةُ أوسع، والمنتجاتُ اختيارُنا */
-const ROOM: Record<keyof typeof LIMITS, number> = { branches: 1, employees: 3, products: 2000 }
+/** سقوفُ التجربة: فرعٌ واحدٌ وأربعةُ موظّفين غيرُ صاحب المتجر (المالك، 2027-01-02) ولو كانت الباقةُ أوسع، والمنتجاتُ اختيارُنا. والسقفُ يعدّ صاحبَ المتجر، فهو خمسة */
+const ROOM: Record<keyof typeof LIMITS, number> = { branches: 1, employees: 5, products: 2000 }
 /**
  * ما يفتحه مديرُ المنصّة لمتجرٍ من صفحته، واحدًا واحدًا. و`boutique_components_enabled` ليس منها: إطفاؤه بعد أن تُربط به باقةٌ
  * يُسقط حصّةَ البوتيك من بيعها، وفتحُه ينتظر اعتمادَ معالجته الضريبيّة (businesses.ts › assertComponentsMayOpen)

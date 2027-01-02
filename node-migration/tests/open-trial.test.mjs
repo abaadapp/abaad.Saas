@@ -36,7 +36,7 @@ const boss = await w.as('super')
 describe('the day of signing up', () => {
   test('fourteen days, everything agreed to be open, and every page of it opens', async () => {
     const { shop, me } = await signUp(); assert.ok(me.signedIn); assert.equal(shop.registration_source, 'self_signup'); assert.equal(shop.ends_at, shift(14))
-    const a = await agreement(shop.id); assert.deepEqual([...new Set(Object.values(a.features))], [true]); assert.ok(Object.keys(a.features).length >= 13); assert.deepEqual(caps(a), [1, 3, 2000])
+    const a = await agreement(shop.id); assert.deepEqual([...new Set(Object.values(a.features))], [true]); assert.ok(Object.keys(a.features).length >= 13); assert.deepEqual(caps(a), [1, 5, 2000])
     assert.deepEqual(await granted(shop.id), ['gift_orders', 'instagram', 'whatsapp_api', 'whatsapp_business_app'])
     const got = await open(me, GATED); assert.deepEqual(Object.entries(got).filter(([, s]) => s !== 200), [])
   })
@@ -51,12 +51,12 @@ describe('the day of signing up', () => {
     const { me } = await signUp(), p = (await me.get('/admin/subscription/addons')).json.props; assert.equal(p.trial, true); assert.equal(p.everything, true); assert.ok(p.available.length); assert.equal(p.available.some((a) => a.active), false, 'open now, and still asked for'); assert.equal(p.may_request, false)
     assert.equal(p.active.length, 4); assert.deepEqual([...new Set(p.active.map((a) => a.ends_at))], [shift(14)], 'a grant of the trial ends with it')
   })
-  test('one branch and three employees, and no more', async () => {
+  test('one branch and four employees beside the owner, and no more', async () => {
     const { shop, me } = await signUp(); for (let i = 1; i <= 2; i++) await me.post('/admin/branches', { name: 'فرع ' + i, active: true })
     const { n } = await w.one('select count(*) n from branches where business_id = $1 and deleted_at is null', [shop.id]); assert.equal(n, 1)
-    for (let i = 1; i <= 4; i++) await me.post('/admin/employees', { name: 'موظف ' + i, login_username: `staff${shop.id}x${i}`, email: `staff${shop.id}${i}@poc.test`, phone: '9222000' + i, role: 'cashier', job_title: 'كاشير', password: 'test-only-1', password_confirmation: 'test-only-1', status: 'نشط' })
-    // The owner is one of the three, as on every plan
-    assert.deepEqual((await w.q('select role from users where business_id = $1 order by id', [shop.id])).map((u) => u.role), ['admin', 'cashier', 'cashier'])
+    for (let i = 1; i <= 6; i++) await me.post('/admin/employees', { name: 'موظف ' + i, login_username: `staff${shop.id}x${i}`, email: `staff${shop.id}${i}@poc.test`, phone: '9222000' + i, role: 'cashier', job_title: 'كاشير', password: 'test-only-1', password_confirmation: 'test-only-1', status: 'نشط' })
+    // The cap counts the owner, as on every plan
+    assert.deepEqual((await w.q('select role from users where business_id = $1 order by id', [shop.id])).map((u) => u.role), ['admin', 'cashier', 'cashier', 'cashier', 'cashier'])
   })
 })
 describe('the end', () => {

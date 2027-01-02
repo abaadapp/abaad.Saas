@@ -85,7 +85,7 @@ export type World = {
 }
 export type Planned = {
   name: string; category: string; categoryDisplay: string; categoryNew: boolean; categoryId: number | null; sku: string; barcode: string
-  price: number; cost: number; quantity: number; branchQty: [number, number][]; alertQty: number; tax: number; discount: number
+  price: number; cost: number; quantity: number; branchQty: [number, number][]; alertQty: number; tax: number | null; discount: number
   active: boolean; tracksStock: boolean; posEnabled: boolean; published: boolean
   status: 'new' | 'update' | 'invalid' | 'dup_file'; note: string; targetId: number | null; stated: Record<string, boolean>
   grossPrice: number; currentQty: number | null
@@ -120,8 +120,10 @@ export function analyze(p: Payload, w: World): Plan {
   const rows = raw.map((r): Planned => {
     const get = (k: string) => (idx[k] === null || idx[k] === undefined ? '' : cellText(r[idx[k]!]))
     const [name, category, sku, barcode, priceRaw] = ['name', 'category', 'sku', 'barcode', 'price'].map(get)
-    const grossPrice = amount(priceRaw), cost = amount(get('cost')), tax = amount(get('tax')), discount = amount(get('discount'))
-    const rate = tax > 0 ? tax : w.rate
+    const grossPrice = amount(priceRaw), cost = amount(get('cost')), discount = amount(get('discount'))
+    // خانةٌ فارغة «اتبع نسبة المتجر»، وصفرٌ مكتوب «معفى»: كما في نموذج المنتج
+    const tax = get('tax') === '' ? null : amount(get('tax'))
+    const rate = tax !== null && tax > 0 ? tax : w.rate
     const price = options.prices_include_tax && rate > 0 ? roundN(grossPrice / (1 + rate / 100), 3) : grossPrice
     const byBranch = new Map<number, number>()
     for (const [col, branch] of branchColumns) byBranch.set(branch, (byBranch.get(branch) ?? 0) + whole(cellText(r[col])))

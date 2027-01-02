@@ -123,7 +123,7 @@ export function analyze(p: Payload, w: World): Plan {
     const grossPrice = amount(priceRaw), cost = amount(get('cost')), discount = amount(get('discount'))
     // خانةٌ فارغة «اتبع نسبة المتجر»، وصفرٌ مكتوب «معفى»: كما في نموذج المنتج
     const tax = get('tax') === '' ? null : amount(get('tax'))
-    const rate = tax !== null && tax > 0 ? tax : w.rate
+    const rate = tax ?? w.rate
     const price = options.prices_include_tax && rate > 0 ? roundN(grossPrice / (1 + rate / 100), 3) : grossPrice
     const byBranch = new Map<number, number>()
     for (const [col, branch] of branchColumns) byBranch.set(branch, (byBranch.get(branch) ?? 0) + whole(cellText(r[col])))

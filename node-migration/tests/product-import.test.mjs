@@ -28,9 +28,11 @@ test('an empty cell follows the shop, a zero is exempt, ten is ten', async () =>
   assert.deepEqual(out, [[null, '10.500'], ['0.00', '10.000'], ['10.00', '11.000']])
 })
 test('prices with the tax inside: 4 × 10.500 = 42.000 is what the customer pays', async () => {
-  const q = await upload('p.csv', 'الاسم,السعر,الكمية\nشامل,10.500,20\n')
+  const q = await upload('p.csv', 'الاسم,السعر,الكمية,الضريبة %\nشامل,10.500,20,\nشامل معفى,10.500,20,0\nشامل عشرة,11.000,20,10\n')
   await owner.post('/admin/products/import/remap', { mapping: q.mapping, has_header: true, prices_include_tax: true, branch_mode: 'single' }); await confirm()
   const p = await product('شامل'); assert.equal(p.price, '10.000'); assert.equal(await four(p.id), '42.000')
+  // Exempt: there is no tax inside to take out. Ten: 11.000 is 10.000 and its 10%
+  const free = await product('شامل معفى'), ten = await product('شامل عشرة'); assert.deepEqual([free.price, await four(free.id)], ['10.500', '42.000']); assert.deepEqual([ten.price, await four(ten.id)], ['10.000', '44.000'])
 })
 test('a product that is there keeps its rate when the cell is empty', async () => {
   await upload('p.csv', 'الاسم,السعر,الضريبة %\nعشرة,3.000,\n'); await confirm(); const p = await product('عشرة'); assert.deepEqual([p.tax, p.price], ['10.00', '3.000'])

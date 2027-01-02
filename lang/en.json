@@ -3389,6 +3389,7 @@
     "سعر المقاس رقمٌ.": "The size price must be a number.",
     "سعر الوحدة": "Unit price",
     "سعر غير صالح — يُتجاهل": "Invalid price — skipped",
+    "ضريبة غير صالحة — يُتجاهل": "Invalid tax — skipped",
     "سقف الوردية اثنتان وسبعون ساعة على الأكثر": "A shift may not exceed seventy-two hours",
     "سقف ساعات الوردية": "Shift hour limit",
     "سقفٌ يمنع أن تُغطّي النقاط الفاتورة كلّها": "A cap that stops points covering the whole invoice",

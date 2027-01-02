@@ -65,6 +65,20 @@ export function amount(v: string): number {
   const m = /-?\d+(?:\.\d+)?/.exec(phpTrim(v).replace(/[٠-٩٫،,]/g, (ch) => DIGITS[ch]))
   return m ? Number(m[0]) : 0
 }
+const EXEMPT = ['معفى', 'معفي', 'معفاة', 'غير خاضع', 'غير خاضع للضريبة', 'لا', 'صفر', 'بدون', 'exempt', 'zero', 'none', 'no', 'false']
+const TAXED = ['نعم', 'خاضع', 'خاضع للضريبة', 'yes', 'true', 'taxable']
+/**
+ * خانةُ الضريبة كما يقصدها كاتبُها: null «اتبع نسبة المتجر» (فارغةٌ أو شرطةٌ أو «خاضع»)، و0 معفى، وعددٌ نسبتُه. وما لا يُفهم undefined:
+ * يُرفض صفُّه ويُقال، ولا يُعفى بصمت. وخليّةُ Excel بتنسيق «%» تصل كسرًا (0.05 هي 5%)، ولا ضريبةَ دون 1%.
+ */
+export function taxOf(cell: string): number | null | undefined {
+  const s = norm(cell.replace(/\u00a0/g, ' '))
+  if (/^[-–—]*$/.test(s) || TAXED.includes(s)) return null
+  if (EXEMPT.includes(s)) return 0
+  if (!/^[+-]?[\d٠-٩.,٫،]+\s*[%٪]?$/.test(s)) return undefined
+  const n = amount(s), rate = n > 0 && n < 1 && !/[%٪]/.test(s) ? roundN(n * 100, 2) : n
+  return rate < 0 || rate > 100 ? undefined : rate
+}
 const whole = (v: string) => Math.trunc(amount(v)) + 0
 
 export type Payload = {
@@ -78,10 +92,13 @@ export function split(p: Payload): { header: string[]; raw: PhpValue[][] } {
 }
 export type World = {
   t: (text: string) => string
+  /** نسبةُ المتجر */
   rate: number
+  /** أتُضاف الضريبةُ فوق السعر المحفوظ؟ لا في متجرٍ بلا ضريبة، ولا في متجرٍ سعرُه شاملٌ لها: فلا تُستخرج من سعر الملفّ */
+  taxOnTop: boolean
   branches: { id: number; name: string }[]
   categories: { id: number; name: string }[]
-  products: { id: number; name: string; sku: string | null; barcode: string | null; quantity: number }[]
+  products: { id: number; name: string; sku: string | null; barcode: string | null; quantity: number; tax: number | null }[]
 }
 export type Planned = {
   name: string; category: string; categoryDisplay: string; categoryNew: boolean; categoryId: number | null; sku: string; barcode: string
@@ -115,16 +132,14 @@ export function analyze(p: Payload, w: World): Plan {
   const categoryByName = new Map(w.categories.map((c) => [norm(c.name), c.id]))
   const bySku = indexBy(w.products, (x) => x.sku), byBarcode = indexBy(w.products, (x) => x.barcode), byName = indexBy(w.products, (x) => x.name)
   const stockOf = new Map(w.products.map((x) => [x.id, x.quantity]))
+  const taxes = new Map(w.products.map((x) => [x.id, x.tax]))
   const seenSku = new Set<string>(), seenBarcode = new Set<string>(), newCategories = new Map<string, string>()
 
   const rows = raw.map((r): Planned => {
     const get = (k: string) => (idx[k] === null || idx[k] === undefined ? '' : cellText(r[idx[k]!]))
     const [name, category, sku, barcode, priceRaw] = ['name', 'category', 'sku', 'barcode', 'price'].map(get)
     const grossPrice = amount(priceRaw), cost = amount(get('cost')), discount = amount(get('discount'))
-    // خانةٌ فارغة «اتبع نسبة المتجر»، وصفرٌ مكتوب «معفى»: كما في نموذج المنتج
-    const tax = get('tax') === '' ? null : amount(get('tax'))
-    const rate = tax ?? w.rate
-    const price = options.prices_include_tax && rate > 0 ? roundN(grossPrice / (1 + rate / 100), 3) : grossPrice
+    const readTax = taxOf(get('tax')), tax = readTax ?? null
     const byBranch = new Map<number, number>()
     for (const [col, branch] of branchColumns) byBranch.set(branch, (byBranch.get(branch) ?? 0) + whole(cellText(r[col])))
     const quantity = branchColumns.length ? [...byBranch.values()].reduce((a, b) => a + b, 0) : whole(get('quantity'))
@@ -137,7 +152,8 @@ export function analyze(p: Payload, w: World): Plan {
     if (name === '') verdict('invalid', 'بدون اسم — يُتجاهل')
     else if (idx.price === null) verdict('invalid', 'لم يُسنَد عمود السعر — يُتجاهل')
     else if (priceRaw === '' || !/[\d٠-٩]/.test(priceRaw)) verdict('invalid', 'سعر غير صالح — يُتجاهل')
-    else if (price < 0 || cost < 0 || quantity < 0) verdict('invalid', 'قيمة سالبة — يُتجاهل')
+    else if (readTax === undefined) verdict('invalid', 'ضريبة غير صالحة — يُتجاهل')
+    else if (grossPrice < 0 || cost < 0 || quantity < 0) verdict('invalid', 'قيمة سالبة — يُتجاهل')
     else if (nSku !== '' && seenSku.has(nSku)) verdict('dup_file', 'SKU مكرر داخل الملف — يُتجاهل')
     else if (nBar !== '' && seenBarcode.has(nBar)) verdict('dup_file', 'باركود مكرر داخل الملف — يُتجاهل')
     else {
@@ -148,13 +164,16 @@ export function analyze(p: Payload, w: World): Plan {
       if (nSku !== '') seenSku.add(nSku)
       if (nBar !== '') seenBarcode.add(nBar)
     }
+    // النسبةُ التي في السعر: المكتوبة، ثمّ نسبةُ الصنف القائم (صفرُه إعفاء)، ثمّ المتجر
+    const own = targetId === null ? undefined : taxes.get(targetId), rate = tax ?? own ?? w.rate
+    const price = options.prices_include_tax && w.taxOnTop && rate > 0 ? roundN(grossPrice / (1 + rate / 100), 3) : grossPrice
     const says = (list: string[], k: string) => list.includes(norm(get(k)))
     return {
       name, category, categoryDisplay: category !== '' ? category : w.t('بدون قسم'), categoryNew, categoryId, sku, barcode,
       price, cost, quantity, branchQty: [...byBranch], alertQty: get('alert_qty') === '' ? 10 : whole(get('alert_qty')), tax, discount,
       active: !says(OFF, 'status'), tracksStock: !says(UNLINKED, 'tracks_stock'), posEnabled: !says(HIDDEN, 'pos_enabled'), published: !says(HIDDEN, 'published'),
       status, note: w.t(note), targetId,
-      stated: { ...Object.fromEntries(MATCHED.map((k) => [k, get(k) !== ''])), quantity: branchColumns.length > 0 || get('quantity') !== '' },
+      stated: { ...Object.fromEntries(MATCHED.map((k) => [k, get(k) !== ''])), tax: tax !== null, quantity: branchColumns.length > 0 || get('quantity') !== '' },
       grossPrice, currentQty: targetId === null ? null : (stockOf.get(targetId) ?? 0),
     }
   })

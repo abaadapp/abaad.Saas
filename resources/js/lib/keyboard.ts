@@ -48,6 +48,8 @@ export function useOnScreenKeyboard(): void {
             const keyboard = hidden > MIN_KEYBOARD ? Math.round(hidden) : 0;
 
             root.style.setProperty('--kb', `${keyboard}px`);
+            // ولمن يطوي شيئًا أثناء الكتابة (`.cv-page` في app.css)
+            root.toggleAttribute('data-kb', keyboard > 0);
         };
 
         measure();
@@ -58,6 +60,7 @@ export function useOnScreenKeyboard(): void {
             viewport.removeEventListener('resize', measure);
             viewport.removeEventListener('scroll', measure);
             root.style.setProperty('--kb', '0px');
+            root.removeAttribute('data-kb');
         };
     }, []);
 }

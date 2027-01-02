@@ -1,19 +1,25 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (`--waiting`): لا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { WhatsAppOwnApp } from './WhatsAppOwnApp.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
+import { WhatsAppBillingSelf } from './WhatsAppBillingSelf.js'
 import { WhatsAppBillingLock } from './WhatsAppBillingLock.js'
 import { WhatsAppBilling } from './WhatsAppBilling.js'
 import { R, F, Command } from '../../runtime/index.js'
 
 export class RecheckWhatsAppOwnBilling extends Command {
   static fqcn = "App\\Console\\Commands\\RecheckWhatsAppOwnBilling"
-  signature: any = "whatsapp:own-billing"
+  signature: any = "whatsapp:own-billing {--waiting : Ask Meta whether the numbers that wait for a card have one now}"
   description: any = "إعادة قراءة فوترة وصلات تطبيقات التجّار عند ميتا — وإيقاف ما نقضت قراءتُه دليلَه"
 
   async handle(): Promise<any> {
 let $stopped: any; 
+if (R.t(this.option("waiting"))) {
+const $r = (await WhatsAppBillingSelf.sweep());
+this.line(`asked=${R.s(R.at($r, "asked"))} ready=${R.s(R.at($r, "ready"))}`);
+return RecheckWhatsAppOwnBilling.SUCCESS;
+}
 $stopped = 0;
 (await R.call(R.call(WhatsAppConnection.query().where("link_type", WhatsAppOwnApp.TYPE), "where", ["status", "!=", WhatsAppConnection.INACTIVE]), "each", [(async ($connection: any) => { if (((await WhatsAppOwnApp.recheckBilling($connection)) != null)) {
 (($stopped = R.num($stopped) + 1) - 1);

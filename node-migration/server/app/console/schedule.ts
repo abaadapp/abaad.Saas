@@ -51,6 +51,8 @@ export const SCHEDULE: Entry[] = [
   at('whatsapp:sync-templates', '0 * * * *'),
   at('crm:sync-website-lead-alert', '0 * * * *'),
   at('whatsapp:own-billing', '30 6 * * *'),
+  // في Node وحده: من أضاف بطاقته عند Meta ولم يعد إلى أبعاد (المالك 2027-01-02)
+  at('whatsapp:own-billing --waiting', '5-59/10 * * * *', { overlap: 10, background: true, when: 'WhatsAppBillingSelf::waiting' }),
   at('google:sync-reviews', '25 * * * *', { background: true, when: 'GoogleBusiness::configured' }),
   at('alerts:low-stock', '0 8 * * *'),
   at('pos:printing-watch', '20 6 * * *', { overlap: null, when: 'config pos.daily_printing_audit' }),

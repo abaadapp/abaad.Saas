@@ -43,9 +43,13 @@ export type Pane = 'list' | 'thread' | 'details';
  * تنبيهٍ قد يظهر أو يغيب — يُطرح ما هو ثابتٌ وحدَه: الترويسةُ (4rem)
  * وهوامشُ الحاوية (2rem على الهاتف، 3rem من lg).
  */
-export function ConversationPage({ children }: { children: ReactNode }) {
+export function ConversationPage({ children, reading = false }: { children: ReactNode; /** محادثةٌ مفتوحة على شاشةٍ بعمودٍ واحد: تأخذ ما يُرى كلَّه، ولا حدَّ أدنى يدفع مربّعَ الكتابة تحته */ reading?: boolean }) {
     return (
-        <div className="flex min-h-[520px] flex-col h-[calc(100dvh-var(--chrome-top,0px)-6rem)] lg:h-[calc(100dvh-var(--chrome-top,0px)-7rem)]">
+        // وارتفاعُ لوحة المفاتيح (`--kb`) يُطرح: على iPhone وiPad لا تُقلّص اللوحةُ الصفحة، فيبقى ما تكتبه تحتها
+        <div data-reading={reading || undefined} className={cn(
+            'cv-page flex flex-col h-[calc(100dvh-var(--chrome-top,0px)-var(--kb,0px)-6rem)] lg:h-[calc(100dvh-var(--chrome-top,0px)-var(--kb,0px)-7rem)]',
+            reading ? 'min-h-0 lg:min-h-[max(240px,calc(520px-2*var(--kb,0px)))]' : 'min-h-[max(240px,calc(520px-2*var(--kb,0px)))]',
+        )}>
             {children}
         </div>
     );

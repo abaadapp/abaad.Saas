@@ -9,6 +9,7 @@ import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import OwnAppLink, { type OwnAppView } from '@/Pages/Admin/Integrations/partials/OwnAppLink';
 import { useTranslate } from '@/lib/i18n';
+import { onPhone } from '@/lib/phone';
 import BusinessAccountNotice, { problemOf, type BusinessProblem } from '@/Pages/Admin/Integrations/partials/BusinessAccountNotice';
 import EmbeddedSignup, { type EmbeddedConfig, type OnboardingKind, type SignupAssets } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
 import { useMetaTrip } from '@/hooks/useMetaTrip';
@@ -490,6 +491,11 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
             )}
 
             {! own && refusal && <p role="alert" className="mt-4 rounded-[10px] bg-[#fef2f2] px-3 py-2 text-[13px] leading-relaxed text-[#b91c1c]" data-testid="link-refusal">{refusal}</p>}
+            {! own && mayManage && ! came && state === 'disconnected' && config.phone_open && onPhone() && (
+                <p className="mt-4 rounded-[10px] bg-[#eff6ff] px-3 py-2 text-[12px] leading-relaxed text-[#1d4ed8]" data-testid="wa-phone-hint">
+                    {t('إن لم يظهر لك زر المتابعة في صفحة Meta، فصغّر الصفحة بإصبعين أو أدر هاتفك بالعرض.')}
+                </p>
+            )}
             {! own && mayManage && came && <PhoneHelp address={window.location.href.split(/[?#]/)[0]} />}
 
             <PageActions className="mt-5">

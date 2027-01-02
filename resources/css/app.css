@@ -500,3 +500,9 @@ i[data-lucide] {
         transition-duration: 0.01ms !important;
     }
 }
+
+/* المحادثةُ أثناء الكتابة: رأسُ الصفحة يُطوى على iPad أيضًا، وعلى شاشةٍ قصيرة (iPhone بالعرض) تأخذ ما فوق لوحة المفاتيح كلَّه */
+[data-kb] .cv-page[data-reading] .cv-chrome { display: none; }
+@media (max-height: 480px) {
+    [data-kb] .cv-page[data-reading] { position: fixed; inset: 0 0 auto; z-index: 40; height: calc(100dvh - var(--kb, 0px)); min-height: 0; background: #fff; }
+}

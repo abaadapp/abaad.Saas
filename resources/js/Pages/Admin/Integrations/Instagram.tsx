@@ -120,6 +120,11 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
                         <p className="mt-4 text-[12px] text-[#6b7280]" data-testid="ig-revoked">{t('كان مربوطًا بـ @:name ثم فُصل.', { name: link.username })}</p>
                     )}
                     {view.may_manage && <BusinessAccountNotice channel="instagram" className="mt-4" />}
+                    {view.may_manage && onPhone() && (
+                        <p className="mt-4 rounded-[10px] bg-[#eff6ff] px-3 py-2 text-[12px] leading-relaxed text-[#1d4ed8]" data-testid="ig-phone-hint">
+                            {t('ستفتح صفحة دخول من Meta. انزل إلى أسفلها لتجد أزرار الدخول، واختر الدخول عبر Instagram.')}
+                        </p>
+                    )}
                     <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
                         {view.may_manage ? (
                             <>
@@ -146,10 +151,10 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
                 >
                     <div className="flex items-center gap-3 rounded-[14px] border border-[var(--ui-border,#e8e8e8)] p-4" data-testid="ig-account">
                         {link.picture
-                            ? <img src={link.picture} alt="" className="size-12 rounded-full object-cover" referrerPolicy="no-referrer" />
-                            : <span className="flex size-12 items-center justify-center rounded-full bg-[#f4f4f5] text-[#111]"><InstagramIcon className="size-5" /></span>}
+                            ? <img src={link.picture} alt="" className="size-12 shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" />
+                            : <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#f4f4f5] text-[#111]"><InstagramIcon className="size-5" /></span>}
                         <div className="min-w-0">
-                            <p className="font-bold text-[#111]" dir="ltr">@{link.username}</p>
+                            <p className="break-all font-bold text-[#111]" dir="ltr">@{link.username}</p>
                             <p className="text-[12px] text-[#6b7280]">{[link.name, link.account_type].filter(Boolean).join(' · ')}</p>
                         </div>
                     </div>

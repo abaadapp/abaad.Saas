@@ -5,6 +5,7 @@ import { WhatsAppAutoReply } from './WhatsAppAutoReply.js'
 import { Activity } from './Activity.js'
 import { Demo } from './Demo.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
+import { WhatsAppBillingSelf } from './WhatsAppBillingSelf.js'
 import { WhatsAppBillingLock } from './WhatsAppBillingLock.js'
 import { Business } from './Business.js'
 import { WhatsAppFeature } from './WhatsAppFeature.js'
@@ -23,7 +24,7 @@ import { R, F, Inertia } from '../../runtime/index.js'
 
 export class WhatsAppOnboardingController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Admin\\WhatsAppOnboardingController"
-  static sig: Record<string, string[]> = {"callback":["*request"],"phoneStart":["*request"],"phoneReturn":["*request"],"register":["*request"],"test":[],"billingRequest":[],"billingRetry":[],"autoReply":["*request"],"guidedOrders":["*request"]}
+  static sig: Record<string, string[]> = {"callback":["*request"],"phoneStart":["*request"],"phoneReturn":["*request"],"register":["*request"],"test":[],"billingRequest":[],"billingRetry":[],"billingCheck":[],"autoReply":["*request"],"guidedOrders":["*request"]}
 
   async autoReply($request: any): Promise<any> {
 let $business: any, $data: any; 
@@ -56,6 +57,16 @@ return (R.t(R.at($r, "ok")) ? R.call(F.back(), "with", ["toast", R.m(["msg", R.a
   async billingRequest(): Promise<any> {
 
 return (await this.billing((async ($c: any) => (await WhatsAppBillingLock.request($c, R.call(F.auth(), "user", []))))));
+  }
+
+  /** عاد من صفحة الدفع، أو صفحتُه مفتوحةٌ ينتظر: يُسأل عن بطاقته بلا زرّ. جوابٌ في الخلفيّة لا يحرّك الصفحة */
+  async billingCheck(): Promise<any> {
+if (!R.t(this.mayManage())) return R.call(F.response(), "json", [R.m(["state", "none"])]);
+const $c = (await WhatsAppConnections.forKindOrDefault(R.prop((await this.business()), "id"), (F.is_string(F.request("kind")) ? F.request("kind") : null)));
+if ($c == null) return R.call(F.response(), "json", [R.m(["state", "none"])]);
+const $state = (await WhatsAppBillingSelf.check($c, R.call(F.auth(), "user", [])));
+if ($state === "waiting") (await WhatsAppBillingSelf.opened($c));
+return R.call(F.response(), "json", [R.m(["state", $state])]);
   }
 
   async billingRetry(): Promise<any> {

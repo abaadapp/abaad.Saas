@@ -74,10 +74,12 @@ test('inclusive prices in a shop that charges no tax: nothing is taken out', asy
 test('inclusive prices in a shop whose own prices hold the tax: kept as they are', async () => {
   await mode('inclusive', 5); await inclusive('الاسم,السعر,الكمية\nسعره شامل,10.500,20\n'); const p = await product('سعره شامل'); assert.equal(p.price, '10.500'); assert.equal(await four(p.id), '42.000'); await mode('exclusive', 5)
 })
-test('a cell of Excel written as a percentage is the rate it shows, when that is a rate the shop knows; any other fraction is refused', async () => {
-  // 0.1 is the ten of a product above; 0.525 is a price of half a rial, and 0.125 an amount of tax
-  const q = await upload('p.csv', 'الاسم,السعر,الكمية,الضريبة %\nكسر,2.500,20,0.05\nعشر,2.500,20,0.1\nسعر,2.500,20,0.525\nمبلغ,2.500,20,0.125\n'); assert.deepEqual(q.rows.map((r) => r.status), ['new', 'new', 'invalid', 'invalid']); await confirm()
-  assert.deepEqual([(await product('كسر')).tax, (await product('عشر')).tax], ['5.00', '10.00'])
+test('a cell of Excel written as a percentage is the rate it shows, when that is the rate of the shop or of the product; any other fraction is refused', async () => {
+  // Five is what the shop charges, and ten is what «عشر» has. 0.525 is a price of half a rial, 0.125 an amount of tax, and another product's ten says nothing of «جديد»
+  await upload('p.csv', 'الاسم,السعر,الضريبة %\nعشر,2.500,10\nتالف,1,5\n'); await confirm(); await w.q("update products set tax = 0.05 where business_id = 1 and name = 'تالف'")
+  const q = await upload('p.csv', 'الاسم,السعر,الضريبة %\nكسر,2.500,0.05\nعشر,2.500,0.1\nتالف,1,0.05\nجديد,2.500,0.1\nسعر,2.500,0.525\nمبلغ,2.500,0.125\n'); assert.deepEqual(q.rows.map((r) => r.status), ['new', 'update', 'update', 'invalid', 'invalid', 'invalid']); await confirm()
+  // «تالف» kept what the old import made of five per cent: the same file mends it
+  assert.deepEqual([(await product('كسر')).tax, (await product('عشر')).tax, (await product('تالف')).tax], ['5.00', '10.00', '5.00'])
 })
 test('a rate below one that a product has goes out and comes back', async () => {
   await w.q("update products set tax = 0.5 where business_id = 1 and name = 'عشر'"); await upload('p.csv', 'الاسم,السعر,الضريبة %\nعشر,2.500,0.5\n'); await confirm(); assert.equal((await product('عشر')).tax, '0.50')
@@ -88,7 +90,8 @@ test('five, in the ways people write it', async () => {
   assert.deepEqual((await w.q("select distinct tax::text from products where business_id = 1 and name like 'خمسة%'")).map((r) => r.tax), ['5.00']); assert.equal((await w.q("select 1 from products where business_id = 1 and name like 'خمسة%'")).length, ways.length)
 })
 test('a column of prices or amounts is not taken for the rate', async () => {
-  for (const [head, tax] of [['السعر شامل الضريبة', false], ['مبلغ الضريبة', false], ['Price incl. VAT', false], ['Private label', false], ['ضريبة القيمة المضافة', true], ['VAT %', true], ['نسبة الضريبة', true]]) {
+  for (const [head, tax] of [['السعر شامل الضريبة', false], ['مبلغ الضريبة', false], ['Price incl. VAT', false], ['Private label', false], ['VAT amt', false], ['Tax (OMR)', false], ['الضريبة بالريال', false], ['المجموع مع الضريبة', false], ['Net ex VAT', false], ['الرقم الضريبي', false], ['VAT number', false], ['معفى من الضريبة', false], ['Tax exempt', false],
+    ['vat_rate', true], ['product_tax', true], ['VATRate', true], ['نسبة ضريبة القيمة المضافة', true], ['ضريبة القيمة المضافة', true], ['VAT %', true], ['نسبة الضريبة', true]]) {
     const q = await upload('p.csv', `الاسم,السعر,${head}\nعمود,0.500,5\n`); assert.equal(q.mapping.tax, tax ? 2 : null, head)
   }
 })
@@ -100,11 +103,11 @@ test('«taxable» on a product that is exempt makes it follow the shop, and leav
   const free = await product('كان معفى'), ten = await product('كان عشرة'); assert.deepEqual([free.tax, free.price, await four(free.id)], [null, '10.000', '42.000']); assert.deepEqual([ten.tax, ten.price], ['10.00', '10.000'])
 })
 test('words: «خاضع» and a dash follow the shop, «معفى» is exempt', async () => {
-  await upload('p.csv', 'الاسم,السعر,الضريبة %\nكلمة نعم,1,نعم\nكلمة خاضع,1,خاضع للضريبة\nشرطة,1,-\nكلمة معفى,1,معفى\nكلمة لا,1,لا\nغير خاضعة,1,غير خاضعة\nمعفي طويل,1,معفي من الضريبة\nصفرية,1,zero-rated\nخاضعة,1,خاضعة\n'); await confirm()
-  const out = []; for (const name of ['كلمة نعم', 'كلمة خاضع', 'شرطة', 'خاضعة', 'كلمة معفى', 'كلمة لا', 'غير خاضعة', 'معفي طويل', 'صفرية']) out.push((await product(name)).tax); assert.deepEqual(out, [null, null, null, null, '0.00', '0.00', '0.00', '0.00', '0.00'])
+  await upload('p.csv', 'الاسم,السعر,الضريبة %\nكلمة نعم,1,نعم\nكلمة خاضع,1,خاضع للضريبة\nشرطة,1,-\nكلمة معفى,1,معفى\nكلمة لا,1,لا\nغير خاضعة,1,غير خاضعة\nمعفي طويل,1,معفي من الضريبة\nصفرية,1,zero-rated\nنسبة الصفر,1,خاضع لنسبة الصفر\nخاضعة,1,خاضعة\n'); await confirm()
+  const out = []; for (const name of ['كلمة نعم', 'كلمة خاضع', 'شرطة', 'خاضعة', 'كلمة معفى', 'كلمة لا', 'غير خاضعة', 'معفي طويل', 'صفرية', 'نسبة الصفر']) out.push((await product(name)).tax); assert.deepEqual(out, [null, null, null, null, '0.00', '0.00', '0.00', '0.00', '0.00', '0.00'])
 })
 test('a tax that cannot be read is refused in the preview, never taken for exempt; the other rows go in', async () => {
-  const bad = ['#N/A', 'حسب الفاتورة', '-5', '1000', '٥٠٠', '.'], q = await upload('p.csv', 'الاسم,السعر,الضريبة %\n' + bad.map((v, i) => `مرفوض ${i},1,${v}\n`).join('') + 'مقبول,1,٥\n')
+  const bad = ['#N/A', 'حسب الفاتورة', '-5', '1000', '٥٠٠', '.', 'لا ينطبق', 'لا تعفى', 'non-exempt'], q = await upload('p.csv', 'الاسم,السعر,الضريبة %\n' + bad.map((v, i) => `مرفوض ${i},1,${v}\n`).join('') + 'مقبول,1,٥\n')
   assert.deepEqual(q.rows.map((r) => r.status), [...bad.map(() => 'invalid'), 'new']); assert.match(q.rows[0].note, /ضريبة غير صالحة/); await confirm()
   assert.equal((await w.q("select 1 from products where business_id = 1 and name like 'مرفوض%'")).length, 0); assert.equal((await product('مقبول')).tax, '5.00')
 })

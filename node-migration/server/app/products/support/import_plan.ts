@@ -39,8 +39,12 @@ const NUMERIC = /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\
 export type Index = Record<string, number | null>
 
 /** ترويسةُ النسبة لا ترويسةُ مالٍ فيها كلمةُ «ضريبة»: «السعر شامل الضريبة» و«مبلغ الضريبة» لا تُسنَدان وحدَهما */
-const isRate = (head: string) =>
-  /ضريب|\btax|\bvat\b/.test(head) && !/سعر|مبلغ|قيمة|إجمالي|اجمالي|شامل|قبل|بعد|price|amount|value|total|incl|excl/.test(head.replace(/(?:ال)?قيمة (?:ال)?مضافة|value[ -]added/g, ''))
+const isRate = (head: string) => {
+  const s = head.replace(/_/g, ' ').replace(/(?:ال)?قيمة (?:ال)?مضافة|value[ -]added/g, '')
+  return /ضريب|(?<![a-z])(vat|tax)/.test(s)
+    && !/سعر|مبلغ|قيمة|إجمالي|اجمالي|مجموع|بيع|ريال|شامل|قبل|بعد|بدون|رقم|معف|إعفاء|اعفاء|price|amount|amt|value|total|incl|excl|gross|number|exempt|omr/.test(s)
+    && !/(^|\s)(مع|net|with|ex|id|no)(\s|\.|$)/.test(s)
+}
 export function detectColumns(row: PhpValue[]): { isHeader: boolean; index: Index } {
   const cells = row.map(cellText)
   const found: Record<string, number> = {}
@@ -68,15 +72,17 @@ export function amount(v: string): number {
   const m = /-?\d+(?:\.\d+)?/.exec(phpTrim(v).replace(/[٠-٩٫،,]/g, (ch) => DIGITS[ch]))
   return m ? Number(m[0]) : 0
 }
-const EXEMPT = /^(معف|غير خاضع|صفر|بدون|exempt|zero|none|false)|^(لا|no)(\s|$)/, TAXED = /^(نعم|خاضع|yes|true|taxable|standard)/
+// ألفاظٌ بعينها لا ما يشبهها: «خاضع لنسبة الصفر» صفر، و«لا تعفى» لا تُفهم فتُرفض
+const EXEMPT = /^(معفى|معفي|معفاة|معفاه)( من الضريبة)?$|^غير خاضعة?( للضريبة)?$|^(بدون|بلا)( ضريبة)?$|^(لا|no|none|false)$|صفر|^(tax |vat )?exempt$|(^|\s)zero/
+const TAXED = /^(نعم|yes|true|taxable|standard)$|^خاضعة?( للضريبة)?$/
 /** ما يُكتب حول النسبة ولا يغيّرها */
 const AROUND = /[%٪]|(?:ال)?قيمة (?:ال)?مضافة|(?:ال)?ضريبة|(?:في ال|بال)(?:مئة|مائة)|percent|\b(?:vat|tax)\b/g
 /**
  * خانةُ الضريبة كما يقصدها كاتبُها: null «اتبع نسبة المتجر» (فارغةٌ أو شرطة)، و'shop' خاضعٌ بلفظه، وعددٌ نسبتُه و0 معفى. وما لا يُفهم
- * undefined: يُرفض صفُّه ويُقال، ولا يُعفى بصمت. وخليّةُ Excel بتنسيق «%» تصل كسرًا بلا علامته: 0.05 هي 5%. ولا يُقبل كسرٌ إلّا لنسبةٍ
- * يعرفها المتجر (`known`): 0.525 سعرٌ أو مبلغٌ في عمودٍ أُسنِد خطأً، لا 52.5%.
+ * undefined: يُرفض صفُّه ويُقال، ولا يُعفى بصمت. وخليّةُ Excel بتنسيق «%» تصل كسرًا بلا علامته: 0.05 هي 5%. ولا يُقبل كسرٌ إلّا لنسبة
+ * المتجر (`shop`) أو لنسبة الصنف نفسِه (`own`): 0.525 سعرٌ أو مبلغٌ في عمودٍ أُسنِد خطأً، لا 52.5%.
  */
-export function taxOf(cell: PhpValue | undefined, known: Set<number>): number | 'shop' | null | undefined {
+export function taxOf(cell: PhpValue | undefined, shop: number, own: number | null): number | 'shop' | null | undefined {
   if (typeof cell === 'boolean') return cell ? 'shop' : 0
   const s = norm(cellText(cell).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\u00a0/g, ' '))
   if (/^[-–—]*$/.test(s)) return null
@@ -84,7 +90,7 @@ export function taxOf(cell: PhpValue | undefined, known: Set<number>): number | 
   if (!/\d/.test(s.replace(/[٠-٩]/g, '0'))) return EXEMPT.test(s) ? 0 : TAXED.test(s) ? 'shop' : undefined
   if (!/^\+?(\d+\.?\d*|\.\d+)$/.test(bare)) return undefined
   const n = Number(bare)
-  if (n > 0 && n < 1 && !/[%٪]/.test(s) && !known.has(n)) { const shown = roundN(n * 100, 2); return known.has(shown) ? shown : undefined }
+  if (n > 0 && n < 1 && !/[%٪]/.test(s) ) { const shown = roundN(n * 100, 2); return shown === 5 || shown === shop || shown === own ? shown : n === own ? n : undefined }
   return n > 100 ? undefined : n
 }
 const whole = (v: string) => Math.trunc(amount(v)) + 0
@@ -141,14 +147,12 @@ export function analyze(p: Payload, w: World): Plan {
   const bySku = indexBy(w.products, (x) => x.sku), byBarcode = indexBy(w.products, (x) => x.barcode), byName = indexBy(w.products, (x) => x.name)
   const stockOf = new Map(w.products.map((x) => [x.id, x.quantity]))
   const taxes = new Map(w.products.map((x) => [x.id, x.tax]))
-  const known = new Set([5, w.rate, ...taxes.values()].filter((v): v is number => v !== null && v > 0))
   const seenSku = new Set<string>(), seenBarcode = new Set<string>(), newCategories = new Map<string, string>()
 
   const rows = raw.map((r): Planned => {
     const get = (k: string) => (idx[k] === null || idx[k] === undefined ? '' : cellText(r[idx[k]!]))
     const [name, category, sku, barcode, priceRaw] = ['name', 'category', 'sku', 'barcode', 'price'].map(get)
     const grossPrice = amount(priceRaw), cost = amount(get('cost')), discount = amount(get('discount'))
-    const readTax = taxOf(idx.tax === null || idx.tax === undefined ? null : r[idx.tax], known)
     const byBranch = new Map<number, number>()
     for (const [col, branch] of branchColumns) byBranch.set(branch, (byBranch.get(branch) ?? 0) + whole(cellText(r[col])))
     const quantity = branchColumns.length ? [...byBranch.values()].reduce((a, b) => a + b, 0) : whole(get('quantity'))
@@ -156,6 +160,8 @@ export function analyze(p: Payload, w: World): Plan {
     const categoryNew = category !== '' && categoryId === null
     if (categoryNew) newCategories.set(norm(category), category)
     const nSku = norm(sku), nBar = norm(barcode), nName = norm(name)
+    const found = bySku.get(nSku) ?? byBarcode.get(nBar) ?? (nSku === '' && nBar === '' ? (byName.get(nName) ?? null) : null), own = found === null ? null : (taxes.get(found) ?? null)
+    const readTax = taxOf(idx.tax === null || idx.tax === undefined ? null : r[idx.tax], w.rate, own)
     let status: Planned['status'] = 'new', note = 'سيُضاف', targetId: number | null = null
     const verdict = (s: Planned['status'], n: string) => { status = s; note = n }
     if (name === '') verdict('invalid', 'بدون اسم — يُتجاهل')
@@ -166,7 +172,7 @@ export function analyze(p: Payload, w: World): Plan {
     else if (nSku !== '' && seenSku.has(nSku)) verdict('dup_file', 'SKU مكرر داخل الملف — يُتجاهل')
     else if (nBar !== '' && seenBarcode.has(nBar)) verdict('dup_file', 'باركود مكرر داخل الملف — يُتجاهل')
     else {
-      targetId = bySku.get(nSku) ?? byBarcode.get(nBar) ?? (nSku === '' && nBar === '' ? (byName.get(nName) ?? null) : null)
+      targetId = found
       if (targetId !== null) verdict('update', 'موجود — سيُحدَّث')
     }
     if ((status as string) !== 'invalid') {
@@ -174,7 +180,7 @@ export function analyze(p: Payload, w: World): Plan {
       if (nBar !== '') seenBarcode.add(nBar)
     }
     // نسبةُ الصنف القائم تبقى ما لم يكتب الملفُّ غيرَها. و«خاضع» لصنفٍ معفى تعيده إلى نسبة المتجر، ولا تمسّ نسبةً خاصّة
-    const own = targetId === null ? null : (taxes.get(targetId) ?? null), toShop = readTax === 'shop' && own === 0
+    const toShop = readTax === 'shop' && own === 0
     const tax = typeof readTax === 'number' ? readTax : null
     // والتي في السعر الشامل: المكتوبة، ثمّ نسبةُ الصنف، ثمّ المتجر
     const rate = tax ?? (toShop ? null : own) ?? w.rate

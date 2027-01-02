@@ -81,12 +81,12 @@ export async function record(
 }
 
 /** ما سُجّل ولم يُعتمد بعد من كلّ بند */
-export async function pendingQuantities(x: Tx, orderId: number): Promise<Map<number, number>> {
+export async function pendingQuantities(x: Tx, orders: number | number[]): Promise<Map<number, number>> {
   const rows = await x.q(
     `select i.purchase_order_item_id as item_id, sum(i.quantity) as qty from goods_receipt_note_items i
        inner join goods_receipt_notes n on n.id = i.goods_receipt_note_id
-      where n.purchase_order_id = $1 and n.status = $2 and i.purchase_order_item_id is not null group by i.purchase_order_item_id`,
-    [orderId, PENDING]
+      where n.purchase_order_id = any($1) and n.status = $2 and i.purchase_order_item_id is not null group by i.purchase_order_item_id`,
+    [[orders].flat(), PENDING]
   )
   return new Map(rows.map((r) => [Number(r.item_id), num(r.qty)]))
 }

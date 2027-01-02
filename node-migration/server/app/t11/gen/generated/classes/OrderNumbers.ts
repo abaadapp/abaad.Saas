@@ -1,10 +1,10 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// وُلد من Laravel، ثمّ حُرّر بيدٍ في 2027-01-02 (nextNumber): لا يُولَّد فوقه. والقاعدةُ نفسُها في pos/sale.ts
 /* eslint-disable */
 import { Snapshot } from './Snapshot.js'
 import { Order } from './Order.js'
 import { Contention } from './Contention.js'
 import { Setting } from './Setting.js'
-import { R, F, DB } from '../../runtime/index.js'
+import { R, F } from '../../runtime/index.js'
 
 export class OrderNumbers {
   static fqcn = "App\\Support\\OrderNumbers"
@@ -26,12 +26,12 @@ return (await Contention.retry((async () => (await Order.query().create(R.add(R.
   }
 
   async nextNumber($prefix: any, $start: any = 1): Promise<any> {
-let $offset: any, $driver: any, _t1: any, $suffix: any, $last: any, $n: any; $prefix = R.s($prefix); $start = R.int($start); 
-$offset = (F.strlen($prefix) + 1);
-$driver = R.call(DB.connection(), "getDriverName", []);
-$suffix = (_t1 = $driver, (_t1 === "pgsql") ? ("" + "NULLIF(regexp_replace(SUBSTRING(number FROM " + R.s($offset) + "), '\\D', '', 'g'), '')::bigint") : (_t1 === "mysql" || _t1 === "mariadb") ? ("" + "CAST(SUBSTRING(number, " + R.s($offset) + ") AS UNSIGNED)") : ("" + "CAST(SUBSTR(number, " + R.s($offset) + ") AS INTEGER)"));
-$last = (await R.call(R.call(R.call(Order.query().where("business_id", (await this.bid())), "where", ["number", "like", (R.s($prefix) + "%")]), "orderByRaw", [("" + R.s($suffix) + " DESC")]), "value", ["number"]));
-$n = (R.t($last) ? R.int(F.substr($last, F.strlen($prefix))) : F.max(0, (R.num($start) - 1)));
+let $at: any, $last: any, $n: any; $prefix = R.s($prefix); $start = R.int($start); 
+// البادئةُ ثمّ أرقامٌ وحدها، والموضعُ بالحروف كما تعدّها PostgreSQL لا بالبايتات: وإلّا عاد رقمٌ مستعملٌ فتوقّف البيع
+$at = (F.mb_strlen($prefix) + 1);
+$last = (await R.call(R.call(Order.query().where("business_id", (await this.bid())), "where", ["number", "like", (R.s($prefix) + "%")]), "whereRaw", [("SUBSTRING(number FROM " + R.s($at) + ") ~ '^[0-9]{1,18}$'")]));
+$last = (await R.call(R.call($last, "orderByRaw", [("SUBSTRING(number FROM " + R.s($at) + ")::bigint DESC")]), "value", ["number"]));
+$n = (R.t($last) ? R.int(F.mb_substr($last, F.mb_strlen($prefix))) : F.max(0, (R.num($start) - 1)));
 return (R.s($prefix) + R.s(F.str_pad(R.s(R.add($n, 1)), 6, "0", 0)));
   }
 

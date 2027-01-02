@@ -9,7 +9,7 @@ import { logActivity, stampLive } from '../../settings/activity.js'
 import { Abort, back, merchant, routeUrl, sendError, type Ctx, type Handler, type Reply } from '../../settings/http.js'
 import * as P from '../../settings/permissions.js'
 import { resolveLaravelAuth } from '../../t4/session.js'
-import { csrfOk, seenFlash, touchAndAge } from '../../t4/session_write.js'
+import { csrfOk, ENDS_HERE, endAtDoor, seenFlash, touchAndAge } from '../../t4/session_write.js'
 import { db, laravelBase } from '../../t4/env.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../../t4/tenancy.js'
 import { planned } from '../../website/base.js'
@@ -51,14 +51,19 @@ async function tenant(c: Ctx, held: { c?: Ctx; limited?: boolean }): Promise<Rep
   const write = !['GET', 'HEAD'].includes(ctx.request.method())
   const json = expectsJson((n) => ctx.request.header(n))
   // الإنهاءُ الصلب يهدم الجلسةَ في Laravel وحدَه (T4C): كما في سلسلة C4
-  const resume = (): never => {
+  const stop = async (reason: string): Promise<Reply> => {
+    if (ENDS_HERE) {
+      await endAtDoor(ctx, c.sid, c.user as any, says(reason))
+      return json ? { json: { ok: false, blocked: reason, message: says(reason) }, status: 403 } : { to: routeUrl('login') }
+    }
     if (write || c.session._resumed) ctx.response.status(409).send('C4: session state mismatch')
     else ctx.response.redirect().clearQs().toPath(`${laravelBase}/session/resume?to=${encodeURIComponent(ctx.request.url(true))}`)
     throw new Sent()
   }
   const says = (reason: string) => c.t((C.TENANCY_MESSAGES as Record<string, string>)[reason])
   if (Object.hasOwn(c.session, 'impersonator_id')) {
-    if (await supportRefusal(c.session)) return resume()
+    const refused = await supportRefusal(c.session)
+    if (refused) return stop(refused)
     if (!write) return null
     held.c = c
     // ‎Tenancy::supportViewOnly‎
@@ -78,7 +83,7 @@ async function tenant(c: Ctx, held: { c?: Ctx; limited?: boolean }): Promise<Rep
   }
   const reason = await blockReason(c.user as any)
   if (reason === null) return null
-  if (isHard(reason)) return resume()
+  if (isHard(reason)) return stop(reason)
   return json ? { json: { ok: false, blocked: reason, message: says(reason) }, status: 403 } : { to: routeUrl('subscription.expired') }
 }
 /** سطرُ «طلب عبر الدعم» بعد أن تُعرف حالةُ الردّ */

@@ -44,6 +44,8 @@ export async function index(x: Tx, request: LaravelRequest): Promise<Reply> {
     [x.bid]
   )
   const items = groupBy(await x.q('select * from purchase_order_items where purchase_order_id = any($1) order by id asc', [rows.map((r) => r.id)]), 'purchase_order_id')
+  // ما سُجّل وينتظر الاعتماد لا يُعرض للاستلام ثانيةً، كما في صفحة الأمر
+  const waiting = await Receipts.pendingQuantities(x, rows.map((r) => r.id))
   const read = mayRead(x)
   const money = await displayMoney(c, x.http.session.display_currency ?? null)
   const span = period.start === null && period.end === null ? 'منذ البداية' : 'خلال الفترة'
@@ -65,7 +67,7 @@ export async function index(x: Tx, request: LaravelRequest): Promise<Reply> {
           items:
             p.status === O.RECEIVED
               ? []
-              : own.map((i) => ({ id: i.id, name: i.name, quantity: int(i.quantity), received: int(i.received_quantity), remaining: Receipts.remaining(i), cost: num(i.cost) })),
+              : own.map((i) => ({ id: i.id, name: i.name, quantity: int(i.quantity), received: int(i.received_quantity), remaining: Math.max(0, Receipts.remaining(i) - Math.trunc(waiting.get(Number(i.id)) ?? 0)), cost: num(i.cost) })),
           branch: p.branch_name ?? '—',
           supplier: p.supplier_name ?? p.own_supplier ?? '—',
           status: p.status,
@@ -394,7 +396,7 @@ export async function hideUnit(x: Tx, request: LaravelRequest): Promise<Reply> {
 
 /** ReceiveRefused: خبرٌ يُقال، أو خطأٌ على النموذج */
 const refused = (x: Tx, e: unknown): Reply =>
-  e instanceof ReceiveRefused && e.tone === 'info' ? back({ msg: e.message, type: 'info' }) : { back: true, errors: { receive: runtimeMessage(x, e) }, input: false }
+  e instanceof ReceiveRefused && e.tone === 'info' ? back({ msg: e.message, type: 'info' }) : { ...back({ msg: runtimeMessage(x, e), type: 'danger' }), errors: { receive: runtimeMessage(x, e) }, input: false }
 
 export async function receive(x: Tx, request: LaravelRequest): Promise<Reply> {
   allow(x, 'RECEIPT_CREATE')

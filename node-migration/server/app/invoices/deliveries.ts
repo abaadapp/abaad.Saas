@@ -3,7 +3,7 @@ import { store as rules } from '../core/validation/generated/admin_delivery_note
 import { isArr } from '../core/validation/php.js'
 import { day, now, parse } from '../console/clock.js'
 import { ISSUED } from './figures.js'
-import { action, binds, dateOf, done, guarded, key, Missing, nextNumber, num, only, paginate, qty, Refused, round3, type Api, type Books, type Row } from './kit.js'
+import { action, any, binds, words, dateOf, done, guarded, key, Missing, nextNumber, num, only, paginate, qty, Refused, round3, type Api, type Books, type Row } from './kit.js'
 import { liveOf, post, reverse } from './ledger.js'
 import { ensureAllocated, lockShelves, move } from './stock.js'
 
@@ -12,8 +12,8 @@ const MODEL = 'App\\Models\\DeliveryNote', SOURCE = 'delivery_note'
 
 export const index = action(async (a) => {
   const [p, values] = binds()
-  // البحثُ في Laravel لا يصفّي شيئًا: شرطُ whereHas صار «صلةُ الفاتورة أو المطابقة» فيصدق على كلّ مذكّرة (LARAVEL-DIFFERENCES ج٦-٢)
-  const where = `where n.business_id = ${p(a.bid)} and n.customer_invoice_id is not null`
+  let where = `where n.business_id = ${p(a.bid)} and n.customer_invoice_id is not null`
+  for (const word of words(a.request)) where += ` and (${any(['n.number', 'i.number', 'i.customer_name'], word, p)})`
   const { rows, meta } = await paginate(
     a,
     `n.*, i.number as invoice_number, i.customer_name as invoice_customer, p.name as project_name, c.name as customer_label, (select sum(d.quantity) from delivery_note_items d where d.delivery_note_id = n.id) as quantity`,
@@ -66,6 +66,8 @@ async function deliver(a: Api, invoice: Row, items: Row[], wanted: Map<number, n
       const p = moves && item.product_id ? products.get(item.product_id) : null
       return p && (p.tracks_stock ?? true) ? p : null
     }
+    // المطلوبُ من الصنف في كلّ بنوده معًا، لا في كلّ بندٍ وحدَه
+    const asked = new Map<number, number>()
     for (const [id, n] of wanted) {
       const item = byId.get(id)
       if (!item) throw new Refused(x.__('هذا البند ليس من بنود الفاتورة.'))
@@ -74,7 +76,8 @@ async function deliver(a: Api, invoice: Row, items: Row[], wanted: Map<number, n
       if (!product) continue
       if (!Number.isInteger(n)) throw new Refused(x.__('«:item» يُعدّ في المخزون بالوحدة الكاملة — اكتب كميةً صحيحة.', { item: item.description }))
       const have = await onShelf(x, bid, branchId, product)
-      if (have < n) throw new Refused(x.__('«:item»: المتاح في المخزن :have فقط.', { item: item.description, have }))
+      asked.set(product.id, (asked.get(product.id) ?? 0) + n)
+      if (have < asked.get(product.id)!) throw new Refused(x.__('«:item»: المتاح في المخزن :have فقط.', { item: item.description, have }))
     }
     const number = await x.tx(() => nextNumber(x, bid, 'delivery_notes', 'DN-'))
     const note = await x.insert('delivery_notes', {

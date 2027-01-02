@@ -42,8 +42,8 @@ export async function index(f: F): Promise<Reply> {
   const current = given(asked) ? runs.find((r) => r.id === Math.trunc(num(asked))) : runs[0]
   const taken = new Set(all.map((r) => Pay.ym(r.period)))
   const t = now()
-  // subMonths يفيض: ‎31 ديسمبر − 1‎ = ‎1 ديسمبر‎
-  const open = [0, 1, 2, 3, 4, 5].map((i) => new Date(Date.UTC(t.year, t.month - 1 - i, t.day)).toISOString().slice(0, 7)).filter((m) => !taken.has(m))
+  // من أوّل الشهر لا من يومه: في ٣١ يفيض الشهرُ القصير إلى ما بعده فيغيب عن القائمة
+  const open = [0, 1, 2, 3, 4, 5].map((i) => new Date(Date.UTC(t.year, t.month - 1 - i, 1)).toISOString().slice(0, 7)).filter((m) => !taken.has(m))
   return {
     page: 'Admin/Payroll/Index',
     props: {

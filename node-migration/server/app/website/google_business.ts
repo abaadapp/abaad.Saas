@@ -204,14 +204,12 @@ export async function syncReviews(c: Pick<Ctx, 'bid' | 't'>, branch: Row): Promi
 }
 const text = (v: unknown) => { const s = String(v ?? ''); return falsy(s) ? null : s }
 const STARS = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE']
-/** ‎Carbon::parse($value)‎ ثمّ حفظُه: يُكتب بساعة منطقته هو (Z) لا بتوقيت التطبيق — كما يفعل Eloquent */
+/** لحظةُ Google (‎Z‎ أو بإزاحة) بتوقيت المتاجر: العمودُ يُقرأ به، فلو كُتبت بساعة UTC تقدّم التقييمُ أربعَ ساعات ووقع ليلُه في اليوم السابق */
 export function time(v: unknown): string | null {
   if (blank(v)) return null
   const s = String(v), n = carbonParse(s)
   if (n === null) return null
-  const zone = /([+-])(\d\d):?(\d\d)\s*$/.exec(s.replace(/^\d{4}-\d\d-\d\d/, ''))
-  if (zone) return formatTime({ sse: n.sse + (zone[1] === '-' ? -60 : 60) * (Number(zone[2]) * 60 + Number(zone[3])), us: n.us }, 'Y-m-d H:i:s', 'UTC')
-  return formatTime(n, 'Y-m-d H:i:s', /z\s*$/i.test(s) ? 'UTC' : TZ)
+  return formatTime(n, 'Y-m-d H:i:s', TZ)
 }
 async function pull(c: Pick<Ctx, 'bid' | 't'>, branch: Row, { a, place, base }: { a: Row; place: Row; base: string }): Promise<Synced> {
   const { t } = c, first = place.gbp_synced_at === null, seen: string[] = []

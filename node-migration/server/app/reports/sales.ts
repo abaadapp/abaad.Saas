@@ -295,10 +295,10 @@ export async function salesTrend(
   }
   return out
 }
-/** now()->subMonths(11): Carbon يفيض باليوم (٣١ مارس ← ٣١ أبريل = ١ مايو) */
+/** أوّلُ الشهر قبل أحدَ عشر شهرًا: اثنا عشر شهرًا في أيّ يومٍ كان اليوم */
 const minus11 = (n: T): T => {
   const k = Y(n) * 12 + M(n) - 1 - 11
-  return at(Math.floor(k / 12), (k % 12) + 1, D(n))
+  return at(Math.floor(k / 12), (k % 12) + 1, 1)
 }
 
 export async function paymentBreakdown(

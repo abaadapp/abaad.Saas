@@ -7,6 +7,7 @@ import { allows } from '../support/features.js'
 import { strLimit } from '../support/str.js'
 import { acquireLock, decrypt, encrypt, releaseLock } from '../laravel_queue.js'
 import { json, type Reply, request } from '../http.js'
+import { time as written } from '../../website/google_business.js'
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token', REVIEWS_URL = 'https://mybusiness.googleapis.com/v4/'
 const MAX_PAGES = 400
@@ -74,11 +75,6 @@ async function get(x: Ctx, a: Row, url: string): Promise<{ data: any; error: nul
     return { data: null, error }
   }
   return { data: null, error: readable(x, r!.status, String(json(r!)?.error?.message ?? '')) }
-}
-/** GoogleBusiness::time — الوقتُ كما كُتب في النصّ بلا تحويل منطقة: هكذا يحفظه Eloquent من Carbon بمنطقة UTC (LARAVEL-DIFFERENCES C3-8) */
-function written(v: unknown): string | null {
-  const m = typeof v === 'string' ? /^\s*(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?\s*$/.exec(v) : null
-  return m && parse(`${m[1]} ${m[2]}`) ? `${m[1]} ${m[2]}` : null
 }
 const STARS: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 }
 const said = (v: unknown) => { const s = String(v ?? ''); return s === '' || s === '0' ? null : s }

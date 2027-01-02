@@ -50,7 +50,7 @@ export default function InvoiceDeliveryCard({ invoiceId }: { invoiceId: number }
 
     const form = useForm({
         quantities: {} as Record<number, string>,
-        delivered_at: new Date().toISOString().slice(0, 10),
+        delivered_at: new Date().toLocaleDateString('en-CA'),
         recipient: panel?.recipient ?? '',
         driver: '',
         address: panel?.address ?? '',

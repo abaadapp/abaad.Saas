@@ -102,7 +102,7 @@ export default function Cheques() {
     const returnForm = useForm({ reason: "" });
 
     const clearForm = useForm({
-        cleared_on: new Date().toISOString().slice(0, 10),
+        cleared_on: new Date().toLocaleDateString("en-CA"),
         bank_account_id: bankAccounts[0]?.value ?? "",
     });
     const bounceForm = useForm({ reason: "" });

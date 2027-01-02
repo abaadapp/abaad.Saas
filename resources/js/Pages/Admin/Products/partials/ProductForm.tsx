@@ -310,6 +310,9 @@ export default function ProductForm({
         ...(editing ? { _method: 'put' } : {}),
     });
 
+    /** الكمّيّةُ كما فُتحت بها الصفحة، أو كما رجعت من آخر حفظ */
+    const openedQuantity = useRef(product ? String(product.qty) : '');
+
     /** ما اختير من صورٍ في الإضافة — بترتيبه، والأولى رئيسية */
     const [drafts, setDrafts] = useState<DraftImage[]>([]);
     useDraftUrlsReleased(drafts);
@@ -541,7 +544,13 @@ export default function ProductForm({
          * الفراغُ يصل الخادمَ `null` فيفكّ الربط — فلو أُرسل من شاشةٍ لا حقلَ
          * فيها لَفكّ صنفًا عن بوتيكه بحفظةِ سعر.
          */
-        form.transform((data) => {
+        form.transform((all) => {
+            /*
+             * والكمّيّةُ لا تُرسل إن لم تُغيَّر: ما بيع والصفحةُ مفتوحة كان يعود
+             * إلى الرفّ بحفظةِ سعر، ومعه حركةٌ وقيدٌ لم يطلبهما أحد.
+             */
+            const { quantity, ...others } = all;
+            const data = (editing && quantity === openedQuantity.current ? others : all) as typeof all;
             // ومن لا يملك فعلَ الربط لا يُرسل الحقلَ: يبقى الصنفُ على صاحبه كما حُفظ
             if (offersBoutiques && mayAssignBoutique) return data;
 
@@ -559,6 +568,12 @@ export default function ProductForm({
             // إلى الأعلى تُربك من كان أسفل قسمٍ طويل. والإضافة تنتقل إلى
             // القائمة فلا يعنيها هذا.
             preserveScroll: true,
+            onSuccess: (page) => {
+                const saved = (page.props as { product?: Product }).product;
+                if (!editing || saved?.id !== product!.id) return;
+                openedQuantity.current = String(saved.qty);
+                form.setData('quantity', openedQuantity.current);
+            },
             onError: (errors) => {
                 const first = Object.keys(errors)[0];
                 if (first) pick(sectionOf(first));

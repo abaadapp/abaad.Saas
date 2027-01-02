@@ -231,6 +231,8 @@ export const update: Handler = async (c, request) => {
   data.cost ??= 0
   if (request.all.has('tracks_stock')) data.tracks_stock = request.boolean('tracks_stock')
   const ready = await giftCard(c, data, product)
+  // لم تُرسَل الكمّيّة: لم يغيّرها أحد، فيبقى ما في الرفّ ساعةَ الحفظ لا ما كان ساعةَ فُتحت الصفحة
+  const keepsQuantity = !request.all.has('quantity')
   ready.quantity ??= 0
   ready.alert_qty ??= 10
   ready.tax ??= null
@@ -239,7 +241,7 @@ export const update: Handler = async (c, request) => {
     const locked = await productOf(c, product.id, tx, true)
     await holdForLink(c, tx, ready.boutique_id, locked.boutique_id === null ? null : Number(locked.boutique_id))
     await lockShop(tx, c.bid)
-    if (!(ready.tracks_stock ?? locked.tracks_stock)) ready.quantity = Number(locked.quantity)
+    if (keepsQuantity || !(ready.tracks_stock ?? locked.tracks_stock)) ready.quantity = Number(locked.quantity)
     const { branch, delta } = await assertQuantity(c, tx, locked, ready.quantity)
     const row = await save(tx, 'products', locked, ready)
     await T5.adjust(tx, c.bid, branch, row.id, delta)

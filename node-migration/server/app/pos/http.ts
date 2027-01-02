@@ -2,7 +2,7 @@
  * C5 — باب مسارات الصندوق `/pos/*`: auth → throttle → export.tenant → tenant → business → ability → plan → pos.branch → المعالج.
  *
  * نظيرُ `settings/http.ts` (C4) لمجموعةٍ وسائطُها غيرُ وسائط اللوحة: لا `panel`، والباقةُ تُسأل في كلّ مسار، والفرعُ من جهاز
- * الصندوق (كعكة pos_device). الجلسةُ يملكها Laravel (T4C): ما يهدمها هناك يُحوَّل إلى ‎/session/resume‎ في GET ويُردّ 409 في الكتابة.
+ * الصندوق (كعكة pos_device). حين يملك الجلسةَ Laravel (T4_SESSION_OWNER=laravel): ما يهدمها يُحوَّل إلى ‎/session/resume‎ في GET ويُردّ 409 في الكتابة.
  */
 import { ziggyFn } from '../core/ziggy_fn.js'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -24,7 +24,7 @@ import { db, laravelBase } from '../t4/env.js'
 import { tableFor } from '../t4/route_groups.js'
 import type { Web } from '../shell/web.js'
 import { resolveLaravelAuth } from '../t4/session.js'
-import { csrfOk, refreshCookies, seenFlash, touchAndAge } from '../t4/session_write.js'
+import { createSession, csrfOk, ENDS_HERE, endAtDoor, refreshCookies, seenFlash, touchAndAge } from '../t4/session_write.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { translations } from '../t5/lang.js'
 import { C } from './constants.js'
@@ -66,8 +66,8 @@ export type Reply =
   | { json: unknown; status?: number; flags?: JsonFlags; cache?: string }
   /** ردّ المعالجُ بنفسه */
   | { sent: true }
-  /** ما يهدم الجلسة: يُترك لـLaravel */
-  | { resume: true }
+  /** ما يهدم الجلسة، وسببُه لصاحبها */
+  | { stop: string; foreign?: boolean }
 
 export { Abort, routeUrl }
 export const back = (toast?: Toast): Reply => ({ back: true, toast })
@@ -82,6 +82,7 @@ const isJson = (ctx: HttpContext) => expectsJson((n) => ctx.request.header(n))
 const sendJson = (ctx: HttpContext, status: number, body: unknown, flags?: JsonFlags) =>
   ctx.response.status(status).header('content-type', 'application/json').send(json(body, flags))
 
+type Stop = (why: string, blocked: string, foreign?: boolean) => Promise<unknown>
 type Entered = { c?: Ctx; cookies?: () => void }
 export const till =
   (handler: Handler, gate: Gate = {}) =>
@@ -120,16 +121,24 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
   const write = !['GET', 'HEAD'].includes(ctx.request.method())
   const wantsJson = isJson(ctx)
   const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
-  const { session, sid, via } = auth
-  let row = auth.user
+  let { session, sid } = auth, row = auth.user
   if (write && !csrfOk(ctx, session)) return sendError(ctx, 'ar', 419, 'CSRF token mismatch.')
   const resume = () =>
     write || session._resumed
       ? ctx.response.status(409).send('C5: session state mismatch')
       : ctx.response.redirect().clearQs().toPath(`${laravelBase}/session/resume?to=${encodeURIComponent(ctx.request.url(true))}`)
-  if (row && via === 'remember') return resume()
+  /** لا يبقى داخلًا: يُخرَج ويُقال له السببُ عند الباب */
+  const stop: Stop = async (why, blocked, foreign = false) => {
+    if (!ENDS_HERE) return resume()
+    await endAtDoor(ctx, sid, row!, why, foreign ? { foreign_device: true } : {})
+    return wantsJson ? sendJson(ctx, 403, { ok: false, blocked, message: why }) : redirect(ctx, routeUrl('login'))
+  }
   let alive = false
-  if (sid) {
+  // «تذكّرني» وقد انتهت جلستُه: تُنشأ له جلسةٌ ويُكمل طلبَه، بيعةً كان أو صفحة
+  if (row && auth.via === 'remember') {
+    if (!ENDS_HERE) return resume()
+    ;({ sid, session } = await createSession(ctx, row))
+  } else if (sid) {
     const visit = ctx.request.method() === 'GET' && !ctx.request.ajax() && row
     const url = `${ctx.request.protocol()}://${ctx.request.host()}${normalisedUrl(ctx)}` // ‎fullUrl()‎: الاستعلامُ مرتَّبًا كما تكتبه Symfony
     alive = await touchAndAge(sid, seenFlash(session), visit ? { url, route } : null)
@@ -181,17 +190,17 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
         const key = (C.PLAN_ROUTES as Record<string, string>)[route]
         if (key === undefined ? !(await posRecords(c)) : !featureAllowed(shop, key))
           throw new Abort(403, featureRefusal(locale, shop, key ?? 'pos'))
-        const stop = await bindBranch(c, supporting)
-        const reply = stop ?? (await handler(c, request))
+        const halted = await bindBranch(c, supporting)
+        const reply = halted ?? (await handler(c, request))
         for (const write of c.later) await write()
-        return await send(c, request, reply, resume)
+        return await send(c, request, reply, stop)
       } catch (e) {
         if (e instanceof NotPorted)
           return ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent(e.message)).send('C5: not ported — ' + e.message)
         // ‎ClosedPeriod::render‎: دفاترُ مقفلة أو إقرارٌ مقدَّم — جوابٌ للتاجر لا عطب
         if (e instanceof ClosedPeriod) {
           if (wantsJson) return sendJson(ctx, 422, { message: e.message, errors: { period: [e.message] } })
-          return send(c, request, { ...backErrors({ period: e.message }), toast: { msg: e.message, type: 'danger' } } as Reply, resume)
+          return send(c, request, { ...backErrors({ period: e.message }), toast: { msg: e.message, type: 'danger' } } as Reply, stop)
         }
         if (e instanceof Abort) return sendError(ctx, locale, e.status as 403, e.message)
         throw e
@@ -207,15 +216,17 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
   }
 
   // CheckTenantStatus
+  const says = (reason: string) => t((SC.TENANCY_MESSAGES as Record<string, string>)[reason])
   if (supporting) {
-    if (await supportRefusal(session)) return resume()
+    const refused = await supportRefusal(session)
+    if (refused) return stop(says(refused), refused)
     if (!write) return run()
     const limit = await supportViewOnly(user, t)
     if (limit === null) await run()
     else {
       const msg = t('للعرض فقط أثناء الدعم — :reason. لا يُحفظ هنا شيء.', { reason: limit })
       if (wantsJson) sendJson(ctx, 403, { ok: false, blocked: 'support_view_only', message: msg })
-      else await handle(ctx, { locale, db, base: laravelBase, session: { sid, data: session } }, (request) => send(c, request, back({ msg, type: 'warning' }), resume))
+      else await handle(ctx, { locale, db, base: laravelBase, session: { sid, data: session } }, (request) => send(c, request, back({ msg, type: 'warning' }), stop))
     }
     const status = ctx.response.getStatus() === 303 ? 302 : ctx.response.getStatus()
     const said = `طلب عبر الدعم: ${ctx.request.method()} ${route} ${ctx.request.url()} → ${status}${limit !== null ? ' (مرفوض: للعرض فقط)' : ''}`
@@ -230,8 +241,8 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
   }
   const reason = await blockReason(user)
   if (reason === null) return run()
-  if (isHard(reason)) return resume()
-  const message = t((SC.TENANCY_MESSAGES as Record<string, string>)[reason])
+  const message = says(reason)
+  if (isHard(reason)) return stop(message, reason)
   return wantsJson ? sendJson(ctx, 403, { ok: false, blocked: reason, message }) : redirect(ctx, routeUrl('subscription.expired'))
 }
 
@@ -266,7 +277,7 @@ async function bindBranch(c: Ctx, supporting: boolean): Promise<Reply | null> {
     if (bound === null && (await exists('select 1 from branches where business_id = $1 and deleted_at is null limit 1', [c.bid]))) {
       const toast = { msg: c.t('هذا الحساب غير مُسنَد إلى أي فرع في متجره — لا صندوق له.'), type: 'warning' }
       const home = P.homeFor(user)
-      return home !== 'pos.index' ? { to: routeUrl(home), toast } : { resume: true }
+      return home !== 'pos.index' ? { to: routeUrl(home), toast } : { stop: toast.msg }
     }
   } else {
     c.device = await currentDevice(c.cookies)
@@ -274,7 +285,8 @@ async function bindBranch(c: Ctx, supporting: boolean): Promise<Reply | null> {
       if (!(await worksAt(user, c.device.branch_id))) {
         const foreign = c.device.business_id !== c.bid
         const home = P.homeFor(user)
-        if (home === 'pos.index') return { resume: true }
+        const unassigned = c.t('هذا الجهاز يعمل على فرعٍ لست مُسنَدًا إليه. راجع مديرك.')
+        if (home === 'pos.index') return { stop: foreign ? c.t('هذا الجهاز صندوقٌ لمتجرٍ آخر — انسَه ليفتح صندوقُ متجرك عليه.') : unassigned, foreign }
         // ‎forget('url.intended')‎: يبقى الأبُ مصفوفةً
         const { intended, ...rest } = session.url ?? {}
         if (intended !== undefined) await amendSession(c.sid, { put: { url: Object.keys(rest).length ? rest : [] } })
@@ -284,7 +296,7 @@ async function bindBranch(c: Ctx, supporting: boolean): Promise<Reply | null> {
               type: 'warning',
               confirm: { url: routeUrl('device.forget'), method: 'post', label: c.t('انسَ هذا الجهاز') },
             }
-          : { msg: c.t('هذا الجهاز يعمل على فرعٍ لست مُسنَدًا إليه. راجع مديرك.'), type: 'warning' }
+          : { msg: unassigned, type: 'warning' }
         return { to: routeUrl(home), toast }
       }
       bound = c.device.branch_id
@@ -299,9 +311,9 @@ async function bindBranch(c: Ctx, supporting: boolean): Promise<Reply | null> {
   return null
 }
 
-async function send(c: Ctx, request: LaravelRequest, reply: Reply, resume: () => unknown): Promise<unknown> {
+async function send(c: Ctx, request: LaravelRequest, reply: Reply, stop: Stop): Promise<unknown> {
   if ('sent' in reply) return
-  if ('resume' in reply) return resume()
+  if ('stop' in reply) return stop(reply.stop, 'device_branch', reply.foreign)
   if ('page' in reply) return render(c, reply.page, reply.props)
   if ('json' in reply) {
     if (reply.cache) c.http.response.header('cache-control', reply.cache)

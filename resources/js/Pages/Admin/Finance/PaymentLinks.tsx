@@ -704,7 +704,7 @@ function SettleDialog({
         items: [],
         fee: '0',
         net: '',
-        settled_on: new Date().toISOString().slice(0, 10),
+        settled_on: new Date().toLocaleDateString('en-CA'),
         bank_account_id: bankAccounts[0]?.value ?? '',
         reference: '',
         notes: '',

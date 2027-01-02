@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { LayoutTemplate, Pencil, Plus, RefreshCw, Trash2, Workflow } from 'lucide-react';
+import { LayoutTemplate, Pencil, Plus, Trash2, Workflow } from 'lucide-react';
 import { useState } from 'react';
 import BackLink from '@/Components/BackLink';
 import { Panel } from '@/Components/ChannelKit';
@@ -13,14 +13,12 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { useTranslate } from '@/lib/i18n';
 import FlowBuilder from '@/Pages/Admin/Integrations/partials/FlowBuilder';
 import FlowLog from '@/Pages/Admin/Integrations/partials/FlowLog';
+import { SyncLine, SystemTemplates, TemplateLanguages, templateSays } from '@/Pages/Admin/Integrations/partials/TemplateState';
 import { blank, CUSTOM, customStart, fromRecipe, fromRow, type FlowDraft, type FlowRow, type FlowsView, type FlowTemplate } from '@/Pages/Admin/Integrations/partials/flows';
 import type { PageProps } from '@/types';
 
 const STATUS: Record<FlowRow['status'], { label: string; variant: 'success' | 'neutral' | 'warning' }> = { published: { label: 'تعمل', variant: 'success' }, paused: { label: 'موقوفة', variant: 'warning' }, draft: { label: 'مسوّدة', variant: 'neutral' } };
-/** حالُ القالب عند Meta بكلام التاجر */
-export const templateSays = (tpl: FlowTemplate | null | undefined): { label: string; variant: 'success' | 'neutral' | 'warning' | 'danger' } =>
-    ! tpl ? { label: 'لم يُرسل للمراجعة', variant: 'neutral' } : tpl.status === 'APPROVED' ? { label: 'معتمد', variant: 'success' } : tpl.status === 'REJECTED' ? { label: 'مرفوض', variant: 'danger' }
-        : ['PENDING', 'IN_APPEAL'].includes(tpl.status) ? { label: 'قيد مراجعة واتساب', variant: 'warning' } : tpl.status === 'PAUSED' ? { label: 'أوقفه واتساب مؤقتًا', variant: 'warning' } : { label: 'عطّله واتساب', variant: 'danger' };
+export { templateSays };
 
 export function FlowsScreen({ view, campaigns = false, automations = false, home = 'api' }: { view: FlowsView; campaigns?: boolean; automations?: boolean; home?: 'api' | 'business' }) {
     const t = useTranslate();
@@ -35,7 +33,7 @@ export function FlowsScreen({ view, campaigns = false, automations = false, home
     const remove = async (f: FlowRow) => { if (await ask({ message: 'حذف الأتمتة «:name»؟ ما كان ينتظر وقته لن يخرج، ويبقى سجلها.', values: { name: f.name }, danger: true, action: 'حذف' })) router.delete(route('admin.integrations.whatsapp.flows.destroy', f.id), { preserveScroll: true }); };
     const errors = (usePageErrors());
     const action = view.may_manage ? <Button type="button" disabled={full} onClick={() => setEditing({ draft: blank(view.events[0]), id: null })} data-testid="flow-new"><Plus />{t('أتمتة جديدة')}</Button> : null;
-    const waits = view.flows.some((f) => Object.values(f.templates).some((x) => x && ['PENDING', 'IN_APPEAL', 'PAUSED'].includes(x.status)));
+    const sync = () => router.post(route('admin.integrations.whatsapp.flows.sync'), {}, { preserveScroll: true });
 
     return (
         <>
@@ -54,9 +52,10 @@ export function FlowsScreen({ view, campaigns = false, automations = false, home
             </div>
             {Object.values(errors).map((e) => <p key={e} className="rounded-[10px] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#b91c1c]" data-testid="flows-error">{e}</p>)}
 
+            <SyncLine syncs={view.notices.syncs} onSync={view.may_manage && view.lines.length > 0 ? sync : undefined} />
+
             {view.flows.length > 0 && (
-                <Panel title="أتمتاتك" icon={Workflow} testId="flow-list"
-                    action={waits && view.may_manage && <Button type="button" variant="outline" onClick={() => router.post(route('admin.integrations.whatsapp.flows.sync'), {}, { preserveScroll: true })} data-testid="flows-sync"><RefreshCw />{t('حدّث حال القوالب')}</Button>}>
+                <Panel title="أتمتاتك" icon={Workflow} testId="flow-list">
                     <ul className="divide-y divide-[#f0f0f0]">
                         {view.flows.map((f) => (
                             <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 py-3" data-testid={`flow-${f.id}`}>
@@ -64,9 +63,7 @@ export function FlowsScreen({ view, campaigns = false, automations = false, home
                                     <p className="flex flex-wrap items-center gap-2 font-bold text-[#111]">{f.name}<Badge variant={STATUS[f.status].variant}>{t(STATUS[f.status].label)}</Badge></p>
                                     <p className="text-[12px] text-[#6b7280]">{f.event === 'custom' ? `${t(view.custom.sources.find((s) => s.key === f.conditions.source)?.label ?? '')} · ${t(view.custom.triggers[f.conditions.trigger!] ?? '')}` : t(eventOf(f.event)?.label ?? f.event)}{f.conditions.statuses && <> · {f.conditions.statuses.map((s) => t(s)).join('، ')}</>}</p>
                                     {f.status !== 'draft' && (
-                                        <p className="flex flex-wrap items-center gap-1.5 text-[12px] text-[#6b7280]">
-                                            {(Object.entries(f.templates) as ['ar' | 'en', FlowTemplate | null][]).map(([l, tpl]) => <span key={l} className="inline-flex items-center gap-1">{t(l === 'ar' ? 'العربية' : 'الإنجليزية')}: <Badge variant={templateSays(tpl).variant}>{t(templateSays(tpl).label)}</Badge></span>)}
-                                        </p>
+                                        <TemplateLanguages languages={(Object.entries(f.templates) as ['ar' | 'en', FlowTemplate | null][]).map(([l, tpl]) => ({ lang: l, body: l === 'ar' ? f.body_ar : f.body_en, state: tpl }))} />
                                     )}
                                     {f.purpose === 'service' && Object.values(f.templates).some((x) => x?.category === 'MARKETING') && <p className="text-[12px] text-[#b45309]">{t('صنّفها واتساب تسويقًا — تُحسب بسعر التسويق. لتستمر اختر «عرض أو تسويق» في نوع الرسالة وأكّد موافقة عملائك.')}</p>}
                                     {f.stopped && <p className="text-[12px] text-[#b91c1c]">{f.stopped}</p>}
@@ -84,6 +81,8 @@ export function FlowsScreen({ view, campaigns = false, automations = false, home
                     </ul>
                 </Panel>
             )}
+
+            <SystemTemplates notices={view.notices} />
 
             <Panel title="قوالب تبدأ منها" icon={LayoutTemplate} testId="flow-recipes">
                 <p className="mb-4 text-[13px] text-[#6b7280]">{t('اختر قالبًا وعدّل ما تريد قبل تشغيله.')}</p>

@@ -20,6 +20,7 @@ import { WhatsAppCampaigns } from './WhatsAppCampaigns.js'
 import { WhatsAppStatus } from './WhatsAppStatus.js'
 import { MetaWhatsAppClient } from './MetaWhatsAppClient.js'
 import { WhatsAppSender } from './WhatsAppSender.js'
+import { WhatsAppTemplates } from './WhatsAppTemplates.js'
 import { WhatsAppCampaignTemplates } from './WhatsAppCampaignTemplates.js'
 import { R, F, Log, Cache } from '../../runtime/index.js'
 
@@ -173,6 +174,7 @@ continue L4;
 if (R.same($field, WebhookController.TEMPLATE_STATUS)) {
 (await WhatsAppCampaignTemplates.statusChanged(R.s((R.at($entry, "id") ?? "")), R.arr((R.at($change, "value") ?? R.l()))));
 (await templateChanged(R.s((R.at($entry, "id") ?? "")), toJs(R.arr((R.at($change, "value") ?? R.l()))), null));
+(await WhatsAppTemplates.statusChanged(R.s((R.at($entry, "id") ?? "")), R.arr((R.at($change, "value") ?? R.l())), R.at($entry, "time") ?? null));
 (await WhatsAppSender.accountChanged(R.s((R.at($entry, "id") ?? ""))));
 continue L4;
 }
@@ -202,6 +204,7 @@ $change = v6;
 if (R.same((R.at($change, "field") ?? null), WebhookController.TEMPLATE_STATUS)) {
 (await WhatsAppCampaignTemplates.statusChanged(R.s((R.at($entry, "id") ?? "")), R.arr((R.at($change, "value") ?? R.l())), $connection));
 if (R.s(R.prop($connection, "waba_id")) === R.s((R.at($entry, "id") ?? ""))) (await templateChanged(R.s((R.at($entry, "id") ?? "")), toJs(R.arr((R.at($change, "value") ?? R.l()))), Number(R.prop($connection, "business_id"))));
+(await WhatsAppTemplates.statusChanged(R.s((R.at($entry, "id") ?? "")), R.arr((R.at($change, "value") ?? R.l())), R.at($entry, "time") ?? null, $connection));
 continue L6;
 }
 (await this.applyChange(R.arr((R.at($change, "value") ?? R.l())), $connection, R.s((R.at($change, "field") ?? "messages"))));

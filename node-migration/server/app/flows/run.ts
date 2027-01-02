@@ -210,7 +210,7 @@ async function send(x: Ctx, e: Engine, shop: Shop, f: Row | null, r: Row): Promi
   if (sent.ok) {
     await save(x, r.id, { status: 'sent', reason: null, wamid: sent.id, sent_at: stamp(), ...via })
     // خبرٌ لصاحب المتجر أو فريقه لا يُكتب في صندوقٍ يقرؤه كلُّ موظّف: قد يكون راتبًا أو تكلفة
-    if (r.event !== 'custom' || r.customer_id) await inChat(x, r, line, text, sent.id!, f.name)
+    if (r.event !== 'custom' || r.customer_id) await inChat(x, r.id)
     return 'sent'
   }
   const code = sent.code ?? 'provider_failed'
@@ -227,14 +227,27 @@ async function save(x: Ctx, id: number, v: Row): Promise<void> {
   const keys = Object.keys(v).filter((k) => COLUMNS.has(k))
   await x.q(`update whatsapp_flow_runs set ${keys.map((k, i) => `${k} = $${i + 3}`).join(', ')}, updated_at = $2 where id = $1 and status = 'sending'`, [id, stamp(), ...keys.map((k) => v[k])])
 }
-/** في صندوق المحادثات: يرى الموظّفُ ما وصل عميلَه. لمن له محادثةٌ مع الرقم نفسه، ولا تُفتح محادثةٌ برسالةٍ آليّة */
-async function inChat(x: Ctx, r: Row, line: Line, text: string, wamid: string, name: string): Promise<void> {
-  const chat = await x.one('select id from whatsapp_chats where business_id = $1 and phone_number_id = $2 and customer_phone = $3', [r.business_id, line.phone_number_id, r.recipient_phone])
-  if (!chat) return
-  const at = stamp()
-  await x.q(`insert into whatsapp_chat_messages (business_id, chat_id, direction, body, wamid, whatsapp_connection_id, phone_number_id, sender_name, status, sent_at, created_at, updated_at) values ($1, $2, 'out', $3, $4, $5, $6, $7, 'sent', $8, $8, $8) on conflict do nothing`,
-    [r.business_id, chat.id, text, wamid, line.id, line.phone_number_id, `أتمتة · ${name}`.slice(0, 150), at])
-  await x.q("update whatsapp_chats set last_message_at = $2, last_preview = $3, last_direction = 'out', updated_at = $2 where id = $1", [chat.id, at, text.slice(0, 120)])
+/**
+ * في صندوق المحادثات: يرى الموظّفُ ما وصل عميلَه وحالَه. ومن لا محادثةَ له مع الرقم تُفتح له (بلا وارد: النافذةُ تبقى مغلقة) — كان ما يصله لا يُرى في أيّ محادثة.
+ * من السجلّ نفسه لا من الذاكرة: إشعارُ التسليم قد يسبق هذه الكتابة. و‎wamid‎ فريد: إعادتُها لا تكرّر.
+ */
+async function inChat(x: Pick<Ctx, 'q' | 'one'>, id: number): Promise<void> {
+  const r = await x.one("select r.*, c.phone_number_id from whatsapp_flow_runs r join whatsapp_connections c on c.id = r.whatsapp_connection_id where r.id = $1 and r.wamid is not null and c.business_id = r.business_id", [id]); if (!r) return
+  await x.q(`insert into whatsapp_chats (business_id, whatsapp_connection_id, phone_number_id, source_mode, customer_phone, customer_id, created_at, updated_at) values ($1, $2, $3, 'business_own', $4, (select id from customers where id = $5 and business_id = $1), $6, $6) on conflict (business_id, phone_number_id, customer_phone) do nothing`,
+    [r.business_id, r.whatsapp_connection_id, r.phone_number_id, r.recipient_phone, r.customer_id, r.sent_at])
+  const chat = (await x.one('select id from whatsapp_chats where business_id = $1 and phone_number_id = $2 and customer_phone = $3', [r.business_id, r.phone_number_id, r.recipient_phone]))!
+  await x.q(`insert into whatsapp_chat_messages (business_id, chat_id, direction, body, wamid, whatsapp_connection_id, phone_number_id, sender_name, status, error_code, sent_at, delivered_at, read_at, failed_at, created_at, updated_at)
+    select business_id, $2, 'out', body, wamid, whatsapp_connection_id, $3, $4, status, case when status = 'failed' then reason end, sent_at, delivered_at, read_at, case when status = 'failed' then updated_at end, sent_at, sent_at from whatsapp_flow_runs where id = $1 on conflict do nothing`,
+    [r.id, chat.id, r.phone_number_id, `أتمتة · ${r.flow_name}`.slice(0, 150)])
+  await x.q("update whatsapp_chats set last_message_at = $2, last_preview = $3, last_direction = 'out', updated_at = $2 where id = $1 and (last_message_at is null or last_message_at <= $2)", [chat.id, r.sent_at, String(r.body ?? '').slice(0, 120)])
+}
+/** ما أُرسل إلى عميلٍ ولم يُكتب في محادثته: أُرسل قبل أن تُفتح المحادثاتُ به، أو انقطع بين الإرسال والكتابة. لا يُرسل شيئًا. كلَّ ساعة */
+const UNSEEN_DAYS = 30, UNSEEN = 200
+export async function showUnseen(x: Ctx): Promise<void> {
+  for (const { id } of await x.q(`select r.id from whatsapp_flow_runs r join whatsapp_connections c on c.id = r.whatsapp_connection_id and c.business_id = r.business_id
+      where r.wamid is not null and r.status in ('sent', 'delivered', 'read', 'failed') and r.sent_at > $1 and r.recipient_phone is not null and (r.event <> 'custom' or r.customer_id is not null)
+        and not exists (select 1 from whatsapp_chat_messages m where m.wamid = r.wamid) order by r.id limit $2`, [stamp(now().minus({ days: UNSEEN_DAYS })), UNSEEN]))
+    try { await inChat(x, id) } catch (err) { x.report(err, { run: id }) }
 }
 /** عشرُ رسائلَ فشلت على التوالي: الأتمتةُ تقف ويُقال لصاحبها لماذا، فلا تهبط جودةُ رقمه */
 export async function stopIfBroken(x: Pick<Ctx, 'q'>, f: Row): Promise<void> {

@@ -43,7 +43,7 @@ export default class FlowsController {
     return back({ msg: c.t('حُذفت الأتمتة.'), type: 'success' })
   }, true)
   sync = door(async (c, e) => {
-    const { ok } = await flows.refresh(e, c.bid)
+    const mine = await flows.refresh(e, c.bid), ok = (await e.syncNotices(c.bid)) !== false && mine.ok
     return back({ msg: c.t(ok ? 'حُدّثت حال القوالب من واتساب.' : 'تعذّر الاتصال بواتساب — حاول بعد قليل.'), type: ok ? 'success' : 'warning' })
   }, true)
 }

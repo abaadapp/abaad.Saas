@@ -1,14 +1,15 @@
 /** أتمتةُ أحداث واتساب — ما يصنعه التاجر: إنشاءٌ وتعديلٌ ونشرٌ وإيقافٌ وحذفٌ وسجلّ. كلُّ استعلامٍ مقيّدٌ بالمتجر */
 import { randomBytes } from 'node:crypto'
 import type { Ctx as Command } from '../console/ctx.js'
-import { now, stamp } from '../console/clock.js'
+import { now, parse, stamp } from '../console/clock.js'
 import { transaction } from '../settings/rows.js'
 import { rows, type Row } from '../website/base.js'
 import { CLOSED, type Condition, EVENTS, FULFILLMENT, GROUPS, type Lang, LIMITS, RECIPES, VARIABLES } from './catalog.js'
 import { BASELINE, baselineArgs, isStatus } from './detect.js'
-import { type Engine, type Line } from './engine.js'
+import { type Engine, type Line, type Notice } from './engine.js'
 import { alwaysMarketing, readFlow, templateState } from './run.js'
 import { fingerprint, META_LANGUAGE, problem, template, wordsOf } from './text.js'
+import { type Account, accounts, fresh, keyOf, stateOf, whyOf } from './templates.js'
 import { type Custom, LIMIT, marketingAlways, OPS, reachesCustomer, type Rule, SOURCES, TRIGGERS, variablesOf } from './sources.js'
 import { start } from './watch.js'
 
@@ -142,9 +143,9 @@ async function submit(e: Engine, business: any, bid: number, v: Row, line: Line,
   return out
 }
 /** حالُ قالبٍ كما قالتها Meta — إشعارًا أو قراءة */
-function told(t: Row, says: { status?: string | null; category?: string | null; reason?: string | null }): Row {
-  const s = (says.status ?? '').toUpperCase(), status = s === '' || s === 'FLAGGED' ? t.status : ['REINSTATED', 'UNARCHIVED'].includes(s) ? 'APPROVED' : s.slice(0, 24)
-  return { ...t, status, category: says.category ? says.category.toUpperCase().slice(0, 20) : t.category, reason: says.reason && says.reason !== 'NONE' ? says.reason.slice(0, 60) : status === 'REJECTED' ? t.reason : null, at: stamp() }
+function told(t: Row, says: Row): Row {
+  const status = stateOf(says.status) ?? t.status, { reason, note } = whyOf(says)
+  return { ...t, status, category: says.category ? says.category.toUpperCase().slice(0, 20) : t.category, reason: reason ?? (status === 'REJECTED' ? (t.reason ?? null) : null), note: note ?? (status === t.status ? (t.note ?? null) : null), at: stamp() }
 }
 const metaLang = (l: string) => LANGS.find((k) => META_LANGUAGE[k] === l.replace('-', '_'))
 /** صفُّ الأتمتة مقفلٌ بين قراءة قوالبها وكتابتها: إشعاران للّغتين يصلان معًا ولا يمحو أحدُهما الآخر */
@@ -162,22 +163,22 @@ export async function templateNotice(waba: string, value: Row, bid: number | nul
   // ‎template_category_update‎ يأتي بالفئة وحدها
   const category = value.message_template_category ?? value.new_category
   for (const f of await rows(`select id from whatsapp_flows where templates->$1->>'name' = $2 and templates->$1->>'waba' = $3 and ($4::bigint is null or business_id = $4)`, [lang, name, waba, bid]))
-    await amend(Number(f.id), (t) => (t[lang]?.name === name ? { ...t, [lang]: told(t[lang], { status: value.event, category, reason: value.reason }) } : t))
+    await amend(Number(f.id), (t) => (t[lang]?.name === name ? { ...t, [lang]: told(t[lang], { ...value, status: value.event, category }) } : t))
+}
+/** ما جاءت به قراءةُ حسابٍ واحد لأتمتة متجرٍ واحد. ‎since‎ ثواني بدء القراءة: أتمتةٌ نُشرت بعدها لا يُقال إنّ قوالبها حُذفت */
+export async function templatesRead(bid: number, waba: string, list: Row[], since: number): Promise<void> {
+  const seen = new Map(list.map((t) => [`${t.name}|${t.language}`, t]))
+  for (const { id, published_at: at } of await rows("select id, published_at from whatsapp_flows where business_id = $1 and (templates->'ar'->>'waba' = $2 or templates->'en'->>'waba' = $2)", [bid, waba])) await amend(Number(id), (was) => {
+    const next = { ...was }, later = at !== null && parse(at).toSeconds() > since
+    for (const l of LANGS) if (was[l]?.waba === waba) { const t = seen.get(`${was[l].name}|${META_LANGUAGE[l]}`); if (t || !later) next[l] = told(was[l], t ? { status: t.status, category: t.category, reason: t.rejected_reason } : { status: 'DELETED' }) }
+    // قراءةٌ لم تجد جديدًا لا تكتب: الوقتُ وحده ليس تغيّرًا
+    return LANGS.some((l) => ['status', 'category', 'reason'].some((k) => was[l]?.[k] !== next[l]?.[k])) ? next : was
+  })
 }
 /** يقرأ حالَ القوالب من Meta لمتجرٍ واحد. الإشعارُ يكفي عادةً؛ وهذه لمن فاته */
 export async function refresh(e: Engine, bid: number): Promise<{ ok: boolean }> {
-  const lines = await e.lines(bid), flows = (await rows('select id, templates from whatsapp_flows where business_id = $1', [bid])).map(readFlow); let ok = true
-  for (const line of lines) {
-    const mine = flows.filter((f) => LANGS.some((l) => f.templates[l]?.waba === line.waba)); if (!mine.length) continue
-    const r = await e.templates(line); if (!r.ok) { ok = false; continue }
-    const seen = new Map(r.rows.map((t) => [`${t.name}|${t.language}`, t]))
-    for (const f of mine) await amend(Number(f.id), (was) => {
-      const next = { ...was }
-      for (const l of LANGS) if (was[l]?.waba === line.waba) { const t = seen.get(`${was[l].name}|${META_LANGUAGE[l]}`); next[l] = told(was[l], t ? { status: t.status, category: t.category, reason: t.rejected_reason } : { status: 'DELETED' }) }
-      // قراءةٌ لم تجد جديدًا لا تكتب: الوقتُ وحده ليس تغيّرًا
-      return LANGS.some((l) => ['status', 'category', 'reason'].some((k) => was[l]?.[k] !== next[l]?.[k])) ? next : was
-    })
-  }
+  const flows = (await rows('select id, templates from whatsapp_flows where business_id = $1', [bid])).map(readFlow); let ok = true
+  for (const line of await e.lines(bid)) if (flows.some((f) => LANGS.some((l) => f.templates[l]?.waba === line.waba)) && !(await e.read(bid, line))) ok = false
   return { ok }
 }
 /** كلَّ ساعة: المتاجرُ التي لها قالبٌ تحت المراجعة */
@@ -271,6 +272,38 @@ export const REASONS: Record<string, string> = {
   quality_low: 'جودة رقمك منخفضة عند واتساب، فتوقف التسويق حفاظًا عليه',
   interrupted: 'انقطع الإرسال ولم يُعد كي لا يتكرر', network_error: 'انقطع الاتصال بواتساب — لم يُعد كي لا يتكرر', '131026': 'الرقم ليس على واتساب أو لا يستقبل', '131050': 'أوقف العميل رسائلك التسويقية', '131049': 'لم يسلّمها واتساب حفاظًا على تجربة العميل',
 }
+/** سببُ الرفض والإيقاف عند Meta بكلام التاجر؛ وما لا نعرفه يُعرض كما جاء */
+const WHY: Record<string, string> = {
+  ABUSIVE_CONTENT: 'في النص ما يخالف سياسات واتساب', INCORRECT_CATEGORY: 'النص لا يطابق نوع الرسالة المختار', TAG_CONTENT_MISMATCH: 'النص لا يطابق نوع الرسالة أو لغتها', INVALID_FORMAT: 'صيغة النص أو المتغيّرات غير مقبولة', PROMOTIONAL: 'في النص ما يخالف سياسات واتساب', SCAM: 'في النص ما يخالف سياسات واتساب',
+}
+type Say = (s: string, r?: Record<string, unknown>) => string
+const because = (reason: unknown, t: Say): string | null => (reason ? (WHY[String(reason)] ? t(WHY[String(reason)]) : String(reason)) : null)
+/** متغيّراتُ قوالب النظام بترتيبها: ‎{{1}}‎ ثمّ ‎{{2}}‎… كما يملؤها النظام عند الإرسال (`WhatsAppTemplates`) */
+const FILLED: Record<string, string[]> = { invoice_paid: ['اسم المتجر', 'رقم الفاتورة', 'المبلغ'], invoice_due_soon: ['اسم المتجر', 'رقم الفاتورة'], invoice_overdue: ['اسم المتجر', 'رقم الفاتورة'], invoice_send: ['اسم المتجر', 'رقم الفاتورة', 'رابط الفاتورة'], wa_order_payment_link: ['اسم العميل', 'رقم الفاتورة', 'المبلغ', 'رابط الدفع'], wa_order_paid: ['اسم العميل', 'رقم الفاتورة', 'المبلغ', 'الموعد'] }
+const base = (l: string): string => l.toLowerCase().split(/[-_]/)[0]
+function noticeOf(n: Notice, a: Account, linked: boolean, t: Say): Row {
+  const named = (l: string) => (base(l) === 'en' ? n.english : n.name), said = (l: string) => a.said[keyOf(named(l), l)]
+  const langs = new Set([...Object.keys(a.said).filter((k) => { const [name, l] = k.split('|'); return name === named(l) }).map((k) => k.split('|')[1]), ...Object.keys(n.live).map((l) => l.replace('-', '_'))])
+  for (const l of Object.keys(n.ready)) if (![...langs].some((x) => base(x) === l)) langs.add(l)
+  if (!langs.size) langs.add(n.language)
+  const languages = [...langs].sort().map((lang) => {
+    const s = said(lang), refused = n.refused[base(lang)] ?? null, missing = !s && (a.read_at !== null || n.status === 'MISSING')
+    const kept = !linked ? null : lang === n.language && n.status !== 'MISSING' ? n.status : n.approved.includes(lang) ? 'APPROVED' : null
+    const status = !linked ? null : (s?.status ?? ((missing || !kept) && refused ? 'REFUSED' : missing ? 'MISSING' : kept))
+    return { lang, body: n.live[lang] ?? n.live[lang.replace('_', '-')] ?? n.ready[base(lang)] ?? null, name: named(lang), status, category: s?.category ?? null, reason: status === 'REFUSED' ? refused : because(s?.reason, t), note: s?.note ?? null }
+  })
+  const used = new Set(languages.flatMap((l) => [...String(l.body ?? '').matchAll(/\{\{\s*(\d+)\s*\}\}/g)].map((m) => Number(m[1])))), words = FILLED[n.event] ?? ['اسم المتجر', 'رقم الطلب']
+  return { key: n.event, label: n.label, kind: n.kind, on: n.on, languages, variables: [...used].sort((x, y) => x - y).map((i) => ({ n: i, label: words[i - 1] ?? null })) }
+}
+/** قوالبُ إشعارات النظام الجاهزة وحالُها لغةً لغة، ومتى قُرئت من Meta ومتى جاء منها إشعار */
+async function noticesView(e: Engine, bid: number, lines: Line[], t: Say): Promise<Row> {
+  const n = await e.notices(bid), mine = await accounts(n.from === 'shared' ? null : bid), of = (waba: string): Account => mine[waba] ?? fresh(), kept = n.events.map((x) => x.read_at).filter((x): x is string => x !== null).sort().pop() ?? null
+  const sync = (waba: string, number: string | null) => { const a = of(waba); return { number, read_at: a.read_at ?? (waba === n.waba ? kept : null), failed_at: a.failed_at, heard_at: a.heard_at } }
+  return {
+    from: n.from, sends: n.sends, events: n.events.map((x) => noticeOf(x, of(n.waba), n.from !== 'none', t)),
+    syncs: n.from === 'shared' ? [sync(n.waba, null)] : lines.filter((l) => l.waba !== '').map((l) => sync(l.waba, l.number)),
+  }
+}
 const why = (e: Engine | null, code: string | null, t: (s: string, r?: Record<string, unknown>) => string): string | null =>
   !code ? null : REASONS[code] ? t(REASONS[code]) : (e?.says(code) ?? t('رمز واتساب: :code', { code }))
 export async function view(e: Engine, bid: number, mayManage: boolean, t: (s: string) => string): Promise<Row> {
@@ -285,10 +318,10 @@ export async function view(e: Engine, bid: number, mayManage: boolean, t: (s: st
     flows: flows.map((f) => ({
       id: Number(f.id), name: f.name, event: f.event, purpose: f.purpose, line: f.line, conditions: f.conditions, timing: f.timing, body_ar: f.body_ar ?? '', body_en: f.body_en ?? '', status: f.status,
       stopped: f.stop_reason === 'many_failures' ? t('توقفت وحدها بعد 10 رسائل فاشلة متتالية — راجع السجل ثم شغّلها.') : f.stop_reason === 'too_many' ? t('توقفت وحدها ولم تُرسل: انطبقت على سجلات كثيرة دفعة واحدة — ضيّق شروطها ثم شغّلها.') : null,
-      templates: Object.fromEntries(LANGS.filter((l) => f[`body_${l}`]).map((l) => { const s = templateState(f, l, lineOf(f)); return [l, s ? { status: s.status, category: s.category, reason: s.reason } : null] })),
+      templates: Object.fromEntries(LANGS.filter((l) => f[`body_${l}`]).map((l) => { const s = templateState(f, l, lineOf(f)); return [l, s ? { status: s.status, category: s.category, reason: because(s.reason, t), note: s.note ?? null } : null] })),
       counts: { sent: of(f.id, 'sent', 'delivered', 'read'), delivered: of(f.id, 'delivered', 'read'), failed: of(f.id, 'failed'), skipped: of(f.id, 'skipped'), waiting: of(f.id, 'waiting', 'sending') },
     })),
-    events: Object.entries(EVENTS).map(([key, v]) => ({ key, ...v, marketing: v.marketing === true })), custom: CUSTOM, groups: GROUPS, variables: VARIABLES, recipes: RECIPES, limits: LIMITS,
+    events: Object.entries(EVENTS).map(([key, v]) => ({ key, ...v, marketing: v.marketing === true })), custom: CUSTOM, groups: GROUPS, variables: VARIABLES, recipes: RECIPES, limits: LIMITS, notices: await noticesView(e, bid, lines, t),
     branches: (await rows('select id, name from branches where business_id = $1 and deleted_at is null order by id', [bid])).map((b) => ({ id: Number(b.id), name: b.name })),
   }
 }

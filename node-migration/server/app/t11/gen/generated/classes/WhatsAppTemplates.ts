@@ -1,4 +1,4 @@
-// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+// مولَّد من Laravel بـ c15/gen، ثمّ حُرّر بيد (حالُ القوالب لغةً لغة): لا يُعاد توليدُه فوقه
 /* eslint-disable */
 import { WhatsAppMode } from './WhatsAppMode.js'
 import { WhatsAppInbox } from './WhatsAppInbox.js'
@@ -8,12 +8,44 @@ import { WhatsAppEvent } from './WhatsAppEvent.js'
 import { PublicDocument } from './PublicDocument.js'
 import { Money } from './Money.js'
 import { MetaWhatsAppClient } from './MetaWhatsAppClient.js'
+import { WhatsAppConnections } from './WhatsAppConnections.js'
 import { R, F } from '../../runtime/index.js'
+import { noticeRead, noticeTold, readStarts } from '../../../../flows/hooks.js'
+import { toJs } from '../../../../runtime/core.js'
 
 export class WhatsAppTemplates {
   static fqcn = "App\\Support\\WhatsAppTemplates"
   static get MISSING(): any { return R.once(this, 'MISSING', () => "MISSING") }
   static get APPROVED(): any { return R.once(this, 'APPROVED', () => "APPROVED") }
+
+  /** أسماءُ قوالب إشعارات النظام كلِّها: ما لأبعاد وما للمتجر وما لسعود */
+  static names(): string[] {
+const $maps: any[] = [WhatsAppEvent.DEFAULT_TEMPLATES, WhatsAppEvent.GUIDED_TEMPLATES, WhatsAppEvent.RIBBON_TEMPLATES, WhatsAppEvent.RIBBON_GUIDED_TEMPLATES];
+return [...new Set([...$maps.flatMap(($m: any) => Object.values(toJs($m))), ...Object.values(toJs(WhatsAppEvent.RIBBON_LANGUAGE_TEMPLATES)).flatMap(($m: any) => Object.values($m)), WhatsAppEvent.INVOICE_SEND_TEMPLATE, WhatsAppInbox.FOLLOW_UP_TEMPLATE])] as string[];
+  }
+
+  /**
+   * إشعارُ Meta بحال قالبٍ من إشعارات النظام: تُكتب حالُ لغته، ويُحدَّث الصفُّ الذي يسأله الإرسال (`resolve`) كما تفعل القراءةُ كلَّ ساعة.
+   * ولا يُنشأ صفّ: التبنّي (`adopt`) للقراءة وحدها. والمتجرُ الذي رقمُ إشعاراته على حسابٍ آخر لا يُمسّ صفُّه.
+   */
+  static async statusChanged($waba: any, $value: any, $time: any = null, $pinned: any = null): Promise<void> {
+$waba = R.s($waba);
+if ($pinned != null && R.s(R.prop($pinned, "waba_id")) !== $waba) return;
+await noticeTold($waba, toJs($value), $pinned == null ? null : Number(R.prop($pinned, "business_id")), $time, WhatsAppTemplates.names(), async ($businessId: number | null, $name: string, $language: string, $status: string) => {
+const $line: any = ($businessId == null) ? (await WhatsAppConnections.platform()) : (await WhatsAppConnections.forBusiness($businessId));
+if ($line == null || R.s(R.prop($line, "waba_id")) !== $waba) return;
+const $query: any = ($businessId == null) ? (await R.call(WhatsAppTemplateMapping.query(), "platform", [])) : R.call(WhatsAppTemplateMapping.query().where("scope_type", WhatsAppMode.OWNER_BUSINESS), "where", ["business_id", $businessId]);
+for (const [, $row] of R.each((await R.call($query, "get", [])))) {
+const $event = R.s(R.prop($row, "event_type")), $own = R.s(R.prop($row, "template_name")) === $name;
+// قالبُ سعود الإنجليزيّ باسمٍ آخر: لغةٌ معتمدةٌ في الصفّ نفسه، لا حالُ الصفّ
+const $alternate = !$own && $businessId != null && $event === WhatsAppEvent.ORDER_RECEIVED && $language.toLowerCase().startsWith("en") && R.t(WhatsAppEvent.isRibbonBusiness($businessId)) && WhatsAppEvent.templateNameForBusinessLanguage($businessId, $event, "en") === $name;
+if (!$own && !$alternate) continue;
+const $lang = $alternate ? "en" : $language, $has: string[] = toJs(R.prop($row, "approved_languages") ?? R.l()).map(String).filter(($l: string) => $l !== $lang);
+if ($status === WhatsAppTemplates.APPROVED) $has.push($lang);
+(await R.call(R.call($row, "forceFill", [R.m(["approved_languages", R.l(...$has)], ...(($own && R.s(R.prop($row, "language_code")) === $language) ? [["meta_status", ($status === "DELETED") ? WhatsAppTemplates.MISSING : $status]] : []) as any)]), "save", []));
+}
+});
+  }
 
   static async adopt($templates: any, $scope: any, $businessId: any): Promise<any> {
 let $preferred: any, $approved: any, $event: any, $name: any, $language: any; $scope = R.s($scope); if ($businessId != null) $businessId = R.int($businessId); 
@@ -170,7 +202,9 @@ return ((R.t($known) && F.is_string($text)) ? $text : null);
 
   static async sync($connection: any, $scope: any, $businessId: any = null): Promise<any> {
 let $result: any, $rows: any, $approved: any, $row: any, $byLanguage: any, $status: any, $approvedLanguages: any, $alternateEnglishName: any, $alternateStatuses: any, $englishApproved: any, $bodies: any, $lang: any, $text: any; $scope = R.s($scope); if ($businessId != null) $businessId = R.int($businessId); 
+const $since = readStarts(), $account = R.s(R.prop($connection, "waba_id"));
 $result = (await MetaWhatsAppClient.templates($connection));
+(await noticeRead($businessId, $account, R.t(R.at($result, "ok")) ? toJs(R.at($result, "rows")) : null, WhatsAppTemplates.names(), $since));
 if (!R.t(R.at($result, "ok"))) {
 return R.m(["ok", false], ["checked", 0], ["approved", 0], ["message", R.at($result, "message")]);
 }

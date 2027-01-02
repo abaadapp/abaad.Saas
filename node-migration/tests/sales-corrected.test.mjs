@@ -133,7 +133,9 @@ describe('what the books do not hold, or hold otherwise', () => {
   // two sales stand in the hour they were made while their revenue is not there: the 2.625 that waits, and the 2.500 posted by the month in one entry,
   // whose revenue stands at 00:00. So that hour is 5.125 over, 00:00 is 2.500 under, and every other hour, the credit note's too, adds up
   test('every hour of the profit report adds up across its line, the credit note among them, but for the two sales with no entry of their own', async () => {
+    // A run that passes the turn of an hour makes them in two: the second is put beside the first
+    const first = (await w.one("select ordered_at::text at from orders where business_id = 1 and total = 2.500 and ordered_at::date = $1::date", [today()])).at; await w.q("update orders set ordered_at = $1 where business_id = 1 and client_uuid = 'taxed'", [first])
     const off = (await props('/admin/reports/profit?range=today')).rows.map((r) => Math.round((r.sales + (r.other_income ?? 0) - r.tax - r.net_revenue) * 1000)).filter((v) => v !== 0)
-    assert.deepEqual(off, [-2500, 5125])
+    assert.deepEqual(off, first.slice(11, 13) === '00' ? [2625] : [-2500, 5125])
   })
 })

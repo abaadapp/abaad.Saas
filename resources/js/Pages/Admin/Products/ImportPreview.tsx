@@ -254,7 +254,7 @@ export default function ProductImportPreview() {
                             value={remap.data.prices_include_tax ? '1' : '0'}
                             options={[
                                 { label: t('صافية (بلا ضريبة)'), value: '0' },
-                                { label: `${t('شاملة الضريبة')} ${taxRate}%`, value: '1' },
+                                { label: taxRate > 0 ? `${t('شاملة الضريبة')} ${taxRate}%` : t('شاملة الضريبة'), value: '1' },
                             ]}
                             onChange={(e) => apply({ prices_include_tax: e.target.value === '1' })}
                         />

@@ -12,9 +12,10 @@ import { limitCap, limitUsed } from '../settings/business.js'
 import { back, routeUrl, type Ctx, type Handler, type Reply } from '../settings/http.js'
 import { may } from '../settings/permissions.js'
 import { amendSession } from '../settings/session.js'
+import { vatEnabled, vatRate } from '../t5/product_view.js'
 import * as T5 from '../t5/stock.js'
 import { analyze, cellText, columnsOf, detectColumns, FIELDS, norm, phpTrim, rowsOf, split, STATED_BY, type Index, type Payload, type Plan, type Planned, type World } from './support/import_plan.js'
-import { all, create, exists, first, lockShop, NOW, phpFloat, phpInt, pool, refuse, run, save, transaction, value, type Q, type Row } from './support/db.js'
+import { all, create, exists, first, lockShop, NOW, phpInt, pool, refuse, run, save, transaction, value, type Q, type Row } from './support/db.js'
 import { LIMITS, readSheet, TooLarge, Unreadable } from './support/sheet/index.js'
 import * as Stock from './support/stock.js'
 
@@ -99,14 +100,14 @@ export const cancel: Handler = async (c) => {
 async function world(c: Ctx): Promise<World> {
   const q = pool(c)
   const named = async (sql: string) => (await all(q, sql, [c.bid])).map((r) => ({ id: Number(r.id), name: String(r.name) }))
-  const rate = await value(q, "select value from settings where business_id = $1 and key = 'vat_rate' limit 1", [c.bid])
+  const mode = await value(q, "select value from settings where (business_id = $1 or business_id is null) and key = 'tax_mode' and value is not null order by business_id nulls last limit 1", [c.bid])
   return {
     t: c.t,
-    rate: rate === null ? 5 : phpFloat(rate),
+    rate: await vatRate(c.bid), taxOnTop: (await vatEnabled(c.bid)) && mode !== 'inclusive',
     branches: await named('select id, name from branches where business_id = $1 and deleted_at is null'),
     categories: await named('select id, name from categories where business_id = $1'),
-    products: (await all(q, 'select id, name, sku, barcode, quantity from products where business_id = $1 and deleted_at is null', [c.bid])).map((r) => ({
-      id: Number(r.id), name: r.name, sku: r.sku, barcode: r.barcode, quantity: Number(r.quantity),
+    products: (await all(q, 'select id, name, sku, barcode, quantity, tax from products where business_id = $1 and deleted_at is null', [c.bid])).map((r) => ({
+      id: Number(r.id), name: r.name, sku: r.sku, barcode: r.barcode, quantity: Number(r.quantity), tax: r.tax === null ? null : Number(r.tax),
     })),
   }
 }
@@ -146,7 +147,7 @@ export const preview: Handler = async (c) => {
       hasHeader: p.has_header,
       branchColumns: keyed(plan.branchColumns),
       branchNames: keyed(branches.map((b) => [Number(b.id), b.name])),
-      taxRate: w.rate,
+      taxRate: w.taxOnTop ? w.rate : 0,
       truncated: p.truncated,
       sheets: p.sheets.length > 1 ? p.sheets : [],
     },

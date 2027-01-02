@@ -36,7 +36,7 @@ Needs Node 24 and PostgreSQL 16 (`PGBIN` if it is not in a usual place). No Lara
 | `sales-corrected.test.mjs` | a corrected sale read with its correction, and the letter, the bell, the files and the doors of the register saying what the cards say |
 | `sales-papers.test.mjs` | the numbers printed in the PDF of the sales report, the profit report and the register, read out of the paper, against the screen, Excel and CSV (needs Chromium and `pdftotext`) |
 | `open-trial.test.mjs` | who signs up from the website: everything open for fourteen days, the account closed after them, and what stays once he pays |
-| `product-import.test.mjs` | a file of products and their tax: empty follows the shop, zero is exempt, and a list exported and imported untouched changes nothing |
+| `product-import.test.mjs` | a file of products and their tax: empty follows the shop, zero is exempt, which tax is taken out of an inclusive price, what cannot be read is refused, and a list exported and imported untouched changes nothing |
 | `till-session.test.mjs` | the till and the inbox when the session ran out or must end: who is remembered goes on selling, who may not stay reads why at the door |
 | `quiet-faults.test.mjs` | the next invoice number under any prefix, a product saved without touching its tax and stock, a refused receipt that says so, statements, cheques, deliveries, and a limit of requests that counts its own door |
 | `last-day-of-month.test.mjs` | payroll, the VAT return and the chart as seen on the 31st (`world({ now })` sets the server's clock) |

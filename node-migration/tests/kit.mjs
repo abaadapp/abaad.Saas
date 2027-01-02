@@ -22,7 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  * here. A file that lets many come at one moment asks for as many as the live server has: { connections: 5 }
  * `settings`: lines of the server's own env file that the example does not hold, such as a launch switch
  */
-export async function world({ connections = 1, settings = {} } = {}) {
+export async function world({ connections = 1, settings = {}, now = '' } = {}) {
   const w = {}
   let pool, child, log, stand, appKey, env, folder
   // The world outside: rules answer, calls are kept. A host nobody expected is answered 418 and stays in `calls`
@@ -60,7 +60,7 @@ export async function world({ connections = 1, settings = {} } = {}) {
     env = {
       PATH: process.env.PATH, HOME: process.env.HOME, TZ: 'UTC', NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), LOG_LEVEL: 'error', APP_KEY: randomBytes(24).toString('hex'), APP_URL: w.base,
       SESSION_DRIVER: 'cookie', DB_DATABASE: join(dir, 'unused.sqlite3'), ABAAD_LARAVEL_ENV: join(dir, '.env'), ABAAD_DATA_DIR: NT_DATA, ABAAD_DB_POOL: String(connections), ABAAD_NODE_DATABASE: name,
-      NT_OUTSIDE: `http://127.0.0.1:${stand.address().port}`, ABAAD_PAYMOB_BASE: 'https://oman.paymob.com',
+      NT_NOW: now, NT_OUTSIDE: `http://127.0.0.1:${stand.address().port}`, ABAAD_PAYMOB_BASE: 'https://oman.paymob.com',
       ABAAD_PDF_CHROMIUM: chromium(), ABAAD_PDF_NO_SANDBOX: '1',
       T4_SESSION_OWNER: 'shared', C10_NODE_ENDS_SESSIONS: '1', T5_PHP_UPLOAD_MAX_FILESIZE: '5M', T5_PHP_POST_MAX_SIZE: '48M',
     }

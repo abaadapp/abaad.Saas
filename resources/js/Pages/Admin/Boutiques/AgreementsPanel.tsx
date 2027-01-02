@@ -40,7 +40,7 @@ const STATE: Record<PriceAgreement['state'], [string, 'warning' | 'success' | 'n
     ended: ['منتهٍ', 'neutral'],
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date().toLocaleDateString('en-CA');
 
 export default function AgreementsPanel({ boutiqueId, agreements, products, currency }: {
     boutiqueId: number;

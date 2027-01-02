@@ -86,13 +86,13 @@ async function capture(c: Ctx, s: Shop.Settings): Promise<Row> {
 const salePrefix = (s: Shop.Settings): string => { const p = phpTrim(s.inv_prefix ?? 'INV-').replace(/[%_\\]/g, ''); return p === '' ? 'INV-' : [...p].slice(0, 12).join('') }
 /** OrderNumbers::createNumbered — يُعاد الترقيمُ إن سبق إليه غيرُه، حتى خمسٍ */
 async function createNumbered(x: Work, c: Ctx, row: Row, prefix: string, start = 1): Promise<Row> {
-  // الموضعُ في SQL بطول البادئة بايتاتٍ (strlen) والقطعُ بالحروف: بادئةٌ عربيّة تُقطع كما يقطعها Laravel
-  const at = Buffer.byteLength(prefix) + 1
+  // البادئةُ ثمّ أرقامٌ وحدها: «INV» لا تقرأ أرقامَ «INV-»، والموضعُ بالحروف كما تعدّها PostgreSQL لا بالبايتات، وإلّا عاد رقمٌ مستعملٌ فتوقّف البيع
+  const at = [...prefix].length + 1
   for (let i = 1; ; i++)
     try {
       return await x.tx(async () => {
-        const last = await x.one(`select number from orders where business_id = $1 and number::text like $2 order by nullif(regexp_replace(substring(number from ${at}), '\\D', '', 'g'), '')::bigint desc limit 1`, [c.bid, prefix + '%'])
-        const n = last ? Number.parseInt(Buffer.from(last.number).subarray(at - 1).toString(), 10) || 0 : Math.max(0, start - 1)
+        const last = await x.one(`select max(substring(number from ${at})::bigint)::text as n from orders where business_id = $1 and number like $2 and substring(number from ${at}) ~ '^[0-9]{1,18}$'`, [c.bid, prefix + '%'])
+        const n = last?.n ? Number(last.n) : Math.max(0, start - 1)
         return x.insert('orders', { number: prefix + String(n + 1).padStart(6, '0'), vat_rounding: C.VAT_RULE, ...row })
       })
     } catch (e: any) {

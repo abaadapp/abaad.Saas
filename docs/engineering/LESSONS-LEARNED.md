@@ -2,6 +2,13 @@
 
 Faults that taught something, newest first. Read the titles before a task in the same area. An entry is five lines: what happened, root cause, repair, the test that holds it, the lesson. If the lesson is a rule, it goes to `.claude/rules/` and stands here as a pointer. No secret, no merchant, no weakness still open: this repository is public.
 
+## 2027-01-02: what was left for Laravel to do was done by nobody
+- **Seen:** a cashier who had ticked «remember me» and came back after the session ended could not sell or open the till; a campaign of WhatsApp set for an hour left four hours before it.
+- **Cause:** two leftovers of the move. The till and the inbox still handed the session to an address of Laravel that no longer exists, while every other guard had been switched; and `setTimezone` of the runtime changes nothing, which is right only for a time that is already in Muscat.
+- **Repair:** both guards end or renew the session here (`t4/session_write.ts`), and the hour is read from its moment. The guard of the panel already ended it, without the reason at the door: left as it is.
+- **Held by:** `till-session.test.mjs`, `campaign-hour.test.mjs`.
+- **Lesson:** when an owner of something changes, search for the old owner's address in the whole code, not in the list of the plan. And test a remembered visitor and a time that carries `Z`.
+
 ## 2027-01-02: a phone's way to Meta passed every stand-in and opened the Facebook application
 - **Seen:** request 563 linked WhatsApp from every emulated phone; on the owner's iPhone the Facebook application opened on its home page.
 - **Cause:** the way to Meta carried his tap. iOS gives a link to an application when the host differs from the page shown and the navigation comes from a tap, and asks again at every redirect. An emulated phone has no such rule, and three earlier repairs were guesses about it.

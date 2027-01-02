@@ -4,7 +4,6 @@ import * as P from '../t4/permissions.js'
 import {
   Abort,
   at,
-  D,
   fl,
   filterInt,
   fY,
@@ -102,10 +101,10 @@ type VatMonth = {
   input: number
   due: number
 }
-/** createFromFormat('Y-m', …) يأخذ يومَ اليوم: في ٢٩–٣١ يفيض الشهرُ القصير إلى ما بعده — سلوكُ Laravel كما هو (LARAVEL-DIFFERENCES، C2-1) */
+/** اسمُ الشهر من أوّله: من يوم اليوم كان القصيرُ يُسمّى بما بعده في ٢٩–٣١ */
 function vatMonthName(c: Ctx, key: string): string {
   if (key === '—') return '—'
-  return fY(c.locale, at(Number(key.slice(0, 4)), Number(key.slice(5, 7)), D(c.now)))
+  return fY(c.locale, at(Number(key.slice(0, 4)), Number(key.slice(5, 7)), 1))
 }
 export async function vat(c: Ctx, f: Filters): Promise<Report> {
   const p = periodOf(c, f)

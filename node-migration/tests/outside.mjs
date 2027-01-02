@@ -6,3 +6,8 @@ globalThis.fetch = (input, init) => {
   if (['127.0.0.1', 'localhost'].includes(url.hostname)) return real(input, init)
   return real(`${stand}/${url.host}${url.pathname}${url.search}`, init ?? (input instanceof Request ? input : undefined))
 }
+// A test may set the server's clock to another day (world({ now })): what goes wrong on the 31st is not seen on the 2nd
+if (process.env.NT_NOW) {
+  const Real = Date, ahead = Real.parse(process.env.NT_NOW) - Real.now()
+  globalThis.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + ahead) } static now() { return Real.now() + ahead } }
+}

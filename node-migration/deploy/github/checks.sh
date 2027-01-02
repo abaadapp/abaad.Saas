@@ -1,6 +1,6 @@
 #!/bin/bash
 # ما يسبق التركيب: معًا، وخمسُ دقائق حدًّا أعلى (قرارُ المالك). ما لم يكتمل فيها لم ينجح.
-#   bash checks.sh server            البيعُ والمالُ والأنواع (1/2 و2/2: نصفان على جهازين، والأنواعُ مع الأوّل)          bash checks.sh screens 1/4    ربعُ الشاشات (كلُّ ربعٍ على جهاز)          bash checks.sh    الكلُّ هنا
+#   bash checks.sh server            البيعُ والمالُ والأنواع (1/3 و2/3 و3/3: أثلاثٌ على ثلاثة أجهزة، والأنواعُ مع الأوّل)          bash checks.sh screens 1/4    ربعُ الشاشات (كلُّ ربعٍ على جهاز)          bash checks.sh    الكلُّ هنا
 #   البيعُ والمالُ والصلاحياتُ وعزلُ المتاجر على Node وحده، والأنواع، والشاشاتُ كلُّها
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"; LIMIT="${LIMIT:-300}"; L=$(mktemp -d); trap 'rm -rf "$L"' EXIT; T0=$SECONDS; names=(); pids=(); bad=0

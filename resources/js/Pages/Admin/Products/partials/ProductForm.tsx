@@ -310,6 +310,9 @@ export default function ProductForm({
         ...(editing ? { _method: 'put' } : {}),
     });
 
+    /** أكُتبت الكمّيّةُ منذ فُتحت الصفحة أو آخر حفظ؟ ولو كُتب الرقمُ نفسُه: من جرد فوجد ما يراه قاله */
+    const quantityTyped = useRef(false);
+
     /** ما اختير من صورٍ في الإضافة — بترتيبه، والأولى رئيسية */
     const [drafts, setDrafts] = useState<DraftImage[]>([]);
     useDraftUrlsReleased(drafts);
@@ -541,7 +544,13 @@ export default function ProductForm({
          * الفراغُ يصل الخادمَ `null` فيفكّ الربط — فلو أُرسل من شاشةٍ لا حقلَ
          * فيها لَفكّ صنفًا عن بوتيكه بحفظةِ سعر.
          */
-        form.transform((data) => {
+        form.transform((all) => {
+            /*
+             * والكمّيّةُ لا تُرسل إن لم تُكتب: ما بيع والصفحةُ مفتوحة كان يعود
+             * إلى الرفّ بحفظةِ سعر، ومعه حركةٌ وقيدٌ لم يطلبهما أحد.
+             */
+            const { quantity, ...others } = all;
+            const data = (editing && !quantityTyped.current ? others : all) as typeof all;
             // ومن لا يملك فعلَ الربط لا يُرسل الحقلَ: يبقى الصنفُ على صاحبه كما حُفظ
             if (offersBoutiques && mayAssignBoutique) return data;
 
@@ -559,6 +568,12 @@ export default function ProductForm({
             // إلى الأعلى تُربك من كان أسفل قسمٍ طويل. والإضافة تنتقل إلى
             // القائمة فلا يعنيها هذا.
             preserveScroll: true,
+            onSuccess: (page) => {
+                const saved = (page.props as { product?: Product }).product;
+                if (!editing || saved?.id !== product!.id) return;
+                quantityTyped.current = false;
+                form.setData('quantity', String(saved.qty));
+            },
             onError: (errors) => {
                 const first = Object.keys(errors)[0];
                 if (first) pick(sectionOf(first));
@@ -1083,7 +1098,10 @@ export default function ProductForm({
                                     className={quantityLocked ? 'cursor-not-allowed bg-[#f3f4f6] text-[#6b7280]' : undefined}
                                     data-testid="product-quantity"
                                     value={form.data.quantity}
-                                    onChange={(e) => form.setData('quantity', e.target.value)}
+                                    onChange={(e) => {
+                                        quantityTyped.current = true;
+                                        form.setData('quantity', e.target.value);
+                                    }}
                                     placeholder="0"
                                 />
                             </Field>

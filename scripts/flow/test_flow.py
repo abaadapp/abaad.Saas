@@ -243,6 +243,6 @@ class Parts(unittest.TestCase):
             for kind in ("server", "screens"):
                 parts = sorted(w.split()[1] for w in what if w.startswith(kind)); n = len(parts)
                 self.assertGreater(n, 0, name); self.assertEqual(parts, [f"{i}/{n}" for i in range(1, n + 1)], f"{name}: a part of {kind} that nobody runs")
-            self.assertIn("if: matrix.what == 'server 1/2'", (root / name).read_text(), f"{name}: the tests of the install")
+            self.assertIn("if: matrix.what == 'server 1/3'", (root / name).read_text(), f"{name}: the tests of the install")
 
 if __name__ == "__main__": unittest.main()

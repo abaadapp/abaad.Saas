@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
+import { toast } from 'sonner';
 import { useAsciiDigits } from '@/lib/numerals';
 import { cn } from '@/lib/utils';
 
@@ -98,7 +99,11 @@ export default function QuickCell({ id, field, value, display, className, onEdit
         router.patch(route('admin.products.quick', id), { [field]: next }, {
             preserveScroll: true,
             preserveState: true,
-            onError: () => setDraft(String(value)),
+            onError: (errors) => {
+                setDraft(String(value));
+                // رقمٌ يعود كما كان بلا كلمةٍ يُقرأ «حُفظ»
+                toast.error(Object.values(errors)[0]);
+            },
         });
     };
 

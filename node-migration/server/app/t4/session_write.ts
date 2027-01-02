@@ -10,6 +10,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import { appKey, db, K } from './env.js'
 import { decryptLaravelCookie, encryptLaravelCookie } from './laravel_cookie.js'
+import { revokeSessionTickets } from '../shell/till.js'
 import type { LaravelUser } from './session.js'
 
 const now = () => Math.floor(Date.now() / 1000)
@@ -80,11 +81,11 @@ export function refreshCookies(ctx: HttpContext, cookies: Record<string, string>
 }
 
 /** «تذكّرني» بلا جلسة: تُنشأ جلسة Laravel كاملة (صفّ + كعكتان) كما يفعل SessionGuard بعد الدخول بالرمز. */
-export async function createSession(ctx: HttpContext, user: LaravelUser): Promise<{ sid: string; session: Record<string, any> }> {
+export async function createSession(ctx: HttpContext, user: LaravelUser | null, flashed: Record<string, unknown> = {}): Promise<{ sid: string; session: Record<string, any> }> {
   const sid = rand(40)
-  const session: Record<string, any> = { _token: rand(40), _flash: { old: [], new: [] }, [K.LOGIN_KEY]: Number(user.id) }
+  const session: Record<string, any> = { _token: rand(40), ...flashed, _flash: { old: Object.keys(flashed), new: [] }, ...(user ? { [K.LOGIN_KEY]: Number(user.id) } : {}) }
   await db.query('insert into sessions (id, user_id, ip_address, user_agent, payload, last_activity) values ($1,$2,$3,$4,$5,$6)', [
-    sid, user.id, ctx.request.ip(), String(ctx.request.header('user-agent') ?? '').slice(0, 500), Buffer.from(JSON.stringify(session)).toString('base64'), now(),
+    sid, user?.id ?? null, ctx.request.ip(), String(ctx.request.header('user-agent') ?? '').slice(0, 500), Buffer.from(JSON.stringify(session)).toString('base64'), now(),
   ])
   setCookie(ctx, K.SESSION_COOKIE, encryptLaravelCookie(K.SESSION_COOKIE, sid, appKey), Boolean(K.SESSION_ATTRS.http_only))
   setCookie(ctx, 'XSRF-TOKEN', encryptLaravelCookie('XSRF-TOKEN', session._token, appKey), false)
@@ -95,6 +96,16 @@ export async function createSession(ctx: HttpContext, user: LaravelUser): Promis
 export async function ejectUser(sid: string | null, user: LaravelUser) {
   if (sid) await db.query('delete from sessions where id = $1', [sid])
   if (user.remember_token) await db.query('update users set remember_token = $2 where id = $1', [user.id, rand(60)])
+}
+
+/** من يُنهي جلسةَ الممنوع: Node (shared) أم Laravel (‎/session/resume‎) */
+export const ENDS_HERE = process.env.T4_SESSION_OWNER === 'shared'
+/** يُخرجه، ويقول له السببَ عند باب الدخول (‎withErrors(['email' => …])‎) في جلسة زائرٍ جديدة */
+export async function endAtDoor(ctx: HttpContext, sid: string | null, user: LaravelUser, why: string, more: Record<string, unknown> = {}): Promise<void> {
+  // كما في كلّ خروج: بيعةٌ في طابور الجهاز لا تُرسل بعدها باسمه
+  if (sid) await revokeSessionTickets(sid, 'logout')
+  await ejectUser(sid, user)
+  await createSession(ctx, null, { errors: { default: { format: ':message', messages: { email: [why] } } }, ...more })
 }
 
 /**

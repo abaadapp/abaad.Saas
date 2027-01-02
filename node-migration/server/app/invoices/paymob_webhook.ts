@@ -42,7 +42,7 @@ export function decrypt(raw: string | null): string {
 const metaOf = (l: Row): Row => (l.meta === null ? {} : typeof l.meta === 'string' ? JSON.parse(l.meta) : l.meta)
 const CASTS = { meta: 'json', paid_at: 'datetime' } as const
 const LINK = 'customer_payment_link'
-const note = ({ x }: Api, l: Row, why: string) => x.update('customer_payment_links', l, { error: strLimit(why, 500) }, CASTS)
+const note = ({ x }: Api, l: Row, why: string) => x.update('customer_payment_links', l, { error: strLimit(why, 497 /* و«...» بعدها: سعةُ العمود 500 */) }, CASTS)
 
 /** ‎settle‎ — الرابطُ يصير تحصيلًا وقيدًا، مرّةً واحدة */
 async function settle(a: Api, linkId: number, transaction: string): Promise<void> {

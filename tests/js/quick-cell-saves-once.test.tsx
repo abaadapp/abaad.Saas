@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
+import { toast } from 'sonner';
 import QuickCell from '@/Pages/Admin/Products/partials/QuickCell';
 import { enterEndsTypingOnTouch } from '@/lib/enter-key';
 
@@ -63,5 +64,18 @@ describe('الخليّة السريعة', () => {
             { quantity: 4 },
             expect.anything(),
         );
+    });
+
+    it('ورفضُ الخادم يُقال بنصّه ويعود الرقم', async () => {
+        const said = vi.spyOn(toast, 'error').mockReturnValue('');
+        vi.mocked(router.patch).mockImplementationOnce(((_: string, __: unknown, o: { onError: (e: Record<string, string>) => void }) => o.onError({ quantity: 'الكمية غير متاحة' })) as never);
+        const user = userEvent.setup();
+        render(<QuickCell id={7} field="quantity" value={3} display="٣" />);
+        await user.click(screen.getByRole('button'));
+        await user.clear(screen.getByRole('spinbutton'));
+        await user.type(screen.getByRole('spinbutton'), '9');
+        await user.tab();
+        expect(said).toHaveBeenCalledWith('الكمية غير متاحة');
+        expect(screen.getByRole('button')).toHaveTextContent('٣');
     });
 });

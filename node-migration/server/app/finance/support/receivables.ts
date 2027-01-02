@@ -162,7 +162,7 @@ export async function statement(x: X, bid: number, customerId: number, from: Dat
     }
     if (r.at !== null && r.at > to) continue
     running = round3((out.length ? running : opening) + delta)
-    out.push({ ...r, at: r.at === null ? null : r.at.toUTC().toFormat("yyyy-MM-dd'T'HH:mm:ss") + '.000000Z', balance: running })
+    out.push({ ...r, at: r.at === null ? null : r.at.toFormat('yyyy-MM-dd'), balance: running })
   }
   return { opening, rows: out, closing: out.length ? running : opening }
 }

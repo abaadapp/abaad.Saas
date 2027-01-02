@@ -410,7 +410,8 @@ type Gate = (w: Web, next: Next, arg: string) => Promise<Reply>
 const throttle: Gate = async (w, next, arg) => {
   const [max = '60', minutes = '1', prefix = ''] = arg.split(',')
   const who = w.user ? String(w.user.id) : `|${w.ip}`
-  const key = prefix + createHash('sha1').update(who).digest('hex')
+  // بلا بادئةٍ يُعدّ البابُ وحدَه: كان عدّادٌ واحدٌ لكلّ الأبواب، فتستهلك شاشةٌ مفتوحةٌ حدَّ غيرها
+  const key = (prefix || w.route) + createHash('sha1').update(who).digest('hex')
   const { response } = w.http
   response.header('x-ratelimit-limit', max)
   const hits = await Limit.take(key, Number(max), Number(minutes) * 60)

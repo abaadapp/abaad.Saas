@@ -136,7 +136,8 @@ export const edit: Handler = async (c) => {
     page: 'Admin/Products/Edit',
     props: {
       ...(await form(c)),
-      product: await productRow(c, model),
+      // نسبتُه المكتوبة لا الفعليّة: فراغٌ يبقى «اتبع المتجر»، ولا تُثبَّت نسبةٌ (أو إعفاء) بحفظ الاسم أو السعر
+      product: { ...(await productRow(c, model)), tax: model.tax === null ? null : Number(model.tax) },
       mayAdjustStock: may(c.user, 'stock.adjust'),
       description: model.description ?? '',
       descriptionEn: model.description_en ?? '',

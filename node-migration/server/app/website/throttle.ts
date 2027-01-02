@@ -87,7 +87,7 @@ export async function throttled(ctx: HttpContext, next: () => Promise<unknown>):
   counted.add(ctx)
   const { user, session, via, sid, cookies } = await resolveLaravelAuth(ctx.request.header('cookie'))
   if (!user || via === 'remember' || (ctx.request.method() !== 'GET' && !csrfOk(ctx, session))) return next()
-  const v = await throttle(Number(user.id), limit[2], limit[0], limit[1])
+  const v = await throttle(Number(user.id), limit[2] || ctx.route!.name!, limit[0], limit[1])
   if (v.limited) {
     // الجلسةُ تُحفظ بعد الرفض أيضًا: يُعمَّر وميضُها وتُجدَّد كعكتاها
     if (sid && (await touchAndAge(sid, seenFlash(session), visited(ctx)))) refreshCookies(ctx, cookies)

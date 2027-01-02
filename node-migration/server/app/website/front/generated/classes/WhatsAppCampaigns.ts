@@ -80,7 +80,8 @@ return $refused("template_id", F.__("اختر قالبًا من قوالب رق�
 if (!R.same(R.prop($template, "status"), WhatsAppCampaignTemplate.APPROVED)) {
 return $refused("template_id", F.__("هذا القالب لم يعتمده واتساب بعد."));
 }
-$at = (F.filled((R.at($data, "scheduled_at") ?? null)) ? R.call(Carbon.parse(R.s(R.at($data, "scheduled_at"))), "setTimezone", [R.s(F.config("app.timezone"))]) : null);
+// الشاشةُ ترسل اللحظةَ بتوقيت UTC (Z)، وsetTimezone هنا لا تحوّل: من لحظتها تُقرأ بتوقيت المتجر، وإلّا خرجت الحملة قبل موعدها بأربع ساعات
+$at = (F.filled((R.at($data, "scheduled_at") ?? null)) ? Carbon.createFromTimestamp(Carbon.parse(R.s(R.at($data, "scheduled_at"))).getTimestamp()) : null);
 if ((($at != null) && (R.t(R.call($at, "lt", [R.call(F.now(), "addMinutes", [5])])) || R.t(R.call($at, "gt", [R.call(F.now(), "addDays", [WhatsAppCampaigns.SCHEDULE_DAYS])]))))) {
 return $refused("scheduled_at", F.__("اختر وقتًا بعد خمس دقائق على الأقل وخلال :n يومًا.", R.m(["n", WhatsAppCampaigns.SCHEDULE_DAYS])));
 }

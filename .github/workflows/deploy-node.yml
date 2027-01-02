@@ -90,13 +90,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ['server 1/2', 'server 2/2', 'screens 1/4', 'screens 2/4', 'screens 3/4', 'screens 4/4']
+        what: ['server 1/3', 'server 2/3', 'server 3/3', 'screens 1/4', 'screens 2/4', 'screens 3/4', 'screens 4/4']
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
-      - if: matrix.what == 'server 1/2'
+      - if: matrix.what == 'server 1/3'
         run: bash node-migration/deploy/github/test.sh
       - run: bash node-migration/deploy/github/checks.sh ${{ matrix.what }}
 

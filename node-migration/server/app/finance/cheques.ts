@@ -59,7 +59,7 @@ export async function index(f: F): Promise<Reply> {
         received_at: p.occurred_at,
         due_at: p.cheque_due_at,
         overdue: p.cheque_due_at !== null && p.cheque_status === PENDING && p.cheque_due_at < today,
-        settled_at: null, // العمودُ بلا تحويلٍ في النموذج، فـoptional(نصّ)->format تعيد null دائمًا (LARAVEL-DIFFERENCES ج٧)
+        settled_at: p.cheque_settled_at?.slice(0, 10) ?? null,
         note: p.cheque_note,
         status: p.cheque_status,
       })),

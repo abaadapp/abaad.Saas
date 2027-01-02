@@ -8,7 +8,7 @@ const open = (...names: string[]) => Object.fromEntries(names.map((n) => [n, [C,
 const platform = (...names: string[]) => Object.fromEntries(names.map((n) => ['super-admin.' + n, [C, 'platform'] as [typeof C, string]]))
 const ROUTES = {
   ...panel('integrations.index', 'integrations.connect', 'integrations.whatsapp', 'integrations.whatsapp.business'),
-  ...panel(...['autoReply', 'automations', 'automations.store', 'automations.update', 'automations.status', 'automations.destroy', 'billing.request', 'billing.retry', 'connect', 'disconnect',
+  ...panel(...['autoReply', 'automations', 'automations.store', 'automations.update', 'automations.status', 'automations.destroy', 'billing.request', 'billing.retry', 'billing.check', 'connect', 'disconnect',
     'embedded.callback', 'embedded.start', 'embedded.return', 'guidedOrders', 'mode', 'numbers', 'packs.request', 'register', 'test'].map((n) => 'integrations.whatsapp.' + n)),
   ...panel(...['instagram', 'instagram.connect', 'instagram.callback', 'instagram.disconnect', 'instagram.automations', 'instagram.automations.posts', 'instagram.automations.store',
     'instagram.automations.update', 'instagram.automations.status', 'instagram.automations.destroy'].map((n) => 'integrations.' + n)),

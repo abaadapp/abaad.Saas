@@ -336,7 +336,7 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
          * يتعذّر التمويه. وtransform-gpu يرفعها إلى طبقةٍ مستقلة فلا تتأخّر
          * عن الصفحة أثناء التمرير باللمس على الآيباد.
          */
-        <header className="sticky top-[var(--chrome-top,0px)] z-30 flex h-16 shrink-0 transform-gpu items-center gap-3 border-b border-[var(--ui-border,#e8e8e8)] bg-white/95 px-4 backdrop-blur-md supports-[backdrop-filter]:bg-white/80 lg:px-6">
+        <header className="sticky top-[var(--chrome-top,0px)] z-30 flex h-16 shrink-0 transform-gpu items-center gap-3 border-b border-[var(--ui-border,#e8e8e8)] bg-white/95 px-4 backdrop-blur-md max-[359px]:gap-1.5 max-[359px]:px-2 supports-[backdrop-filter]:bg-white/80 lg:px-6">
             <Button variant="ghost" size="icon" className="lg:hidden" onClick={onMenuClick}>
                 <Menu />
                 <span className="sr-only">{t('القائمة')}</span>
@@ -365,7 +365,7 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
              * وعلى الشاشات الضيّقة اسمٌ لا يُعرض: أيقونةٌ وحدها بعنوانٍ
              * مقروءٍ للقارئ الصوتيّ، فلا يُزاح البحثُ ولا الحساب.
              */}
-            <div className="ms-auto flex shrink-0 items-center gap-1.5">
+            <div className="ms-auto flex shrink-0 items-center gap-1.5 max-[359px]:gap-0.5">
                 {context && context.branches.length > 0 && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -378,7 +378,7 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
                                 <span className="hidden truncate sm:inline">
                                     {context.branchName || t('كل الفروع')}
                                 </span>
-                                <ChevronDown className="size-3.5 shrink-0 opacity-50" />
+                                <ChevronDown className="size-3.5 shrink-0 opacity-50 max-[359px]:hidden" />
                                 <span className="sr-only sm:hidden">
                                     {t('الفرع')}: {context.branchName || t('كل الفروع')}
                                 </span>

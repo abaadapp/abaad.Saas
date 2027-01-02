@@ -71,3 +71,72 @@ test('Abaad may stop a number in any state, and stopping the way alone gives it 
   await w.q('delete from whatsapp_billings'); await w.q('delete from whatsapp_billing_events'); await press(); await off(); meta({ funding: { primary_funding_id: 'F2' } }); await press(); await w.q("update whatsapp_billings set state = 'recheck', code = 'billing_funding_changed'"); await w.q("insert into whatsapp_billing_events (business_id, waba_id, event, code, by_name, created_at) values (1, '610', 'recheck', 'billing_funding_changed', 'x', now())")
   await w.q("update whatsapp_billings set state = 'problem', code = 'billing_payment_refused'"); meta({ fails: true }); await now('/admin/integrations/whatsapp/billing/retry', { kind: 'business_app' }); assert.notEqual((await row()).state, 'proven')
 })
+
+// ── With no button (owner, 2027-01-02) ──
+const CHECK = '/admin/integrations/whatsapp/billing/check'
+const look = async (who = owner, body = { kind: 'business_app' }) => { await w.q("delete from cache where key like '%whatsapp-billing-check%'"); const r = await who.post(CHECK, body); return r.json?.state ?? JSON.parse(r.text).state }
+const asked = () => w.outside.calls.filter((c) => c.url.includes('primary_funding_id')).length
+const sweep = async () => { await w.q("delete from cache where key like '%whatsapp-billing-check%'"); const at = (await w.one("select to_char(now() at time zone 'Asia/Muscat', 'YYYY-MM-DD HH24:MI:SS') as t")).t; return w.command(at, 'whatsapp:own-billing', '--waiting') }
+test('he comes back from the page of payment: no card yet, then one; the number starts with no button, and the record says who said so', async () => {
+  meta({ funding: {} }); assert.equal(await look(), 'waiting'); assert.equal((await row()).state, 'problem'); assert.equal((await card()).watch, true)
+  meta(); assert.equal(await look(), 'ready'); const r = await row(); assert.equal(r.state, 'proven'); assert.match(r.evidence.kind, /قالت Meta/); assert.equal((await card()).card_seen, true); assert.equal((await card()).watch, false)
+  assert.equal((await owner.get('/admin/integrations/whatsapp-business')).json.props.business_app.sends, true); assert.equal(await look(), 'ready')
+})
+test('Meta does not say the card is there: silence opens nothing, and the button stays', async () => {
+  for (const url of ['primary_funding_id']) { meta(); w.outside.rules.unshift({ url, answer: { status: 400, json: { error: { code: 100 } } } }) }
+  assert.equal(await look(), 'waiting'); assert.notEqual((await row()).state, 'proven'); assert.equal((await card()).may_request, true)
+})
+test('asked at most once in twenty seconds, whatever the page asks', async () => {
+  meta({ funding: {} }); await look(); const n = asked(); for (let i = 0; i < 5; i++) await owner.post(CHECK, { kind: 'business_app' }); assert.equal(asked(), n)
+})
+test('what it may not open: Abaad’s own account, what Abaad stopped, a message Meta refused, a shop the platform closed it for', async () => {
+  meta({ owner: '900' }); await look(); assert.notEqual((await row()).state, 'proven'); await w.q('delete from whatsapp_billing_events'); await w.q('delete from whatsapp_billings'); meta()
+  await press(); await reopen(); await look(); await sweep(); assert.equal((await row()).code, 'billing_revoked'); await w.q('delete from whatsapp_billing_events'); await w.q('delete from whatsapp_billings')
+  await press(); await w.q("update whatsapp_billings set state = 'problem', code = 'billing_payment_refused'"); await look(); await sweep(); assert.equal((await row()).code, 'billing_payment_refused'); await w.q('delete from whatsapp_billing_events'); await w.q('delete from whatsapp_billings')
+  await off(); assert.equal(await look(), 'none'); await sweep(); assert.equal((await w.q("select 1 from whatsapp_billings where state = 'proven'")).length, 0)
+})
+test('what Abaad stopped after Meta showed the card is not lifted by the card', async () => { await look(); assert.equal((await row()).state, 'proven'); await reopen(); await look(); await sweep(); assert.equal((await row()).code, 'billing_revoked') })
+test('he closed the page: the background finds the card; who is quiet is asked seldom, and another shop’s page asks nothing of this number', async () => {
+  meta({ funding: {} }); await look(); meta(); await sweep(); assert.equal((await row()).state, 'problem', 'asked a moment ago')
+  await w.q("update whatsapp_billings set checked_at = checked_at - interval '10 minutes'"); await sweep(); assert.equal((await row()).state, 'proven')
+  await w.q('delete from whatsapp_billing_events'); await w.q('delete from whatsapp_billings'); await w.q('delete from cache'); meta({ funding: {} }); await sweep(); await w.q("update whatsapp_billings set checked_at = checked_at - interval '30 minutes'"); let n = asked(); await sweep(); assert.equal(asked(), n, 'not opened: six hours')
+  await w.q("update whatsapp_billings set checked_at = checked_at - interval '6 hours'"); await sweep(); assert.ok(asked() > n); n = asked(); assert.equal(await look(neighbour), 'none'); assert.equal(asked(), n)
+})
+test('the schedule itself asks: at its minute, and only while somebody waits', async () => {
+  meta({ funding: {} }); await look(); meta(); await w.q("update whatsapp_billings set checked_at = checked_at - interval '10 minutes'"); await w.q("delete from cache where key like '%whatsapp-billing-check%'")
+  const day = (await w.one("select to_char(now() at time zone 'Asia/Muscat', 'YYYY-MM-DD') as d")).d; await w.q("update whatsapp_billings set checked_at = checked_at - interval '2 days'")
+  const ran = await w.minutes(`${day} 11:05:00`); assert.equal((await row()).state, 'proven', ran.out); const n = asked(); await w.minutes(`${day} 11:15:00`); assert.equal(asked(), n, 'nobody waits')
+})
+
+// Meta shows the field of the card to some applications only (#10 to the others). What it says of the account's health is open to all
+const DENIED = { url: 'primary_funding_id', answer: { status: 400, json: { error: { code: 10, message: 'x' } } } }
+const health = (pay) => ({ url: 'health_status', answer: pay === null ? { status: 500, json: {} } : { json: { health_status: { can_send_message: pay ? 'BLOCKED' : 'AVAILABLE', entities: [{ entity_type: 'WABA', id: '610', can_send_message: pay ? 'BLOCKED' : 'AVAILABLE', ...(pay ? { errors: [{ error_code: 141006, error_description: 'payment' }] } : {}) }] } } } })
+const says = (pay) => { meta(); w.outside.rules = [DENIED, health(pay), ...w.outside.rules] }
+test('the field of the card is closed to us: Meta complained of the payment and then stopped, so the number starts; its replies were free meanwhile', async () => {
+  says(true); assert.equal(await look(), 'waiting'); assert.deepEqual([(await row()).state, (await row()).code], ['problem', 'billing_no_payment_method']); assert.equal((await card()).free.limit, 1000)
+  says(null); assert.equal(await look(), 'waiting'); says(false); assert.equal(await look(), 'ready'); assert.match((await row()).evidence.kind, /قالت Meta/)
+})
+test('it never complained, or does not answer: silence starts nothing; and a press while it complains is not taken as a card', async () => {
+  says(false); assert.equal(await look(), 'waiting'); await sweep(); assert.notEqual((await row()).state, 'proven'); assert.equal((await card()).may_request, true)
+  says(true); assert.notEqual((await press()).state, 'proven'); assert.equal((await card()).free.limit, 1000, 'his free replies stay')
+})
+test('who already sends is not asked about the card, and a complaint does not stop him', async () => {
+  await press(); says(true); w.outside.calls.length = 0; await w.q("update whatsapp_billings set checked_at = checked_at - interval '2 days'"); await w.command((await w.one("select to_char(now() at time zone 'Asia/Muscat', 'YYYY-MM-DD HH24:MI:SS') as t")).t, 'whatsapp:own-billing')
+  assert.equal((await row()).state, 'proven'); assert.ok(!w.outside.calls.some((c) => /fields=health_status/.test(c.url)))
+})
+test('the payer changed, or a partner came in: a card on the account does not start it again alone', async () => {
+  for (const code of ['billing_owner_changed', 'billing_partner_added', 'billing_funding_changed']) {
+    await look(); assert.equal((await row()).state, 'proven'); await w.q("update whatsapp_billings set state = 'recheck', code = $1, checked_at = null", [code]); await w.q("insert into whatsapp_billing_events (business_id, waba_id, event, code, by_name, created_at) values (1, '610', 'recheck', $1, 'x', now())", [code])
+    assert.equal(await look(), 'none'); await sweep(); assert.equal((await row()).code, code); assert.equal((await card()).watch, false)
+    await w.q("update whatsapp_billings set state = 'problem', code = 'billing_no_payment_method'"); await look(); await sweep(); assert.notEqual((await row()).state, 'proven', code + ', with another reason written over it'); await w.q('delete from whatsapp_billing_events'); await w.q('delete from whatsapp_billings')
+  }
+})
+test('a trial keeps its limit: a card does not lift it', async () => {
+  await look(); await w.q("update whatsapp_billings set state = 'unverified', evidence = null"); await w.q('delete from whatsapp_billing_events')
+  await w.q("insert into whatsapp_billing_trials (business_id, waba_id, phone_number_id, opened_by_name, state, message_limit, messages_used, allowed_phones, opened_at, expires_at, created_at, updated_at) values (1, '610', '6190', 'x', 'open', 15, 15, '[]', now(), now() + interval '1 day', now(), now())")
+  await look(); await sweep(); assert.notEqual((await row()).state, 'proven')
+})
+test('links that no longer answer do not hold the place of who waits', async () => {
+  for (let i = 0; i < 12; i++) await w.q("insert into whatsapp_connections (owner_type, business_id, waba_id, phone_number_id, access_token, status, billing_exempt, token_expires_at, connected_at, created_at, updated_at) values ('business', 2, $1, $1, $2, 'active', false, now() - interval '1 day', now(), now(), now())", ['77' + i, w.sealed('x')])
+  await sweep(); assert.equal((await row()).state, 'proven')
+})

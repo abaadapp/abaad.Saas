@@ -144,7 +144,7 @@ export function MessageComposer({
                     disabled={disabled}
                     data-testid={testIds?.body}
                     dir="auto"
-                    className="max-h-40 min-h-[40px] flex-1 resize-none self-center bg-transparent px-1.5 py-[9px] text-[15px] leading-[1.45] text-inherit outline-none placeholder:text-[var(--cv-faint,#667781)] field-sizing-content"
+                    className="max-h-[min(10rem,calc((100dvh-var(--kb,0px))*0.28))] min-h-[40px] flex-1 resize-none self-center bg-transparent px-1.5 py-[9px] text-[15px] leading-[1.45] text-inherit outline-none placeholder:text-[var(--cv-faint,#667781)] field-sizing-content"
                 />
 
                 {trailing}

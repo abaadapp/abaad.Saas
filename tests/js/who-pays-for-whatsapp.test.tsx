@@ -100,8 +100,8 @@ describe('التاجر', () => {
         const user = userEvent.setup();
         render(<WhatsappBilling billing={{ ...MINE, state: 'pending', self: true, may_request: true, requested_at: '2027-01-01 01:39' }} mayManage />);
         expect(screen.getByTestId('wa-billing')).not.toHaveTextContent('أرسل لفريق أبعاد');
-        expect(screen.getByTestId('wa-billing-text')).toHaveTextContent('أضف بطاقتك عند Meta ثم شغّل رقمك من هنا');
-        await user.click(screen.getByRole('button', { name: 'أضفت بطاقتي — شغّل رقمي' }));
+        expect(screen.getByTestId('wa-billing-text')).toHaveTextContent('يعمل رقمك وحده بعد أن تؤكدها');
+        await user.click(screen.getByRole('button', { name: 'أضفت بطاقتي — تحقق الآن' }));
         expect(last(router.post)?.[0]).toBe('/admin.integrations.whatsapp.billing.request');
     });
 

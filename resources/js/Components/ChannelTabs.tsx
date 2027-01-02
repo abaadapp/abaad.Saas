@@ -50,7 +50,7 @@ function Tabs({ tabs, active, action }: { tabs: Tab[]; active: string; action?: 
     return action ? (
         <div className="flex flex-col-reverse gap-2 border-b border-[var(--ui-border,#e8e8e8)] sm:flex-row sm:items-center sm:justify-between">
             {nav}
-            <div className="flex shrink-0 items-center gap-2 pb-2">{action}</div>
+            <div className="flex flex-wrap items-center gap-2 pb-2 sm:shrink-0 sm:flex-nowrap">{action}</div>
         </div>
     ) : nav;
 }

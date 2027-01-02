@@ -6,11 +6,11 @@ import { world } from './kit.mjs'
 
 const w = await world({ connections: 4 }), ALL = { ABAAD_NODE_SCHEDULE: 'all' }, first = '2027-02-01 '
 test('given everything, Node owns all but the permanent deletion of shops, which is off', async () => {
-  const r = await w.owned(first + '12:00:00', ALL); assert.equal(r.owned.length, 37, JSON.stringify(r)); assert.deepEqual(r.refused.map((v) => v[0]), ['purge:check'])
+  const r = await w.owned(first + '12:00:00', ALL); assert.equal(r.owned.length, 38, JSON.stringify(r)); assert.deepEqual(r.refused.map((v) => v[0]), ['purge:check'])
   for (const c of ['backup:run', 'trash:purge', 'pos:printing-watch', 'images:optimize --apply --limit=10', 'images:optimize --backlog --limit=10']) assert.ok(r.owned.includes(c), c)
 })
 test('what the owner keeps off is not run, and is said', async () => {
-  const r = await w.owned(first + '12:00:00', { ...ALL, ABAAD_NODE_SCHEDULE_EXCEPT: 'trash:purge' }); assert.ok(!r.owned.includes('trash:purge')); assert.equal(r.owned.length, 36); assert.ok(r.refused.some((v) => v[0] === 'trash:purge' && /owner/.test(v[1])))
+  const r = await w.owned(first + '12:00:00', { ...ALL, ABAAD_NODE_SCHEDULE_EXCEPT: 'trash:purge' }); assert.ok(!r.owned.includes('trash:purge')); assert.equal(r.owned.length, 37); assert.ok(r.refused.some((v) => v[0] === 'trash:purge' && /owner/.test(v[1])))
 })
 test('a word that is not understood starts nothing', async () => {
   for (const more of [{ ABAAD_NODE_SCHEDULE: 'yes' }, { ...ALL, ABAAD_NODE_SCHEDULE_EXCEPT: 'trash:purg' }, { ABAAD_NODE_SCHEDULE_EXCEPT: 'trash:purge' }]) assert.match((await w.owned(first + '12:00:00', more)).error ?? '', /ABAAD_NODE_SCHEDULE/)

@@ -206,6 +206,24 @@ $code = R.s($code); $message = R.s($message);
 return R.m(["ok", false], ["token", null], ["expires_at", null], ["code", $code], ["message", $message]);
   }
 
+  /**
+   * أتشكو Meta من وسيلة الدفع؟ — من `health_status`، وهي مفتوحةٌ لكلّ تطبيق (و`primary_funding_id` تُردّ بـ`#10` لمن ليس «مزوّد حلول»).
+   * `blocked`: قالت إنّ في الدفع مشكلة (141006). `clear`: أجابت عن الحساب ولا مشكلةَ فيه. و`unknown` لما لم يُقرأ
+   */
+  static async paymentHealth($phoneNumberId: any, $token: any): Promise<string> {
+try {
+const $r = (await R.call(R.call(R.call(Http.withToken(R.s($token)), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "get", [((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($phoneNumberId)), R.m(["fields", "health_status"])]));
+if (!R.t(R.call($r, "successful", []))) return "unknown";
+let $account = false;
+for (const [, $e] of R.each(R.arr(R.call($r, "json", ["health_status.entities"])))) {
+if (!F.is_array($e)) continue;
+for (const [, $x] of R.each(R.arr((R.at($e, "errors") ?? R.l())))) if (R.s(R.at($x, "error_code") ?? "") === "141006") return "blocked";
+if (R.s(R.at($e, "entity_type") ?? "") === "WABA" && ["AVAILABLE", "LIMITED"].includes(R.s(R.at($e, "can_send_message") ?? "").toUpperCase())) $account = true;
+}
+return $account ? "clear" : "unknown";
+} catch (err: any) { R.fatal(err); return "unknown"; }
+  }
+
   static async numberState($phoneNumberId: any, $token: any): Promise<any> {
 let $none: any, $response: any, $e: any, _t1: any, $code: any, $message: any, $word: any, $blocked: any, $error: any, $why: any; $phoneNumberId = R.s($phoneNumberId); $token = R.s($token); 
 $none = R.m(["ok", false], ["status", null], ["can_send", null], ["why", null]);

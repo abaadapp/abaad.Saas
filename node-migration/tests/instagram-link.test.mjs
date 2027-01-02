@@ -21,9 +21,10 @@ const back = (q, who = owner) => who.get(`${PAGE}/callback?${new URLSearchParams
 const whole = async (who = owner) => { const u = await start(who); await back({ code: CODE, state: u.searchParams.get('state') }, who); return u }
 beforeEach(async () => { for (const t of ['instagram_events', 'channel_automation_runs', 'channel_automations', 'instagram_connections', 'cache', 'activity_logs', 'jobs']) await w.q(`delete from ${t}`); meta() })
 
-test('the address is the one Meta documents for Unified Login, and a phone differs by the host alone', async () => {
+test('the address is the one Meta documents for Unified Login, and a phone differs by the host and the way it is shown', async () => {
   const [a, b] = [await start(), await start(owner, { from: 'browser' })]
   assert.deepEqual([a, b].map((u) => u.origin + u.pathname), ['https://www.facebook.com/dialog/oauth', 'https://m.facebook.com/dialog/oauth'])
+  assert.deepEqual([a, b].map((u) => u.searchParams.get('display')), [null, 'popup']); b.searchParams.delete('display')
   for (const u of [a, b]) { assert.equal(new URL(u.searchParams.get('redirect_uri')).pathname, PAGE + '/callback'); assert.ok(u.searchParams.get('state').length >= 40); u.searchParams.delete('state'); u.searchParams.delete('redirect_uri') }
   assert.deepEqual(Object.fromEntries(a.searchParams), { client_id: '1001', config_id: '55555', response_type: 'code', prompt: 'login' }); assert.equal(a.search, b.search)
 })

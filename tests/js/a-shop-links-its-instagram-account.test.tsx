@@ -36,6 +36,7 @@ describe('إنستقرام عند التاجر', () => {
     it('من الكمبيوتر كما كان، ومن الهاتف بلا ضغطةٍ تُفتح بها تطبيقُ فيسبوك', () => {
         vi.mocked(router.on).mockClear();
         const a = render(<InstagramScreen view={VIEW} />);
+        expect(screen.queryByTestId('ig-phone-hint')).toBeNull();
         fireEvent.click(screen.getByTestId('ig-connect'));
         expect(vi.mocked(router.post).mock.calls[0]).toHaveLength(1);
         expect(router.on).not.toHaveBeenCalled();
@@ -44,6 +45,7 @@ describe('إنستقرام عند التاجر', () => {
         const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1');
         render(<InstagramScreen view={VIEW} />);
         fireEvent.click(screen.getByTestId('ig-connect'));
+        expect(screen.getByTestId('ig-phone-hint')).toHaveTextContent('انزل إلى أسفلها');
         expect(vi.mocked(router.post).mock.calls[1][1]).toEqual({ from: 'browser' });
         expect(screen.getByTestId('ig-connect')).toBeDisabled();
         const e = new CustomEvent('x', { cancelable: true, detail: { url: new URL('https://www.facebook.com/dialog/oauth?client_id=1') } });

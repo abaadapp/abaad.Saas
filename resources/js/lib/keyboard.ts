@@ -44,10 +44,14 @@ export function useOnScreenKeyboard(): void {
              * ليُظهر الحقل المركَّز، ينزاح المرئيُّ عن أعلى النافذة — وطرحُ
              * الارتفاع وحده كان يعدّ الإزاحة لوحةَ مفاتيحَ إضافية.
              */
-            const hidden = window.innerHeight - viewport.height - viewport.offsetTop;
+            // ومن كبّر الصفحة بإصبعيه فالمرئيُّ أصغرُ بلا لوحة: يُقاس بما كبّر
+            const zoomed = viewport.scale > 1.05;
+            const hidden = window.innerHeight - viewport.height * (zoomed ? viewport.scale : 1) - (zoomed ? 0 : viewport.offsetTop);
             const keyboard = hidden > MIN_KEYBOARD ? Math.round(hidden) : 0;
 
             root.style.setProperty('--kb', `${keyboard}px`);
+            // ولمن يطوي شيئًا أثناء الكتابة (`.cv-page` في app.css)
+            root.toggleAttribute('data-kb', keyboard > 0);
         };
 
         measure();
@@ -58,6 +62,7 @@ export function useOnScreenKeyboard(): void {
             viewport.removeEventListener('resize', measure);
             viewport.removeEventListener('scroll', measure);
             root.style.setProperty('--kb', '0px');
+            root.removeAttribute('data-kb');
         };
     }, []);
 }

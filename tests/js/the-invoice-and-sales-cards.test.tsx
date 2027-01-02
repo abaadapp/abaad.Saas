@@ -63,13 +63,24 @@ describe('بطاقات المبيعات', () => {
         totals, sellers: [], paymentStates: [], prepStages: {}, branch: null, mayPrepare: false, unknownCount: null,
     });
 
+    it('سجلٌّ حُصر ببحثٍ أو حالٍ يسمّي مجموعه باسمه: قيمةُ المعروض، لا «إجمالي المبيعات» الذي تقوله اللوحة', () => {
+        const none = { count: 0, sales: 0 };
+        render(
+            <Sales
+                {...(sales({ count: 1, live_count: 1, sales: 20, returns: null, net_sales: null, average: 20, collected: 0, outstanding: 0, cancelled: 0, by_source: { pos: { count: 1, sales: 20 }, website: none, invoice: none, unknown: none } }) as unknown as React.ComponentProps<typeof Sales>)}
+            />,
+        );
+        expect(screen.getByTestId('sales-cards')).toHaveTextContent('قيمة العمليات السارية المعروضة');
+        expect(screen.getByTestId('sales-cards')).not.toHaveTextContent('إجمالي المبيعات');
+    });
+
     it('تعرض الأبواب والمتوسط، وتُنبّه إلى ما بلا مصدر محفوظ', () => {
         const by = {
             pos: { count: 2, sales: 45 }, website: { count: 1, sales: 20 }, invoice: { count: 1, sales: 100 }, unknown: { count: 1, sales: 10 },
         };
         render(
             <Sales
-                {...(sales({ count: 6, live_count: 5, sales: 175, average: 35, collected: 0, outstanding: 0, cancelled: 1, by_source: by }) as unknown as React.ComponentProps<typeof Sales>)}
+                {...(sales({ count: 6, live_count: 5, sales: 175, returns: 0, net_sales: 175, average: 35, collected: 0, outstanding: 0, cancelled: 1, by_source: by }) as unknown as React.ComponentProps<typeof Sales>)}
             />,
         );
 

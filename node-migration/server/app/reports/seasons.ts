@@ -18,9 +18,13 @@ import {
 import { q, type Ctx } from './context.js'
 import { sql, type Row } from './sql.js'
 import { SOLD } from './ledger.js'
+import { C } from './constants.js'
 
 export type SeasonSum = {
   sales: number
+  /** ما بِيع قبل ما أُلغي بعد قيده، وما أُلغي — و`sales` صافيهما (بنودُ الطلبات القائمة) */
+  gross_sales: number
+  returns: number
   cogs: number
   gross_profit: number
   margin: number
@@ -59,6 +63,19 @@ export async function summaries(c: Ctx): Promise<Map<number, SeasonSum>> {
     group by order_items.season_id`
     ).then((found) => found.map((r) => [r.season_id, r.n]))
   )
+  // بنودُ موسمٍ في طلبٍ أُلغي بعد أن قُيّد بيعُه: بيعٌ رُدَّ، بتعريف الدفتر نفسِه (reports/ledger.ts). وما لم يُقيَّد بيعُه لا يُعدّ
+  const undone = new Map(
+    await q(
+      c,
+      sql`select order_items.season_id as season_id, SUM(order_items.total + COALESCE(order_items.addons_total, 0)) as v
+    from order_items
+    inner join orders as o on o.id = order_items.order_id
+    where order_items.season_id is not null and o.business_id = ${c.bid} and o.is_held = false and o.status = ${C.STR.CANCELLED}
+    and exists (select 1 from journal_entries as s inner join journal_entries as r on r.reverses_id = s.id and r.posted = true
+      where s.sourceable_type = ${C.CLASS.Order} and s.sourceable_id = o.id and s.business_id = o.business_id and s.source = 'مبيعات')
+    group by order_items.season_id`
+    ).then((found) => found.map((r) => [r.season_id, r3(fl(r.v))]))
+  )
   const cards = new Map(
     await q(c, sql`select cost, id from products where business_id = ${c.bid}`).then((found) =>
       found.map((r) => [r.id, fl(r.cost)])
@@ -85,6 +102,8 @@ export async function summaries(c: Ctx): Promise<Map<number, SeasonSum>> {
         id,
         {
           sales,
+          gross_sales: r3(sales + (undone.get(id) ?? 0)),
+          returns: undone.get(id) ?? 0,
           cogs,
           gross_profit: profit,
           margin: sales > 0 ? round((profit / sales) * 100, 1) : 0,

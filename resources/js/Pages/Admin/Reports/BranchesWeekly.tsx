@@ -17,6 +17,8 @@ interface Props {
     week: { start: string; end: string };
     summary: {
         sales: number;
+        gross_sales?: number;
+        returns?: number;
         net_profit: number;
         orders: number;
         top_branch: string | null;
@@ -99,7 +101,16 @@ export default function ReportsBranchesWeekly() {
     };
 
     const stats = [
-        { label: t('مبيعات الأسبوع'), value: m(summary.sales), icon: 'shopping-bag', color: 'primary' },
+        /* الصافي كما كان، وتحته ما بِيع قبل الردّ وما رُدَّ — بتعريف لوحة التحكّم */
+        {
+            label: t('مبيعات الأسبوع'),
+            value: m(summary.sales),
+            icon: 'shopping-bag',
+            color: 'primary',
+            ...(Math.abs(summary.returns ?? 0) > 0.0005
+                ? { hint: [t('إجمالي المبيعات: :a', { a: m(summary.gross_sales ?? summary.sales) }), t('مرتجعات وإلغاءات: :a', { a: m(summary.returns ?? 0) })].join('\n') }
+                : {}),
+        },
         { label: t('صافي ربح الأسبوع'), value: m(summary.net_profit), icon: 'trending-up', color: summary.net_profit >= 0 ? 'success' : 'danger' },
         { label: t('أعلى فرع مبيعات'), value: summary.top_branch ?? '—', icon: 'star', color: 'success' },
         { label: t('تحويلات متأخرة'), value: number(summary.late), icon: 'clock', color: summary.late > 0 ? 'danger' : 'secondary', hint: 'رصيد حالي' },

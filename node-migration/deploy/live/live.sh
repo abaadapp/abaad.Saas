@@ -199,9 +199,10 @@ uncut() {
   rm -f "$UP" "$D/app-live.conf" "${H:?}/current" "${H:?}/previous"; nginx -t -q && systemctl reload nginx; bash "$OLD/full.sh" show; say "UNCUT-OK"; }
 
 [ "$(id -u)" = 0 ] || [ "${1:-}" = "" ] || { echo "root only"; exit 1; }
-# ما يغيّر شيئًا: واحدٌ في كلّ مرّة، وانقطاعُ النافذة لا يقطعه (العملُ في جلسةٍ وحده، والنافذةُ تعرضه). والقفلُ لا يرثه ما يُشغَّل
+# ما يغيّر شيئًا: واحدٌ في كلّ مرّة، وانقطاعُ النافذة لا يقطعه (العملُ في جلسةٍ وحده، والنافذةُ تعرضه). والقفلُ لا يرثه ما يُشغَّل.
+# والحارسُ يلمس القفلَ لحظةً كلَّ خمس ثوانٍ ليعرف أيجري شيء، فمن رُدّ فورًا قد يُردّ به وحده: تُنتظر ثلاثُ ثوانٍ، وما يجري حقًّا أطولُ منها فيُردّ
 case "${1:-}" in go | back | pause | resume | rescue | cutover | uncut)
-  if [ -z "${HELD:-}" ]; then trap '' HUP INT; V="$LOGF.$(date +%Y%m%d-%H%M%S)-$$"; : > "$V"; HELD=1 setsid flock -n -o -E 99 "$LOCK" bash "$ME" "$@" > "$V" 2>&1 < /dev/null & w=$!; tail -n +1 -f -s 0.3 --pid="$w" "$V" 2> /dev/null; wait "$w"; r=$?; [ $r = 99 ] && echo "STOP  another one is running"; exit $r; fi ;; esac
+  if [ -z "${HELD:-}" ]; then trap '' HUP INT; V="$LOGF.$(date +%Y%m%d-%H%M%S)-$$"; : > "$V"; HELD=1 setsid flock -w 3 -o -E 99 "$LOCK" bash "$ME" "$@" > "$V" 2>&1 < /dev/null & w=$!; tail -n +1 -f -s 0.3 --pid="$w" "$V" 2> /dev/null; wait "$w"; r=$?; [ $r = 99 ] && echo "STOP  another one is running"; exit $r; fi ;; esac
 case "${1:-}" in
   show) show ;;
   check) check "${2:?which package?}" && echo READY || { echo "NOT READY, nothing was changed"; exit 1; } ;;

@@ -41,7 +41,8 @@ try_ $V/cut cutover; r=$?; ok $r "the cutover" $V/cut; [ $r = 0 ] || { in_ logs 
 if [ "$PART" != memory ]; then . "$HERE/$([[ "$PART" =~ ^(day|final)$ ]] && echo exit || echo "$PART").sh"; exit $((bad > 0)); fi
 echo "── 260 MB: just over what is asked for (250) ──"
 in_ prepare one; ok $? "a package is made"; try_ $V/one install one; ok $? "a package is installed" $V/one; in_ low "$s"; sleep 3; echo "      faults seen by the shop: $(faults "$t")"; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F; in_ one 5; ok $? "one owner for each"
-in_ leave 252; s=$(in_ now); t=$(mark); in_ back; ok $? "and back"; in_ one 5; ok $? "one owner after it"; in_ low "$s"; sleep 3; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
+in_ touched; ok $? "the guard that touches the lock refuses no one"; in_ busy; ok $? "what truly runs still refuses"
+in_ leave 252; s=$(in_ now); t=$(mark); in_ back touched; ok $? "and back"; in_ one 5; ok $? "one owner after it"; in_ low "$s"; sleep 3; [ "$(faults "$t")" = 0 ]; ok $? "no request failed" $F
 echo "── 190 MB: under what is asked for ──"
 in_ prepare two; ok $? "another is made"; in_ leave 190; in_ refused two; ok $? "refused, and what serves goes on"
 echo "── papers while it sells without a pause, from 240 MB ──"

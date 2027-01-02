@@ -30,7 +30,9 @@ case "$1" in
   prepare) [ -d $q/.git ] || packs; make "$2" "echo $2 > app/public/$2.txt"; echo "SHA=$SHA PK=$PK" > $W/ready-pack; [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] && [ -s "$PK" ] ;;
   install) . $W/ready-pack; door; r=$?; grep -E '^STOP|memory available|INSTALLED' $W/door; tail -4 $W/door; [ $r = 0 ] && [ "$(cur)" = "$SHA" ] ;;
   refused) . $W/ready-pack; b=$(cur); door && { grep 'memory available' $W/door; echo 'it was let in'; exit 1; }; grep -m1 '^STOP  memory available' $W/door || { tail -5 $W/door; exit 1; }; [ "$(grep -c '^STOP' $W/door)" = 1 ] && [ "$(cur)" = "$b" ] ;;
-  back) b=$(cur); $LIVE back > $W/back; r=$?; tail -2 $W/back; [ $r = 0 ] && grep -q 'BACK-OK' $W/back && [ "$(cur)" != "$b" ] ;;
+  touched) l=/var/tmp/touched; : > $l; (while [ -e $l ]; do flock -n $l true; sleep 0.01; done) > /dev/null 2>&1 & x=0; y=0; for _ in $(seq 200); do flock -n -E 99 $l true || x=$((x + 1)); flock -w 3 -E 99 $l true || y=$((y + 1)); done; rm -f $l; echo "      beside one who only touches the lock, refused of 200: at once $x, after waiting $y"; [ $y = 0 ] ;;
+  busy) b=$(cur); flock /run/abaad-live.lock sleep 8 > /dev/null 2>&1 & sleep 0.3; $LIVE back > $W/busy; r=$?; tail -1 $W/busy; wait; [ $r = 99 ] && grep -q 'another one is running' $W/busy && [ "$(cur)" = "$b" ] ;;
+  back) b=$(cur); [ "${2:-}" != touched ] || { flock /run/abaad-live.lock sleep 1 > /dev/null 2>&1 & sleep 0.3; }; $LIVE back > $W/back; r=$?; tail -2 $W/back; [ $r = 0 ] && grep -q 'BACK-OK' $W/back && [ "$(cur)" != "$b" ] ;;
   one) for _ in $(seq "${2:-1}"); do $LIVE show > $W/show; grep -q '^ONE OWNER FOR EACH: yes' $W/show && exit 0; sleep 1; done; cat $W/show; exit 1 ;;
   worker) systemctl is-active abaad-worker; exit 0 ;;
   guard) journalctl -u abaad-watch -o cat --no-pager | grep -E 'GUARD|WATCH:' | tail -8 ;;

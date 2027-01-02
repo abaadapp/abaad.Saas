@@ -38,6 +38,9 @@ export const norm = (s: string) => phpTrim(s.toLowerCase())
 const NUMERIC = /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\v\f]*$/
 export type Index = Record<string, number | null>
 
+/** ترويسةُ النسبة لا ترويسةُ مالٍ فيها كلمةُ «ضريبة»: «السعر شامل الضريبة» و«مبلغ الضريبة» لا تُسنَدان وحدَهما */
+const isRate = (head: string) =>
+  /ضريب|\btax|\bvat\b/.test(head) && !/سعر|مبلغ|قيمة|إجمالي|اجمالي|شامل|قبل|بعد|price|amount|value|total|incl|excl/.test(head.replace(/(?:ال)?قيمة (?:ال)?مضافة|value[ -]added/g, ''))
 export function detectColumns(row: PhpValue[]): { isHeader: boolean; index: Index } {
   const cells = row.map(cellText)
   const found: Record<string, number> = {}
@@ -46,7 +49,7 @@ export function detectColumns(row: PhpValue[]): { isHeader: boolean; index: Inde
     if (low === '') continue
     for (const [key, names] of Object.entries(ALIASES)) {
       if (key in found || Object.values(found).includes(i)) continue
-      if (names.some((n) => low.includes(n.toLowerCase()))) found[key] = i
+      if (key === 'tax' ? isRate(low) : names.some((n) => low.includes(n.toLowerCase()))) found[key] = i
     }
   }
   const hasNumber = cells.some((c) => c !== '' && NUMERIC.test(c.replaceAll(',', '')))
@@ -65,19 +68,24 @@ export function amount(v: string): number {
   const m = /-?\d+(?:\.\d+)?/.exec(phpTrim(v).replace(/[٠-٩٫،,]/g, (ch) => DIGITS[ch]))
   return m ? Number(m[0]) : 0
 }
-const EXEMPT = ['معفى', 'معفي', 'معفاة', 'غير خاضع', 'غير خاضع للضريبة', 'لا', 'صفر', 'بدون', 'exempt', 'zero', 'none', 'no', 'false']
-const TAXED = ['نعم', 'خاضع', 'خاضع للضريبة', 'yes', 'true', 'taxable']
+const EXEMPT = /^(معف|غير خاضع|صفر|بدون|exempt|zero|none|false)|^(لا|no)(\s|$)/, TAXED = /^(نعم|خاضع|yes|true|taxable|standard)/
+/** ما يُكتب حول النسبة ولا يغيّرها */
+const AROUND = /[%٪]|(?:ال)?قيمة (?:ال)?مضافة|(?:ال)?ضريبة|(?:في ال|بال)(?:مئة|مائة)|percent|\b(?:vat|tax)\b/g
 /**
- * خانةُ الضريبة كما يقصدها كاتبُها: null «اتبع نسبة المتجر» (فارغةٌ أو شرطةٌ أو «خاضع»)، و0 معفى، وعددٌ نسبتُه. وما لا يُفهم undefined:
- * يُرفض صفُّه ويُقال، ولا يُعفى بصمت. وخليّةُ Excel بتنسيق «%» تصل كسرًا (0.05 هي 5%)، ولا ضريبةَ دون 1%.
+ * خانةُ الضريبة كما يقصدها كاتبُها: null «اتبع نسبة المتجر» (فارغةٌ أو شرطة)، و'shop' خاضعٌ بلفظه، وعددٌ نسبتُه و0 معفى. وما لا يُفهم
+ * undefined: يُرفض صفُّه ويُقال، ولا يُعفى بصمت. وخليّةُ Excel بتنسيق «%» تصل كسرًا بلا علامته: 0.05 هي 5%. ولا يُقبل كسرٌ إلّا لنسبةٍ
+ * يعرفها المتجر (`known`): 0.525 سعرٌ أو مبلغٌ في عمودٍ أُسنِد خطأً، لا 52.5%.
  */
-export function taxOf(cell: string): number | null | undefined {
-  const s = norm(cell.replace(/\u00a0/g, ' '))
-  if (/^[-–—]*$/.test(s) || TAXED.includes(s)) return null
-  if (EXEMPT.includes(s)) return 0
-  if (!/^[+-]?[\d٠-٩.,٫،]+\s*[%٪]?$/.test(s)) return undefined
-  const n = amount(s), rate = n > 0 && n < 1 && !/[%٪]/.test(s) ? roundN(n * 100, 2) : n
-  return rate < 0 || rate > 100 ? undefined : rate
+export function taxOf(cell: PhpValue | undefined, known: Set<number>): number | 'shop' | null | undefined {
+  if (typeof cell === 'boolean') return cell ? 'shop' : 0
+  const s = norm(cellText(cell).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\u00a0/g, ' '))
+  if (/^[-–—]*$/.test(s)) return null
+  const bare = s.replace(AROUND, ' ').replace(/[٠-٩٫،,]/g, (ch) => (/[٫،,]/.test(ch) ? '.' : DIGITS[ch])).trim()
+  if (!/\d/.test(s.replace(/[٠-٩]/g, '0'))) return EXEMPT.test(s) ? 0 : TAXED.test(s) ? 'shop' : undefined
+  if (!/^\+?(\d+\.?\d*|\.\d+)$/.test(bare)) return undefined
+  const n = Number(bare)
+  if (n > 0 && n < 1 && !/[%٪]/.test(s) && !known.has(n)) { const shown = roundN(n * 100, 2); return known.has(shown) ? shown : undefined }
+  return n > 100 ? undefined : n
 }
 const whole = (v: string) => Math.trunc(amount(v)) + 0
 
@@ -133,13 +141,14 @@ export function analyze(p: Payload, w: World): Plan {
   const bySku = indexBy(w.products, (x) => x.sku), byBarcode = indexBy(w.products, (x) => x.barcode), byName = indexBy(w.products, (x) => x.name)
   const stockOf = new Map(w.products.map((x) => [x.id, x.quantity]))
   const taxes = new Map(w.products.map((x) => [x.id, x.tax]))
+  const known = new Set([5, w.rate, ...taxes.values()].filter((v): v is number => v !== null && v > 0))
   const seenSku = new Set<string>(), seenBarcode = new Set<string>(), newCategories = new Map<string, string>()
 
   const rows = raw.map((r): Planned => {
     const get = (k: string) => (idx[k] === null || idx[k] === undefined ? '' : cellText(r[idx[k]!]))
     const [name, category, sku, barcode, priceRaw] = ['name', 'category', 'sku', 'barcode', 'price'].map(get)
     const grossPrice = amount(priceRaw), cost = amount(get('cost')), discount = amount(get('discount'))
-    const readTax = taxOf(get('tax')), tax = readTax ?? null
+    const readTax = taxOf(idx.tax === null || idx.tax === undefined ? null : r[idx.tax], known)
     const byBranch = new Map<number, number>()
     for (const [col, branch] of branchColumns) byBranch.set(branch, (byBranch.get(branch) ?? 0) + whole(cellText(r[col])))
     const quantity = branchColumns.length ? [...byBranch.values()].reduce((a, b) => a + b, 0) : whole(get('quantity'))
@@ -164,8 +173,11 @@ export function analyze(p: Payload, w: World): Plan {
       if (nSku !== '') seenSku.add(nSku)
       if (nBar !== '') seenBarcode.add(nBar)
     }
-    // النسبةُ التي في السعر: المكتوبة، ثمّ نسبةُ الصنف القائم (صفرُه إعفاء)، ثمّ المتجر
-    const own = targetId === null ? undefined : taxes.get(targetId), rate = tax ?? own ?? w.rate
+    // نسبةُ الصنف القائم تبقى ما لم يكتب الملفُّ غيرَها. و«خاضع» لصنفٍ معفى تعيده إلى نسبة المتجر، ولا تمسّ نسبةً خاصّة
+    const own = targetId === null ? null : (taxes.get(targetId) ?? null), toShop = readTax === 'shop' && own === 0
+    const tax = typeof readTax === 'number' ? readTax : null
+    // والتي في السعر الشامل: المكتوبة، ثمّ نسبةُ الصنف، ثمّ المتجر
+    const rate = tax ?? (toShop ? null : own) ?? w.rate
     const price = options.prices_include_tax && w.taxOnTop && rate > 0 ? roundN(grossPrice / (1 + rate / 100), 3) : grossPrice
     const says = (list: string[], k: string) => list.includes(norm(get(k)))
     return {
@@ -173,7 +185,7 @@ export function analyze(p: Payload, w: World): Plan {
       price, cost, quantity, branchQty: [...byBranch], alertQty: get('alert_qty') === '' ? 10 : whole(get('alert_qty')), tax, discount,
       active: !says(OFF, 'status'), tracksStock: !says(UNLINKED, 'tracks_stock'), posEnabled: !says(HIDDEN, 'pos_enabled'), published: !says(HIDDEN, 'published'),
       status, note: w.t(note), targetId,
-      stated: { ...Object.fromEntries(MATCHED.map((k) => [k, get(k) !== ''])), tax: tax !== null, quantity: branchColumns.length > 0 || get('quantity') !== '' },
+      stated: { ...Object.fromEntries(MATCHED.map((k) => [k, get(k) !== ''])), tax: tax !== null || toShop, quantity: branchColumns.length > 0 || get('quantity') !== '' },
       grossPrice, currentQty: targetId === null ? null : (stockOf.get(targetId) ?? 0),
     }
   })

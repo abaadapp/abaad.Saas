@@ -147,7 +147,7 @@ export const preview: Handler = async (c) => {
       hasHeader: p.has_header,
       branchColumns: keyed(plan.branchColumns),
       branchNames: keyed(branches.map((b) => [Number(b.id), b.name])),
-      taxRate: w.rate,
+      taxRate: w.taxOnTop ? w.rate : 0,
       truncated: p.truncated,
       sheets: p.sheets.length > 1 ? p.sheets : [],
     },

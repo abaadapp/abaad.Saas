@@ -12,6 +12,19 @@ const upload = async (name, body) => {
 }
 const confirm = async () => assert.equal((await owner.post('/admin/products/import/confirm')).status, 302)
 const product = (name) => w.one('select id, tax::text, price::text from products where business_id = 1 and name = $1 and deleted_at is null', [name])
+/** A workbook as Excel writes it, no more than the import needs: numbers, words, and true or false */
+const book = async (rows) => {
+  const { crc32 } = await import('node:zlib'), cell = (v, i, r) => { const at = `r="${String.fromCharCode(65 + i)}${r + 1}"`; return typeof v === 'boolean' ? `<c ${at} t="b"><v>${v ? 1 : 0}</v></c>` : typeof v === 'number' ? `<c ${at}><v>${v}</v></c>` : `<c ${at} t="inlineStr"><is><t>${v}</t></is></c>` }
+  const rel = (type, target, id = 'rId1') => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/></Relationships>`, main = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+  const parts = { '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>', '_rels/.rels': rel('officeDocument', 'xl/workbook.xml'), 'xl/_rels/workbook.xml.rels': rel('worksheet', 'worksheets/sheet1.xml'),
+    'xl/workbook.xml': `<workbook ${main} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="a" sheetId="1" r:id="rId1"/></sheets></workbook>`, 'xl/worksheets/sheet1.xml': `<worksheet ${main}><sheetData>${rows.map((row, r) => `<row r="${r + 1}">${row.map((v, i) => cell(v, i, r)).join('')}</row>`).join('')}</sheetData></worksheet>` }
+  const out = [], list = []; let at = 0
+  for (const [name, text] of Object.entries(parts)) {
+    const d = Buffer.from(text), n = Buffer.from(name), h = Buffer.alloc(26); h.writeUInt16LE(20, 0); h.writeUInt16LE(0x21, 8); h.writeUInt32LE(crc32(d), 10); h.writeUInt32LE(d.length, 14); h.writeUInt32LE(d.length, 18); h.writeUInt16LE(n.length, 22)
+    const t = Buffer.alloc(14); t.writeUInt32LE(at, 10); out.push(Buffer.from('PK\x03\x04', 'latin1'), h, n, d); list.push(Buffer.from('PK\x01\x02\x14\0', 'latin1'), h, t, n); at += 30 + n.length + d.length
+  }
+  const dir = Buffer.concat(list), end = Buffer.alloc(22), k = Object.keys(parts).length; end.write('PK\x05\x06', 0, 'latin1'); end.writeUInt16LE(k, 8); end.writeUInt16LE(k, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16); return Buffer.concat([...out, dir, end])
+}
 /** What four pieces cost the customer */
 const four = async (id) => {
   const { json } = await owner.post('/pos/checkout', { items: [{ id, name: 'x', qty: 4 }], payment_method: 'نقدي', client_uuid: 'import-' + ++n }, { headers: { Accept: 'application/json' } })
@@ -61,16 +74,37 @@ test('inclusive prices in a shop that charges no tax: nothing is taken out', asy
 test('inclusive prices in a shop whose own prices hold the tax: kept as they are', async () => {
   await mode('inclusive', 5); await inclusive('الاسم,السعر,الكمية\nسعره شامل,10.500,20\n'); const p = await product('سعره شامل'); assert.equal(p.price, '10.500'); assert.equal(await four(p.id), '42.000'); await mode('exclusive', 5)
 })
-test('a cell of Excel written as a percentage, and the same as text: both are five', async () => {
-  await upload('p.csv', 'الاسم,السعر,الكمية,الضريبة %\nكسر,2.500,20,0.05\nنص,2.500,20,5%\nسبعة ونصف,2.500,20,0.075\n'); await confirm()
-  assert.deepEqual([(await product('كسر')).tax, (await product('نص')).tax, (await product('سبعة ونصف')).tax], ['5.00', '5.00', '7.50'])
+test('a cell of Excel written as a percentage is the rate it shows, when that is a rate the shop knows; any other fraction is refused', async () => {
+  // 0.1 is the ten of a product above; 0.525 is a price of half a rial, and 0.125 an amount of tax
+  const q = await upload('p.csv', 'الاسم,السعر,الكمية,الضريبة %\nكسر,2.500,20,0.05\nعشر,2.500,20,0.1\nسعر,2.500,20,0.525\nمبلغ,2.500,20,0.125\n'); assert.deepEqual(q.rows.map((r) => r.status), ['new', 'new', 'invalid', 'invalid']); await confirm()
+  assert.deepEqual([(await product('كسر')).tax, (await product('عشر')).tax], ['5.00', '10.00'])
+})
+test('a rate below one that a product has goes out and comes back', async () => {
+  await w.q("update products set tax = 0.5 where business_id = 1 and name = 'عشر'"); await upload('p.csv', 'الاسم,السعر,الضريبة %\nعشر,2.500,0.5\n'); await confirm(); assert.equal((await product('عشر')).tax, '0.50')
+})
+test('five, in the ways people write it', async () => {
+  const ways = ['5%', '5 %', '%5', '٪٥', '٥٪', '\u200f5%\u200f', 'VAT 5%', '5% VAT', 'ضريبة 5%', '5 بالمئة', '"5,0"', '5٫٠', '5.00']
+  await upload('p.csv', 'الاسم,السعر,الضريبة %\n' + ways.map((v, i) => `خمسة ${i},1,${v}\n`).join('')); await confirm()
+  assert.deepEqual((await w.q("select distinct tax::text from products where business_id = 1 and name like 'خمسة%'")).map((r) => r.tax), ['5.00']); assert.equal((await w.q("select 1 from products where business_id = 1 and name like 'خمسة%'")).length, ways.length)
+})
+test('a column of prices or amounts is not taken for the rate', async () => {
+  for (const [head, tax] of [['السعر شامل الضريبة', false], ['مبلغ الضريبة', false], ['Price incl. VAT', false], ['Private label', false], ['ضريبة القيمة المضافة', true], ['VAT %', true], ['نسبة الضريبة', true]]) {
+    const q = await upload('p.csv', `الاسم,السعر,${head}\nعمود,0.500,5\n`); assert.equal(q.mapping.tax, tax ? 2 : null, head)
+  }
+})
+test('TRUE and FALSE, as Excel keeps them', async () => {
+  const file = await book([['الاسم', 'السعر', 'الضريبة %'], ['صح', 1, true], ['خطأ', 1, false]]); await upload('b.xlsx', file); await confirm(); assert.deepEqual([(await product('صح')).tax, (await product('خطأ')).tax], [null, '0.00'])
+})
+test('«taxable» on a product that is exempt makes it follow the shop, and leaves a rate of its own alone', async () => {
+  await upload('p.csv', 'الاسم,السعر,الكمية,الضريبة %\nكان معفى,1,20,0\nكان عشرة,1,20,10\n'); await confirm(); await inclusive('الاسم,السعر,الضريبة %\nكان معفى,10.500,نعم\nكان عشرة,11.000,نعم\n')
+  const free = await product('كان معفى'), ten = await product('كان عشرة'); assert.deepEqual([free.tax, free.price, await four(free.id)], [null, '10.000', '42.000']); assert.deepEqual([ten.tax, ten.price], ['10.00', '10.000'])
 })
 test('words: «خاضع» and a dash follow the shop, «معفى» is exempt', async () => {
-  await upload('p.csv', 'الاسم,السعر,الضريبة %\nكلمة نعم,1,نعم\nكلمة خاضع,1,خاضع للضريبة\nشرطة,1,-\nكلمة معفى,1,معفى\nكلمة لا,1,لا\n'); await confirm()
-  const out = []; for (const name of ['كلمة نعم', 'كلمة خاضع', 'شرطة', 'كلمة معفى', 'كلمة لا']) out.push((await product(name)).tax); assert.deepEqual(out, [null, null, null, '0.00', '0.00'])
+  await upload('p.csv', 'الاسم,السعر,الضريبة %\nكلمة نعم,1,نعم\nكلمة خاضع,1,خاضع للضريبة\nشرطة,1,-\nكلمة معفى,1,معفى\nكلمة لا,1,لا\nغير خاضعة,1,غير خاضعة\nمعفي طويل,1,معفي من الضريبة\nصفرية,1,zero-rated\nخاضعة,1,خاضعة\n'); await confirm()
+  const out = []; for (const name of ['كلمة نعم', 'كلمة خاضع', 'شرطة', 'خاضعة', 'كلمة معفى', 'كلمة لا', 'غير خاضعة', 'معفي طويل', 'صفرية']) out.push((await product(name)).tax); assert.deepEqual(out, [null, null, null, null, '0.00', '0.00', '0.00', '0.00', '0.00'])
 })
 test('a tax that cannot be read is refused in the preview, never taken for exempt; the other rows go in', async () => {
-  const bad = ['#N/A', 'حسب الفاتورة', '-5', '1000', '٥٠٠'], q = await upload('p.csv', 'الاسم,السعر,الضريبة %\n' + bad.map((v, i) => `مرفوض ${i},1,${v}\n`).join('') + 'مقبول,1,٥\n')
+  const bad = ['#N/A', 'حسب الفاتورة', '-5', '1000', '٥٠٠', '.'], q = await upload('p.csv', 'الاسم,السعر,الضريبة %\n' + bad.map((v, i) => `مرفوض ${i},1,${v}\n`).join('') + 'مقبول,1,٥\n')
   assert.deepEqual(q.rows.map((r) => r.status), [...bad.map(() => 'invalid'), 'new']); assert.match(q.rows[0].note, /ضريبة غير صالحة/); await confirm()
   assert.equal((await w.q("select 1 from products where business_id = 1 and name like 'مرفوض%'")).length, 0); assert.equal((await product('مقبول')).tax, '5.00')
 })

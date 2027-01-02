@@ -23,7 +23,7 @@ if [ "$PART" = final ]; then
   in_ kept change; K0=$(in_ kept sum); no "one kept file differs from the copy" 'differs: code/var/www/abaad/app/Models/User.php' delete DELETE; in_ kept unchange
   in_ kept add; K0=$(in_ kept sum); no "a kept file is not in the copy" 'not in the copy: code/var/www/abaad/app/only-here.php' delete DELETE; in_ kept unadd
   in_ kept unpushed; K0=$(in_ kept sum); no "a commit is not on GitHub" 'STOP  its history is on GitHub \(commits not pushed: 1' delete DELETE; in_ kept pushed
-  REPO_=/tmp/nowhere no "GitHub does not answer: what it alone knows is not taken as pushed" 'STOP  its history is on GitHub \(commits not pushed: 1' delete DELETE
+  K0=$(in_ kept sum); REPO_=/tmp/nowhere no "GitHub does not answer: what it alone knows is not taken as pushed" 'STOP  its history is on GitHub \(commits not pushed: 1' delete DELETE
   in_ kept name; K0=$(in_ kept sum); no "a live setting names the folder" 'STOP  no live setting names it' delete DELETE; in_ kept unname
   in_ kept hold 12; sleep 1; no "an install is running" 'STOP  an install is running' delete DELETE; sleep 13
   final delete no; [ $? != 0 ] && grep -q '^FINAL-READY' $V/step && grep -q '^STOP  nothing was deleted' $V/step && [ "$(in_ kept sum)" = "$K0" ]; ok $? "the owner does not type the word: nothing is deleted" $V/step

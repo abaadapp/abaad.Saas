@@ -38,6 +38,13 @@ export const norm = (s: string) => phpTrim(s.toLowerCase())
 const NUMERIC = /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\v\f]*$/
 export type Index = Record<string, number | null>
 
+/** ترويسةُ النسبة لا ترويسةُ مالٍ فيها كلمةُ «ضريبة»: «السعر شامل الضريبة» و«مبلغ الضريبة» لا تُسنَدان وحدَهما */
+const isRate = (head: string) => {
+  const s = head.replace(/_/g, ' ').replace(/(?:ال)?قيمة (?:ال)?مضافة|value[ -]added/g, '')
+  return /ضريب|(?<![a-z])(vat|tax)/.test(s)
+    && !/سعر|مبلغ|قيمة|إجمالي|اجمالي|مجموع|بيع|ريال|شامل|قبل|بعد|بدون|رقم|معف|إعفاء|اعفاء|price|amount|amt|value|total|incl|excl|gross|number|exempt|omr/.test(s)
+    && !/(^|\s)(مع|net|with|ex|id|no)(\s|\.|$)/.test(s)
+}
 export function detectColumns(row: PhpValue[]): { isHeader: boolean; index: Index } {
   const cells = row.map(cellText)
   const found: Record<string, number> = {}
@@ -46,7 +53,7 @@ export function detectColumns(row: PhpValue[]): { isHeader: boolean; index: Inde
     if (low === '') continue
     for (const [key, names] of Object.entries(ALIASES)) {
       if (key in found || Object.values(found).includes(i)) continue
-      if (names.some((n) => low.includes(n.toLowerCase()))) found[key] = i
+      if (key === 'tax' ? isRate(low) : names.some((n) => low.includes(n.toLowerCase()))) found[key] = i
     }
   }
   const hasNumber = cells.some((c) => c !== '' && NUMERIC.test(c.replaceAll(',', '')))
@@ -65,6 +72,27 @@ export function amount(v: string): number {
   const m = /-?\d+(?:\.\d+)?/.exec(phpTrim(v).replace(/[٠-٩٫،,]/g, (ch) => DIGITS[ch]))
   return m ? Number(m[0]) : 0
 }
+// ألفاظٌ بعينها لا ما يشبهها: «خاضع لنسبة الصفر» صفر، و«لا تعفى» لا تُفهم فتُرفض
+const EXEMPT = /^(معفى|معفي|معفاة|معفاه)( من الضريبة)?$|^غير خاضعة?( للضريبة)?$|^(بدون|بلا)( ضريبة)?$|^(لا|no|none|false)$|صفر|^(tax |vat )?exempt$|(^|\s)zero/
+const TAXED = /^(نعم|yes|true|taxable|standard)$|^خاضعة?( للضريبة)?$/
+/** ما يُكتب حول النسبة ولا يغيّرها */
+const AROUND = /[%٪]|(?:ال)?قيمة (?:ال)?مضافة|(?:ال)?ضريبة|(?:في ال|بال)(?:مئة|مائة)|percent|\b(?:vat|tax)\b/g
+/**
+ * خانةُ الضريبة كما يقصدها كاتبُها: null «اتبع نسبة المتجر» (فارغةٌ أو شرطة)، و'shop' خاضعٌ بلفظه، وعددٌ نسبتُه و0 معفى. وما لا يُفهم
+ * undefined: يُرفض صفُّه ويُقال، ولا يُعفى بصمت. وخليّةُ Excel بتنسيق «%» تصل كسرًا بلا علامته: 0.05 هي 5%. ولا يُقبل كسرٌ إلّا لنسبة
+ * المتجر (`shop`) أو لنسبة الصنف نفسِه (`own`): 0.525 سعرٌ أو مبلغٌ في عمودٍ أُسنِد خطأً، لا 52.5%.
+ */
+export function taxOf(cell: PhpValue | undefined, shop: number, own: number | null): number | 'shop' | null | undefined {
+  if (typeof cell === 'boolean') return cell ? 'shop' : 0
+  const s = norm(cellText(cell).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\u00a0/g, ' '))
+  if (/^[-–—]*$/.test(s)) return null
+  const bare = s.replace(AROUND, ' ').replace(/[٠-٩٫،,]/g, (ch) => (/[٫،,]/.test(ch) ? '.' : DIGITS[ch])).trim()
+  if (!/\d/.test(s.replace(/[٠-٩]/g, '0'))) return EXEMPT.test(s) ? 0 : TAXED.test(s) ? 'shop' : undefined
+  if (!/^\+?(\d+\.?\d*|\.\d+)$/.test(bare)) return undefined
+  const n = Number(bare)
+  if (n > 0 && n < 1 && !/[%٪]/.test(s) ) { const shown = roundN(n * 100, 2); return shown === 5 || shown === shop || shown === own ? shown : n === own ? n : undefined }
+  return n > 100 ? undefined : n
+}
 const whole = (v: string) => Math.trunc(amount(v)) + 0
 
 export type Payload = {
@@ -78,10 +106,13 @@ export function split(p: Payload): { header: string[]; raw: PhpValue[][] } {
 }
 export type World = {
   t: (text: string) => string
+  /** نسبةُ المتجر */
   rate: number
+  /** أتُضاف الضريبةُ فوق السعر المحفوظ؟ لا في متجرٍ بلا ضريبة، ولا في متجرٍ سعرُه شاملٌ لها: فلا تُستخرج من سعر الملفّ */
+  taxOnTop: boolean
   branches: { id: number; name: string }[]
   categories: { id: number; name: string }[]
-  products: { id: number; name: string; sku: string | null; barcode: string | null; quantity: number }[]
+  products: { id: number; name: string; sku: string | null; barcode: string | null; quantity: number; tax: number | null }[]
 }
 export type Planned = {
   name: string; category: string; categoryDisplay: string; categoryNew: boolean; categoryId: number | null; sku: string; barcode: string
@@ -115,16 +146,13 @@ export function analyze(p: Payload, w: World): Plan {
   const categoryByName = new Map(w.categories.map((c) => [norm(c.name), c.id]))
   const bySku = indexBy(w.products, (x) => x.sku), byBarcode = indexBy(w.products, (x) => x.barcode), byName = indexBy(w.products, (x) => x.name)
   const stockOf = new Map(w.products.map((x) => [x.id, x.quantity]))
+  const taxes = new Map(w.products.map((x) => [x.id, x.tax]))
   const seenSku = new Set<string>(), seenBarcode = new Set<string>(), newCategories = new Map<string, string>()
 
   const rows = raw.map((r): Planned => {
     const get = (k: string) => (idx[k] === null || idx[k] === undefined ? '' : cellText(r[idx[k]!]))
     const [name, category, sku, barcode, priceRaw] = ['name', 'category', 'sku', 'barcode', 'price'].map(get)
     const grossPrice = amount(priceRaw), cost = amount(get('cost')), discount = amount(get('discount'))
-    // خانةٌ فارغة «اتبع نسبة المتجر»، وصفرٌ مكتوب «معفى»: كما في نموذج المنتج
-    const tax = get('tax') === '' ? null : amount(get('tax'))
-    const rate = tax ?? w.rate
-    const price = options.prices_include_tax && rate > 0 ? roundN(grossPrice / (1 + rate / 100), 3) : grossPrice
     const byBranch = new Map<number, number>()
     for (const [col, branch] of branchColumns) byBranch.set(branch, (byBranch.get(branch) ?? 0) + whole(cellText(r[col])))
     const quantity = branchColumns.length ? [...byBranch.values()].reduce((a, b) => a + b, 0) : whole(get('quantity'))
@@ -132,29 +160,38 @@ export function analyze(p: Payload, w: World): Plan {
     const categoryNew = category !== '' && categoryId === null
     if (categoryNew) newCategories.set(norm(category), category)
     const nSku = norm(sku), nBar = norm(barcode), nName = norm(name)
+    const found = bySku.get(nSku) ?? byBarcode.get(nBar) ?? (nSku === '' && nBar === '' ? (byName.get(nName) ?? null) : null), own = found === null ? null : (taxes.get(found) ?? null)
+    const readTax = taxOf(idx.tax === null || idx.tax === undefined ? null : r[idx.tax], w.rate, own)
     let status: Planned['status'] = 'new', note = 'سيُضاف', targetId: number | null = null
     const verdict = (s: Planned['status'], n: string) => { status = s; note = n }
     if (name === '') verdict('invalid', 'بدون اسم — يُتجاهل')
     else if (idx.price === null) verdict('invalid', 'لم يُسنَد عمود السعر — يُتجاهل')
     else if (priceRaw === '' || !/[\d٠-٩]/.test(priceRaw)) verdict('invalid', 'سعر غير صالح — يُتجاهل')
-    else if (price < 0 || cost < 0 || quantity < 0) verdict('invalid', 'قيمة سالبة — يُتجاهل')
+    else if (readTax === undefined) verdict('invalid', 'ضريبة غير صالحة — يُتجاهل')
+    else if (grossPrice < 0 || cost < 0 || quantity < 0) verdict('invalid', 'قيمة سالبة — يُتجاهل')
     else if (nSku !== '' && seenSku.has(nSku)) verdict('dup_file', 'SKU مكرر داخل الملف — يُتجاهل')
     else if (nBar !== '' && seenBarcode.has(nBar)) verdict('dup_file', 'باركود مكرر داخل الملف — يُتجاهل')
     else {
-      targetId = bySku.get(nSku) ?? byBarcode.get(nBar) ?? (nSku === '' && nBar === '' ? (byName.get(nName) ?? null) : null)
+      targetId = found
       if (targetId !== null) verdict('update', 'موجود — سيُحدَّث')
     }
     if ((status as string) !== 'invalid') {
       if (nSku !== '') seenSku.add(nSku)
       if (nBar !== '') seenBarcode.add(nBar)
     }
+    // نسبةُ الصنف القائم تبقى ما لم يكتب الملفُّ غيرَها. و«خاضع» لصنفٍ معفى تعيده إلى نسبة المتجر، ولا تمسّ نسبةً خاصّة
+    const toShop = readTax === 'shop' && own === 0
+    const tax = typeof readTax === 'number' ? readTax : null
+    // والتي في السعر الشامل: المكتوبة، ثمّ نسبةُ الصنف، ثمّ المتجر
+    const rate = tax ?? (toShop ? null : own) ?? w.rate
+    const price = options.prices_include_tax && w.taxOnTop && rate > 0 ? roundN(grossPrice / (1 + rate / 100), 3) : grossPrice
     const says = (list: string[], k: string) => list.includes(norm(get(k)))
     return {
       name, category, categoryDisplay: category !== '' ? category : w.t('بدون قسم'), categoryNew, categoryId, sku, barcode,
       price, cost, quantity, branchQty: [...byBranch], alertQty: get('alert_qty') === '' ? 10 : whole(get('alert_qty')), tax, discount,
       active: !says(OFF, 'status'), tracksStock: !says(UNLINKED, 'tracks_stock'), posEnabled: !says(HIDDEN, 'pos_enabled'), published: !says(HIDDEN, 'published'),
       status, note: w.t(note), targetId,
-      stated: { ...Object.fromEntries(MATCHED.map((k) => [k, get(k) !== ''])), quantity: branchColumns.length > 0 || get('quantity') !== '' },
+      stated: { ...Object.fromEntries(MATCHED.map((k) => [k, get(k) !== ''])), tax: tax !== null || toShop, quantity: branchColumns.length > 0 || get('quantity') !== '' },
       grossPrice, currentQty: targetId === null ? null : (stockOf.get(targetId) ?? 0),
     }
   })

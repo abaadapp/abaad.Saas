@@ -118,7 +118,7 @@ hr{width:100%;height:0;margin:8px auto;border:0;border-top:1px solid var(--rule)
 @media(min-width:1440px){.wrap{grid-template-columns:340px minmax(0,1fr);max-width:1200px}.shelf:not(.list,.strip){grid-template-columns:repeat(4,minmax(0,1fr))}}
 `.replace(/\n/g, '')
 /** في معاينة المحرّر وحدها: ما يُضغط عليه يُختار، والمختارُ محاطٌ بخطّ */
-const PICKING = '[data-block]{cursor:pointer}[data-selected]{outline:2px solid #3f7ff0!important;outline-offset:2px}a{-webkit-touch-callout:none}[data-part]{cursor:pointer}[data-selected]{position:relative}[data-selected][data-name]::before{content:attr(data-name);position:absolute;z-index:5;top:0;inset-inline-start:10px;padding:0 9px;border-radius:0 0 7px 7px;background:#3f7ff0;color:#fff;font:600 11px/18px system-ui,sans-serif;pointer-events:none}'
+const PICKING = 'html{scrollbar-width:none}::-webkit-scrollbar{display:none}[data-block]{cursor:pointer}[data-selected]{outline:2px solid #3f7ff0!important;outline-offset:2px}a{-webkit-touch-callout:none}[data-part]{cursor:pointer}[data-selected]{position:relative}[data-selected][data-name]::before{content:attr(data-name);position:absolute;z-index:5;top:0;inset-inline-start:10px;padding:0 9px;border-radius:0 0 7px 7px;background:#3f7ff0;color:#fff;font:600 11px/18px system-ui,sans-serif;pointer-events:none}'
 
 const price = (p: Item) => (p.price === null ? '' : `<span class="num">${e(p.price)}</span>`)
 /** «Sold out» لا «Out of stock»: الأقصرُ يسع مع السعر في عمودين على جوال */

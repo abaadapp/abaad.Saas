@@ -80,20 +80,23 @@ export function Frame({ html, width, height, title, scroll }: { html: string; wi
     );
 }
 
-function Card({ design, name, query, on, onOpen }: { design: string; name: string; query: string; on: boolean; onOpen: () => void }) {
+export function Card({ design, name, query, on, onOpen, width = 150, height = 260, note }: { design: string; name: string; query: string; on: boolean; onOpen: () => void; width?: number; height?: number; note?: string }) {
     const t = useTranslate();
     const [ref, seen] = useSeen<HTMLButtonElement>();
     const { data, failed } = useTemplate(seen ? query : null);
 
     return (
-        <button ref={ref} type="button" data-design={design} aria-pressed={on} onClick={onOpen} className={cn('flex min-w-0 flex-col items-center gap-2 rounded-[16px] border-[1.5px] bg-white p-2 text-[14px] font-semibold text-[#111]', on ? 'border-[#111]' : 'border-[#e8e8e8] hover:border-[#bdbdb8]')}>
+        <button ref={ref} type="button" data-design={design} aria-pressed={on} onClick={onOpen} className={cn('flex min-w-0 shrink-0 flex-col items-center gap-2 rounded-[16px] border-[1.5px] bg-white p-2 font-semibold text-[#111]', width < 150 ? 'text-[13px]' : 'text-[14px]', on ? 'border-[#111]' : 'border-[#e8e8e8] hover:border-[#bdbdb8]')}>
             <span aria-hidden className="block overflow-hidden rounded-[10px] bg-[#f2f2f0]">
-                {seen && data ? <Frame html={data.html} width={150} height={260} title={t(name)} /> : <span className="grid h-[260px] w-[150px] place-items-center">{failed ? <span className="px-2 text-[12px] text-[#62666d]">{t('تعذّر عرض المعاينة. حدّث الصفحة.')}</span> : <Loader2 className="size-4 animate-spin text-[#85888d]" />}</span>}
+                {seen && data ? <Frame html={data.html} width={width} height={height} title={t(name)} /> : <span className="grid place-items-center" style={{ width, height }}>{failed ? <span className="px-2 text-[12px] text-[#62666d]">{t('تعذّر عرض المعاينة. حدّث الصفحة.')}</span> : <Loader2 className="size-4 animate-spin text-[#85888d]" />}</span>}
             </span>
-            {t(name)}
+            <span className="max-w-full truncate" style={{ maxWidth: width }}>{t(name)}</span>
+            {note && <span className="-mt-1.5 text-[12px] font-normal text-[#62666d]">{t(note)}</span>}
         </button>
     );
 }
+/** كلُّ التصاميم، وما يناسب النشاطَ أوّلًا: يُقترح ولا يُحدّ */
+export const arranged = (choices: Choices, kind: string) => [...choices.designs.filter((d) => d.kinds.includes(kind)), ...choices.designs.filter((d) => !d.kinds.includes(kind))];
 
 interface Props {
     choices: Choices;
@@ -104,12 +107,14 @@ interface Props {
     onFilter: (kind: string) => void;
     /** زرّا الاختيار تحت التصميم المفتوح */
     actions: (design: string, template: Template | null) => React.ReactNode;
+    /** تصميمُ الصفحة الآن */
+    now?: string;
 }
 /** معرضُ التصاميم: يُتصفَّح مرسومًا ببيانات المتجر، ويُفتح الواحدُ كبيرًا على جوال، ويُرجع إلى غيره */
-export default function Gallery({ choices, kind, handle, filter, onFilter, actions }: Props) {
+export default function Gallery({ choices, kind, handle, filter, onFilter, actions, now }: Props) {
     const t = useTranslate();
     const [open, setOpen] = useState<string | null>(null);
-    const designs = choices.designs.filter((d) => filter === '' || d.kinds.includes(filter));
+    const designs = arranged(choices, kind).filter((d) => filter === '' || d.kinds.includes(filter));
     const query = (design: string) => new URLSearchParams({ kind, design, handle }).toString();
     const current = open === BLANK ? { key: BLANK, name: 'صفحة فارغة' } : choices.designs.find((d) => d.key === open);
     const big = useTemplate(open ? query(open) : null);
@@ -141,7 +146,7 @@ export default function Gallery({ choices, kind, handle, filter, onFilter, actio
                     <span aria-hidden className="flex h-[260px] w-[150px] flex-col items-center gap-2 rounded-[10px] bg-[#f7f8f9] p-4"><i className="size-10 rounded-full bg-[#e4e4e1]" /><i className="h-2 w-16 rounded bg-[#e4e4e1]" /><i className="mt-3 h-7 w-full rounded-lg border border-dashed border-[#bdbdb8]" /><i className="h-7 w-full rounded-lg border border-dashed border-[#bdbdb8]" /></span>
                     {t('ابدأ بصفحة فارغة')}
                 </button>
-                {designs.map((d) => <Card key={d.key} design={d.key} name={d.name} query={query(d.key)} on={false} onOpen={() => setOpen(d.key)} />)}
+                {designs.map((d) => <Card key={d.key} design={d.key} name={d.name} query={query(d.key)} on={d.key === now} note={d.key === now ? 'تصميمك الآن' : undefined} onOpen={() => setOpen(d.key)} />)}
             </div>
         </div>
     );

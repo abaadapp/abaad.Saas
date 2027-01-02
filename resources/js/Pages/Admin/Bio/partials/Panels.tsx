@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, SwatchBook } from 'lucide-react';
+import { ArrowDown, ArrowUp, LayoutTemplate, SwatchBook } from 'lucide-react';
 import Field from '@/Components/Field';
 import { SelectBox } from '@/Components/ui/device-free';
 import Toggle from '@/Components/Toggle';
@@ -118,7 +118,7 @@ const Weak = ({ on }: { on: boolean }) => {
 const INKS: [string, string][] = [['#111111', 'أسود'], ['#2b2723', 'فحمي'], ['#12302a', 'أخضر داكن'], ['#ffffff', 'أبيض']];
 const CARDS: [string, string][] = [['#ffffff', 'أبيض'], ['#fbf9f6', 'عاجي'], ['#f3efe8', 'رملي'], ['#17191c', 'داكن']];
 
-export function LookPanel({ look, header, choices, setLook, setHeader }: { look: Data; header: Data; choices: Choices; setLook: Set; setHeader: Set }) {
+export function LookPanel({ look, header, choices, setLook, setHeader, onDesigns }: { look: Data; header: Data; choices: Choices; setLook: Set; setHeader: Set; onDesigns?: () => void }) {
     const t = useTranslate();
     const mine = choices.looks.find((l) => l.key === look.key) ?? choices.looks[0];
     const card = look.card ?? mine.card, ink = look.ink ?? mine.ink, button = look.btn ?? look.accent ?? mine.accent;
@@ -134,6 +134,13 @@ export function LookPanel({ look, header, choices, setLook, setHeader }: { look:
 
     return (
         <div className="space-y-4 p-4">
+            {onDesigns && (
+                <div className="space-y-2.5 rounded-[12px] bg-[#f7f8f9] p-3.5">
+                    <p className="flex flex-wrap items-baseline gap-x-2 text-[15px] font-bold text-[#111]"><span>{t('التصميم')}</span><span className="text-[13px] font-normal text-[#62666d]">{t(choices.designs.find((d) => d.key === (look.layout || 'classic'))?.name ?? '')}</span></p>
+                    <p className="text-[13px] text-[#62666d]">{t('غيّره في أي وقت: تتبدل الألوان والخطوط والترويسة، وتبقى نصوصك وعناصرك كما هي.')}</p>
+                    <Button type="button" className="w-full" onClick={onDesigns}><LayoutTemplate />{t('اختر تصميمًا آخر')}</Button>
+                </div>
+            )}
             {mineColours && mineColours !== look.accent && (
                 <button type="button" onClick={() => setLook({ accent: mineColours, btn: null, btn_ink: null })} className="flex min-h-11 w-full items-center gap-2.5 rounded-[10px] border border-[#e8e8e8] px-3 text-[14px] font-semibold text-[#111]">
                     <SwatchBook aria-hidden className="size-4" />{t('ألوان من شعارك')}<span aria-hidden className="ms-auto size-6 rounded-full border border-black/15" style={{ background: mineColours }} />

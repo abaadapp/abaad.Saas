@@ -361,7 +361,7 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories,
                     </>
                 ))}
                 <fieldset disabled={!mayConfigure} className="min-w-0">
-                {tab === 'look' && <LookPanel look={doc.look} header={doc.header} choices={choices} setLook={section('look')} setHeader={section('header')} />}
+                {tab === 'look' && <LookPanel look={doc.look} header={doc.header} choices={choices} setLook={section('look')} setHeader={section('header')} onDesigns={() => { forgetTemplates(); setDesigning(true); }} />}
                 {tab === 'page' && <PagePanel data={doc.page} handle={meta.handle} choices={choices} error={under('page.')} set={section('page')} onHandle={(p) => { draft.learn(p); void draft.redraw(); toast.success(t('تغيّر رابط صفحتك.')); }} />}
                 </fieldset>
                 {tab === 'page' && (
@@ -444,7 +444,7 @@ function Workspace({ page, empty: firstEmpty, mayConfigure, choices, categories,
                         <DialogDescription>{t('لا يتغير المنشور قبل أن تضغط نشر.')}</DialogDescription>
                     </DialogHeader>
                     <div className="px-5 pb-5">
-                        <Gallery choices={choices} kind={kinds[0] ?? 'shop'} handle={meta.handle} filter={filter} onFilter={setFilter} actions={(key, template) => (
+                        <Gallery choices={choices} kind={kinds[0] ?? 'shop'} handle={meta.handle} filter={filter} onFilter={setFilter} now={doc.look.layout || 'classic'} actions={(key, template) => (
                             <div className="flex flex-wrap justify-center gap-2">
                                 {key !== BLANK && <Button type="button" size="lg" disabled={!template} onClick={() => void design(template, false)}>{t('طبّق الشكل وأبقِ محتواي')}</Button>}
                                 <Button type="button" size="lg" variant="outline" disabled={!template} onClick={() => void design(template, true)}>{t(key === BLANK ? 'أفرغ الصفحة وابدأ من جديد' : 'طبّق التصميم كله')}</Button>

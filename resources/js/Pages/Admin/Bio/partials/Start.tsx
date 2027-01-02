@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import { Check, Loader2, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { useLatestJson } from '@/hooks/useLatestJson';
 import { useTranslate } from '@/lib/i18n';
 import { useAsciiDigits } from '@/lib/numerals';
 import { cn } from '@/lib/utils';
 import type { Choices } from './document';
-import Gallery, { forgetTemplates, KIND_NAMES } from './Gallery';
+import Gallery, { arranged, BLANK, Card, forgetTemplates, KIND_NAMES } from './Gallery';
 import { Drop } from './ImageDrop';
 import { BLOCK } from './meta';
 import { waiting } from './placing';
@@ -20,12 +21,13 @@ const KIND_HINTS: Record<string, string> = {
     services: 'تعريف وأعمال وتواصل',
 };
 
-/** البداية: نوعُ النشاط ثمّ الرابط، ومعرضُ التصاميم مرسومةً من بيانات المتجر: يُتصفَّح ويُرجع، ثمّ يُنشأ بالشكل المختار */
+/** البداية: نوعُ النشاط، فالتصميمُ من كلّ التصاميم مرسومةً ببيانات المتجر، فالرابط. والنوعُ يقترح ترتيبَها ولا يحدّها، والضغطُ يبدّل المعاينةَ حالًا */
 export default function Start({ kinds, suggested, choices }: { kinds: string[]; suggested: string; choices: Choices }) {
     const t = useTranslate();
     const [kind, setKind] = useState(kinds[0]);
     const [design, setDesign] = useState('');
-    const [filter, setFilter] = useState(kinds[0]);
+    const [filter, setFilter] = useState('');
+    const [browsing, setBrowsing] = useState(false);
     const [handle, setHandle] = useState(suggested);
     const [files, setFiles] = useState<File[]>([]);
     const attach = useAsciiDigits<HTMLInputElement>();
@@ -38,6 +40,9 @@ export default function Start({ kinds, suggested, choices }: { kinds: string[]; 
     const last = useRef<{ html: string; empty: string[] } | null>(null);
     if (drawn.data) last.current = drawn.data;
     const shown = drawn.data ?? last.current;
+
+    const query = (key: string) => new URLSearchParams({ kind, ...(key ? { design: key } : {}), handle: suggested }).toString();
+    const named = design === '' ? 'المقترح لنشاطك' : design === BLANK ? 'صفحة فارغة' : (choices.designs.find((d) => d.key === design)?.name ?? '');
 
     useEffect(() => forgetTemplates, []);
     useEffect(() => setError(''), [handle, kind]);
@@ -72,7 +77,7 @@ export default function Start({ kinds, suggested, choices }: { kinds: string[]; 
     return (
         <div className="-m-4 bg-white lg:-m-6">
             <div className="flex flex-col lg:flex-row">
-                <form className="flex flex-1 flex-col justify-center gap-7 px-5 py-8 lg:px-[clamp(20px,5vw,80px)]" onSubmit={(e) => { e.preventDefault(); void create(); }}>
+                <form className="flex min-w-0 flex-1 flex-col justify-center gap-7 px-5 py-8 lg:px-[clamp(20px,5vw,80px)]" onSubmit={(e) => { e.preventDefault(); void create(); }}>
                     <div>
                         <h1 className="text-[28px] font-bold leading-snug text-[#111] lg:text-[32px]">{t('جهّز صفحة محلك')}</h1>
                         <p className="mt-1 text-[15px] text-[#62666d]">{t('نبدأ لك بصفحة جاهزة من بياناتك في أبعاد، وتعدّلها كما تحب.')}</p>
@@ -81,13 +86,24 @@ export default function Start({ kinds, suggested, choices }: { kinds: string[]; 
                         <legend className="mb-2.5 text-[15px] font-semibold text-[#111]">{t('ما نوع نشاطك؟')}</legend>
                         <div className="grid grid-cols-2 gap-2.5">
                             {kinds.map((k) => (
-                                <button key={k} type="button" aria-pressed={k === kind} onClick={() => { setKind(k); setFilter(k); setDesign(''); }} className={cn('min-h-[78px] rounded-[14px] border-[1.5px] px-4 py-3 text-start text-[15px] font-semibold text-[#111]', k === kind ? 'border-[#111] bg-[#f7f8f9]' : 'border-[#e0e0de] bg-white hover:bg-[#fafafa]')}>
+                                <button key={k} type="button" aria-pressed={k === kind} onClick={() => setKind(k)} className={cn('min-h-[78px] rounded-[14px] border-[1.5px] px-4 py-3 text-start text-[15px] font-semibold text-[#111]', k === kind ? 'border-[#111] bg-[#f7f8f9]' : 'border-[#e0e0de] bg-white hover:bg-[#fafafa]')}>
                                     {t(KIND_NAMES[k])}
                                     <span className="block text-[13px] font-normal text-[#62666d]">{t(KIND_HINTS[k])}</span>
                                 </button>
                             ))}
                         </div>
                     </fieldset>
+                    <section aria-label={t('التصاميم')} className="min-w-0 space-y-2.5">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                            <h2 className="text-[15px] font-semibold text-[#111]">{t('اختر شكل صفحتك')}</h2>
+                            <button type="button" onClick={() => setBrowsing(true)} className="min-h-9 text-[13px] font-semibold text-[#111] underline underline-offset-4">{t('شاهدها كبيرة')}</button>
+                        </div>
+                        <p className="text-[13px] text-[#62666d]">{t('اضغط أي شكل لتراه ببيانات محلك. وتغيّره في أي وقت بعد الإنشاء.')}</p>
+                        <div className="-mx-1 flex no-scrollbar gap-2.5 overflow-x-auto px-1 pb-3">
+                            <Card design="auto" name="المقترح لنشاطك" query={query('')} on={design === ''} onOpen={() => setDesign('')} width={112} height={194} />
+                            {arranged(choices, kind).map((d) => <Card key={d.key} design={d.key} name={d.name} query={query(d.key)} on={design === d.key} onOpen={() => setDesign(d.key)} width={112} height={194} />)}
+                        </div>
+                    </section>
                     <div className="space-y-2">
                         <label htmlFor="bio-handle" className="block text-[15px] font-semibold text-[#111]">{t('رابط صفحتك')}</label>
                         <span dir="ltr" className="flex h-[52px] items-center rounded-[12px] border border-[#dcdcdc] px-4 text-[15px] focus-within:border-[#111]">
@@ -112,23 +128,26 @@ export default function Start({ kinds, suggested, choices }: { kinds: string[]; 
                     )}
                     <Button type="submit" size="lg" className="w-full" loading={busy} disabled={state !== 'free'}>{t('أنشئ الصفحة وابدأ التعديل')}</Button>
                 </form>
-                <section aria-label={t('معاينة الصفحة')} className="flex flex-1 items-end justify-center bg-[#f2f2f0] px-6 pt-8 lg:pt-12">
-                    <div className="relative h-[560px] w-full max-w-[390px] overflow-hidden rounded-t-[26px] bg-white shadow-[0_0_0_1px_#dcdcda,0_10px_30px_rgba(0,0,0,0.06)] lg:h-[calc(100dvh-140px)]">
+                <section aria-label={t('معاينة الصفحة')} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-3 bg-[#f2f2f0] px-6 pt-6 lg:sticky lg:top-0 lg:h-[calc(100dvh-64px)] lg:self-start">
+                    <p className="rounded-full bg-white px-3.5 py-1 text-[13px] font-semibold text-[#111]">{t(named)}</p>
+                    <div className="relative h-[560px] w-full max-w-[390px] overflow-hidden rounded-t-[26px] bg-white shadow-[0_0_0_1px_#dcdcda,0_10px_30px_rgba(0,0,0,0.06)] lg:min-h-0 lg:flex-1">
                         {shown ? <iframe title={t('معاينة الصفحة')} srcDoc={shown.html} onLoad={(e) => e.currentTarget.contentDocument?.addEventListener('click', (x) => x.preventDefault())} className="h-full w-full border-0" /> : <p className="grid h-full place-items-center text-[13px] text-[#62666d]">{t(drawn.failed ? 'تعذّر عرض المعاينة. حدّث الصفحة.' : 'نجهّز المعاينة…')}</p>}
                     </div>
                 </section>
             </div>
-            <section aria-label={t('التصاميم')} className="space-y-3 border-t border-[#e8e8e8] bg-[#f7f8f9] px-4 py-6 lg:px-8">
-                <h2 className="text-[20px] font-bold text-[#111]">{t('اختر شكل صفحتك')}</h2>
-                <p className="text-[14px] text-[#62666d]">{t('تصفّح الأشكال وافتح ما يعجبك، ثم ارجع وشاهد غيره. وكل شيء فيه تبدّله بعد الإنشاء.')}</p>
-                <Gallery choices={choices} kind={kind} handle={handle} filter={filter} onFilter={setFilter} actions={(key) => (
-                    <div className="flex flex-wrap justify-center gap-2">
-                        <Button type="button" size="lg" loading={busy} disabled={state !== 'free'} onClick={() => { setDesign(key); void create(key); }}>{t('أنشئ صفحتي بهذا الشكل')}</Button>
-                        <Button type="button" size="lg" variant="outline" onClick={() => { setDesign(key); window.scrollTo?.({ top: 0, behavior: 'smooth' }); }}>{t(design === key ? 'هذا هو المختار' : 'اختره وأكمل')}</Button>
-                        {state !== 'free' && <p className="w-full text-center text-[13px] text-[#92400e]">{t('اكتب رابط صفحتك أعلاه أولًا.')}</p>}
+            <Dialog open={browsing} onOpenChange={setBrowsing}>
+                <DialogContent className="max-w-[calc(100vw-1.5rem)] sm:max-w-[920px]">
+                    <DialogHeader>
+                        <DialogTitle>{t('اختر شكل صفحتك')}</DialogTitle>
+                        <DialogDescription>{t('تصفّح الأشكال وافتح ما يعجبك، ثم ارجع وشاهد غيره. وكل شيء فيه تبدّله بعد الإنشاء.')}</DialogDescription>
+                    </DialogHeader>
+                    <div className="px-5 pb-5">
+                        <Gallery choices={choices} kind={kind} handle={suggested} filter={filter} onFilter={setFilter} actions={(key) => (
+                            <Button type="button" size="lg" onClick={() => { setDesign(key); setBrowsing(false); }}>{t('اختر هذا الشكل')}</Button>
+                        )} />
                     </div>
-                )} />
-            </section>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

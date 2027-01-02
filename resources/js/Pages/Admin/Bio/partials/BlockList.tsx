@@ -144,7 +144,7 @@ export default function BlockList({ blocks, selected, empty, faulty, full, readO
                                 <button type="button" aria-pressed={on} onClick={() => onSelect(b.id)} className={cn('flex min-h-11 min-w-0 flex-1 items-center gap-2.5 pe-2.5 text-start text-[14px] font-semibold', b.hidden ? 'text-[#7a7d82]' : 'text-[#111]')}>
                                     <Icon aria-hidden className="size-[18px] shrink-0" />
                                     <span className={hollow || wrong ? 'min-w-0 truncate' : 'shrink-0'}>{name(b)}</span>
-                                    <span className="min-w-0 flex-1 truncate text-[13px] font-normal text-[#62666d]">{b.hidden ? t('مخفي') : hollow || wrong || when ? '' : says}</span>
+                                    <span dir="auto" className="min-w-0 flex-1 truncate text-[13px] font-normal text-[#62666d]">{b.hidden ? t('مخفي') : hollow || wrong || when ? '' : says}</span>
                                     {when && !b.hidden && <span className="shrink-0 rounded-full bg-[#eef2ff] px-2 py-0.5 text-[12px] font-medium text-[#3730a3]">{t(when === 'waiting' ? 'ينتظر موعده' : 'انتهى وقته')}</span>}
                                     {(hollow || wrong) && (
                                         <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium', wrong ? 'bg-[#fef2f2] text-[#b91c1c]' : 'bg-[#fffbeb] text-[#92400e]')}>

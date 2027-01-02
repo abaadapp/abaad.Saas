@@ -232,10 +232,15 @@ export function read(value: unknown): Document {
 }
 /**
  * وثيقةٌ محفوظةٌ تُقرأ للعرض: لا تُرفض كلُّها لعيبٍ في جزءٍ منها. نسخةٌ نُشرت قبل أن تتبدّل القائمة، أو عادت من نسخةٍ احتياطيّة: الجزءُ المعيبُ
- * يأخذ قيمَه الأولى، والعنصرُ المعيبُ يسقط وحدَه
+ * يأخذ قيمَه الأولى، والعنصرُ المعيبُ يسقط وحدَه. والحقلُ المعيبُ في الترويسة والمظهر والصفحة يسقط وحدَه أيضًا: صفحةٌ كتبها إصدارٌ أحدث ثمّ رُجع عنه
+ * تفقد ما لا يُعرف هنا، لا ألوانَها كلَّها
  */
 export function salvage(value: unknown): Document {
-  const v = isObject(value) ? value : {}, part = (f: Field, x: unknown): any => { try { return f.read(x ?? {}, '') } catch { return f.first() } }
+  const v = isObject(value) ? value : {}, part = (f: Field, x: unknown): any => {
+    try { return f.read(x ?? {}, '') } catch { /* يُقرأ حقلًا حقلًا */ }
+    const sound = Object.entries(isObject(x) ? x : {}).filter(([k, one]) => { try { f.read({ [k]: one }, ''); return true } catch { return false } })
+    try { return f.read(Object.fromEntries(sound), '') } catch { return f.first() }
+  }
   // كلُّ عنصرٍ يُقرأ مرّةً وحدَه، والمكرّرُ يسقط بمعرّفه: لا تُعاد قراءةُ ما قبله معه، وهي تُطلب مع كلّ فتح
   const kept: Block[] = [], seen = new Set<string>()
   for (const b of (Array.isArray(v.blocks) ? v.blocks : []).slice(0, LIMITS.blocks)) { try { const [one] = blocks.read([b], '') as Block[]; if (!seen.has(one.id)) { seen.add(one.id); kept.push(one) } } catch { /* يسقط وحدَه */ } }

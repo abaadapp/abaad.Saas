@@ -195,6 +195,20 @@ describe('البداية', () => {
         name('sidra'); expect(make()).toBeDisabled(); await settle(400); expect(screen.getByRole('status')).toHaveTextContent('الرابط متاح'); expect(make()).toBeEnabled();
     });
     it('المعاينةُ للنوع المختار، وما لم نجده يُسمّى', async () => { begin(); await settle(400); expect(screen.getByTitle('معاينة الصفحة')).toHaveAttribute('srcdoc', '<p>معاينة</p>'); expect(screen.getByTestId('missing')).toHaveTextContent('ساعات العمل، موقع المحل'); fireEvent.click(screen.getByRole('button', { name: /صالون أو عيادة/ })); await settle(400); expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.some(([u]) => String(u).includes('kind=salon'))).toBe(true); });
+    const many = { ...choices, designs: [{ key: 'classic', name: 'الأصيل', kinds: ['shop'] }, { key: 'oud', name: 'عود وعطور', kinds: ['shop'] }, { key: 'salon', name: 'الصالون', kinds: ['salon'] }] };
+    const asked = () => (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls;
+    it('كلُّ التصاميم أمامه من أوّل شاشة، والضغطُ يبدّل المعاينة، وتبديلُ النشاط لا يُضيع اختيارَه', async () => {
+        begin({ choices: many, suggested: 'sidra' }); await settle(400);
+        const strip = screen.getByRole('region', { name: 'التصاميم' }), card = (n: string) => within(strip).getByRole('button', { name: n });
+        expect([...strip.querySelectorAll('[data-design]')].map((c) => (c as HTMLElement).dataset.design)).toEqual(['auto', 'classic', 'oud', 'salon']); expect(card('المقترح لنشاطك')).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(card('عود وعطور')); await settle(400); expect(card('عود وعطور')).toHaveAttribute('aria-pressed', 'true'); expect(asked().some(([u]) => String(u).includes('kind=shop&design=oud&handle=sidra'))).toBe(true);
+        fireEvent.click(screen.getByRole('button', { name: /صالون أو عيادة/ })); await settle(400); expect(card('عود وعطور')).toHaveAttribute('aria-pressed', 'true'); expect(strip.querySelectorAll('[data-design]')[1]).toHaveAttribute('data-design', 'salon');
+        fireEvent.click(make()); await settle(0); expect(JSON.parse(String(asked().find(([u]) => String(u).includes('admin.bio.start'))![1].body))).toEqual({ handle: 'sidra', kind: 'salon', design: 'oud' });
+    });
+    it('وبعد الإنشاء يُبدَّل التصميمُ من «المظهر» في أيّ وقت', () => {
+        open({ choices: many, kinds: ['shop', 'salon'] }); fireEvent.click(screen.getByText('المظهر')); expect(screen.getByText('الأصيل')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'اختر تصميمًا آخر' })); expect(within(screen.getByRole('dialog')).getByText('تصميمك الآن')).toBeInTheDocument(); expect(within(screen.getByRole('dialog')).getByText('عود وعطور')).toBeInTheDocument();
+    });
     it('ومن لا يضبطها لا يُنشئها', () => { begin({ mayConfigure: false }); expect(screen.queryByLabelText('رابط صفحتك')).toBeNull(); });
 });
 

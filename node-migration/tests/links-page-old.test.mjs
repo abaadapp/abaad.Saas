@@ -45,3 +45,11 @@ test('old published documents draw byte for byte as before', async () => {
   if (process.env.ABAAD_GOLDEN === 'write') writeFileSync(FILE, made)
   assert.equal(made, readFileSync(FILE, 'utf8'))
 })
+
+test('a field this release does not know, or finds faulty, is dropped alone: the colours, the words and the blocks stay', async () => {
+  const look = { key: 'layl', layout: 'oud', accent: '#aa3311', corners: 'pill' }, full = document(look, {}, 'ar')
+  const clean = await draw(full)
+  assert.equal(await draw({ ...full, look: { ...full.look, from_a_later_release: 12 }, header: { ...full.header, tomorrow: true }, page: { ...full.page, later: [1] } }), clean, 'drawn as if it were not there')
+  const faulty = await draw({ ...full, look: { ...full.look, corners: 'round-ish' } })
+  assert.match(faulty, /#aa3311/); assert.match(faulty, /محمصة &quot;سدرة&quot;/); assert.notEqual(faulty, clean)
+})
